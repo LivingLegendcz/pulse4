@@ -134,6 +134,7 @@ import androidx.compose.ui.unit.sp
 import app.pulse4.android.data.toDomain
 import app.pulse4.android.di.FitImportResult
 import app.pulse4.android.di.ServiceLocator
+import app.pulse4.android.security.SecretStore
 import app.pulse4.android.di.ImportService
 import app.pulse4.android.di.WithingsService
 import app.pulse4.domain.Activity
@@ -268,7 +269,7 @@ fun getMetricUiConfig(type: MetricType): MetricUiConfig = when (type) {
         shortLabel = "Ranní HRV",
         unit = "ms",
         color = MetricPalette.of(type),
-        explanation = "Krátký ranní test vleže (2–5 min) z RR intervalů hrudního pásu nebo hodinek ve vysílání tepu. Hodnotí se 7denní průměr RMSSD vůči osobnímu pásmu z posledních 60 dní, jedno ráno je jen orientační; s noční HRV z hodinek ho přímo nesrovnávejte."
+        explanation = "Krátký ranní test vleže (2–5 min) z RR intervalů hrudního pásu nebo hodinek ve vysílání tepu. Hodnotí se 7denní průměr RMSSD vůči osobnímu pásmu z posledních 60 dní, jedno ráno je jen orientační; s noční HRV ho přímo nesrovnávejte."
     )
     MetricType.RESTING_HEART_RATE, MetricType.HEART_RATE -> MetricUiConfig(
         icon = PulseIcons.HeartRate,
@@ -351,7 +352,7 @@ fun getMetricUiConfig(type: MetricType): MetricUiConfig = when (type) {
         shortLabel = "Vzdálenost",
         unit = fmt.distanceUnit(),
         color = MetricPalette.of(type),
-        explanation = "Kolik jste od půlnoci ušli a uběhli. Hodinky ji počítají z kroků, délky kroku a z tréninků s GPS."
+        explanation = "Kolik jste od půlnoci ušli a uběhli. Zařízení ji počítá z kroků, délky kroku a z tréninků s GPS."
     )
     MetricType.ASCENT -> MetricUiConfig(
         icon = Icons.Outlined.Landscape,
@@ -375,7 +376,7 @@ fun getMetricUiConfig(type: MetricType): MetricUiConfig = when (type) {
         shortLabel = "Patra",
         unit = "",
         color = MetricPalette.of(type),
-        explanation = "Kolik pater jste od půlnoci vyšli. Hodinky je počítají z výškoměru, jedno patro jsou asi 3 metry chůze nahoru."
+        explanation = "Kolik pater jste od půlnoci vyšli. Zařízení je počítá z výškoměru, jedno patro jsou asi 3 metry chůze nahoru."
     )
     MetricType.INTENSITY_MINUTES -> MetricUiConfig(
         icon = Icons.Outlined.Timer,
@@ -383,7 +384,7 @@ fun getMetricUiConfig(type: MetricType): MetricUiConfig = when (type) {
         shortLabel = "Minuty intenzity",
         unit = "min",
         color = MetricPalette.of(type),
-        explanation = "Součet minut s vyšší zátěží od pondělí, jak ho ukazují hodinky. V grafu proto během týdne roste a v pondělí začíná znovu od nuly."
+        explanation = "Součet minut s vyšší zátěží od pondělí, jak ho ukazuje vaše zařízení. V grafu proto během týdne roste a v pondělí začíná znovu od nuly."
     )
     MetricType.WEIGHT -> MetricUiConfig(
         icon = PulseIcons.Weight,
@@ -391,7 +392,7 @@ fun getMetricUiConfig(type: MetricType): MetricUiConfig = when (type) {
         shortLabel = "Váha",
         unit = fmt.weightUnit(),
         color = MetricPalette.of(type),
-        explanation = "Dlouhodobý trend tělesné hmotnosti sloučený ze všech připojených vah (Withings, Health Connect, Garmin). Jednotlivá vážení se nevyhlazují, krátkodobé výkyvy vody jsou v grafu vidět."
+        explanation = "Dlouhodobý trend tělesné hmotnosti sloučený ze všech připojených zdrojů a ručních zápisů. Jednotlivá vážení se nevyhlazují, krátkodobé výkyvy vody jsou v grafu vidět."
     )
     MetricType.BODY_FAT -> MetricUiConfig(
         icon = PulseIcons.BodyFat,
@@ -495,7 +496,7 @@ fun getMetricUiConfig(type: MetricType): MetricUiConfig = when (type) {
         shortLabel = "ECG",
         unit = "ms",
         color = MetricPalette.of(type),
-        explanation = "Orientační jednosvodový záznam elektrické aktivity srdce z elektrod váhy Withings Body Scan nebo hodinek ScanWatch. Sleduje rytmus, může upozornit na podezření na fibrilaci síní (AFib) a měří korigovaný interval QTc. Aplikace ukazuje klasifikaci a hodnoty přístroje a sama je neposuzuje. Nevylučuje arytmie ani srdeční onemocnění a nenahrazuje lékařské vyšetření."
+        explanation = "Orientační záznam elektrické aktivity srdce ze zařízení, které umí EKG (některé váhy a hodinky). Sleduje rytmus, může upozornit na podezření na fibrilaci síní (AFib) a měří korigovaný interval QTc. Aplikace ukazuje klasifikaci a hodnoty přístroje a sama je neposuzuje. Nevylučuje arytmie ani srdeční onemocnění a nenahrazuje lékařské vyšetření."
     )
     else -> MetricUiConfig(
         icon = Icons.Outlined.Timeline,
@@ -610,6 +611,8 @@ data class TodayDashboardBundle(
     val latestEcgObs: app.pulse4.domain.MetricObservation? = null,
     val garminLastSyncMs: Long?,
     val withingsLastSyncMs: Long?,
+    /** Odkud je [withingsLastSyncMs]: účet Withings, nebo váha z jiného zdroje (Health Connect, rodič). */
+    val withingsAccount: Boolean,
     val latestByType: Map<MetricType, app.pulse4.domain.MetricObservation> = emptyMap(),
     val syncByArea: Map<SyncArea, Long?> = emptyMap(),
     /** Vstupy skóre připravenosti za pevné okno; nezávisí na přepínači délky grafů. */
@@ -638,9 +641,9 @@ private fun WidgetOrderReorderDialog(
         "active_calories" to ("Aktivní kalorie" to "Jen pohyb od půlnoci, bez klidového výdeje"),
         "distance" to ("Vzdálenost" to "Kolik jste dnes ušli a uběhli"),
         "ascent" to ("Nastoupané metry" to "Výškové metry nahoru od půlnoci"),
-        "altitude" to ("Nadmořská výška" to "Podle výškoměru hodinek"),
+        "altitude" to ("Nadmořská výška" to "Podle výškoměru zařízení"),
         "floors" to ("Vystoupaná patra" to "Kolik pater jste dnes vyšli"),
-        "intensity" to ("Minuty intenzity" to "Součet od pondělí, jak ho ukazují hodinky"),
+        "intensity" to ("Minuty intenzity" to "Součet od pondělí, jak ho ukazuje vaše zařízení"),
         "spo2" to ("Okysličení krve (SpO2)" to "Kyslík v krvi během noci"),
         "respiration" to ("Dechová frekvence" to "Průměrný počet dechů za minutu"),
         "weight" to ("Hmotnost & Tělo" to "Váha a složení tělesných tkání"),
@@ -653,7 +656,7 @@ private fun WidgetOrderReorderDialog(
         "vascular_age" to ("Cévní věk" to "Biologické stáří cév"),
         "bmr" to ("Bazální metabolismus (BMR)" to "Klidový denní energetický výdej"),
         "metabolic_age" to ("Metabolický věk" to "Věk podle klidového výdeje energie"),
-        "ecg" to ("6svodové EKG" to "Srdeční rytmus a záznamy z váhy")
+        "ecg" to ("EKG" to "Srdeční rytmus ze záznamu EKG")
     )
     var currentOrder by remember {
         mutableStateOf(normalizeTodayWidgetOrder(initialOrder))
@@ -998,6 +1001,7 @@ fun TodayScreen(
                 latestEcgObs = DashboardEcg.recent(latestEcgObs, today),
                 garminLastSyncMs = garminLastSyncMs,
                 withingsLastSyncMs = withingsLastSyncMs,
+                withingsAccount = sl.db.areaStates().get("withings.WEIGHT")?.lastSuccessMs != null,
                 latestByType = latestMap,
                 syncByArea = success,
                 readiness = loadReadinessInputs(sl, today),
@@ -1361,7 +1365,8 @@ fun TodayScreen(
                 pillarStates = ouraPillarStates,
                 selectedPillar = selectedPillar,
                 onSelectPillar = { selectedPillar = it },
-                onOpenMetric = onOpenMetric
+                onOpenMetric = onOpenMetric,
+                sources = listOfNotNull("Garmin".takeIf { loaded.garminLastSyncMs != null }, "Withings".takeIf { loaded.withingsAccount }),
             )
             Spacer(Modifier.height(12.dp))
         }
@@ -1414,7 +1419,7 @@ fun TodayScreen(
                     )
                     val syncParts = buildList {
                         loaded.garminLastSyncMs?.let { add("Garmin ${fmt.time(it)}") }
-                        loaded.withingsLastSyncMs?.let { add("Withings ${fmt.time(it)}") }
+                        loaded.withingsLastSyncMs?.let { add("${if (loaded.withingsAccount) "Withings" else "Váha"} ${fmt.time(it)}") }
                     }
                     Text(
                         if (syncParts.isNotEmpty()) "Načteno: ${syncParts.joinToString(" · ")}"
@@ -1705,15 +1710,15 @@ fun MetricInfoPopupDialog(
                         Spacer(Modifier.height(4.dp))
                         Text(
                             when (type.name) {
-                                "ECG", "ECG_HR", "ECG_QTC", "ECG_QRS", "ECG_AFIB" -> "Klasifikace přístroje Withings (AFib nezjištěna / AFib detekována / Neprůkazný záznam). Hodnoty QTc a QRS jsou zobrazeny tak, jak je přístroj změřil; aplikace je neposuzuje. Není lékařská diagnóza, výsledek případně proberte s lékařem."
+                                "ECG", "ECG_HR", "ECG_QTC", "ECG_QRS", "ECG_AFIB" -> "Klasifikace přístroje (AFib nezjištěna / AFib detekována / Neprůkazný záznam). Hodnoty QTc a QRS jsou zobrazeny tak, jak je přístroj změřil; aplikace je neposuzuje. Není lékařská diagnóza, výsledek případně proberte s lékařem."
                                 "VISCERAL_FAT" -> "Index viscerálního tuku 0–20 (bioimpedance Withings). Zařazení výrobce: 0–5 včetně normální, nad 5 vysoký. Není lékařská diagnóza."
                                 else -> when (type) {
                                 MetricType.HRV -> "Proměnlivost tepu v milisekundách. Stav se hodnotí vůči vašemu osobnímu pásmu z posledních 60 dní; v grafu je vyznačeno běžné rozmezí (P25–P75) zobrazeného období."
                                 MetricType.RESTING_HEART_RATE -> "Klidový tep v bpm tak, jak jej určil zdroj (Garmin: nejnižší klidový průměr dne; jiné zdroje se mohou lišit). Sledujte hlavně vlastní trend."
-                                MetricType.SLEEP_DURATION -> "Doporučené rozmezí pro dospělého sportovce je 7 až 9 hodin kvalitního spánku za noc."
+                                MetricType.SLEEP_DURATION -> "Doporučené rozmezí pro dospělého je 7 až 9 hodin kvalitního spánku za noc."
                                 MetricType.BODY_BATTERY -> "Skóre 0–100, v grafech je hodnotou dne denní maximum. Pásma Garminu: 76–100 vysoká rezerva, 51–75 střední, 26–50 nízká, 0–25 velmi nízká."
                                 MetricType.STRESS -> "Skóre 0–100 z variability tepu. 0–25 klid/regenerace, 26–50 nízký stres, 51–75 střední, 76–100 vysoký stres."
-                                MetricType.BODY_FAT -> "Podíl tuku v těle (%), odhad z bioimpedance váhy. Mezi dny kolísá s hydratací; sledujte hlavně vlastní dlouhodobý trend."
+                                MetricType.BODY_FAT -> "Podíl tuku v těle (%), odhad z bioimpedance. Mezi dny kolísá s hydratací; sledujte hlavně vlastní dlouhodobý trend."
                                 MetricType.MUSCLE_MASS -> "Svalová hmota podle Withings (odhad z bioimpedance: beztuková hmota bez kostí). Sledujte hlavně vlastní dlouhodobý trend."
                                 MetricType.BODY_WATER -> "Celková tělesná voda. Zdravé referenční rozmezí je přibližně 50–65 % tělesné hmotnosti."
                                 MetricType.BONE_MASS -> "Minerální kostní hmota. Obvykle 2,5–4,0 kg u dospělého člověka."
@@ -2352,7 +2357,7 @@ fun SegmentalBodyCompositionSection(
                     letterSpacing = 1.0.sp
                 )
                 Text(
-                    "Withings Body Scan (${latest.dateLabel}) · " +
+                    "Měření ${latest.dateLabel} · " +
                         if (activeUnitMode == BodyUnitMode.KG) "hodnoty v ${fmt.weightUnit()}"
                         else "podíl v % dané části těla",
                     style = MaterialTheme.typography.labelSmall,
@@ -2958,7 +2963,7 @@ fun DedicatedMetricDetailScreen(
             MetricType.ECG, MetricType.ECG_HR, MetricType.ECG_QTC, MetricType.ECG_QRS, MetricType.ECG_AFIB -> {
                 val ecgDetails = parseEcgOrigin(latestObs.origin, latestObs.value)
                 val rhythmTitle = when (ecgDetails.afibClassification) {
-                    0 -> "AFib nezjištěna (Withings)"
+                    0 -> "AFib nezjištěna"
                     1 -> "Fibrilace síní (AFib detekována)"
                     2 -> "Neprůkazný záznam"
                     else -> "Záznam ECG pořízen"
@@ -2970,10 +2975,10 @@ fun DedicatedMetricDetailScreen(
                     else -> Color(0xFF38BDF8)
                 }
                 val rhythmDesc = when (ecgDetails.afibClassification) {
-                    0 -> "Přístroj Withings v tomto záznamu nedetekoval fibrilaci síní (AFib). Výsledek není lékařská diagnóza."
-                    1 -> "Přístroj Withings detekoval známky fibrilace síní (AFib). Výsledek není lékařská diagnóza – pokud pociťujete obtíže, kontaktujte lékaře."
+                    0 -> "Přístroj v tomto záznamu nedetekoval fibrilaci síní (AFib). Výsledek není lékařská diagnóza."
+                    1 -> "Přístroj detekoval známky fibrilace síní (AFib). Výsledek není lékařská diagnóza – pokud pociťujete obtíže, kontaktujte lékaře."
                     2 -> "Signál obsahoval rušení pohybem nebo byl kontakt s elektrodami nestabilní. Není lékařská diagnóza."
-                    else -> "Jednosvodové měření elektrické aktivity srdce ze snímačů Withings. Není lékařská diagnóza."
+                    else -> "Měření elektrické aktivity srdce. Není lékařská diagnóza."
                 }
                 val rhythmIcon = when (ecgDetails.afibClassification) {
                     0 -> Icons.Outlined.CheckCircle
@@ -3510,7 +3515,7 @@ fun DedicatedMetricDetailScreen(
                                         TextButton(onClick = {
                                             scope.launch(Dispatchers.IO) {
                                                 val ok = sl.withings.forwardSingleWeightToChild(sObs, System.currentTimeMillis(), excludeFromParent = true)
-                                                weightSavedMsg = if (ok) "Váha ${fmt.weight(sObs.value)} odeslána do telefonu dítěte." else "Nejprve vyberte kontakt dítěte v Nastavení → Withings a váha."
+                                                weightSavedMsg = if (ok) "Váha ${fmt.weight(sObs.value)} odeslána do telefonu dítěte." else "Nejprve vyberte kontakt dítěte v Nastavení → Váha."
                                                 refreshTick++
                                             }
                                         }) {
@@ -4187,7 +4192,7 @@ fun LazyMetricHistoryListCard(
                                                     val ok = sl.withings.forwardSingleWeightToChild(obs, System.currentTimeMillis(), excludeFromParent = true)
                                                     onStatusMessage?.invoke(
                                                         if (ok) "Váha ${fmt.weight(obs.value)} odeslána do telefonu dítěte."
-                                                        else "Nejprve vyberte kontakt dítěte v Nastavení → Withings a váha."
+                                                        else "Nejprve vyberte kontakt dítěte v Nastavení → Váha."
                                                     )
                                                     onRefreshRequested?.invoke()
                                                 }
@@ -6685,10 +6690,9 @@ fun ActivitiesScreen(
                                 scope.launch {
                                     syncing = true
                                     msg = null
-                                    val count = withContext(Dispatchers.IO) {
-                                        sl.importService.syncGarminActivities(System.currentTimeMillis())
-                                    }
-                                    msg = if (count > 0) ctx.resources.getQuantityString(R.plurals.ui2_activities_downloaded, count, count)
+                                    val count = withContext(Dispatchers.IO) { downloadActivities(sl) }
+                                    msg = if (count == null) ctx.getString(R.string.activities_no_source)
+                                    else if (count > 0) ctx.resources.getQuantityString(R.plurals.ui2_activities_downloaded, count, count)
                                     else "Aktivity jsou aktuální."
                                     syncing = false
                                 }
@@ -6697,10 +6701,10 @@ fun ActivitiesScreen(
                         contentAlignment = Alignment.Center
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Outlined.Sync, contentDescription = "Načíst Garmin", tint = Color(0xFF2DD4BF), modifier = Modifier.size(15.dp))
+                            Icon(Icons.Outlined.Sync, contentDescription = "Načíst aktivity", tint = Color(0xFF2DD4BF), modifier = Modifier.size(15.dp))
                             Spacer(Modifier.width(5.dp))
                             Text(
-                                if (syncing) "…" else "Garmin",
+                                if (syncing) "…" else stringResource(R.string.activities_load),
                                 style = MaterialTheme.typography.labelMedium.copy(
                                     fontFamily = app.pulse4.android.ui.theme.JetBrainsMonoFamily
                                 ),
@@ -10388,4 +10392,3 @@ fun ActivityCompareScreen(
         }
     }
 }
-

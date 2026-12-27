@@ -90,7 +90,7 @@ object ChartInfoTexts {
         ChartKey.ECG_STRIP -> ChartInfo(
             key = key,
             title = "Orientační EKG křivka",
-            intro = "Jde jen o ukázkový obrázek EKG vlny, ne o váš skutečný záznam. Naměřené výsledky z váhy jsou uvedeny nad obrázkem.",
+            intro = "Jde jen o ukázkový obrázek EKG vlny, ne o váš skutečný záznam. Naměřené výsledky jsou uvedeny nad obrázkem.",
         )
         ChartKey.ACTIVITY_TELEMETRY_CURVES -> ChartInfo(
             key = key,

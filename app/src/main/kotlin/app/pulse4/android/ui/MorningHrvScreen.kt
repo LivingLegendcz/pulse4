@@ -101,10 +101,10 @@ private val Bad = Color(0xFFEF4444)
 
 private const val HISTORY_DAYS = 60
 
-/** Hodinky nemají vysílat tep celý den: stačí na dobu měření, běžná data chodí přes Garmin účet (GarminDayKeys). */
+/** Hodinky nemají vysílat tep celý den: stačí na dobu měření, běžná data chodí dál přes účet nebo z hodinek. */
 internal const val WATCH_BROADCAST_NOTE =
     "Hodinky: „Vysílat tep“ zapněte jen na dobu tohoto měření a potom ho na hodinkách vypněte, vysílání celý den nepotřebujete. " +
-        "Noční HRV, spánek a ostatní data z hodinek chodí dál přes váš Garmin účet."
+        "Noční HRV, spánek a ostatní data z hodinek chodí dál jako obvykle."
 internal const val BROADCAST_OFF_NOTE = "Aplikace se od zařízení odpojila. Vysílání tepu na hodinkách teď můžete vypnout."
 
 /**
@@ -341,9 +341,9 @@ private fun DeviceCard(
         )
     }
     Text(
-        "Nejpřesnější je hrudní pás (Polar H10, Garmin HRM). U hodinek Garmin zapněte „Vysílat tep“; " +
+        "Nejpřesnější je hrudní pás. U hodinek zapněte vysílání tepu (na Garminu „Vysílat tep“); " +
             "některé modely posílají jen tep bez RR intervalů a HRV z nich spočítat nejde. " +
-            "Hodinky připojené přes Garmin Connect najdete v seznamu jako připojené k telefonu.",
+            "Hodinky už spárované s telefonem najdete v seznamu jako připojené k telefonu.",
         style = MaterialTheme.typography.bodySmall,
         color = Muted,
     )

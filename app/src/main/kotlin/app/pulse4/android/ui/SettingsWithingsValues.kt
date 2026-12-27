@@ -11,13 +11,13 @@ import app.pulse4.domain.MetricObservation
 import app.pulse4.domain.MetricType
 import app.pulse4.ui.SourceHealth
 
-/** Naposledy naměřené hodnoty z Withings; co váha neměří, v seznamu není. */
+/** Naposledy naměřené tělesné hodnoty; co žádné zařízení uživatele neměří, v seznamu není. */
 @Composable
-internal fun WithingsMeasurementsCard(latest: Map<MetricType, MetricObservation>) {
+internal fun BodyValuesCard(latest: Map<MetricType, MetricObservation>) {
     val rows = withingsMetricLabels.mapNotNull { (type, label) -> latest[type]?.let { label to it } }
     if (rows.isEmpty()) return
     SettingsExpandableCard(
-        stringResource(R.string.settings_measurements_title),
+        stringResource(R.string.settings_body_values_title),
         pluralStringResource(R.plurals.ui2_metrics, rows.size, rows.size),
     ) {
         rows.forEach { (label, obs) ->

@@ -83,7 +83,7 @@ class ReadinessPillarTest {
         // Bez jakýchkoli dat.
         val empty = readiness(emptyList())
         assertEquals(OuraRating.NO_DATA, empty.rating)
-        assertEquals("Připojte Garmin", empty.deltaLabel)
+        assertEquals("Připojte zdroj dat", empty.deltaLabel)
         assertNull(empty.ratingLabel)
     }
 

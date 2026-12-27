@@ -336,7 +336,7 @@ internal fun GarminUsbMtpCard(sl: ServiceLocator) {
 
     SourceCard(title = "Garmin přes USB-C kabel", active = s.connectedName != null) {
         Text(
-            "Připojte hodinky (Fenix 7, Forerunner 955, Venu 2S…) USB-C kabelem přímo k telefonu. " +
+            "Připojte hodinky Garmin jejich USB kabelem přímo k telefonu. " +
                 "Pulse4 načte nové záznamy (aktivity, spánek, HRV, tep, stres, Body Battery, kroky) " +
                 "bez odpárování Garmin Connect a bez internetu.",
             style = MaterialTheme.typography.bodySmall,

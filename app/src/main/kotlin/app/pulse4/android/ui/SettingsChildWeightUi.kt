@@ -46,12 +46,12 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/** Váha dítěte: profil na váze, telefon dítěte, který ji dostává, a příjem vlastní váhy od rodiče. */
+/** Váha dítěte: profil v účtu Withings, telefon dítěte, který ji dostává, a příjem vlastní váhy od rodiče. */
 @Composable
 internal fun ChildWeightCard(
     sl: ServiceLocator,
     connected: Boolean,
-    config: WithingsSettingsSnapshot?,
+    config: WeightSettingsSnapshot?,
     childName: String?,
     contacts: List<ContactRow>,
     noticeState: MutableState<String?>,

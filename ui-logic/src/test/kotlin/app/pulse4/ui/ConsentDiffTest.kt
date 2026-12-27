@@ -63,7 +63,7 @@ class ConsentDiffTest {
         assertEquals("Cyril", lines.getValue("Nový příjemce").text)
         assertEquals("Spánek (fáze); Tělesné složení (Váha)", lines.getValue("Nová data").text)
         assertEquals("průběžně od 1. 3. 2026 → průběžně od 15. 1. 2025", lines.getValue("Období").text)
-        assertEquals("všechny zdroje → Withings API", lines.getValue("Zdroje").text)
+        assertEquals("všechny zdroje → Withings", lines.getValue("Zdroje").text)
     }
 
     @Test

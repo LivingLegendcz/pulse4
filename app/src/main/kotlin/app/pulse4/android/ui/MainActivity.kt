@@ -742,7 +742,8 @@ private fun Root(sl: app.pulse4.android.di.ServiceLocator, onCompletePlayUpdate:
             composable("settings_sources") {
                 SettingsHubScreen(
                     sl = sl,
-                    initialPage = app.pulse4.ui.SettingsPage.WATCH,
+                    initialPage = app.pulse4.ui.SettingsPage.GARMIN,
+                    garminDeviceFirst = true,
                     onOpenSharingOverview = { nav.navigate("sharing_overview") }
                 )
             }

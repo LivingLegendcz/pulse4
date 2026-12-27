@@ -328,8 +328,8 @@ object OuraScoreCalculator {
         }
         val sleepDeltaLabel = when {
             todaySleepS != null -> fmt.sleep(todaySleepS)
-            todaySleepScore != null -> "Skóre z Garminu"
-            else -> "Připojte Garmin"
+            todaySleepScore != null -> "Skóre ze zařízení"
+            else -> "Připojte zdroj dat"
         }
         val sleepNarrative = when {
             sleepScoreVal == null -> "Zatím není k dispozici žádný záznam spánku."
@@ -345,9 +345,9 @@ object OuraScoreCalculator {
             else -> "Podle délky posledního spánku."
         }
         val sleepCalcHint = if (todaySleepScore != null) {
-            "Používá přímo skóre kvality spánku z hodinek Garmin."
+            "Používá přímo skóre kvality spánku z vašeho zařízení."
         } else {
-            "Pokud hodinky neposílají skóre spánku, odhaduje se z délky spánku."
+            "Pokud zařízení neposílá skóre spánku, odhaduje se z délky spánku."
         }
 
         // 3. AKTIVITA (kroky + dnešní aktivity dle náročnosti; 0 bez umělého základu)
@@ -369,7 +369,7 @@ object OuraScoreCalculator {
             else -> "Nízká"
         }
         val activityDeltaLabel = when {
-            activityBreakdown == null -> "Připojte Garmin"
+            activityBreakdown == null -> "Připojte zdroj dat"
             activityBreakdown.activityCount > 0 -> {
                 val actTxt = app.pulse4.ui.CzechPlural.count(activityBreakdown.activityCount, "aktivita", "aktivity", "aktivit")
                 val stp = activityBreakdown.stepsCount ?: 0
@@ -422,7 +422,7 @@ object OuraScoreCalculator {
             if (wKg != null) add(fmt.weightUnit())
             if (bodyFatVal != null) add("tuk ${fmt.number(bodyFatVal, 1)} %")
             if (pwvVal != null) add("PWV ${fmt.number(pwvVal, 1)} m/s")
-        }.ifEmpty { listOf("Připojte Withings") }.joinToString(" · ")
+        }.ifEmpty { listOf("Zatím bez měření") }.joinToString(" · ")
         // No invented score: the Body ring shows the latest real weight (number only, unit follows the unit setting).
         val bodyDisplayValue: String? = wKg?.takeIf { it.isFinite() && it > 0 }
             ?.let { fmt.weight(it, 1).substringBefore(' ') }
@@ -436,11 +436,11 @@ object OuraScoreCalculator {
                 } ?: ""
                 "$datePart$diffPart."
             }
-            hasBodyData -> "Naměřená data složení těla z váhy Withings."
+            hasBodyData -> "Naměřená data složení těla."
             else -> "Zatím nejsou naměřená data hmotnosti, tuku ani cév."
         }
         val bodyNarrative = if (afibDetected) {
-            "Poslední záznam EKG přístroj Withings označil jako možnou fibrilaci síní (AFib). Aplikace záznam nehodnotí a nejde o lékařskou diagnózu; výsledek proberte s lékařem. $baseBodyNarrative"
+            "Poslední záznam EKG přístroj označil jako možnou fibrilaci síní (AFib). Aplikace záznam nehodnotí a nejde o lékařskou diagnózu; výsledek proberte s lékařem. $baseBodyNarrative"
         } else {
             baseBodyNarrative
         }
@@ -497,6 +497,7 @@ fun OuraHorizonHeroCard(
     selectedPillar: OuraPillar,
     onSelectPillar: (OuraPillar) -> Unit,
     onOpenMetric: (MetricType) -> Unit,
+    sources: List<String>,
     modifier: Modifier = Modifier
 ) {
     val currentPillarState = pillarStates[selectedPillar] ?: return
@@ -775,10 +776,8 @@ fun OuraHorizonHeroCard(
                             color = Color(0xFFE2E8F0)
                         )
                     }
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        ProviderBadgeMini(label = "Garmin", color = Color(0xFF38BDF8))
-                        Spacer(Modifier.width(5.dp))
-                        ProviderBadgeMini(label = "Withings", color = Color(0xFF2DD4BF))
+                    Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
+                        sources.forEach { ProviderBadgeMini(label = it, color = if (it == "Garmin") Color(0xFF38BDF8) else Color(0xFF2DD4BF)) }
                     }
                 }
 

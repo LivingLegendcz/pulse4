@@ -32,7 +32,6 @@ import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.Straighten
 import androidx.compose.material.icons.outlined.Sync
-import androidx.compose.material.icons.outlined.Watch
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -50,8 +49,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -68,6 +65,7 @@ import app.pulse4.domain.runCatchingCancellable
 import app.pulse4.ui.SettingsGroup
 import app.pulse4.ui.SettingsPage
 import app.pulse4.ui.SettingsSearch
+import app.pulse4.ui.SourceHealth
 import app.pulse4.ui.UnitSystem
 
 /** Texty a ikona stránky; [find] jsou názvy jejích voleb pro hledání, oddělené svislou čarou. */
@@ -77,9 +75,9 @@ internal class PageTexts(@StringRes val title: Int, @StringRes val body: Int, @S
 internal fun SettingsPage.texts(): PageTexts? = when (this) {
     SettingsPage.OVERVIEW -> null
     SettingsPage.GARMIN -> PageTexts(R.string.settings_garmin_title, R.string.settings_garmin_body, R.string.settings_garmin_find, Icons.Outlined.CloudDownload)
-    SettingsPage.WATCH -> PageTexts(R.string.settings_watch_title, R.string.settings_watch_body, R.string.settings_watch_find, Icons.Outlined.Watch)
-    SettingsPage.WITHINGS -> PageTexts(R.string.settings_withings_title, R.string.settings_withings_body, R.string.settings_withings_find, Icons.Outlined.MonitorWeight)
+    SettingsPage.WITHINGS -> PageTexts(R.string.settings_withings_title, R.string.settings_withings_body, R.string.settings_withings_find, Icons.Outlined.CloudDownload)
     SettingsPage.HEALTH_CONNECT -> PageTexts(R.string.settings_health_connect_title, R.string.settings_health_connect_body, R.string.settings_health_connect_find, Icons.Outlined.FavoriteBorder)
+    SettingsPage.WEIGHT -> PageTexts(R.string.settings_weight_title, R.string.settings_weight_body, R.string.settings_weight_find, Icons.Outlined.MonitorWeight)
     SettingsPage.SHARING -> PageTexts(R.string.settings_sharing_title, R.string.settings_sharing_body, R.string.settings_sharing_find, Icons.Outlined.Share)
     SettingsPage.CONNECTION -> PageTexts(R.string.settings_connection_title, R.string.settings_connection_body, R.string.settings_connection_find, Icons.Outlined.Lan)
     SettingsPage.FAMILY -> PageTexts(R.string.settings_family_title, R.string.settings_family_body, R.string.settings_family_find, Icons.Outlined.FamilyRestroom)
@@ -113,13 +111,7 @@ internal fun SettingsOverview(
             SearchResults(query, diagnosticsShown, onOpen)
         } else {
             SettingsGroup.entries.forEach { group ->
-                Text(
-                    stringResource(group.title()),
-                    Modifier.padding(start = 4.dp, top = 10.dp).semantics { heading() },
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.Bold,
-                    color = SettingsAccent,
-                )
+                SettingsSection(stringResource(group.title()))
                 val pages = SettingsPage.of(group, diagnosticsShown)
                 RowsCard {
                     pages.forEachIndexed { i, page ->
@@ -250,11 +242,11 @@ private fun pageStatuses(sl: ServiceLocator): Map<SettingsPage, PageStatus> {
     return buildMap {
         facts?.let { f ->
             val garmin = garminHealth(f.garminConnected, areas)
-            put(SettingsPage.GARMIN, PageStatus(garmin.text(garminLastSuccess(areas)), garmin.color()))
+            val account = PageStatus(garmin.text(garminLastSuccess(areas)), garmin.color())
+            put(SettingsPage.GARMIN, garminStatus(account, garmin != SourceHealth.OFF, f.watch, f.watchListening))
             val row = areas.firstOrNull { it.area == WITHINGS_AREA }
             val scale = withingsHealth(withings, f.withingsSession, row)
             put(SettingsPage.WITHINGS, PageStatus(scale.text(row?.lastSuccessMs), scale.color()))
-            put(SettingsPage.WATCH, watchStatus(f.watch, f.watchListening))
             put(SettingsPage.HEALTH_CONNECT, if (f.healthConnect) PageStatus(stringResource(R.string.settings_on), SettingsGood) else PageStatus(stringResource(R.string.settings_off)))
             put(SettingsPage.HIDDEN_PLACES, PageStatus(if (f.hiddenPlaces == 0) stringResource(R.string.settings_places_none) else stringResource(R.string.settings_places_some, f.hiddenPlaces)))
             if (f.name.isNotBlank()) put(SettingsPage.PROFILE, PageStatus(f.name))
@@ -270,11 +262,12 @@ private fun pageStatuses(sl: ServiceLocator): Map<SettingsPage, PageStatus> {
     }
 }
 
+/** Účet a hodinky na jednom řádku: název hodinek se ukáže, až když je uživatel vybral. */
 @Composable
-private fun watchStatus(name: String?, listening: Boolean): PageStatus = when {
-    name == null -> PageStatus(stringResource(R.string.settings_watch_off))
-    listening -> PageStatus(stringResource(R.string.settings_watch_on, name), SettingsGood)
-    else -> PageStatus(stringResource(R.string.settings_watch_idle, name))
+private fun garminStatus(account: PageStatus, hasAccount: Boolean, watch: String?, listening: Boolean): PageStatus {
+    if (watch == null) return account
+    val line = stringResource(if (listening) R.string.settings_watch_on else R.string.settings_watch_idle, watch)
+    return if (hasAccount) PageStatus("${account.text}\n$line", account.color) else PageStatus(line, if (listening) SettingsGood else SettingsMuted)
 }
 
 @Composable

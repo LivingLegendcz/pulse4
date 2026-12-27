@@ -408,7 +408,7 @@ internal fun ChildGateScreen(sl: ServiceLocator) {
         Spacer(Modifier.height(10.dp))
         Text(
             "Aplikace je zamčená, protože je určena pro dítě do 18 let. Dokud rodič nebo zákonný zástupce nepotvrdí propojení, " +
-                "nelze přihlásit Garmin ani Withings, zobrazit metriky ani vytvářet kruhy a sdílení. " +
+                "nelze připojit zdroje dat, zobrazit metriky ani vytvářet kruhy a sdílení. " +
                 "Spárujte zařízení rodiče, pošlete mu žádost a počkejte na jeho potvrzení.",
             style = MaterialTheme.typography.bodyMedium,
             color = Soft,

@@ -273,14 +273,21 @@ class OutboxManager(
         reasonPrefix: String? = null,
     ): Int = synchronized(this) {
         var count = 0
-        store.all().filter {
+        val all = store.all()
+        all.filter {
             it.state == DeliveryState.FAILED_PERMANENT &&
                 (recipient == null || it.recipient == recipient) &&
                 (reasonPrefix == null || it.lastError?.startsWith(reasonPrefix) == true)
         }.forEach {
             inFlightLocalFastTrackUntil.remove(it.eventId)
-            store.update(it.copy(state = DeliveryState.QUEUED, nextAttemptAtMs = 0L, lastError = null))
-            count++
+            // Mezitím vznikla novější verze nebo odebrání téhož objektu (ať už odešla, nebo ne): starý obsah se
+            // nevrací, platí jen ten novější. Stejné pravidlo jako u [requeueRejectedByPeer].
+            if (all.any { other -> other.eventId != it.eventId && outdates(other, it) }) {
+                store.update(it.copy(state = DeliveryState.SUPERSEDED, lastError = null))
+            } else {
+                store.update(it.copy(state = DeliveryState.QUEUED, nextAttemptAtMs = 0L, lastError = null))
+                count++
+            }
         }
         count
     }

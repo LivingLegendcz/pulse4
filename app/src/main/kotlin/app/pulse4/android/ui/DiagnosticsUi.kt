@@ -53,7 +53,7 @@ internal object DiagnosticsTexts {
         "vašeho hlášení a smaže je do 30 dnů od přijetí. Posílejte ho jen vývojáři, kterému důvěřujete."
     const val RAW_FIT = "Surové FIT soubory z hodinek: zdravotní údaje a GPS trasy; přiložte, jen když o ně vývojář požádá"
     const val RECORD_BLE = "Zaznamenávat Bluetooth provoz s hodinkami"
-    const val RECORD_APP = "Zaznamenávat log aplikace (e-maily, tokeny a hesla se maskují)"
+    const val RECORD_APP = "Zaznamenávat log aplikace: průběh importů a doručování (e-maily, tokeny a hesla se maskují)"
 
     fun kb(bytes: Long): String = if (bytes < 1024 * 1024) "${bytes / 1024} kB" else "%.1f MB".format(bytes / 1024.0 / 1024.0)
 }

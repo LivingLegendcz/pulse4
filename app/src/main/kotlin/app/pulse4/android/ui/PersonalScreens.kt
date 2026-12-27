@@ -7829,7 +7829,7 @@ fun ActivityDetailScreen(sl: ServiceLocator, id: String, onBack: () -> Unit = {}
     val loaded by io(id to units) {
         try {
             val res = loadUnifiedActivity(sl, id)
-            PLog.i("Pulse4") { "ActivityDetailScreen: loaded $id -> title=${res?.title}, pts=${res?.track?.size}" }
+            PLog.i("Pulse4") { "ActivityDetailScreen: loaded $id, pts=${res?.track?.size}" }
             res
         } catch (e: Throwable) {
             PLog.e("Pulse4", e) { "ActivityDetailScreen: error loading $id" }

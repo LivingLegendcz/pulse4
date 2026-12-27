@@ -93,7 +93,7 @@
     <string name="play_diag_consent_contents">The bundle will contain:</string>
     <string name="play_diag_consent_ble">• Bluetooth traffic recordings with the watch (decrypted; they include transferred health data)</string>
     <string name="play_diag_consent_fit">• raw FIT files from the watch: heart rate, sleep, HRV and activities including GPS tracks</string>
-    <string name="play_diag_consent_log">• the app log (e-mails, tokens and passwords are masked)</string>
+    <string name="play_diag_consent_log">• the app log: progress of imports and deliveries with times (e-mails, tokens and passwords are masked, contact addresses shortened)</string>
     <string name="play_diag_consent_device">• details of the app, the phone and the watch</string>
     <string name="play_diag_consent_nothing">Nothing is selected.</string>
     <string name="play_diag_consent_controller">The bundle stays on the phone until you save or send it yourself. If you send it to the developer, the developer becomes the controller of this data: it is used only to resolve your report, is not passed to anyone, and is deleted no later than 30 days after receipt. You can ask for earlier deletion at any time through the contact in the privacy policy; that also withdraws your consent.</string>

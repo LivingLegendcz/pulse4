@@ -242,6 +242,7 @@ private fun wipeLocalData(ctx: Context, sl: ServiceLocator, erasure: DataErasure
         // Připravená záloha je kopie mazaných dat: karta zálohy ji přestane nabízet a soubor zmizí s pracovní složkou.
         sl.backupController.discard()
         sl.settings.flushPendingWrites()
+        DataErasure.signOutSources(sl)
         DataErasure.wipeHealthData(sl.db, DataErasure.healthDataDirs(ctx.noBackupFilesDir, ctx.cacheDir))
         sl.settings.reloadFromDb()
         erasure.forget()

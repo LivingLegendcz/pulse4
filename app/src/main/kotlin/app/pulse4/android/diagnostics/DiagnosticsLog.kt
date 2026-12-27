@@ -9,7 +9,9 @@ import java.util.concurrent.Executors
 
 /**
  * Volitelný log aplikace do souboru pro diagnostiku. Zapisuje jen to, co už prošlo [PLog] (v release buildu
- * redigované, bez ladicích zpráv). Vypnuto je výchozí stav; zapíná ho uživatel v Nastavení → Diagnostika.
+ * redigované). Zapnutý log zachytí i informační a ladicí zprávy, tedy průběh importů a doručování s časy; adresy
+ * kontaktů v něm zůstávají jen jako prvních [ADDRESS_KEEP] znaků. Vypnuto je výchozí stav; zapíná ho uživatel
+ * v Nastavení → Diagnostika.
  * Soubor se točí po [MAX_BYTES], drží se aktuální a jeden předchozí. Zapisuje se mimo volající vlákno.
  */
 object DiagnosticsLog {
@@ -72,10 +74,15 @@ object DiagnosticsLog {
     )
     private val LONG_OPAQUE = Regex("\\b[A-Za-z0-9_\\-+/]{40,}={0,2}")
 
-    /** Best-effort scrubbing of e-mails, bearer tokens, secret key=value pairs and long opaque strings. */
+    /** Adresa kontaktu nebo uzlu v síti (16 bajtů šestnáctkově) a jiné stejně dlouhé identifikátory. */
+    private val HEX_ADDRESS = Regex("(?<![0-9A-Fa-f])[0-9A-Fa-f]{32}(?![0-9A-Fa-f])")
+    private const val ADDRESS_KEEP = 6
+
+    /** Best-effort scrubbing of e-mails, bearer tokens, secret key=value pairs, long opaque strings and peer addresses. */
     internal fun redact(message: String): String = message
         .replace(EMAIL, "<email>")
         .replace(BEARER) { "${it.groupValues[1]} <redacted>" }
         .replace(SECRET_KV) { "${it.groupValues[1]}${it.groupValues[2]}${it.groupValues[3]}<redacted>" }
         .replace(LONG_OPAQUE, "<redacted>")
+        .replace(HEX_ADDRESS) { it.value.take(ADDRESS_KEEP) + "…" }
 }

@@ -111,6 +111,9 @@ interface ReceiverStore {
 
     /** How many objects of [objectType] from [author] are held; the same as [objectIds] counted, faster where it can be. */
     fun objectCount(author: String, objectType: String): Int = objectIds(author, objectType).size
+
+    /** Kolik záznamů o odebraných objektech typu [objectType] od [author] držíme; úložiště bez evidence vrací 0. */
+    fun removedCount(author: String, objectType: String): Int = 0
     fun group(groupId: String): Group?
     fun putGroup(group: Group)
 
@@ -422,6 +425,13 @@ object BuiltInHandlers {
         }
         val cur = store.objectVersion(env.author, env.objectType, env.objectId)
         if (cur != null && env.objectVersion < cur) return@KindHandler HandlerResult.Stale
+        // Odebrání objektu, který tu nikdy nebyl, se musí zapamatovat (starší upsert může dorazit až po něm), ale
+        // jen ve stejných mezích, jaké mají objekty samy: den musí být skutečný den a záznamů je omezený počet.
+        if (cur == null) {
+            if (env.objectType == "daily" && !plausibleDay(env.objectId)) return@KindHandler HandlerResult.Rejected(RejectReason.INVALID_PAYLOAD)
+            val bound = if (env.objectType == "daily") MAX_DAILY_OBJECTS else MAX_OTHER_OBJECTS
+            if (store.removedCount(env.author, env.objectType) >= bound) return@KindHandler HandlerResult.Rejected(RejectReason.NOT_PERMITTED)
+        }
         store.removeObject(env.author, env.objectType, env.objectId, env.objectVersion)
         HandlerResult.Applied
     }

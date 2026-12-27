@@ -4148,17 +4148,22 @@ fun LazyMetricHistoryListCard(
 
                                     val bandDotColor = metricDotColor(type, obs.value, statusBand, cfg.color)
 
-                                    Row(
+                                    ContentWithActions(
                                         Modifier
                                             .fillMaxWidth()
                                             .padding(horizontal = 12.dp, vertical = 10.dp),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
+                                        actions = {
+                                            Text(
+                                                text = displayValue,
+                                                style = MaterialTheme.typography.bodyMedium.copy(
+                                                    fontFamily = app.pulse4.android.ui.theme.JetBrainsMonoFamily
+                                                ),
+                                                fontWeight = FontWeight.ExtraBold,
+                                                color = if (counted) cfg.color else MutedText
+                                            )
+                                        },
                                     ) {
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            modifier = Modifier.weight(1f)
-                                        ) {
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
                                             Box(
                                                 modifier = Modifier
                                                     .size(7.dp)
@@ -4197,15 +4202,6 @@ fun LazyMetricHistoryListCard(
                                                 }
                                             }
                                         }
-
-                                        Text(
-                                            text = displayValue,
-                                            style = MaterialTheme.typography.bodyMedium.copy(
-                                                fontFamily = app.pulse4.android.ui.theme.JetBrainsMonoFamily
-                                            ),
-                                            fontWeight = FontWeight.ExtraBold,
-                                            color = if (counted) cfg.color else MutedText
-                                        )
                                     }
                                 }
                             }

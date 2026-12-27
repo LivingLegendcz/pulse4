@@ -58,6 +58,7 @@ data class OutboxItem(
 }
 
 /** Autoritativní outbox žije v šifrované databázi telefonu; v testech stačí paměťová implementace. */
+@Suppress("TooManyFunctions") // cílené dotazy, aby databáze nečetla celou frontu
 interface OutboxStore {
     fun insert(item: OutboxItem)
     fun update(item: OutboxItem)

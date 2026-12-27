@@ -132,10 +132,13 @@ Když je mapa zapnutá, mapová knihovna stahuje dlaždice přes internet, až k
 |---|---|
 | Bez mapového podkladu (offline plátno, výchozí v telefonu nastaveném pro dítě) | Žádný. Trasa se kreslí bez jakéhokoli síťového požadavku |
 | OpenStreetMap (**výchozí pro dospělé**) | servery dlaždic OpenStreetMap (`tile.openstreetmap.org`) |
+| OpenFreeMap | OpenFreeMap (`tiles.openfreemap.org`). Jen pro trasy, jejichž okolí nemáte uložené v telefonu, a při stahování okolí do telefonu |
 | OpenTopoMap | OpenTopoMap (`*.tile.opentopomap.org`) |
 | CyclOSM | CyclOSM (`*.tile-cyclosm.openstreetmap.fr`) |
 | Satelit (Esri, jen s vaším vlastním klíčem) | Esri (`ibasemaps-api.arcgis.com`). S každou dlaždicí dostane i váš klíč. Klíč je v telefonu uložený šifrovaně a do záloh se neukládá |
 | Vlastní zdroj | Server, jehož adresu zadáte (styl MapLibre nebo adresa dlaždic). Je-li pole prázdné, trasa se kreslí bez mapy |
+
+**Mapa uložená v telefonu.** U podkladu OpenFreeMap můžete klepnutím pod mapou stáhnout okolí trasy do telefonu. Aplikace vždy žádá o celý čtverec pevné sítě (v Česku asi 50 × 50 km), takže server při stažení vidí vaši IP adresu a tento čtverec, ne kudy v něm trasa vede. Trasy, které celé leží v uložených oblastech, se pak kreslí jen ze souborů v telefonu a žádný mapový server se nekontaktuje. Uložené mapy nejsou v zálohách, smažete je v nastavení a mažou se i se všemi vašimi daty.
 
 Název mapového zdroje a jeho autorská doložka se zobrazují přímo v každé mapě. Každý poskytovatel má vlastní zásady ochrany soukromí. Starší verze nabízely podklady Esri a CARTO bez klíče; byly odstraněny a telefon, který měl některý z nich zvolený, používá výchozí podklad, dokud si nevyberete znovu.
 

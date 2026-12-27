@@ -8466,6 +8466,7 @@ fun ActivityDetailScreen(sl: ServiceLocator, id: String, onBack: () -> Unit = {}
                             }
                         }
                         MapSourceNotice(sl, Modifier.padding(top = 10.dp))
+                        OfflineMapCard(sl, pts, Modifier.padding(top = 10.dp))
 
                         Spacer(Modifier.height(8.dp))
                         Row(
@@ -10352,6 +10353,7 @@ fun ActivityCompareScreen(
                         MultiRouteCanvas(routes = multiRoutes.map { (col, _, pts) -> col to pts })
                     }
                     MapSourceNotice(sl, Modifier.padding(top = 10.dp))
+                    OfflineMapCard(sl, remember(multiRoutes) { multiRoutes.flatMap { it.third.filterNotNull() } }, Modifier.padding(top = 10.dp))
                 }
             }
         }

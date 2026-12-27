@@ -109,7 +109,8 @@ fun MapLibreRoute(
     cursorCoord: Pair<Double, Double>? = null,
     highlightSegment: List<Pair<Double, Double>> = emptyList(),
 ) {
-    val styleBuilder = remember(provider, customStyleUrl) { buildStyleBuilder(provider, customStyleUrl) }
+    val mapStyle = rememberRouteMapStyle(provider, customStyleUrl, route)
+    val styleBuilder = mapStyle?.builder
     if (styleBuilder == null) {
         // Bez použitelného zdroje se nic nestahuje: trasa na plátně místo prázdného rámečku.
         RouteCanvas(route, modifier)
@@ -124,7 +125,7 @@ fun MapLibreRoute(
     MapViewLifecycle(lifecycle, mapView)
 
     val routeGeoJson = remember(route) { if (route.size >= 2) routeLine(route) else null }
-    val lastStyleKey = remember { mutableStateOf<Pair<MapProvider, String?>?>(null) }
+    val lastStyle = remember { mutableStateOf<Style.Builder?>(null) }
     val lastRouteGeoJson = remember { mutableStateOf<FeatureCollection?>(null) }
 
     Box(modifier = modifier.fillMaxWidth().height(290.dp).clip(RoundedCornerShape(16.dp))) {
@@ -136,9 +137,8 @@ fun MapLibreRoute(
                 map.applyAttributionControl(provider, customStyleUrl, attributionMarginPx)
 
                 val style = map.style
-                val styleKey = provider to customStyleUrl
-                if (style == null || !style.isFullyLoaded || lastStyleKey.value != styleKey) {
-                    lastStyleKey.value = styleKey
+                if (style == null || !style.isFullyLoaded || lastStyle.value !== styleBuilder) {
+                    lastStyle.value = styleBuilder
                     lastRouteGeoJson.value = routeGeoJson
                     styleAttributions.value = emptyList()
                     map.setStyle(styleBuilder) { loadedStyle ->
@@ -164,7 +164,7 @@ fun MapLibreRoute(
             }
         }
 
-        MapOfflineLabel(Modifier.align(Alignment.TopCenter))
+        if (!mapStyle.stored) MapOfflineLabel(Modifier.align(Alignment.TopCenter))
 
         // Dole vlevo plovoucí minilegenda, vpravo atribuce podkladu. Atribuci kreslí mapa
         // sama, aby ji žádný volající nemohl vynechat; řádek zaručí, že ji legenda nepřekryje.
@@ -367,7 +367,8 @@ fun MapLibreMultiRoute(
     focusedRouteIndex: Int? = null,
     modifier: Modifier = Modifier,
 ) {
-    val styleBuilder = remember(provider, customStyleUrl) { buildStyleBuilder(provider, customStyleUrl) }
+    val mapStyle = rememberRouteMapStyle(provider, customStyleUrl, remember(routes) { routes.flatMap { it.points } })
+    val styleBuilder = mapStyle?.builder
     if (styleBuilder == null) {
         // Bez použitelného zdroje se nic nestahuje: trasy na plátně místo prázdného rámečku.
         MultiRouteCanvas(routes.map { routeColor(it.hexColor) to it.points }, focusedRouteIndex, modifier)
@@ -521,7 +522,7 @@ fun MapLibreMultiRoute(
                 }
             }
         }
-        MapOfflineLabel(Modifier.align(Alignment.TopCenter))
+        if (!mapStyle.stored) MapOfflineLabel(Modifier.align(Alignment.TopCenter))
         // Atribuci podkladu kreslí mapa sama, aby ji žádný volající nemohl vynechat.
         MapAttributionLabel(provider, customStyleUrl, styleAttributions.value, Modifier.align(Alignment.BottomEnd))
     }

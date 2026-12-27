@@ -132,10 +132,13 @@ While a map is on, the map library downloads map tiles over the internet when yo
 |---|---|
 | No map background (offline canvas, the default on a phone set up for a child) | None. The route is drawn without any network request |
 | OpenStreetMap (**the default for adults**) | OpenStreetMap tile servers (`tile.openstreetmap.org`) |
+| OpenFreeMap | OpenFreeMap (`tiles.openfreemap.org`). Only for routes whose area is not stored on the phone, and while you download an area to the phone |
 | OpenTopoMap | OpenTopoMap (`*.tile.opentopomap.org`) |
 | CyclOSM | CyclOSM (`*.tile-cyclosm.openstreetmap.fr`) |
 | Satellite (Esri, only with your own key) | Esri (`ibasemaps-api.arcgis.com`). Esri also receives your API key with every tile. The key is stored encrypted on the phone and is not part of backups |
 | Custom source | The server whose address you enter (a MapLibre style or a tile address). If the field is empty, the route is drawn without a map |
+
+**Map stored on the phone.** With the OpenFreeMap background you can tap under the map to download the area around a route to the phone. The app always asks for a whole square of a fixed grid (about 50 × 50 km in central Europe), so during the download the server sees your IP address and this square, not where the route leads inside it. Routes that lie entirely in stored areas are then drawn only from files on the phone and no map server is contacted. Stored maps are not part of backups, can be deleted in settings and are deleted together with all your data.
 
 The name of the map source and its copyright notice are shown inside every map. Each provider has its own privacy policy. Earlier versions offered Esri and CARTO backgrounds without a key; they were removed, and a phone that had one of them selected uses the default until you choose again.
 

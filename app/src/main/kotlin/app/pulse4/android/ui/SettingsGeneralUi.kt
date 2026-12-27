@@ -112,6 +112,7 @@ internal fun DisplaySettings(sl: ServiceLocator) {
             if (currentMapProvider == MapProvider.CUSTOM_URL) CustomMapSourceEditor(sl) { feedback = it }
             Text(stringResource(R.string.ui_zvolte_mapovy_podklad_pro_vykreslovani_gps), style = MaterialTheme.typography.labelSmall, color = SettingsMuted)
         }
+        OfflineMapSettings(sl)
         EsriKeyCard(sl) { feedback = it }
         // Výsledek akce dole ve Snackbaru, ne v kartě mimo dohled (bod 38).
         SettingsNotice(feedback) { feedback = null }

@@ -4,6 +4,8 @@ import app.pulse4.domain.runCatchingCancellable
 import android.content.Context
 import app.pulse4.android.data.*
 import app.pulse4.ui.SyncProvider
+import app.pulse4.android.map.OfflineMaps
+import app.pulse4.android.net.MapHttp
 import app.pulse4.android.net.OkHttpGateway
 import app.pulse4.android.net.readBytesBounded
 import app.pulse4.android.net.readStringBounded
@@ -129,6 +131,9 @@ class ServiceLocator internal constructor(
         }
     }
     val secrets by lazy { SecretStore(context, vault) }
+
+    /** Mapy uložené v telefonu; stahují se stejným klientem jako mapa, takže v požadavku je jen jméno a verze aplikace. */
+    val offlineMaps by lazy { OfflineMaps(OfflineMaps.dir(context.noBackupFilesDir)) { MapHttp.client(secrets) } }
 
     /** G-V04: velké soubory (FIT, záznamy BLE) šifruje klíč v paměti; Keystore jen pečetí tento klíč. */
     val sealedFiles by lazy { app.pulse4.android.security.SealedFiles(context.noBackupFilesDir, vault) }

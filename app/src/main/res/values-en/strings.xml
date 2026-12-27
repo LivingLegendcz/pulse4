@@ -132,7 +132,7 @@
     <string name="ui_laktatovy_prah">Lactate threshold</string>
     <string name="ui_licence_a_treti_strany">Licenses and third parties</string>
     <string name="ui_maplibre_native_android_bsd_2_clause">• MapLibre Native Android — BSD 2-Clause License</string>
-    <string name="ui_mapove_dlazdice_openstreetmap_contributors_cyclosm_opentopomap">• Map tiles (unless you choose no map): © OpenStreetMap contributors, CyclOSM (OpenStreetMap France), OpenTopoMap (SRTM, CC-BY-SA).</string>
+    <string name="ui_mapove_dlazdice_openstreetmap_contributors_cyclosm_opentopomap">• Map tiles (unless you choose no map): © OpenStreetMap contributors, OpenFreeMap © OpenMapTiles (Bright and Dark styles, Noto Sans font), CyclOSM (OpenStreetMap France), OpenTopoMap (SRTM, CC-BY-SA).</string>
     <string name="ui_mate_vice_samostatnych_primych_opravneni_s">You have several direct shares with different recipients, data or sources. The app does not merge them, so that nobody sees more than they should by mistake. Edit them one by one in the Sharing overview.</string>
     <string name="ui_maximalni">MAXIMUM</string>
     <string name="ui_mechanicky_vykon_garmin_power_metrics">POWER IN WATTS · GARMIN</string>

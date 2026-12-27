@@ -89,7 +89,7 @@
     <string name="settings_profile_find">Moje jméno|Časové pásmo|Maximální tep a tepové zóny</string>
     <string name="settings_display_title">Jednotky, grafy a mapy</string>
     <string name="settings_display_body">Kilometry nebo míle, vzhled grafů a mapa</string>
-    <string name="settings_display_find">Kilometry nebo míle|Kilogramy nebo libry|Všechny karty na Dnes|Puntíky měření v grafech|Mapa pod trasou aktivity|Satelitní mapa Esri</string>
+    <string name="settings_display_find">Kilometry nebo míle|Kilogramy nebo libry|Všechny karty na Dnes|Puntíky měření v grafech|Mapa pod trasou aktivity|Satelitní mapa Esri|Mapy uložené v telefonu</string>
     <string name="settings_background_title">Práce na pozadí</string>
     <string name="settings_background_body">Doručování při zavřené aplikaci a baterie</string>
     <string name="settings_background_find">Živé doručování|Spotřeba baterie|Uspávání nepoužívané aplikace|Povolit oznámení</string>

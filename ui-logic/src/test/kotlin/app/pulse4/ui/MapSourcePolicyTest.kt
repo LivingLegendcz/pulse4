@@ -92,7 +92,7 @@ class MapSourcePolicyTest {
         assertFalse(MapProvider.CUSTOM_URL in MapProvider.quickChoices(MapProvider.OSM_STANDARD, minor = false, esriReady = true))
         assertTrue(MapProvider.CUSTOM_URL in MapProvider.quickChoices(MapProvider.CUSTOM_URL, minor = false, esriReady = false))
         assertEquals(
-            listOf(MapProvider.OFFLINE_CANVAS, MapProvider.OSM_STANDARD, MapProvider.OPENTOPOMAP, MapProvider.CYCLOSM),
+            listOf(MapProvider.OFFLINE_CANVAS, MapProvider.OSM_STANDARD, MapProvider.OPENFREEMAP, MapProvider.OPENTOPOMAP, MapProvider.CYCLOSM),
             MapProvider.quickChoices(MapProvider.OFFLINE_CANVAS, minor = false, esriReady = false),
         )
     }

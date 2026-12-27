@@ -42,6 +42,16 @@ enum class MapProvider(
         attributionUrl = "https://www.openstreetmap.org/copyright",
         tileUrls = listOf("https://tile.openstreetmap.org/{z}/{x}/{y}.png"),
     ),
+
+    /** Styl skládá [OpenFreeMap]; jako jediný zdroj dovoluje uložit celou oblast do telefonu. */
+    OPENFREEMAP(
+        storedName = "OPENFREEMAP",
+        title = "OpenFreeMap",
+        shortLabel = "OpenFreeMap",
+        subtitle = "Otevřená mapa ulic a cest; okolí trasy jde uložit do telefonu a pak se při prohlížení nic neposílá",
+        attribution = "OpenFreeMap © OpenMapTiles, © OpenStreetMap contributors",
+        attributionUrl = "https://www.openstreetmap.org/copyright",
+    ),
     OPENTOPOMAP(
         storedName = "OPENTOPOMAP",
         title = "OpenTopoMap (Turistická & vrstevnice)",

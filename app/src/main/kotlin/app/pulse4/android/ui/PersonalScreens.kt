@@ -1400,14 +1400,56 @@ fun TodayScreen(
         // 4. Hlavička sekce biometrických karet
         item(key = "today_cards_header") {
             Spacer(Modifier.height(16.dp))
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = 4.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+            ContentWithActions(
+                Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                actions = {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(Color(0xFF101A28))
+                                .clickable {
+                                    bgWindowDays = when (bgWindowDays) {
+                                        7 -> 14
+                                        14 -> 30
+                                        30 -> 90
+                                        else -> 7
+                                    }
+                                }
+                                .padding(horizontal = 9.dp, vertical = 5.dp)
+                        ) {
+                            Text(
+                                "Graf ${bgWindowDays}d ↻",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = Color(0xFF94A3B8)
+                            )
+                        }
+
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(if (showAllWidgets) selectedPillar.primaryColor.copy(alpha = 0.20f) else Color(0xFF101A28))
+                                .clickable {
+                                    val next = !showAllWidgets
+                                    scope.launch(Dispatchers.IO) { sl.settings.showAllTodayWidgets = next }
+                                }
+                                .padding(horizontal = 10.dp, vertical = 5.dp)
+                        ) {
+                            Text(
+                                if (showAllWidgets) "Jen tato oblast (${pillarVisibleKeys.size})" else "Vše (${allVisibleKeys.size})",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = if (showAllWidgets) selectedPillar.primaryColor else Color(0xFF38BDF8)
+                            )
+                        }
+                    }
+                },
             ) {
-                Column(Modifier.weight(1f).padding(end = 8.dp)) {
+                Column {
                     Text(
                         if (showAllWidgets) "VŠECHNY KARTY"
                         else "OBLAST: ${selectedPillar.title.uppercase()}",
@@ -1425,55 +1467,8 @@ fun TodayScreen(
                         else "Klepnutím otevřete detail",
                         style = MaterialTheme.typography.labelSmall,
                         color = Color(0xFF94A3B8),
-                        fontSize = 10.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        fontSize = 10.sp
                     )
-                }
-
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(Color(0xFF101A28))
-                            .clickable {
-                                bgWindowDays = when (bgWindowDays) {
-                                    7 -> 14
-                                    14 -> 30
-                                    30 -> 90
-                                    else -> 7
-                                }
-                            }
-                            .padding(horizontal = 9.dp, vertical = 5.dp)
-                    ) {
-                        Text(
-                            "Graf ${bgWindowDays}d ↻",
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.SemiBold,
-                            color = Color(0xFF94A3B8)
-                        )
-                    }
-
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(if (showAllWidgets) selectedPillar.primaryColor.copy(alpha = 0.20f) else Color(0xFF101A28))
-                            .clickable {
-                                val next = !showAllWidgets
-                                scope.launch(Dispatchers.IO) { sl.settings.showAllTodayWidgets = next }
-                            }
-                            .padding(horizontal = 10.dp, vertical = 5.dp)
-                    ) {
-                        Text(
-                            if (showAllWidgets) "Jen tato oblast (${pillarVisibleKeys.size})" else "Vše (${allVisibleKeys.size})",
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = if (showAllWidgets) selectedPillar.primaryColor else Color(0xFF38BDF8)
-                        )
-                    }
                 }
             }
             Spacer(Modifier.height(6.dp))
@@ -2041,22 +2036,7 @@ fun BodyCompositionStackedBar(
                 }
 
                 // Přepínač jednotek: Kilogramy (kg) vs Procenta (%)
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(
-                        selected = unitMode == BodyUnitMode.KG,
-                        onClick = { onUnitModeChange(BodyUnitMode.KG) },
-                        leadingIcon = { Icon(PulseIcons.UnitPhysical, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                        label = { Text("V kilogramech (${fmt.weightUnit()})", fontWeight = FontWeight.Bold, maxLines = 1) },
-                        modifier = Modifier.weight(1f)
-                    )
-                    FilterChip(
-                        selected = unitMode == BodyUnitMode.PERCENT,
-                        onClick = { onUnitModeChange(BodyUnitMode.PERCENT) },
-                        leadingIcon = { Icon(PulseIcons.UnitPercent, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                        label = { Text(stringResource(R.string.ui_v_procentech), fontWeight = FontWeight.Bold, maxLines = 1) },
-                        modifier = Modifier.weight(1f)
-                    )
-                }
+                BodyUnitChips(unitMode, fmt.weightUnit(), onChange = onUnitModeChange)
 
                 // Skládaný pruh složení těla (jen naměřené složky)
                 if (sumKg > 0.0) {
@@ -2391,22 +2371,7 @@ fun SegmentalBodyCompositionSection(
             )
 
             // Přepínač jednotky: Kilogramy (kg) vs Procenta (%)
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        FilterChip(
-            selected = activeUnitMode == BodyUnitMode.KG,
-            onClick = { setUnitMode(BodyUnitMode.KG) },
-            leadingIcon = { Icon(PulseIcons.UnitPhysical, contentDescription = null, modifier = Modifier.size(16.dp)) },
-            label = { Text("V kilogramech (${fmt.weightUnit()})", maxLines = 1) },
-            modifier = Modifier.weight(1f)
-        )
-        FilterChip(
-            selected = activeUnitMode == BodyUnitMode.PERCENT,
-            onClick = { setUnitMode(BodyUnitMode.PERCENT) },
-            leadingIcon = { Icon(PulseIcons.UnitPercent, contentDescription = null, modifier = Modifier.size(16.dp)) },
-            label = { Text(stringResource(R.string.ui_v_procentech), maxLines = 1) },
-            modifier = Modifier.weight(1f)
-        )
-            }
+            BodyUnitChips(activeUnitMode, fmt.weightUnit()) { setUnitMode(it) }
 
             // Hlavička tabulky
             Row(
@@ -2888,25 +2853,7 @@ fun DedicatedMetricDetailScreen(
         var bodyUnitMode by rememberSaveable { mutableStateOf(BodyUnitMode.KG) }
         if (isConvertibleBodyCompMetric(type)) {
             Spacer(Modifier.height(6.dp))
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                FilterChip(
-                    selected = bodyUnitMode == BodyUnitMode.KG,
-                    onClick = { bodyUnitMode = BodyUnitMode.KG },
-                    leadingIcon = { Icon(PulseIcons.UnitPhysical, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                    label = { Text("V kilogramech (${fmt.weightUnit()})", maxLines = 1) },
-                    modifier = Modifier.weight(1f)
-                )
-                FilterChip(
-                    selected = bodyUnitMode == BodyUnitMode.PERCENT,
-                    onClick = { bodyUnitMode = BodyUnitMode.PERCENT },
-                    leadingIcon = { Icon(PulseIcons.UnitPercent, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                    label = { Text(stringResource(R.string.ui_v_procentech), maxLines = 1) },
-                    modifier = Modifier.weight(1f)
-                )
-            }
+            BodyUnitChips(bodyUnitMode, fmt.weightUnit()) { bodyUnitMode = it }
         }
 
         Spacer(Modifier.height(10.dp))
@@ -3182,7 +3129,7 @@ fun DedicatedMetricDetailScreen(
                             trackColor = Color(0xFF1E293B)
                         )
                         Spacer(Modifier.height(4.dp))
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                             Text("Plnění doporučeného cíle (8 h): ${(goalPct * 100).toInt()} %", style = MaterialTheme.typography.labelSmall, color = Color(0xFF94A3B8))
                             series.usual?.let { u ->
                                 val diffMin = ((latestObs.value - u.median) / 60.0).toLong()
@@ -3343,7 +3290,7 @@ fun DedicatedMetricDetailScreen(
                     Column(Modifier.padding(16.dp)) {
                         Text(stringResource(R.string.ui_telesna_hmotnost_slozeni_tela), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = Color(0xFF99F6E4))
                         Spacer(Modifier.height(10.dp))
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Bottom) {
+                        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, itemVerticalAlignment = Alignment.Bottom) {
                             Column {
                                 Text(fmt.weight(latestObs.value), style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.ExtraBold, color = Color.White)
                                 Text("Měřeno ${fmt.time(latestObs.startUtcMs, latestObs.zoneId)} · zdroj: ${latestObs.provider.name}", style = MaterialTheme.typography.labelSmall, color = Color(0xFF94A3B8))
@@ -4776,12 +4723,10 @@ fun MetricsScreen(sl: ServiceLocator, initialType: MetricType? = null) {
                                 text = when {
                                     matchingPreset != null -> "Srovnání: ${matchingPreset.subtitle}"
                                     selectedTypes.size > 1 -> selectedTypes.joinToString(" · ") { getMetricUiConfig(it).shortLabel }
-                                    else -> primaryCfg.explanation.take(96) + if (primaryCfg.explanation.length > 96) "…" else ""
+                                    else -> primaryCfg.explanation.substringBefore(". ").removeSuffix(".") + "."
                                 },
                                 style = MaterialTheme.typography.labelSmall,
                                 color = Color(0xFFE2E8F0),
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.padding(top = 2.dp)
                             )
                         }
@@ -4972,92 +4917,91 @@ fun MetricsScreen(sl: ServiceLocator, initialType: MetricType? = null) {
                     Spacer(Modifier.height(12.dp))
 
                     // FOTOGRAFICKÝ PÁS JEDNOTLIVÝCH METRIK + TLAČÍTKO VLASTNÍHO MULTI-VÝBĚRU
-                    Row(
+                    ContentWithActions(
                         Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                        actions = {
+                            Box {
+                                Row(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(Color(0xCC0B1424))
+                                        .clickable { metricsMenuExpanded = true }
+                                        .padding(horizontal = 9.dp, vertical = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(
+                                        Icons.Outlined.Tune,
+                                        contentDescription = null,
+                                        tint = heroAccentColor,
+                                        modifier = Modifier.size(13.dp)
+                                    )
+                                    Spacer(Modifier.width(5.dp))
+                                    Text(
+                                        "Vybrat hodnoty (${selectedTypes.size})",
+                                        maxLines = 1,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = Color.White
+                                    )
+                                }
+                                DropdownMenu(
+                                    expanded = metricsMenuExpanded,
+                                    onDismissRequest = { metricsMenuExpanded = false }
+                                ) {
+                                    allAvailableTypes.forEach { t ->
+                                        val c = getMetricUiConfig(t)
+                                        val isChecked = t in selectedTypes
+                                        DropdownMenuItem(
+                                            text = {
+                                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                                    Icon(c.icon, contentDescription = null, tint = c.color, modifier = Modifier.size(18.dp))
+                                                    Spacer(Modifier.width(8.dp))
+                                                    Text(c.title, style = MaterialTheme.typography.bodyMedium)
+                                                    if (c.unit.isNotBlank()) {
+                                                        Spacer(Modifier.width(4.dp))
+                                                        Text("(${c.unit})", style = MaterialTheme.typography.labelSmall, color = Color(0xFF94A3B8))
+                                                    }
+                                                }
+                                            },
+                                            leadingIcon = {
+                                                Checkbox(
+                                                    checked = isChecked,
+                                                    onCheckedChange = null,
+                                                    modifier = Modifier.size(20.dp)
+                                                )
+                                            },
+                                            onClick = {
+                                                if (isChecked) {
+                                                    if (selectedTypes.size > 1) {
+                                                        val next = LinkedHashSet(selectedTypes)
+                                                        next.remove(t)
+                                                        selectedTypes = next
+                                                    }
+                                                } else {
+                                                    val next = LinkedHashSet(selectedTypes)
+                                                    next.add(t)
+                                                    selectedTypes = next
+                                                }
+                                            }
+                                        )
+                                    }
+                                    Box(Modifier.fillMaxWidth().height(1.dp).background(Color(0xFF232A3B)))
+                                    DropdownMenuItem(
+                                        text = { Text(stringResource(R.string.ui_hotovo), color = Color(0xFF38BDF8), fontWeight = FontWeight.Bold) },
+                                        leadingIcon = { Icon(Icons.Outlined.Check, contentDescription = null, tint = Color(0xFF38BDF8)) },
+                                        onClick = { metricsMenuExpanded = false }
+                                    )
+                                }
+                            }
+                        },
                     ) {
                         Text(stringResource(R.string.ui_jednotlive_metriky_klepnutim_vyberete),
-                            modifier = Modifier.weight(1f).padding(end = 8.dp),
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold,
                             color = Color(0xFFCBD5E1),
                             letterSpacing = 0.9.sp,
                             fontSize = 10.sp
                         )
-                        Box {
-                            Row(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(Color(0xCC0B1424))
-                                    .clickable { metricsMenuExpanded = true }
-                                    .padding(horizontal = 9.dp, vertical = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Icon(
-                                    Icons.Outlined.Tune,
-                                    contentDescription = null,
-                                    tint = heroAccentColor,
-                                    modifier = Modifier.size(13.dp)
-                                )
-                                Spacer(Modifier.width(5.dp))
-                                Text(
-                                    "Vybrat hodnoty (${selectedTypes.size})",
-                                    maxLines = 1,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = Color.White
-                                )
-                            }
-                            DropdownMenu(
-                                expanded = metricsMenuExpanded,
-                                onDismissRequest = { metricsMenuExpanded = false }
-                            ) {
-                                allAvailableTypes.forEach { t ->
-                                    val c = getMetricUiConfig(t)
-                                    val isChecked = t in selectedTypes
-                                    DropdownMenuItem(
-                                        text = {
-                                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                                Icon(c.icon, contentDescription = null, tint = c.color, modifier = Modifier.size(18.dp))
-                                                Spacer(Modifier.width(8.dp))
-                                                Text(c.title, style = MaterialTheme.typography.bodyMedium)
-                                                if (c.unit.isNotBlank()) {
-                                                    Spacer(Modifier.width(4.dp))
-                                                    Text("(${c.unit})", style = MaterialTheme.typography.labelSmall, color = Color(0xFF94A3B8))
-                                                }
-                                            }
-                                        },
-                                        leadingIcon = {
-                                            Checkbox(
-                                                checked = isChecked,
-                                                onCheckedChange = null,
-                                                modifier = Modifier.size(20.dp)
-                                            )
-                                        },
-                                        onClick = {
-                                            if (isChecked) {
-                                                if (selectedTypes.size > 1) {
-                                                    val next = LinkedHashSet(selectedTypes)
-                                                    next.remove(t)
-                                                    selectedTypes = next
-                                                }
-                                            } else {
-                                                val next = LinkedHashSet(selectedTypes)
-                                                next.add(t)
-                                                selectedTypes = next
-                                            }
-                                        }
-                                    )
-                                }
-                                Box(Modifier.fillMaxWidth().height(1.dp).background(Color(0xFF232A3B)))
-                                DropdownMenuItem(
-                                    text = { Text(stringResource(R.string.ui_hotovo), color = Color(0xFF38BDF8), fontWeight = FontWeight.Bold) },
-                                    leadingIcon = { Icon(Icons.Outlined.Check, contentDescription = null, tint = Color(0xFF38BDF8)) },
-                                    onClick = { metricsMenuExpanded = false }
-                                )
-                            }
-                        }
                     }
 
                     Spacer(Modifier.height(8.dp))
@@ -5227,10 +5171,7 @@ fun MetricsScreen(sl: ServiceLocator, initialType: MetricType? = null) {
             val datesLabels = entries.firstOrNull()?.series?.dates?.map { it.toString().takeLast(5) }.orEmpty()
 
             // Hlavní přepínač měřítka a jednotek pro korelační porovnání
-            Row(
-                Modifier.fillMaxWidth().padding(vertical = 4.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
+            FitColumns(Modifier.fillMaxWidth().padding(vertical = 4.dp), spacing = 8.dp) {
                 FilterChip(
                     selected = !normalizeMultiChart,
                     onClick = {
@@ -5239,7 +5180,7 @@ fun MetricsScreen(sl: ServiceLocator, initialType: MetricType? = null) {
                     },
                     leadingIcon = { Icon(PulseIcons.UnitPhysical, contentDescription = null, modifier = Modifier.size(16.dp)) },
                     label = { Text("Skutečné hodnoty (${fmt.weightUnit()}, bpm)", maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier.fillMaxWidth()
                 )
                 FilterChip(
                     selected = normalizeMultiChart,
@@ -5249,7 +5190,7 @@ fun MetricsScreen(sl: ServiceLocator, initialType: MetricType? = null) {
                     },
                     leadingIcon = { Icon(PulseIcons.UnitPercent, contentDescription = null, modifier = Modifier.size(16.dp)) },
                     label = { Text(stringResource(R.string.ui_relativni_0100), maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier.fillMaxWidth()
                 )
             }
 
@@ -5698,25 +5639,7 @@ fun MetricsScreen(sl: ServiceLocator, initialType: MetricType? = null) {
             val latestObs = single.latestObs
 
             if (isConvertibleBodyCompMetric(type)) {
-                Row(
-                    Modifier.fillMaxWidth().padding(vertical = 4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    FilterChip(
-                        selected = bodyUnitMode == BodyUnitMode.KG,
-                        onClick = { bodyUnitMode = BodyUnitMode.KG },
-                        leadingIcon = { Icon(Icons.Outlined.Scale, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                        label = { Text("V kilogramech (${fmt.weightUnit()})", maxLines = 1) },
-                        modifier = Modifier.weight(1f)
-                    )
-                    FilterChip(
-                        selected = bodyUnitMode == BodyUnitMode.PERCENT,
-                        onClick = { bodyUnitMode = BodyUnitMode.PERCENT },
-                        leadingIcon = { Icon(Icons.Outlined.Assessment, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                        label = { Text(stringResource(R.string.ui_v_procentech), maxLines = 1) },
-                        modifier = Modifier.weight(1f)
-                    )
-                }
+                BodyUnitChips(bodyUnitMode, fmt.weightUnit(), Modifier.padding(vertical = 4.dp)) { bodyUnitMode = it }
             }
 
             if (latestObs == null || (!series.hasData && !WatchWindows.isWindow(latestObs))) {
@@ -5877,12 +5800,25 @@ fun MetricsScreen(sl: ServiceLocator, initialType: MetricType? = null) {
                         }
 
                         Column(Modifier.padding(16.dp)) {
-                            Row(
+                            ContentWithActions(
                                 Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
+                                actions = {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Text(
+                                            text = statusText,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            color = statusColor,
+                                            modifier = Modifier
+                                                .background(Color(0xCC050912), RoundedCornerShape(12.dp))
+                                                .padding(horizontal = 9.dp, vertical = 4.dp)
+                                        )
+                                        Spacer(Modifier.width(6.dp))
+                                        MetricInfoIconButton(onClick = { showInfoDialog = true })
+                                    }
+                                },
                             ) {
-                                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
                                     Box(
                                         modifier = Modifier
                                             .size(38.dp)
@@ -5896,19 +5832,6 @@ fun MetricsScreen(sl: ServiceLocator, initialType: MetricType? = null) {
                                         Text(cfg.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.ExtraBold, color = Color.White)
                                         Text(app.pulse4.ui.MeasuredAt.label(latestObs, fmt), style = MaterialTheme.typography.labelSmall, color = Color(0xFFCBD5E1))
                                     }
-                                }
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Text(
-                                        text = statusText,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = FontWeight.Bold,
-                                        color = statusColor,
-                                        modifier = Modifier
-                                            .background(Color(0xCC050912), RoundedCornerShape(12.dp))
-                                            .padding(horizontal = 9.dp, vertical = 4.dp)
-                                    )
-                                    Spacer(Modifier.width(6.dp))
-                                    MetricInfoIconButton(onClick = { showInfoDialog = true })
                                 }
                             }
 
@@ -6170,49 +6093,49 @@ fun Sport.atmosphere(title: String = ""): SportAtmosphere {
             artworkRes = R.drawable.img_motif_running_stride,
             primaryColor = Color(0xFFFF6B4A),
             secondaryColor = Color(0xFFF59E0B),
-            disciplineTag = if ("trail" in lower || "les" in lower) "GARMIN TRAIL BĚH" else if ("vtp" in lower || "interval" in lower || "tempo" in lower) "GARMIN TEMPOVÝ BĚH" else "GARMIN BĚH",
+            disciplineTag = if ("trail" in lower || "les" in lower) "TRAIL BĚH" else if ("vtp" in lower || "interval" in lower || "tempo" in lower) "TEMPOVÝ BĚH" else "BĚH",
             worldSubtitle = "Krok, kadence a tepové zóny"
         )
         Sport.CYCLING -> SportAtmosphere(
             artworkRes = R.drawable.img_sport_cycling_hero,
             primaryColor = Color(0xFF00C3FF),
             secondaryColor = Color(0xFF2DD4BF),
-            disciplineTag = if ("gravel" in lower) "GARMIN GRAVEL" else if ("mtb" in lower || "horsk" in lower) "GARMIN MTB" else "GARMIN CYKLISTIKA",
+            disciplineTag = if ("gravel" in lower) "GRAVEL" else if ("mtb" in lower || "horsk" in lower) "MTB" else "CYKLISTIKA",
             worldSubtitle = "Výkon ve wattech, kadence a rychlost"
         )
         Sport.WALKING -> SportAtmosphere(
             artworkRes = R.drawable.img_motif_steps_trail,
             primaryColor = Color(0xFF10B981),
             secondaryColor = Color(0xFF34D399),
-            disciplineTag = "GARMIN CHŮZE",
+            disciplineTag = "CHŮZE",
             worldSubtitle = "Tempo, krok a vytrvalost"
         )
         Sport.HIKING -> SportAtmosphere(
             artworkRes = R.drawable.img_alpine_trail_hero,
             primaryColor = Color(0xFF84CC16),
             secondaryColor = Color(0xFFFBBF24),
-            disciplineTag = "GARMIN HORSKÁ TURISTIKA",
+            disciplineTag = "HORSKÁ TURISTIKA",
             worldSubtitle = "Výškový profil, stoupání a vytrvalost"
         )
         Sport.SWIMMING -> SportAtmosphere(
             artworkRes = R.drawable.img_sport_swimming_hero,
             primaryColor = Color(0xFF38BDF8),
             secondaryColor = Color(0xFF06B6D4),
-            disciplineTag = if ("open" in lower || "jezer" in lower) "GARMIN VOLNÁ VODA" else "GARMIN PLAVÁNÍ",
+            disciplineTag = if ("open" in lower || "jezer" in lower) "VOLNÁ VODA" else "PLAVÁNÍ",
             worldSubtitle = "Tempo, záběry a jejich účinnost"
         )
         Sport.STRENGTH -> SportAtmosphere(
             artworkRes = R.drawable.img_sport_strength_hero,
             primaryColor = Color(0xFFF59E0B),
             secondaryColor = Color(0xFFF43F5E),
-            disciplineTag = if ("hiit" in lower) "GARMIN HIIT & KONDICE" else "GARMIN SILOVÝ TRÉNINK",
+            disciplineTag = if ("hiit" in lower) "HIIT & KONDICE" else "SILOVÝ TRÉNINK",
             worldSubtitle = "Série, opakování a zvednutá váha"
         )
         Sport.OTHER -> SportAtmosphere(
             artworkRes = R.drawable.img_sport_tactical_hero,
             primaryColor = Color(0xFFA855F7),
             secondaryColor = Color(0xFF2DD4BF),
-            disciplineTag = if ("taktic" in lower || "hrádek" in lower) "GARMIN TAKTICKÁ AKCE" else "GARMIN MULTISPORT",
+            disciplineTag = if ("taktic" in lower || "hrádek" in lower) "TAKTICKÁ AKCE" else "MULTISPORT",
             worldSubtitle = "Trasa v terénu a celková zátěž"
         )
     }
@@ -6406,6 +6329,7 @@ fun ActivitiesScreen(
     onCompare: (List<String>) -> Unit = {},
 ) {
     val ctx = LocalContext.current
+    val resources = androidx.compose.ui.platform.LocalResources.current
     val scope = rememberCoroutineScope()
     var msg by remember { mutableStateOf<String?>(null) }
     var syncing by remember { mutableStateOf(false) }
@@ -6643,12 +6567,72 @@ fun ActivitiesScreen(
     ) {
         // Horní panel sjednocený s designem Dnešního Horizontu
         item(key = "header") {
-            Row(
+            ContentWithActions(
                 Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                actions = {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .height(36.dp)
+                                .clip(RoundedCornerShape(18.dp))
+                                .background(Color(0xFF0E1B2C))
+                                .border(BorderStroke(1.dp, Color(0xFF2DD4BF).copy(alpha = 0.45f)), RoundedCornerShape(18.dp))
+                                .clickable(enabled = !syncing) {
+                                    scope.launch {
+                                        syncing = true
+                                        msg = null
+                                        val count = withContext(Dispatchers.IO) { downloadActivities(sl) }
+                                        msg = if (count == null) resources.getString(R.string.activities_no_source)
+                                        else if (count > 0) ctx.resources.getQuantityString(R.plurals.ui2_activities_downloaded, count, count)
+                                        else "Aktivity jsou aktuální."
+                                        syncing = false
+                                    }
+                                }
+                                .padding(horizontal = 12.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(Icons.Outlined.Sync, contentDescription = "Načíst aktivity", tint = Color(0xFF2DD4BF), modifier = Modifier.size(15.dp))
+                                Spacer(Modifier.width(5.dp))
+                                Text(
+                                    if (syncing) "…" else stringResource(R.string.activities_load),
+                                    style = MaterialTheme.typography.labelMedium.copy(
+                                        fontFamily = app.pulse4.android.ui.theme.JetBrainsMonoFamily
+                                    ),
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color.White
+                                )
+                            }
+                        }
+                        Box(
+                            modifier = Modifier
+                                .height(36.dp)
+                                .clip(RoundedCornerShape(18.dp))
+                                .background(Color(0xFF0C1523))
+                                .border(BorderStroke(1.dp, Color(0xFF38BDF8).copy(alpha = 0.45f)), RoundedCornerShape(18.dp))
+                                .clickable { picker.launch(arrayOf("*/*")) }
+                                .padding(horizontal = 12.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(Icons.Outlined.FolderOpen, contentDescription = "Import FIT", tint = Color(0xFF38BDF8), modifier = Modifier.size(15.dp))
+                                Spacer(Modifier.width(5.dp))
+                                Text(stringResource(R.string.ui_fit),
+                                    style = MaterialTheme.typography.labelMedium.copy(
+                                        fontFamily = app.pulse4.android.ui.theme.JetBrainsMonoFamily
+                                    ),
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color.White
+                                )
+                            }
+                        }
+                    }
+                },
             ) {
-                Column(Modifier.weight(1f)) {
+                Column {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -6674,66 +6658,6 @@ fun ActivitiesScreen(
                         fontWeight = FontWeight.ExtraBold,
                         color = Color.White
                     )
-                }
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .height(36.dp)
-                            .clip(RoundedCornerShape(18.dp))
-                            .background(Color(0xFF0E1B2C))
-                            .border(BorderStroke(1.dp, Color(0xFF2DD4BF).copy(alpha = 0.45f)), RoundedCornerShape(18.dp))
-                            .clickable(enabled = !syncing) {
-                                scope.launch {
-                                    syncing = true
-                                    msg = null
-                                    val count = withContext(Dispatchers.IO) { downloadActivities(sl) }
-                                    msg = if (count == null) ctx.getString(R.string.activities_no_source)
-                                    else if (count > 0) ctx.resources.getQuantityString(R.plurals.ui2_activities_downloaded, count, count)
-                                    else "Aktivity jsou aktuální."
-                                    syncing = false
-                                }
-                            }
-                            .padding(horizontal = 12.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Outlined.Sync, contentDescription = "Načíst aktivity", tint = Color(0xFF2DD4BF), modifier = Modifier.size(15.dp))
-                            Spacer(Modifier.width(5.dp))
-                            Text(
-                                if (syncing) "…" else stringResource(R.string.activities_load),
-                                style = MaterialTheme.typography.labelMedium.copy(
-                                    fontFamily = app.pulse4.android.ui.theme.JetBrainsMonoFamily
-                                ),
-                                fontWeight = FontWeight.Bold,
-                                color = Color.White
-                            )
-                        }
-                    }
-                    Box(
-                        modifier = Modifier
-                            .height(36.dp)
-                            .clip(RoundedCornerShape(18.dp))
-                            .background(Color(0xFF0C1523))
-                            .border(BorderStroke(1.dp, Color(0xFF38BDF8).copy(alpha = 0.45f)), RoundedCornerShape(18.dp))
-                            .clickable { picker.launch(arrayOf("*/*")) }
-                            .padding(horizontal = 12.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Outlined.FolderOpen, contentDescription = "Import FIT", tint = Color(0xFF38BDF8), modifier = Modifier.size(15.dp))
-                            Spacer(Modifier.width(5.dp))
-                            Text(stringResource(R.string.ui_fit),
-                                style = MaterialTheme.typography.labelMedium.copy(
-                                    fontFamily = app.pulse4.android.ui.theme.JetBrainsMonoFamily
-                                ),
-                                fontWeight = FontWeight.Bold,
-                                color = Color.White
-                            )
-                        }
-                    }
                 }
             }
         }

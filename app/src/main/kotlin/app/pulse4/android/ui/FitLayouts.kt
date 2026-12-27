@@ -49,7 +49,8 @@ internal fun ContentWithActions(
         val buttons = side.map { it.measure(Constraints(maxWidth = width)) }
         val buttonsWidth = buttons.sumOf { it.width }
         val left = width - buttonsWidth - gap
-        val beside = left >= minOf(minContentWidth.roundToPx(), main.sumOf { it.maxIntrinsicWidth(Constraints.Infinity) })
+        val wanted = (minContentWidth * fontScale.coerceAtLeast(1f)).roundToPx()
+        val beside = left >= main.sumOf { minOf(maxOf(wanted, it.minIntrinsicWidth(Constraints.Infinity)), it.maxIntrinsicWidth(Constraints.Infinity)) }
         val body = main.map { it.measure(Constraints(maxWidth = if (beside) left else width)) }
         val bodyHeight = body.maxOfOrNull { it.height } ?: 0
         val buttonsHeight = buttons.maxOfOrNull { it.height } ?: 0

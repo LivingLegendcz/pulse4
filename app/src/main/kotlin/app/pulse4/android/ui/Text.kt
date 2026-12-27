@@ -68,11 +68,15 @@ fun Text(
     )
 }
 
-/** Největší velikost od [full] dolů, při které zůstanou slova celá a nic se neuřízne; nejméně [SMALLEST] původní velikosti. */
+/**
+ * Největší velikost od [full] dolů, při které zůstanou slova celá a nic se neuřízne; nejméně [SMALLEST]
+ * běžné velikosti, takže popisek při zvětšeném písmu nikdy není menší než nejmenší popisek při běžném.
+ */
 private data class WholeWords(private val full: TextUnit) : TextAutoSize {
     override fun TextAutoSizeLayoutScope.getFontSize(constraints: Constraints, text: AnnotatedString): TextUnit {
+        val smallest = SMALLEST / fontScale.coerceAtLeast(1f)
         var scale = 1f
-        while (scale > SMALLEST && !fits(performLayout(constraints, text, full * scale))) scale -= STEP
+        while (scale > smallest && !fits(performLayout(constraints, text, full * scale))) scale -= STEP
         return full * scale
     }
 

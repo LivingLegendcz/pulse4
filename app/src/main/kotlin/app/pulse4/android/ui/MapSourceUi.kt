@@ -39,6 +39,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -237,6 +238,7 @@ internal fun MapOfflineLabel(modifier: Modifier = Modifier) {
 @Composable
 internal fun EsriKeyCard(sl: ServiceLocator, onMessage: (String) -> Unit) {
     val ctx = LocalContext.current
+    val resources = LocalResources.current
     val scope = rememberCoroutineScope()
     val provider by sl.settings.mapProviderFlow.collectAsStateWithLifecycle()
     var saves by remember { mutableIntStateOf(0) }
@@ -271,7 +273,7 @@ internal fun EsriKeyCard(sl: ServiceLocator, onMessage: (String) -> Unit) {
                     }
                     if (result == EsriKeyCheck.ACCEPTED) { key = ""; saves++ }
                     checking = false
-                    onMessage(ctx.getString(result.message()))
+                    onMessage(resources.getString(result.message()))
                 }
             },
             modifier = Modifier.fillMaxWidth(),

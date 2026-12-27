@@ -2,6 +2,7 @@ package app.pulse4.android.ui
 
 import app.pulse4.android.ui.theme.MutedText
 import app.pulse4.domain.runCatchingCancellable
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.Crossfade
@@ -750,7 +751,7 @@ fun OuraHorizonHeroCard(
                 Spacer(Modifier.height(10.dp))
 
                 // Rozbalovací lišta 24h biometrického horizontu + odznaky zdrojů
-                Row(
+                FlowRow(
                     Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(14.dp))
@@ -759,7 +760,7 @@ fun OuraHorizonHeroCard(
                         .clickable { showCircadianBar = !showCircadianBar }
                         .padding(horizontal = 12.dp, vertical = 8.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                    itemVerticalAlignment = Alignment.CenterVertically
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(
@@ -1074,7 +1075,8 @@ private fun PillarScoreOrb(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(3.dp)
             ) {
-                Icon(
+                // Při zvětšeném písmu patří celé místo názvu.
+                if (LocalDensity.current.fontScale < 1.15f) Icon(
                     imageVector = pillar.icon,
                     contentDescription = null,
                     tint = if (isSelected) pillar.primaryColor else Color(0xFF94A3B8),

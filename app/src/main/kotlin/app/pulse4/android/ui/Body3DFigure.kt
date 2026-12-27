@@ -299,28 +299,47 @@ private fun Body3DViewMode.accentGlow(): Color = when (this) {
 /** 3D mode switcher: Svaly · Tuk · 3D Mix */
 @Composable
 private fun Body3DModeChips(viewMode: Body3DViewMode, onViewModeChange: (Body3DViewMode) -> Unit) {
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+    FitColumns(Modifier.fillMaxWidth(), spacing = 6.dp, rowSpacing = 0.dp) {
         FilterChip(
             selected = viewMode == Body3DViewMode.MUSCLE,
             onClick = { onViewModeChange(Body3DViewMode.MUSCLE) },
             leadingIcon = { Icon(PulseIcons.Muscle, contentDescription = null, modifier = Modifier.size(15.dp)) },
             label = { Text(stringResource(R.string.ui_svaly), maxLines = 1, style = MaterialTheme.typography.labelMedium) },
-            modifier = Modifier.weight(1f),
+            modifier = Modifier.fillMaxWidth(),
         )
         FilterChip(
             selected = viewMode == Body3DViewMode.FAT,
             onClick = { onViewModeChange(Body3DViewMode.FAT) },
             leadingIcon = { Icon(PulseIcons.BodyFat, contentDescription = null, modifier = Modifier.size(15.dp)) },
             label = { Text(stringResource(R.string.ui_tuk), maxLines = 1, style = MaterialTheme.typography.labelMedium) },
-            modifier = Modifier.weight(1f),
+            modifier = Modifier.fillMaxWidth(),
         )
         FilterChip(
             selected = viewMode == Body3DViewMode.COMPOSITE,
             onClick = { onViewModeChange(Body3DViewMode.COMPOSITE) },
             leadingIcon = { Icon(Icons.Outlined.Autorenew, contentDescription = null, modifier = Modifier.size(15.dp)) },
             label = { Text(stringResource(R.string.ui_t_3d_mix), maxLines = 1, style = MaterialTheme.typography.labelMedium) },
-            modifier = Modifier.weight(1f),
+            modifier = Modifier.fillMaxWidth(),
         )
+    }
+}
+
+/** Přepínač složení těla mezi hmotností a procenty. */
+@Composable
+internal fun BodyUnitChips(mode: BodyUnitMode, weightUnit: String, modifier: Modifier = Modifier, onChange: (BodyUnitMode) -> Unit) {
+    FitColumns(modifier.fillMaxWidth(), rowSpacing = 0.dp) {
+        listOf(
+            Triple(BodyUnitMode.KG, PulseIcons.UnitPhysical, "V kilogramech ($weightUnit)"),
+            Triple(BodyUnitMode.PERCENT, PulseIcons.UnitPercent, stringResource(R.string.ui_v_procentech)),
+        ).forEach { (unit, icon, label) ->
+            FilterChip(
+                selected = mode == unit,
+                onClick = { onChange(unit) },
+                leadingIcon = { Icon(icon, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                label = { Text(label) },
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
     }
 }
 

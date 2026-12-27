@@ -1038,13 +1038,11 @@ class WithingsService internal constructor(
 
         // Záložní obnova z předchozích položek outboxu (např. po restartu aplikace v offline režimu)
         runCatchingCancellable {
-            for (row in sl.db.outbox().all()) {
-                if (row.recipient == childRecipient && row.kind == FAMILY_WEIGHT_PUSH_KIND) {
-                    val msg = Wire.decode(row.wire) ?: continue
-                    val obs = Wire.json.decodeFromString(app.pulse4.domain.MetricObservation.serializer(), msg.payload)
-                    if (!obs.deleted && obs.startUtcMs >= cutoffMs) {
-                        collected.putIfAbsent(obs.id, obs)
-                    }
+            for (row in sl.db.outbox().rowsOf(childRecipient, FAMILY_WEIGHT_PUSH_KIND)) {
+                val msg = Wire.decode(row.wire) ?: continue
+                val obs = Wire.json.decodeFromString(app.pulse4.domain.MetricObservation.serializer(), msg.payload)
+                if (!obs.deleted && obs.startUtcMs >= cutoffMs) {
+                    collected.putIfAbsent(obs.id, obs)
                 }
             }
         }

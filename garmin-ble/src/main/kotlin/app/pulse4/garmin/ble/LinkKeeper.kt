@@ -14,7 +14,8 @@ import kotlinx.coroutines.launch
  * - Po odpojení se čeká znovu skoro hned a telefon do té doby neusne, protože uspaný telefon odklad protáhne.
  * - Vypnutý Bluetooth se nezkouší dokola. Jeho vypnutí ukončí i rozdělané čekání, které Android tiše zahodí, a po
  *   zapnutí se začne bez odkladu.
- * - Delší odstupy platí jen pro pokusy, které skončily hned a bez spojení (chybí oprávnění nebo párování).
+ * - Delší odstupy platí pro pokusy, které skončily hned a bez spojení (chybí oprávnění nebo párování), a pro spojení,
+ *   která se ani po [PATIENCE] pokusech neudrží (zařízení bez dat Garminu, trvale slabý signál). Telefon pak smí spát.
  *
  * @param radioOn stav Bluetooth, první hodnota je ten současný
  * @param stayAwake nenechá telefon usnout po daný počet ms
@@ -31,7 +32,7 @@ class LinkKeeper(private val radioOn: Flow<Boolean>, private val stayAwake: (Lon
                 untilRadioOff {
                     attempt {
                         wasLinked = true
-                        stayAwake(AWAKE_MS)
+                        if (quickEnds <= PATIENCE) stayAwake(AWAKE_MS)
                     }
                 }
             }.exceptionOrNull()
@@ -59,9 +60,12 @@ class LinkKeeper(private val radioOn: Flow<Boolean>, private val stayAwake: (Lon
         private const val RETRY_MS = 5_000L
         private const val MAX_SHIFT = 4
 
-        /** Po spojení nebo dlouhém čekání 0,5 až 8 s, po pokusech bez spojení 10 až 80 s. */
+        /** Tolik krátkých spojení za sebou (kolem tří minut) se zkouší hned znovu. */
+        private const val PATIENCE = 20
+
+        /** Po spojení nebo dlouhém čekání 0,5 až 8 s, po pokusech bez spojení nebo po [PATIENCE] krátkých až 80 s. */
         fun pauseMs(wasLinked: Boolean, quickEnds: Int): Long =
-            (if (wasLinked || quickEnds == 0) RELINK_MS else RETRY_MS) shl quickEnds.coerceAtMost(MAX_SHIFT)
+            (if (quickEnds == 0 || wasLinked && quickEnds <= PATIENCE) RELINK_MS else RETRY_MS) shl quickEnds.coerceAtMost(MAX_SHIFT)
     }
 }
 

@@ -62,16 +62,19 @@ class LinkKeeperTest {
         assertEquals(on, starts.last())
     }
 
-    @Test fun `short links at the edge of range are retried within seconds and the phone stays awake for it`() = runTest {
+    @Test fun `short links are retried within seconds at first, a link that never holds lets the phone sleep`() = runTest {
         keep { _, linked ->
             linked()
             delay(1_000L)
             error("slabý signál")
         }
-        delay(HOUR / 4)
-        val gaps = starts.zipWithNext { a, b -> b - a - 1_000L }
-        assertTrue(gaps.max() <= 8_000L, "odstupy $gaps")
+        fun gaps() = starts.zipWithNext { a, b -> b - a - 1_000L }
+        delay(2 * 60_000L)
+        assertTrue(gaps().max() <= 8_000L, "odstupy ${gaps()}")
         assertTrue(awakeUntil > currentTime)
+        delay(HOUR / 4)
+        assertEquals(80_000L, gaps().last())
+        assertTrue(awakeUntil < HOUR / 10, "zařízení bez dat Garminu nesmí telefon držet vzhůru")
     }
 
     @Test fun `attempts that cannot start back off and let the phone sleep`() = runTest {

@@ -6,6 +6,7 @@ import app.pulse4.fit.DayTotal
 import app.pulse4.fit.FitHealth
 import app.pulse4.fit.StepSample
 import app.pulse4.fit.TimedValue
+import app.pulse4.fit.WatchDayLimits
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -88,8 +89,13 @@ class LiveValueReader(
         }
     }
 
-    private suspend fun next(): ByteArray =
-        link.incoming.receiveCatching().getOrNull()?.also(recorder::rx) ?: throw GarminProtocolException("Spojení s hodinkami bylo ukončeno")
+    private suspend fun next(): ByteArray {
+        val packet = link.incoming.receiveCatching().getOrNull() ?: throw GarminProtocolException("Spojení s hodinkami bylo ukončeno")
+        // Na stejném páru může mluvit i jiná aplikace: z jejích kanálů patří do záznamu jen hlavička.
+        val own = packet.firstOrNull()?.toInt()?.let { it == MultiLink.MGMT_HANDLE || it in channels } == true
+        recorder.rx(if (own || packet.size <= MlrHeader.HEADER_SIZE) packet else packet.copyOf(MlrHeader.HEADER_SIZE))
+        return packet
+    }
 
     private suspend fun send(packet: ByteArray) {
         recorder.tx(packet)
@@ -150,14 +156,14 @@ class LiveValueReader(
                 r.u8() // druh záznamu
                 r.u8().toLong().takeIf { it in HEART_RATE_RANGE }
             }
-            MlService.REALTIME_STEPS -> r.u32().takeIf { it <= MAX_DAILY_STEPS }
+            MlService.REALTIME_STEPS -> r.u32().takeIf { it <= WatchDayLimits.STEPS }
             MlService.REALTIME_BODY_BATTERY -> r.u8().toLong().takeIf { it in BODY_BATTERY_RANGE }
             MlService.REALTIME_RESPIRATION -> r.u8().toLong().takeIf { it in RESPIRATION_RANGE }
-            MlService.REALTIME_CALORIES -> r.u32().takeIf { it in 1..MAX_DAILY_CALORIES } // za ním aktivní kalorie
-            MlService.REALTIME_FLOORS -> r.u16().toLong().takeIf { it <= MAX_DAILY_FLOORS } // za ním sešlá patra a cíl
+            MlService.REALTIME_CALORIES -> r.u32().takeIf { it in 1..WatchDayLimits.CALORIES } // za ním aktivní kalorie
+            MlService.REALTIME_FLOORS -> r.u16().toLong().takeIf { it <= WatchDayLimits.FLOORS } // za ním sešlá patra a cíl
             MlService.REALTIME_INTENSITY -> {
                 r.bytes(INTENSITY_WEEK_AT) // nejspíš dnešní minuty, neověřeno
-                r.u32().takeIf { it <= MINUTES_PER_WEEK }
+                r.u32().takeIf { it <= WatchDayLimits.WEEK_MINUTES }
             }
             else -> null
         }
@@ -165,10 +171,6 @@ class LiveValueReader(
         private const val REGISTER_MS = 3_000L
         private const val HEART_RATE_SAMPLES = 5
         private const val START: Byte = 1
-        private const val MAX_DAILY_STEPS = 200_000L
-        private const val MAX_DAILY_CALORIES = 30_000L
-        private const val MAX_DAILY_FLOORS = 3_000L
-        private const val MINUTES_PER_WEEK = 10_080L
         private const val INTENSITY_WEEK_AT = 6
 
         // Mimo tyto meze posílají hodinky „neznámo“ (např. 127 u Body Battery, záporný dech, tep 0).

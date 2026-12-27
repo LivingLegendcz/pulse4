@@ -3,6 +3,7 @@
 package app.pulse4.garmin.ble
 
 import java.io.ByteArrayOutputStream
+import java.util.TreeMap
 import java.util.zip.DataFormatException
 import java.util.zip.Inflater
 
@@ -227,34 +228,34 @@ class SharedLinkListener(private val note: (String) -> Unit = {}) {
         }
     }
 
-    private class Transfer(private val size: Int) {
+    private class Transfer(private val total: Int) {
         enum class Step { MORE, DONE, BROKEN }
 
-        private val data = ByteArrayOutputStream(minOf(size, INITIAL_BUFFER))
-        private var crc = 0
+        private var data = ByteArray(minOf(total, INITIAL_BUFFER))
+        private var size = 0
 
-        fun bytes(): ByteArray = data.toByteArray()
+        /** Průběžné CRC na začátku každé přijaté části a na konci dat. Opakovaná část začíná vždy na některém z nich. */
+        private val crcAt = TreeMap<Int, Int>().apply { put(0, 0) }
+
+        fun bytes(): ByteArray = data.copyOf(size)
 
         /**
          * Část navazuje na konec přijatých dat, nebo se opakuje (Garmin Connect si ji vyžádal znovu). Část s vadným
          * průběžným CRC se nepřidá: hodinky ji pošlou znovu od stejného místa.
          */
         fun add(part: FileTransferData): Step {
-            val have = data.size()
-            val fits = part.offset <= have && part.offset + part.data.size <= size
-            if (fits) {
-                val kept = if (part.offset < have) data.toByteArray().copyOf(part.offset.toInt()) else null
-                val next = GarminCrc.update(kept?.let { GarminCrc.of(it) } ?: crc, part.data)
-                if (next == part.crc) {
-                    kept?.let {
-                        data.reset()
-                        data.write(it)
-                    }
-                    data.write(part.data)
-                    crc = next
-                }
+            val before = if (part.offset <= size && part.offset + part.data.size <= total) crcAt[part.offset.toInt()] else null
+            if (before == null) return Step.BROKEN
+            val crc = GarminCrc.update(before, part.data)
+            if (crc == part.crc) {
+                val at = part.offset.toInt()
+                size = at + part.data.size
+                if (size > data.size) data = data.copyOf(minOf(total, maxOf(size, data.size * 2)))
+                part.data.copyInto(data, at)
+                crcAt.tailMap(at, false).clear()
+                crcAt[size] = crc
             }
-            return if (!fits) Step.BROKEN else if (data.size() == size) Step.DONE else Step.MORE
+            return if (size == total) Step.DONE else Step.MORE
         }
     }
 

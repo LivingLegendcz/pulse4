@@ -9,6 +9,7 @@ import app.pulse4.domain.MetricObservation
 import app.pulse4.domain.MetricType
 import app.pulse4.domain.WatchWindows
 import app.pulse4.fit.FitHealth
+import app.pulse4.fit.WatchDayLimits
 import app.pulse4.garmin.ble.GarminDirectMapper
 import app.pulse4.garmin.ble.GarminDirectMerge
 
@@ -19,8 +20,22 @@ import app.pulse4.garmin.ble.GarminDirectMerge
 internal object GarminDirectStore {
     /** SQLite má limit počtu parametrů v IN, proto po dávkách. */
     private const val ID_BATCH = 500
+    private const val DAY_MS = 24 * 3_600_000L
+    const val MAX_AGE_MS = 3_650 * DAY_MS
 
-    fun store(db: AppDatabase, items: List<MetricObservation>) {
+    /** Vedle Garmin Connect chodí jen to, co hodinky ještě neodevzdaly, tedy nejvýš několik týdnů staré. */
+    const val HEARD_MAX_AGE_MS = 90 * DAY_MS
+
+    /** O tolik smí jít hodinky napřed proti telefonu. */
+    private const val CLOCK_TOLERANCE_MS = 3_600_000L
+
+    /**
+     * @param maxAgeMs starší měření se neuloží: hodinky se špatným časem by jinak přepsaly dávno uzavřené dny.
+     */
+    fun store(db: AppDatabase, measured: List<MetricObservation>, maxAgeMs: Long = MAX_AGE_MS, nowMs: Long = System.currentTimeMillis()) {
+        val items = measured.filter { o ->
+            o.startUtcMs >= nowMs - maxAgeMs && (o.endUtcMs ?: o.startUtcMs) <= nowMs + CLOCK_TOLERANCE_MS && o.value <= (WatchDayLimits.of(o.type) ?: Double.MAX_VALUE)
+        }
         if (items.isEmpty()) return
         db.runInTransaction {
             val existing = GarminDirectMerge.idsToLoad(items).chunked(ID_BATCH)

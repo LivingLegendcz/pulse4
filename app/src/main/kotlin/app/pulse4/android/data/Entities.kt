@@ -134,6 +134,12 @@ data class OutboxRow(
     val createdAtMs: Long, val state: String, val attempts: Int, val nextAttemptAtMs: Long, val lastError: String?,
 )
 
+/** Řádek [OutboxRow] bez těla zprávy. */
+data class OutboxHead(
+    val eventId: String, val recipient: String, val kind: String, val objectType: String, val objectId: String,
+    val objectVersion: Long, val grantId: String?, val createdAtMs: Long, val state: String, val lastError: String?,
+)
+
 @Entity(tableName = "receipt", indices = [Index("author", "appliedAtMs")])
 data class ReceiptRow(@PrimaryKey val eventId: String, val contentHash: String, val author: String, val appliedAtMs: Long)
 

@@ -156,6 +156,7 @@ class FitHealthImporterTest {
             File.MONITORING_B,
             MonitoringMesg().apply { timestamp = DateTime(t0); activityType = ActivityType.WALKING; steps = 100L; heartRate = 255.toShort() },
             MonitoringMesg().apply { timestamp = DateTime(t0 + 60); activityType = ActivityType.CYCLING; cycles = 50f },
+            MonitoringMesg().apply { timestamp = DateTime(t0 + 120); activityType = ActivityType.WALKING; steps = 4_000_000L },
             RespirationRateMesg().apply { timestamp = DateTime(t0); respirationRate = 14.5f },
             Spo2DataMesg().apply { timestamp = DateTime(t0); readingSpo2 = 96 },
             Spo2DataMesg().apply { timestamp = DateTime(t0 + 60); readingSpo2 = 20 },

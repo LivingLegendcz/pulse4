@@ -145,6 +145,8 @@ sealed interface FitHealthResult {
 object FitHealthImporter {
     // Audit 2026-12 (8): sized to real files (a day of 1 Hz data is ~86k samples per type), not to the heap limit.
     private const val MAX_SAMPLES = 400_000
+    /** Všechny zprávy souboru včetně těch, které se nečtou; mnohadenní záznam po vteřině se vejde. */
+    private const val MAX_MESSAGES = 2_000_000
     /** Délka fáze, jejíž začátek není znám (první značka, značka po výpadku). */
     private const val SLEEP_NOMINAL_MS = 60_000L
     /** Značky nejvýš takhle daleko od sebe znamenají pravidelný záznam (po minutě). */
@@ -235,6 +237,7 @@ object FitHealthImporter {
         val hrv = ArrayList<TimedValue>()
         var hrvSummary: HrvStatusSummary? = null
         var count = 0
+        private var messages = 0
 
         private fun fitToMs(fitSeconds: Long): Long = (fitSeconds + com.garmin.fit.DateTime.OFFSET / 1000L) * 1000L
 
@@ -244,6 +247,7 @@ object FitHealthImporter {
 
         @Suppress("CyclomaticComplexMethod") // plochý rozcestník podle čísla zprávy, logika je v obslužných funkcích
         override fun onMesg(m: Mesg) {
+            if (++messages > MAX_MESSAGES) throw LimitExceeded()
             when (m.num) {
                 MesgNum.FILE_ID -> onFileId(FileIdMesg(m))
                 MesgNum.MONITORING_INFO -> onMonitoringInfo(m)
@@ -387,7 +391,7 @@ object FitHealthImporter {
             } else {
                 null
             }
-            if (stepCount != null && stepCount >= 0 && type != null) {
+            if (stepCount != null && stepCount in 0..WatchDayLimits.STEPS && type != null) {
                 guard()
                 steps += StepSample(tsMs, type.value.toInt(), stepCount)
             }

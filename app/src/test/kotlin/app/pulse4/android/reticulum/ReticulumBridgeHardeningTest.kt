@@ -37,19 +37,20 @@ class ReticulumBridgeHardeningTest {
         peerXPub = peerXPriv.generatePublicKey().encoded
         peerPub64 = peerXPub + peerEdPub
 
-        val selfSeed = ByteArray(32) { (it + 1).toByte() }
-        bridge = ReticulumBridge(
-            context = null,
-            secrets = null,
-            settings = null,
-            filesDirOverride = tempDir,
-            identitySeedOverride = selfSeed,
-            propagationNodeOverride = { propNodeHex },
-            networkModeOverride = { NetworkMode.MANUAL },
-        )
+        bridge = newBridge()
         bridge.ensureStarted()
         bridge.setGatewayOnlineForTest(true)
     }
+
+    private fun newBridge() = ReticulumBridge(
+        context = null,
+        secrets = null,
+        settings = null,
+        filesDirOverride = tempDir,
+        identitySeedOverride = ByteArray(32) { (it + 1).toByte() },
+        propagationNodeOverride = { propNodeHex },
+        networkModeOverride = { NetworkMode.MANUAL },
+    )
 
     @AfterTest
     fun tearDown() {
@@ -353,8 +354,14 @@ class ReticulumBridgeHardeningTest {
         val filesPn2 = cacheDir.listFiles()?.toList().orEmpty()
         assertEquals(2, filesPn2.size)
 
-        // Purging deletes cached files for eventId
-        bridge.purgeDepositCache("evt-cache-1", contactDest)
+        // Purging deletes cached files for eventId, also after a restart, when only the files on disk are known
+        val restarted = newBridge()
+        restarted.addContact(contactPubB64)
+        restarted.purgeDepositCache("evt-other", contactDest, restarted.depositCacheFiles())
+        assertEquals(2, cacheDir.listFiles()?.size)
+        restarted.purgeDepositCache("evt-cache-1", contactDest, restarted.depositCacheFiles())
+        assertEquals(1, cacheDir.listFiles()?.size, "the deposit for the current mailbox")
+        bridge.purgeDepositCache("evt-cache-1", contactDest, bridge.depositCacheFiles())
         assertEquals(0, cacheDir.listFiles()?.size ?: 0)
 
         // Pruning deletes files > 30 days old, keeps recent ones

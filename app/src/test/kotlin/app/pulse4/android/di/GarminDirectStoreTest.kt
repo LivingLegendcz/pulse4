@@ -129,6 +129,21 @@ class GarminDirectStoreTest {
     }
 
     @Test
+    fun `watch with a wrong clock or counter does not change the stored days`() = withJdbcRoomDb { db ->
+        val now = night + 13 * 60 * minute
+        fun put(tMs: Long, distance: Double) = GarminDirectStore.store(
+            db, GarminDirectMapper.map(FitHealth(info = null, dayTotals = listOf(DayTotal(MetricType.DISTANCE, tMs, distance))), "acc", zone, "watch"),
+            GarminDirectStore.HEARD_MAX_AGE_MS, now,
+        )
+        val dayMs = 24 * 60 * minute
+        put(now, 1_200.0)
+        put(now, 4_000_000.0)
+        put(now + 2 * dayMs, 1_000.0)
+        put(now - 200 * dayMs, 1_000.0)
+        assertEquals(listOf(1_200.0), db.observations().forTypeInRange(MetricType.DISTANCE.name, "2000-01-01", "2100-01-01").map { it.value })
+    }
+
+    @Test
     fun `quiet mode starts only when the phone watches for the paired watch`() {
         val context = testContext(createTempDirectory("quiet").toFile())
         BleSessions.quietMarker.set(context, on = true)
@@ -144,10 +159,13 @@ class GarminDirectStoreTest {
         val lines = listOf(
             GarminDirectTexts.listenState(WatchListenPhase.OFF, nothing, time),
             GarminDirectTexts.listenState(WatchListenPhase.WAITING, heard, time),
+            GarminDirectTexts.listenState(WatchListenPhase.RADIO_OFF, heard, time),
+            GarminDirectTexts.listenState(WatchListenPhase.NO_WATCH_DATA, heard, time),
             GarminDirectTexts.listenState(WatchListenPhase.CONNECTED, nothing, time),
             GarminDirectTexts.listenState(WatchListenPhase.CONNECTED, heard, time),
         )
-        assertEquals(4, lines.toSet().size)
+        assertEquals(6, lines.toSet().size)
+        assertTrue("vypnutý Bluetooth" in lines[2])
         assertTrue("v 15" in lines.last())
         assertEquals(null, GarminDirectTexts.listenFiles(nothing, time))
         assertEquals("Uloženo z hodinek: 3 soubory, naposledy v 16. Nedošlo celých: 1.", GarminDirectTexts.listenFiles(heard, time))

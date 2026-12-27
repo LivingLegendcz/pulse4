@@ -138,6 +138,39 @@ class SharedLinkListenerTest {
         assertSameFiles(files, listener.hear(packets))
     }
 
+    @Test fun `parts repeated many times cost only themselves and may come only from a known place`() {
+        val file = FitFixtures.envelope(ByteArray(2_000_000) { (it * 31).toByte() })
+        fun part(from: Int, to: Int) = FileTransferData(0, GarminCrc.of(file, 0, to), from.toLong(), file.copyOfRange(from, to))
+        fun SharedLinkListener.send(m: GfdiMessage) = onPacket(SOURCE, byteArrayOf(6) + GfdiCodec.toWire(m))
+        fun started() = SharedLinkListener().also {
+            it.onPacket(SOURCE, MultiLink.encode(MlMgmt.RegisterResponse(1, MlService.GFDI.code, 0, 6, 0)))
+            it.send(DownloadResponse.ok(file.size.toLong()).toMessage())
+        }
+        val chunks = (0 until file.size step 20_000).map { it to minOf(it + 20_000, file.size) }
+        val listener = started()
+        chunks.dropLast(1).forEach { (a, b) -> listener.send(part(a, b).toMessage()) }
+        val again = chunks[chunks.size - 2]
+        val short = part(again.first, again.first + 10).toMessage()
+        val tookMs = kotlin.system.measureTimeMillis { repeat(20_000) { listener.send(short) } }
+        assertTrue(tookMs < 5_000, "opakování trvalo $tookMs ms")
+        listener.send(part(again.first, again.second).toMessage())
+        assertContentEquals(file, listener.send(part(chunks.last().first, chunks.last().second).toMessage()).single())
+
+        val odd = started()
+        chunks.take(2).forEach { (a, b) -> odd.send(part(a, b).toMessage()) }
+        odd.send(part(30_001, 30_011).toMessage())
+        assertEquals(1, odd.filesIncomplete)
+    }
+
+    @Test fun `files waiting to be stored have a limit and free it once stored`() = runTest {
+        val queue = HeardFiles(maxBytes = 100)
+        assertEquals(listOf(true, true, false, true), listOf(60, 30, 20, 10).map { queue.offer(ByteArray(it)) })
+        queue.close()
+        val stored = ArrayList<Int>()
+        queue.forEach { stored += it.size }
+        assertEquals(listOf(60, 30, 10), stored)
+    }
+
     private fun deflate(data: ByteArray, raw: Boolean): ByteArray {
         val d = Deflater(Deflater.DEFAULT_COMPRESSION, raw).apply { setInput(data); finish() }
         val out = ByteArrayOutputStream()

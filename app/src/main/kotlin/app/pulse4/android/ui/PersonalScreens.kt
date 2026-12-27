@@ -7771,7 +7771,7 @@ fun loadUnifiedActivity(sl: ServiceLocator, key: String): LoadedActivityDetail? 
         if (parts.size < 3) return null
         val author = parts[1]
         val actId = parts[2]
-        val row = sl.db.inbox().objectsNow("activity").firstOrNull { it.author == author && it.objectId == actId } ?: return null
+        val row = sl.db.inbox().received(author, "activity", actId) ?: return null
         val p = runCatchingCancellable { Wire.json.decodeFromString(ActivityProjection.serializer(), row.payload) }.getOrNull() ?: return null
         val sp = runCatchingCancellable { Sport.valueOf(p.sport) }.getOrDefault(Sport.OTHER)
         val cName = sl.db.contacts().allNow().firstOrNull { it.identity == author }?.displayName ?: author.take(8)

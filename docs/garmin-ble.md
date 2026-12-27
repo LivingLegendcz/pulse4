@@ -52,9 +52,15 @@ soubory vydají hodinky jen jednomu klientovi a Garmin Connect ho drží po celo
    - Data přijdou, až si je Garmin Connect vezme (sám, nebo po stažení obrazovky dolů).
    - Po noci mimo dosah čeká na návrat hodinek dál (`LinkKeeper`): nové čekání začne půl vteřiny po odpojení, po
      zapnutí Bluetooth hned, a od spojení do poslechu telefon neusne. Soubor, u kterého pulse4 zmešká začátek,
-     už nesloží; karta ho počítá mezi neúplné. Souběh s Garmin Connect po ranním spojení na telefonu zatím ověřený není.
+     už nesloží; karta ho počítá mezi neúplné. Ranní návrat
+     po noci mimo dosah je na telefonu ověřený (2026-12-27).
+   - Spojení, které se dvacetkrát za sebou hned rozpadne (zařízení bez dat Garminu, trvale slabý signál), se dál zkouší
+     po 80 s a telefon mezitím smí spát.
+   - Uloží se jen měření z posledních 90 dní a ne z budoucnosti, denní součty mají strop (`WatchDayLimits`). Hodinky se
+     špatným časem nebo vadným čítačem tak nepřepíšou uzavřené dny.
+   - Vypnutí záznamu provozu a smazání záznamů platí hned, i uprostřed spojení (`SwitchedTrafficLog`).
    - Běží jako služba v popředí s oznámením, zapíná a vypíná ji uživatel na kartě hodinek (viz `BACKGROUND_WORK.md`).
-     Zkušební tichý režim dělá totéž bez služby a oznámení, zatím neověřený na telefonu.
+     Zkušební tichý režim dělá totéž bez služby a oznámení, na telefonu zapnutý od 2026-12-27, noc zatím ověřená není.
 2. **Živé hodnoty** (`LiveValueReader`): tep, kroky, Body Battery, dech, kalorie, patra a minuty intenzity mají vlastní služby ML. pulse4 se k nim hlásí
    svým ID klienta, po přečtení kanály zavře a cizích se nedotýká. Spouští se tlačítkem „Přečíst hodnoty teď“ a
    po každé zachycené synchronizaci Garmin Connect (až přenos utichne, nejvýš jednou za 10 minut) a periodickou úlohou
@@ -63,7 +69,7 @@ soubory vydají hodinky jen jednomu klientovi a Garmin Connect ho drží po celo
    to ověřené není a mohlo by to rušit Garmin Connect, proto to pulse4 nedělá.
 
 **Stav: na fenixu 7 s telefonem Samsung funguje** (první zkouška 2026-12-26, testovací verze 26): telefon notifikace
-předal, pulse4 zachytil celý FIT soubor monitoringu a uložil z něj měření. Spánek, HRV a aktivity zatím ověřené
+předal, pulse4 zachytil celý FIT soubor monitoringu a uložil z něj měření. Spánek a HRV souhlasí s Garmin Connect (2026-12-27), aktivity zatím ověřené
 nejsou. Karta rozlišuje „připojeno, zatím nic nezachyceno“ a „data naposledy zachycena v …“.
 
 **Co ukazují karty.** Měření se ukládají jako 15minutové průměry a poslední vzorek okna zůstává vedle průměru

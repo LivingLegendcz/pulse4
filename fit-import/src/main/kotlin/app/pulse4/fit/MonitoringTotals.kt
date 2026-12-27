@@ -28,14 +28,14 @@ internal class MonitoringTotals {
         val activity = m.activityType?.value?.toInt()
         if (minutes == null || activity == null) return
         val state = states.getOrPut(time) { State(minutes) }
-        m.distance?.let { state.distanceM[activity] = it.toDouble() }
-        m.activeCalories?.let { state.activeKcal[activity] = it }
+        m.distance?.toDouble()?.takeIf { it in 0.0..WatchDayLimits.DISTANCE_M }?.let { state.distanceM[activity] = it }
+        m.activeCalories?.takeIf { it in 0..WatchDayLimits.CALORIES }?.let { state.activeKcal[activity] = it }
     }
 
     fun totals(toMs: (Long) -> Long): List<DayTotal> = states.flatMap { (time, state) ->
         val active = state.activeKcal.values.takeIf { it.isNotEmpty() }?.sum()
         val resting = restingKcalPerDay?.takeIf { it in RESTING_RANGE }?.let { it * state.minutes / MINUTES_PER_DAY }
-        val ascent = ascentM[time]?.takeIf { it <= MAX_ASCENT_M }
+        val ascent = ascentM[time]?.takeIf { it <= WatchDayLimits.ASCENT_M }
         listOfNotNull(
             if (active != null && resting != null) MetricType.CALORIES to (active + resting).toDouble() else null,
             active?.let { MetricType.ACTIVE_CALORIES to it.toDouble() },
@@ -49,7 +49,6 @@ internal class MonitoringTotals {
         /** Jedno patro Garminu jsou 3 metry (10 stop). */
         fun floors(ascentM: Double): Double = floor(ascentM / FLOOR_M)
 
-        const val MAX_ASCENT_M = 9_000.0
         private const val FLOOR_M = 3.048
 
         /** Nastoupáno od půlnoci v milimetrech; pole veřejný profil nepopisuje, viz docs/garmin-ble-provenance.md. */

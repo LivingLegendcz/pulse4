@@ -98,7 +98,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
-import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.foundation.Canvas
 import androidx.compose.material.icons.outlined.HelpOutline
@@ -8442,7 +8441,6 @@ fun ActivityDetailScreen(sl: ServiceLocator, id: String, onBack: () -> Unit = {}
                     MapSourceSwitch(sl, detailAtmo.primaryColor)
 
                     if (pts.size >= 2) {
-                        MapSourceNotice(sl, Modifier.padding(bottom = 10.dp))
                         val cursorCoord = trackCursor?.let { route.getOrNull(it) }
                         // Sdílená trasa nenese časy: výběr v grafu na ni nejde promítnout.
                         val highlightPts = trackRange?.takeIf { !act.isShared }?.let { rng ->
@@ -8467,6 +8465,7 @@ fun ActivityDetailScreen(sl: ServiceLocator, id: String, onBack: () -> Unit = {}
                                 RouteCanvas(route, cursor = trackCursor, range = trackRange?.takeIf { !act.isShared })
                             }
                         }
+                        MapSourceNotice(sl, Modifier.padding(top = 10.dp))
 
                         Spacer(Modifier.height(8.dp))
                         Row(
@@ -10343,7 +10342,6 @@ fun ActivityCompareScreen(
                         ChartInfoAction(remember { ChartInfoTexts.build(ChartKey.ACTIVITY_COMPARE_ROUTES) })
                     }
                     MapSourceSwitch(sl, Color(0xFF38BDF8))
-                    MapSourceNotice(sl, Modifier.padding(bottom = 10.dp))
                     if (mapProvider != MapProvider.OFFLINE_CANVAS) {
                         MapLibreMultiRoute(
                             provider = mapProvider,
@@ -10353,6 +10351,7 @@ fun ActivityCompareScreen(
                     } else {
                         MultiRouteCanvas(routes = multiRoutes.map { (col, _, pts) -> col to pts })
                     }
+                    MapSourceNotice(sl, Modifier.padding(top = 10.dp))
                 }
             }
         }

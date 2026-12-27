@@ -32,6 +32,7 @@ class MapHttpTest {
         val esri = http.load(MapProvider.ESRI_OWN_KEY.tileUrls.single().replace("{z}/{y}/{x}", "3/2/4"))
         assertEquals("muj-klic", sent.last().url.queryParameter("token"))
         assertNull(esri.request.url.queryParameter("token"))
+        assertEquals(listOf("User-Agent" to MapUserAgent.VALUE), sent.last().headers.toList(), "nothing else about the phone leaves it")
         val others = MapProvider.entries.filter { it != MapProvider.ESRI_OWN_KEY }.flatMap { it.tileUrls } +
             listOf("https://ibasemaps-api.arcgis.com.example.org/{z}/{x}/{y}", "http://ibasemaps-api.arcgis.com/{z}/{x}/{y}")
         for (url in others) {

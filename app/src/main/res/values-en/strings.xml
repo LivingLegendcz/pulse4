@@ -132,7 +132,7 @@
     <string name="ui_laktatovy_prah">Lactate threshold</string>
     <string name="ui_licence_a_treti_strany">Licenses and third parties</string>
     <string name="ui_maplibre_native_android_bsd_2_clause">• MapLibre Native Android — BSD 2-Clause License</string>
-    <string name="ui_mapove_dlazdice_openstreetmap_contributors_cyclosm_opentopomap">• Map tiles (only if you choose an online background): © OpenStreetMap contributors, CyclOSM (OpenStreetMap France), OpenTopoMap (SRTM, CC-BY-SA).</string>
+    <string name="ui_mapove_dlazdice_openstreetmap_contributors_cyclosm_opentopomap">• Map tiles (unless you choose no map): © OpenStreetMap contributors, CyclOSM (OpenStreetMap France), OpenTopoMap (SRTM, CC-BY-SA).</string>
     <string name="ui_mate_vice_samostatnych_primych_opravneni_s">You have several direct shares with different recipients, data or sources. The app does not merge them, so that nobody sees more than they should by mistake. Edit them one by one in the Sharing overview.</string>
     <string name="ui_maximalni">MAXIMUM</string>
     <string name="ui_mechanicky_vykon_garmin_power_metrics">POWER IN WATTS · GARMIN</string>
@@ -502,5 +502,5 @@
     <string name="ui_zrusit_upravu">Cancel editing</string>
     <string name="ui_zrusit_vyrez">Clear selection ✕</string>
     <string name="ui_zrusit_zadost">Cancel request</string>
-    <string name="ui_zvolte_mapovy_podklad_pro_vykreslovani_gps">Choose the map layer for drawing GPS routes in activity detail and overlay comparison. An online background is downloaded directly from the chosen provider, who then sees the phone\'s IP address and the map area. Without a background nothing is downloaded.</string>
+    <string name="ui_zvolte_mapovy_podklad_pro_vykreslovani_gps">The background under an activity route. The map is downloaded directly from its provider only when you open a route, and only for the place in view. The provider sees the phone\'s IP address and that area. With no map, nothing is downloaded.</string>
 </resources>

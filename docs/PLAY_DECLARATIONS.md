@@ -16,7 +16,7 @@ Play counts data as **collected** when the app, or a library in it, sends it off
 | Garmin Personal API | Garmin (the user's own account) | the user's API key, request metadata, IP address | user connects Garmin; off by default | 5.1 | user-initiated transfer: exempt |
 | Garmin Connect sign-in (unofficial) and workout export | Garmin (the user's own account) | e-mail, password, one-time code, tokens; a workout the user chooses to export | user signs in or exports; off by default | 5.1 | owner decides (conservative answer listed) |
 | Withings web sign-in (unofficial) | Withings (the user's own account) | e-mail, password (also in the background if the user turned on "remember password"), session cookies | user signs in; off by default | 5.2 | owner decides (conservative answer listed) |
-| Online map tiles | the tile server the user chose (OpenStreetMap, OpenTopoMap, CyclOSM, Esri with the user's own key or a custom address) | IP address and tile coordinates around the user's routes; for Esri also the user's API key | user picks an online map source after an in-app disclosure; default is no map; not offered to minors | 5.4 | declare |
+| Online map tiles | OpenStreetMap by default, or the source the user chose (OpenTopoMap, CyclOSM, Esri with the user's own key or a custom address) | IP address and tile coordinates around the user's routes; for Esri also the user's API key | an adult opens a route; OpenStreetMap is the default, explained under the map, and can be changed or turned off; off by default for minors | 5.4 | declare |
 | Reticulum gateway and propagation node | a node the user chose (scanned, picked from a directory or typed); none preconfigured or listed in the app | IP address, the installation's pseudonymous address and public key, timing and size; contents end-to-end encrypted | user picks a gateway while pairing the first contact, in Circles or in Settings; off by default | 5.5 | declare |
 | Reticulum gateway directory | directory.rns.recipes (run by the Reticulum community) | IP address and time of the request | user taps "Find a server"; never on its own | 5.5 | user-initiated transfer: exempt |
 | Local network (listening port, mDNS) | devices on the same Wi-Fi | a random per-session service name and a port | whenever the network layer runs; advert skipped in manual mode | 5.5 | on device: not collected |
@@ -38,7 +38,7 @@ Play counts data as **collected** when the app, or a library in it, sends it off
 | Data type | Collected | Shared | Optional | Purpose | Because of | Status |
 |---|---|---|---|---|---|---|
 | Personal info: Email address | yes | exempt (user-initiated) | yes | App functionality | Garmin Connect sign-in (unofficial) and workout export; Withings web sign-in (unofficial) | owner decides; conservative answer shown |
-| Location: Approximate location | yes | exempt (prominent disclosure and consent); conservative answer: yes | yes | App functionality | Online map tiles | declare |
+| Location: Approximate location | yes | yes | yes | App functionality | Online map tiles | declare |
 | Device or other IDs | yes | yes | yes | App functionality | Reticulum gateway and propagation node | declare |
 | Health and fitness: Health info | yes | no | yes | App functionality | Diagnostics ZIP | owner decides; conservative answer shown |
 | Health and fitness: Fitness info | yes | no | yes | App functionality | Diagnostics ZIP | owner decides; conservative answer shown |
@@ -124,7 +124,7 @@ Owner decision: the app stays usable by children from 6 with a parent's involvem
 - **Neutral age screen.** At first start the app asks for the date of birth: three empty fields for day, month and year, nothing preset, no "adult/child" buttons and no text announcing what a given answer leads to. The date is confirmed once and then stored only on the phone. The app derives adult (18+) or minor from it. A mistyped date can be corrected once, through the same neutral entry, and only until a guardian has accepted the family link. There is no one-tap "I am an adult" bypass.
 - **Adult action before a child exchanges personal information.** This is the core of the design. A minor's phone is locked until a guardian accepts a family link on the guardian's own device. After that, every circle the child wants to join and every new or widened data share is a separate request that a guardian approves or rejects on their own phone. The approval is a signed message that the child's phone verifies; without it the child's phone sends neither circle messages nor shared data. Narrowing or stopping sharing needs no approval. Any guardian can revoke an approval later.
 - **No data from children to third-party SDKs.** QR codes are read by the app itself with Android's CameraX library and the open-source ZXing library, on the phone only and the same way for every user: camera frames are decoded in memory and discarded, and nothing reports usage to anyone. The Google code scanner (ML Kit) is no longer part of the app. There is no analytics, crash-reporting or advertising SDK in the app.
-- **No third-party map requests by default.** Routes are drawn on an offline canvas. In minor mode the app does not offer online maps; a map source can only be chosen deliberately in settings.
+- **No third-party map requests by default for children.** In minor mode, and until the age is known, routes are drawn on an offline canvas and the app does not offer online maps; a map source can only be chosen deliberately in settings. For adults the OpenStreetMap map is on by default.
 - **No location, microphone or contacts permission.** The camera permission is requested only when the user taps the QR scanner (pairing a contact, adding a Reticulum node); without it the code can be pasted as text.
 - **Privacy policy** covers children in section 8, in plain language.
 
@@ -166,7 +166,7 @@ Full description:
 > - To download your data, the app signs in to your own Garmin and Withings accounts directly from the phone.
 > - You can share selected values with family or a training group, directly between phones and end-to-end encrypted. Sharing is off until you turn it on.
 > - Children can use the app only with a parent: a parent approves on their own phone who the child shares with and what.
-> - Routes are drawn without a map by default; you choose whether to load an online map.
+> - Routes are shown on an OpenStreetMap map; you can pick another background or turn the map off.
 >
 > Pulse4 is a wellness and fitness app. It is not a medical device and does not diagnose, treat, cure, or prevent any medical condition. ECG and other readings come from your own devices and are shown for information only. If you have health concerns, see a doctor.
 >
@@ -186,7 +186,7 @@ Krátký popis (nejvýše 80 znaků):
 > - Pro stažení dat se aplikace přihlašuje k vašim vlastním účtům Garmin a Withings přímo z telefonu.
 > - Vybrané hodnoty můžete sdílet s rodinou nebo tréninkovou skupinou, přímo mezi telefony a se šifrováním end-to-end. Sdílení je vypnuté, dokud ho nezapnete.
 > - Děti mohou aplikaci používat jen s rodičem: rodič na svém telefonu schvaluje, s kým a co dítě sdílí.
-> - Trasy se ve výchozím stavu kreslí bez mapy; sami volíte, zda načíst online mapu.
+> - Trasy se ukazují na mapě OpenStreetMap; podklad můžete změnit nebo mapu vypnout.
 >
 > Pulse4 je aplikace pro kondici a životní styl. Není to zdravotnický prostředek a neslouží k diagnostice, léčbě ani prevenci žádného onemocnění. EKG a další hodnoty pocházejí z vašich zařízení a zobrazují se jen pro informaci. Při zdravotních potížích se obraťte na lékaře.
 >

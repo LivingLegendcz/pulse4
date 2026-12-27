@@ -1,5 +1,6 @@
 package app.pulse4.android.net
 
+import app.pulse4.android.BuildConfig
 import app.pulse4.android.security.SecretStore
 import app.pulse4.domain.runCatchingCancellable
 import app.pulse4.ui.ESRI_TILE_HOST
@@ -32,6 +33,14 @@ internal class EsriKeyInterceptor(private val key: () -> String?) : Interceptor 
     }
 }
 
+/** V požadavku je z telefonu jen jméno a verze aplikace; verzi Androidu ani typ procesoru mapový server nepotřebuje. */
+internal object MapUserAgent : Interceptor {
+    const val VALUE = "Pulse4/${BuildConfig.VERSION_NAME}"
+
+    override fun intercept(chain: Interceptor.Chain): Response =
+        chain.proceed(chain.request().newBuilder().header("User-Agent", VALUE).build())
+}
+
 enum class EsriKeyCheck { ACCEPTED, REJECTED, UNREACHABLE }
 
 internal object MapHttp {
@@ -43,6 +52,7 @@ internal object MapHttp {
 
     fun client(key: () -> String?): OkHttpClient = OkHttpClient.Builder()
         .dispatcher(Dispatcher().apply { maxRequestsPerHost = TILES_AT_ONCE })
+        .addInterceptor(MapUserAgent)
         .addInterceptor(EsriKeyInterceptor(key))
         .build()
 

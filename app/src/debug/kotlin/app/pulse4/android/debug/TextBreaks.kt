@@ -1,5 +1,7 @@
 package app.pulse4.android.debug
 
+import app.pulse4.ui.TextFit
+
 /** Čistá pravidla pro rozpadlý text: co se nesmí rozdělit mezi řádky. Kreslení a procházení je v [TextAudit]. */
 internal object TextBreaks {
     private const val UNITS = "kg|lb|km|mi|m|cm|ms|s|min|h|bpm|kcal|W|%|tepů|MB|kB|B|dB|let|dní|dny|den|days?|hours?|years?"
@@ -21,7 +23,7 @@ internal object TextBreaks {
             val before = text.substring(0, end).trimEnd()
             val after = text.substring(end).trimStart()
             when {
-                text[end - 1].isLetterOrDigit() && text[end].isLetterOrDigit() -> add(Kind.SPLIT_WORD)
+                TextFit.breaksWord(text, listOf(end)) -> add(Kind.SPLIT_WORD)
                 DATE_BEFORE.containsMatchIn(before) && DATE_AFTER.containsMatchIn(after) -> add(Kind.SPLIT_DATE)
                 NUMBER_BEFORE.containsMatchIn(before) && UNIT_AFTER.containsMatchIn(after) -> add(Kind.SPLIT_UNIT)
             }

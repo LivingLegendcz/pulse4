@@ -92,25 +92,22 @@ enum class MapProvider(
     val online: Boolean get() = this != OFFLINE_CANVAS
 
     companion object {
-        /** Bez volby uživatele se nic nestahuje: trasa se kreslí bez mapy. */
-        val DEFAULT = OFFLINE_CANVAS
-
-        /** Podklad, který zapne tlačítko u první trasy. Podmínky OSM použití jako výchozí mapy dovolují. */
-        val SUGGESTED = OSM_STANDARD
+        /** Podklad dospělého, který si sám nevybral. Podmínky OSM použití jako výchozí mapy dovolují. */
+        val DEFAULT = OSM_STANDARD
 
         /** Uložené názvy zdrojů, které aplikace přestala nabízet (dlaždice Esri bez účtu a klíče). */
         private val RETIRED = setOf("CARTO_DARK", "ESRI_SATELLITE")
 
         /**
-         * Přečte uloženou volbu. Chybějící nebo neznámá hodnota znamená „ještě nezvoleno"; vyřazený
-         * zdroj se nenahrazuje jiným online zdrojem, uživatel si vybere znovu.
+         * Přečte uloženou volbu. Chybějící, neznámá nebo vyřazená hodnota znamená „ještě nezvoleno";
+         * co se pak ukáže, určuje [MapSourcePolicy.effective].
          */
         fun fromStored(raw: String?): StoredMapChoice {
             val name = raw?.trim().orEmpty()
             val known = entries.firstOrNull { it.storedName == name || it.name == name }
             return when {
                 known != null -> StoredMapChoice(known, chosen = true)
-                name in RETIRED -> StoredMapChoice(DEFAULT, chosen = false, retired = true)
+                name in RETIRED -> StoredMapChoice.NOT_CHOSEN.copy(retired = true)
                 else -> StoredMapChoice.NOT_CHOSEN
             }
         }
@@ -138,7 +135,7 @@ data class StoredMapChoice(
     val retired: Boolean = false,
 ) {
     companion object {
-        val NOT_CHOSEN = StoredMapChoice(MapProvider.DEFAULT, chosen = false)
+        val NOT_CHOSEN = StoredMapChoice(MapProvider.OFFLINE_CANVAS, chosen = false)
     }
 }
 
@@ -181,10 +178,14 @@ object MapSourcePolicy {
     private const val MAX_ZOOM = 19
 
     /**
-     * Na podklad se ptáme jen dospělého, který ještě nevolil. Nezletilému (ani dokud věk neznáme)
-     * se online podklad sám nenabízí: zůstává vykreslení bez mapy, dokud si ho nezmění v nastavení.
+     * Podklad, který se opravdu kreslí: volba uživatele, jinak u dospělého [MapProvider.DEFAULT]. Nezletilému
+     * (ani dokud věk neznáme) se online mapa sama nezapne, dokud si ji nezvolí v nastavení.
      */
-    fun shouldAskForSource(choice: StoredMapChoice, minor: Boolean): Boolean = !choice.chosen && !minor
+    fun effective(choice: StoredMapChoice, minor: Boolean): MapProvider =
+        if (choice.chosen || minor) choice.provider else MapProvider.DEFAULT
+
+    /** Kdo mapu dostal bez vlastní volby, tomu se pod ní jednou řekne, co se poskytovatel dozví a jak ji vypnout. */
+    fun shouldExplainDefault(choice: StoredMapChoice, minor: Boolean): Boolean = !choice.chosen && !minor
 
     /**
      * Uložená hodnota vlastního zdroje je `adresa` nebo `adresa text atribuce` (adresa neobsahuje mezery).

@@ -56,15 +56,14 @@
     <!-- Mapovy podklad: atribuce v mape, volba zdroje a vlastni zdroj (I-V01) -->
     <string name="play_map_attribution_custom">Vlastní zdroj: %1$s</string>
     <string name="play_map_attribution_open">Otevřít licenci mapového podkladu</string>
-    <string name="play_map_notice_title">Zobrazit pod trasou mapu?</string>
     <string name="play_map_notice_retired">Dřívější podklad Esri dnes vyžaduje vlastní klíč. Přidáte ho v Nastavení na stránce Jednotky, grafy a mapy.</string>
-    <string name="play_map_notice_body">Mapa OpenStreetMap se stahuje z internetu. Její server uvidí IP adresu telefonu a oblast, kterou si prohlížíte. Trasu ani zdravotní údaje nedostane. Volba platí pro všechny trasy, jiný podklad nebo vypnutí najdete v přepínači nad trasou.</string>
-    <string name="play_map_notice_stay_offline">Nechat bez mapy</string>
+    <string name="play_map_notice_body">Mapu dodává OpenStreetMap. Její server uvidí IP adresu telefonu a oblast, kterou si prohlížíte, trasu ani zdravotní údaje ne. Podklad změníte v přepínači nad trasou nebo v Nastavení.</string>
+    <string name="play_map_notice_turn_off">Vypnout mapu</string>
+    <string name="play_map_notice_ok">Rozumím</string>
     <string name="play_map_custom_attribution_label">Text atribuce (např. © Poskytovatel)</string>
     <string name="play_map_custom_hint">Zadejte https adresu stylu MapLibre (style.json) nebo šablonu dlaždic ve tvaru https://…/{z}/{x}/{y}.png. Za podmínky poskytovatele (klíč, atribuce, limity) odpovídáte vy. Poskytovatel uvidí IP adresu telefonu a oblast mapy.</string>
     <string name="play_map_custom_invalid">Adresa musí začínat https://. Dokud není platná, kreslí se trasa bez mapy a nic se nestahuje.</string>
     <string name="play_map_custom_saved">Vlastní zdroj mapy uložen.</string>
-    <string name="play_map_notice_turn_on">Zapnout mapu</string>
     <string name="play_map_no_internet">Bez internetu se mapa nenačte. Doplní se, až se telefon připojí.</string>
     <string name="play_map_esri_title">Satelitní mapa Esri</string>
     <string name="play_map_esri_summary">Volitelná, potřebuje váš vlastní klíč</string>

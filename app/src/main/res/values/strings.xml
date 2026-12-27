@@ -133,7 +133,7 @@
     <string name="ui_laktatovy_prah">Laktátový práh</string>
     <string name="ui_licence_a_treti_strany">Licence a třetí strany</string>
     <string name="ui_maplibre_native_android_bsd_2_clause">• MapLibre Native Android — BSD 2-Clause License</string>
-    <string name="ui_mapove_dlazdice_openstreetmap_contributors_cyclosm_opentopomap">• Mapové dlaždice (jen když si online podklad zvolíte): © OpenStreetMap contributors, CyclOSM (OpenStreetMap France), OpenTopoMap (SRTM, CC-BY-SA).</string>
+    <string name="ui_mapove_dlazdice_openstreetmap_contributors_cyclosm_opentopomap">• Mapové dlaždice (když nemáte zvoleno Bez mapy): © OpenStreetMap contributors, CyclOSM (OpenStreetMap France), OpenTopoMap (SRTM, CC-BY-SA).</string>
     <string name="ui_mate_vice_samostatnych_primych_opravneni_s">Máte více přímých sdílení s různými příjemci, daty nebo zdroji. Aplikace je nesloučí, aby někdo omylem neviděl víc, než má. Upravte je jednotlivě v Přehledu sdílení.</string>
     <string name="ui_maximalni">MAXIMÁLNÍ</string>
     <string name="ui_mechanicky_vykon_garmin_power_metrics">VÝKON VE WATTECH · GARMIN</string>
@@ -503,5 +503,5 @@
     <string name="ui_zrusit_upravu">Zrušit úpravu</string>
     <string name="ui_zrusit_vyrez">Zrušit výběr ✕</string>
     <string name="ui_zrusit_zadost">Zrušit žádost</string>
-    <string name="ui_zvolte_mapovy_podklad_pro_vykreslovani_gps">Zvolte mapový podklad pro vykreslování GPS tras v detailu a překryvném porovnání aktivit. Online podklad se stahuje přímo od zvoleného poskytovatele, který při tom uvidí IP adresu telefonu a oblast mapy. Bez podkladu se nestahuje nic.</string>
+    <string name="ui_zvolte_mapovy_podklad_pro_vykreslovani_gps">Podklad pod trasou aktivity. Mapa se stahuje přímo od poskytovatele, až když trasu otevřete, a jen pro místo, které je vidět. Poskytovatel uvidí IP adresu telefonu a tuto oblast. S volbou Bez mapy se nestahuje nic.</string>
 </resources>

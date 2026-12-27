@@ -13,6 +13,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -26,7 +27,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -74,6 +74,8 @@ import org.maplibre.android.module.http.HttpRequestUtil
 internal fun MapLibreMap.applyAttributionControl(provider: MapProvider, customStyleUrl: String?, marginPx: Int) {
     val styleLinks = provider == MapProvider.CUSTOM_URL && MapSourcePolicy.custom(customStyleUrl) is CustomMapSource.StyleJson
     uiSettings.isLogoEnabled = false
+    // Jen dlaždice, které jsou vidět: méně údajů o místě ven, a předstahování navíc zakazují podmínky OSM.
+    prefetchZoomDelta = 0
     uiSettings.isAttributionEnabled = styleLinks
     if (styleLinks) {
         uiSettings.attributionGravity = Gravity.TOP or Gravity.END
@@ -180,16 +182,15 @@ internal fun MapSourceSwitch(sl: ServiceLocator, accent: Color) {
 }
 
 /**
- * Nabídka mapy u první trasy: jedním tlačítkem se zapne [MapProvider.SUGGESTED] pro všechny trasy. Dokud dospělý
- * uživatel neklepne, nic se nestahuje; co se poskytovatel dozví, stojí hned pod tlačítky. Nezletilým se online
- * podklad sám nenabízí, takže se jim výzva neukazuje.
+ * Krátké vysvětlení pod mapou, která se zapnula sama: co se poskytovatel dozví a jak ji vypnout. Zmizí, jakmile
+ * uživatel jednou zvolí; nezletilým se mapa sama nezapíná, takže se jim neukazuje.
  */
 @Composable
 internal fun MapSourceNotice(sl: ServiceLocator, modifier: Modifier = Modifier) {
     val scope = rememberCoroutineScope()
     val choice by sl.settings.mapChoiceFlow.collectAsStateWithLifecycle()
     val minor by sl.settings.isMinorFlow.collectAsStateWithLifecycle()
-    if (!MapSourcePolicy.shouldAskForSource(choice, minor)) return
+    if (!MapSourcePolicy.shouldExplainDefault(choice, minor)) return
     val choose = { source: MapProvider -> scope.launch(Dispatchers.IO) { sl.settings.mapProvider = source } }
     Surface(
         shape = RoundedCornerShape(14.dp),
@@ -197,21 +198,13 @@ internal fun MapSourceNotice(sl: ServiceLocator, modifier: Modifier = Modifier) 
         border = BorderStroke(1.dp, NoticeBorder),
         modifier = modifier.fillMaxWidth(),
     ) {
-        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(
-                stringResource(R.string.play_map_notice_title),
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.Bold,
-                color = Color.White,
-            )
-            Button(onClick = { choose(MapProvider.SUGGESTED) }, modifier = Modifier.fillMaxWidth()) {
-                Text(stringResource(R.string.play_map_notice_turn_on), textAlign = TextAlign.Center)
-            }
-            TextButton(onClick = { choose(MapProvider.OFFLINE_CANVAS) }, modifier = Modifier.fillMaxWidth()) {
-                Text(stringResource(R.string.play_map_notice_stay_offline), textAlign = TextAlign.Center)
-            }
+        Column(Modifier.padding(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 2.dp)) {
             NoticeText(stringResource(R.string.play_map_notice_body))
             if (choice.retired) NoticeText(stringResource(R.string.play_map_notice_retired))
+            FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                TextButton(onClick = { choose(MapProvider.OFFLINE_CANVAS) }) { Text(stringResource(R.string.play_map_notice_turn_off)) }
+                TextButton(onClick = { choose(MapProvider.DEFAULT) }) { Text(stringResource(R.string.play_map_notice_ok)) }
+            }
         }
     }
 }

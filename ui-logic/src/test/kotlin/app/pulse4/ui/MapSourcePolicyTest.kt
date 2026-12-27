@@ -14,15 +14,16 @@ import kotlin.test.assertTrue
 class MapSourcePolicyTest {
 
     @Test
-    fun `nothing is downloaded until the user chooses a map source`() {
-        for (raw in listOf(null, "", "  ", "NO_SUCH_SOURCE")) {
+    fun `without a choice an adult sees OpenStreetMap and a minor no map`() {
+        for (raw in listOf(null, "", "  ", "NO_SUCH_SOURCE", "CARTO_DARK", "ESRI_SATELLITE")) {
             val choice = MapProvider.fromStored(raw)
-            assertEquals(MapProvider.OFFLINE_CANVAS, choice.provider, "stored=$raw")
             assertFalse(choice.chosen, "stored=$raw")
-            assertFalse(choice.retired, "stored=$raw")
+            assertEquals(MapProvider.OSM_STANDARD, MapSourcePolicy.effective(choice, minor = false), "stored=$raw")
+            assertEquals(MapProvider.OFFLINE_CANVAS, MapSourcePolicy.effective(choice, minor = true), "stored=$raw")
         }
-        assertFalse(MapProvider.DEFAULT.online)
-        assertTrue(MapProvider.DEFAULT.tileUrls.isEmpty())
+        for (provider in MapProvider.entries) for (minor in listOf(true, false)) {
+            assertEquals(provider, MapSourcePolicy.effective(MapProvider.fromStored(provider.storedName), minor), "a choice always wins")
+        }
     }
 
     @Test
@@ -49,7 +50,7 @@ class MapSourcePolicyTest {
     }
 
     @Test
-    fun `a retired Esri source falls back to no map and asks again instead of picking another server`() {
+    fun `a retired Esri source counts as no choice`() {
         for (raw in listOf("CARTO_DARK", "ESRI_SATELLITE")) {
             val choice = MapProvider.fromStored(raw)
             assertEquals(MapProvider.OFFLINE_CANVAS, choice.provider)
@@ -115,15 +116,15 @@ class MapSourcePolicyTest {
     }
 
     @Test
-    fun `only an adult who has not chosen yet is asked about an online map`() {
+    fun `only an adult who has not chosen yet is told about the map that turned itself on`() {
         val notChosen = StoredMapChoice.NOT_CHOSEN
         val chosen = MapProvider.fromStored("OSM_STANDARD")
         val retired = MapProvider.fromStored("CARTO_DARK")
-        assertTrue(MapSourcePolicy.shouldAskForSource(notChosen, minor = false))
-        assertTrue(MapSourcePolicy.shouldAskForSource(retired, minor = false))
-        assertFalse(MapSourcePolicy.shouldAskForSource(chosen, minor = false))
-        assertFalse(MapSourcePolicy.shouldAskForSource(notChosen, minor = true))
-        assertFalse(MapSourcePolicy.shouldAskForSource(retired, minor = true))
+        assertTrue(MapSourcePolicy.shouldExplainDefault(notChosen, minor = false))
+        assertTrue(MapSourcePolicy.shouldExplainDefault(retired, minor = false))
+        assertFalse(MapSourcePolicy.shouldExplainDefault(chosen, minor = false))
+        assertFalse(MapSourcePolicy.shouldExplainDefault(notChosen, minor = true))
+        assertFalse(MapSourcePolicy.shouldExplainDefault(retired, minor = true))
     }
 
     @Test

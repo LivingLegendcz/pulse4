@@ -83,16 +83,16 @@ internal object PrivacyDocsCatalog {
         ),
         DataFlow(
             name = "Online map tiles",
-            destination = "the tile server the user chose (OpenStreetMap, OpenTopoMap, CyclOSM, Esri with the user's own key or a custom address)",
+            destination = "OpenStreetMap by default, or the source the user chose (OpenTopoMap, CyclOSM, Esri with the user's own key or a custom address)",
             leaves = "IP address and tile coordinates around the user's routes; for Esri also the user's API key",
-            trigger = "user picks an online map source after an in-app disclosure; default is no map; not offered to minors",
+            trigger = "an adult opens a route; OpenStreetMap is the default, explained under the map, and can be changed or turned off; off by default for minors",
             policySection = "5.4",
             playClass = PlayClass.DECLARE,
             declared = listOf(
                 Declared(
                     "Location: Approximate location",
                     collected = true,
-                    shared = "exempt (prominent disclosure and consent); conservative answer: yes",
+                    shared = "yes",
                     optional = true,
                     purpose = FUNCTIONALITY,
                 ),

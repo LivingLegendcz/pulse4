@@ -49,7 +49,7 @@ enum class MapProvider(
         title = "OpenFreeMap",
         shortLabel = "OpenFreeMap",
         subtitle = "Otevřená mapa ulic a cest; okolí trasy jde uložit do telefonu a pak se při prohlížení nic neposílá",
-        attribution = "OpenFreeMap © OpenMapTiles, © OpenStreetMap contributors",
+        attribution = "OpenFreeMap © OpenMapTiles Data from OpenStreetMap",
         attributionUrl = "https://www.openstreetmap.org/copyright",
     ),
     OPENTOPOMAP(

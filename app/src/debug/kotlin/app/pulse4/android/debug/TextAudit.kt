@@ -64,6 +64,11 @@ internal class TextAudit(private val context: Context, private val sl: ServiceLo
     }
 
     private suspend fun open(route: String) {
+        // Tlačítko mohlo otevřít jinou aplikaci nebo tuhle zavřít.
+        if (roots().isEmpty()) {
+            context.startActivity(Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP))
+            delay(RESTART_MS)
+        }
         navRequestFlow.value = route
         delay(OPEN_MS)
         settle()
@@ -79,7 +84,9 @@ internal class TextAudit(private val context: Context, private val sl: ServiceLo
             val now = nodes().mapNotNull { textOf(it) }
             same = if (now == last) same + 1 else 0
             // Samotná spodní lišta je obrazovka, která se ještě načítá.
-            if (same >= 2 && now.size > BOTTOM_BAR_TEXTS && now.none { LOADING.containsMatchIn(it) }) return
+            // Právě otevřené okno má texty ještě s nulovou šířkou.
+            val laidOut = nodes().none { textOf(it) != null && it.size.width == 0 }
+            if (same >= 2 && laidOut && now.size > BOTTOM_BAR_TEXTS && now.none { LOADING.containsMatchIn(it) }) return
             last = now
         }
     }
@@ -138,6 +145,7 @@ internal class TextAudit(private val context: Context, private val sl: ServiceLo
             settle()
             val after = nodes().mapNotNull { textOf(it) }.toSet()
             if (roots().size > windows) {
+                write("DIALOG", route, next.second.take(LABEL))
                 sweep("$route > ${next.second.take(LABEL)}")
                 while (roots().size > windows) {
                     val count = roots().size
@@ -146,8 +154,7 @@ internal class TextAudit(private val context: Context, private val sl: ServiceLo
                 }
             } else if (after.count { it !in before } > after.size / 2) {
                 sweep("$route > ${next.second.take(LABEL)}")
-                context.startActivity(Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP))
-                back()
+                // Ne zpět: u změny uvnitř obrazovky by to zavřelo aplikaci.
                 open("today")
                 open(route)
                 expandAll()
@@ -181,7 +188,7 @@ internal class TextAudit(private val context: Context, private val sl: ServiceLo
                 val lines = (listOf(0) + ends).zipWithNext { from, to -> text.substring(from, minOf(to, text.length)) }.joinToString("|")
                 broken.forEach { finding(it.name, where, lines) }
             }
-            if (clippedSideways(node)) finding("CLIPPED", where, text)
+            if (clippedSideways(node)) finding("CLIPPED", where, "$text (vidět ${node.boundsInRoot.width.toInt()} z ${node.size.width} px)")
         }
     }
 
@@ -239,6 +246,7 @@ internal class TextAudit(private val context: Context, private val sl: ServiceLo
 
     private companion object {
         const val OPEN_MS = 600L
+        const val RESTART_MS = 8_000L
         const val SETTLE_MS = 250L
         const val BOTTOM_BAR_TEXTS = 8
         const val SETTLE_TRIES = 24
@@ -253,8 +261,8 @@ internal class TextAudit(private val context: Context, private val sl: ServiceLo
 
         /** Spodní lišta, šipka zpět a tlačítka, která otevírají jinou aplikaci nebo systémové okno. */
         val SKIP = Regex(
-            "^(Dnes|Metriky|Aktivity|Tréninky|Kruhy|Nastavení|Today|Metrics|Activities|Training|Circles|Settings)$|Zpět|Back|" +
-                "▲|Google Play|účtů v telefonu|accounts on|Zásady|Privacy policy|nastavení aplikace|app settings|Otevřít Garmin|Portal|" +
+            "^(Dnes|Metriky|Aktivity|Tréninky|Kruhy|Nastavení|Today|Metrics|Activities|Training|Circles|Settings)( \\1)?$|Zpět|Back|" +
+                "▲|©|Google Play|účtů v telefonu|accounts on|Zásady|Privacy policy|nastavení aplikace|app settings|Otevřít Garmin|Portal|" +
                 "QR|CSV|FIT|ZIP|Povolit|Allow|Soubor|file|Demo|Smazat všechna|Delete all",
         )
     }

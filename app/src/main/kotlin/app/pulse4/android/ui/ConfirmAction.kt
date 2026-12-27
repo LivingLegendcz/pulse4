@@ -51,7 +51,7 @@ fun ConfirmActionHost(state: ConfirmActionState) {
         titleContentColor = Color.White,
         textContentColor = Color(0xFFCBD5E1),
         title = { Text(p.title, fontWeight = FontWeight.ExtraBold) },
-        text = { Text(p.text, style = MaterialTheme.typography.bodySmall) },
+        text = { DialogText(p.text, style = MaterialTheme.typography.bodySmall) },
         confirmButton = {
             Button(
                 colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFF43F5E)),

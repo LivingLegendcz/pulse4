@@ -146,10 +146,10 @@ internal fun HiddenPlacesSettings(sl: ServiceLocator) {
             }
 
             if (showManualZoneCoords) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    OutlinedTextField(value = lat, onValueChange = { lat = it }, label = { Text(stringResource(R.string.ui_sirka_lat)) }, singleLine = true, modifier = Modifier.weight(1f))
-                    OutlinedTextField(value = lon, onValueChange = { lon = it }, label = { Text(stringResource(R.string.ui_delka_lon)) }, singleLine = true, modifier = Modifier.weight(1f))
-                    OutlinedTextField(value = radius, onValueChange = { radius = it.filter(Char::isDigit) }, label = { Text(stringResource(R.string.ui_okruh_m)) }, singleLine = true, modifier = Modifier.weight(0.9f))
+                FitColumns(Modifier.fillMaxWidth(), spacing = 6.dp, rowSpacing = 0.dp) {
+                    OutlinedTextField(value = lat, onValueChange = { lat = it }, label = { Text(stringResource(R.string.ui_sirka_lat)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = lon, onValueChange = { lon = it }, label = { Text(stringResource(R.string.ui_delka_lon)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = radius, onValueChange = { radius = it.filter(Char::isDigit) }, label = { Text(stringResource(R.string.ui_okruh_m)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 }
                 Spacer(Modifier.height(8.dp))
                 OutlinedButton(

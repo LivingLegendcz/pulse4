@@ -306,7 +306,7 @@ fun SharingOverviewScreen(
                 textContentColor = Color(0xFFCBD5E1),
                 title = { Text(stringResource(R.string.ui_odvolat_opravneni), fontWeight = FontWeight.ExtraBold) },
                 text = {
-                    Text(
+                    DialogText(
                         "Sdílení pro $recNames bude okamžitě zastaveno a data se u příjemce smažou, pokud je nedostává i přes jiné sdílení. Již doručené kopie v cizích zařízeních nelze technicky vynutit zpět.",
                         style = MaterialTheme.typography.bodySmall
                     )
@@ -709,7 +709,7 @@ private fun PendingRequestsTab(
                 onDismissRequest = { confirmMinor.value = false },
                 title = { Text("Stát se nezletilým pod dohledem?") },
                 text = {
-                    Text(
+                    DialogText(
                         stringResource(R.string.consent_become_minor_text, senderName)
                     )
                 },
@@ -936,7 +936,7 @@ private fun PendingRequestsTab(
                 }
             },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
                         "Tento účet má profil nezletilého. Rozšíření sdílení v kruhu '${grp.name}' pro nové členy vyžaduje schválení zákonného zástupce na jeho zařízení. Žádost se odešle a sdílení se rozšíří až po schválení.",
                         style = MaterialTheme.typography.bodySmall
@@ -998,7 +998,7 @@ private fun RevocationPlanDialog(
             }
         },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(stringResource(R.string.ui_budouci_synchronizace_i_neodeslane_zpravy_ve),
                     style = MaterialTheme.typography.bodySmall,
                     color = Color.White

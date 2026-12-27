@@ -618,6 +618,7 @@ fun TrainingScreen(sl: ServiceLocator) {
                         ) {
                             ContentWithActions(
                                 Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+                                minContentWidth = 200.dp,
                                 actions = {
                                     IconButton(onClick = { draft = draft.move(i, -1) }, modifier = Modifier.size(48.dp)) {
                                         Icon(Icons.Outlined.ArrowUpward, contentDescription = "Nahoru", tint = Color(0xFF94A3B8), modifier = Modifier.size(16.dp))
@@ -961,13 +962,13 @@ private fun StepDialog(onDismiss: () -> Unit, onOk: (app.pulse4.training.Workout
         textContentColor = Color(0xFFCBD5E1),
         title = { Text(stringResource(R.string.ui_pridat_krok_treninku), fontWeight = FontWeight.ExtraBold) },
         text = {
-            Column {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
                 FlowRow {
                     StepType.entries.forEach { st ->
                         FilterChip(type == st, { type = st }, { Text(WorkoutText.stepType(st)) }, Modifier.padding(2.dp))
                     }
                 }
-                Row {
+                FlowRow {
                     listOf("time" to "Čas (s)", "distance" to "Vzdálenost (m)", "lap" to "Tlačítko").forEach { (k, l) ->
                         FilterChip(kind == k, { kind = k }, { Text(l) }, Modifier.padding(2.dp))
                     }
@@ -1002,9 +1003,9 @@ private fun IntervalDialog(sport: Sport, onDismiss: () -> Unit, onOk: (app.pulse
         textContentColor = Color(0xFFCBD5E1),
         title = { Text(stringResource(R.string.ui_pridat_intervalovy_blok), fontWeight = FontWeight.ExtraBold) },
         text = {
-            Column {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
                 OutlinedTextField(count, { count = it.filter(Char::isDigit) }, label = { Text(stringResource(R.string.ui_pocet_opakovani)) })
-                Row {
+                FlowRow {
                     listOf("distance" to "Práce (m)", "time" to "Práce (s)").forEach { (k, l) ->
                         FilterChip(workKind == k, { workKind = k }, { Text(l) }, Modifier.padding(2.dp))
                     }

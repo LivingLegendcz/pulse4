@@ -25,6 +25,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
+import app.pulse4.android.ui.DialogText
 import app.pulse4.android.ui.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -175,7 +176,7 @@ private fun CameraRationaleDialog(onAllow: () -> Unit, onClose: () -> Unit) {
     AlertDialog(
         onDismissRequest = onClose,
         title = { Text(stringResource(R.string.pairing_scan_permission_title)) },
-        text = { Text(stringResource(R.string.pairing_scan_permission_body)) },
+        text = { DialogText(stringResource(R.string.pairing_scan_permission_body)) },
         confirmButton = { TextButton(onClick = onAllow) { Text(stringResource(R.string.pairing_scan_permission_allow)) } },
         dismissButton = { TextButton(onClick = onClose) { Text(stringResource(R.string.ui_zavrit_2)) } },
     )

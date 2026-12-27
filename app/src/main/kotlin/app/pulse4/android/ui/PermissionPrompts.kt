@@ -133,7 +133,7 @@ internal fun StartupPermissionPrompts(
     AlertDialog(
         onDismissRequest = { markAsked(); round++ },
         title = { Text(title) },
-        text = { Text(body) },
+        text = { DialogText(body) },
         confirmButton = {
             TextButton(onClick = {
                 markAsked()

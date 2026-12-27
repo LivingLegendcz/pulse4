@@ -489,7 +489,7 @@ internal fun IdentityDialog(
         titleContentColor = Color.White,
         textContentColor = IdSoft,
         title = { Text(stringResource(title), fontWeight = FontWeight.ExtraBold) },
-        text = { Text(text, style = MaterialTheme.typography.bodySmall) },
+        text = { DialogText(text, style = MaterialTheme.typography.bodySmall) },
         confirmButton = {
             Button(
                 onClick = onConfirm,

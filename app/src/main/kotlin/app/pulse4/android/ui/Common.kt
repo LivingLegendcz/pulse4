@@ -57,6 +57,7 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
@@ -496,7 +497,8 @@ fun SinglestatCard(
                             Text(
                                 measuredLabel ?: "Měřeno ${fmt.time(reading.measuredAtUtcMs)}",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = Color(0xFFCBD5E1)
+                                color = Color(0xFFCBD5E1),
+                                modifier = Modifier.padding(end = 12.dp)
                             )
                             if (finite.size >= 2) {
                                 val minMaxDecimals = MetricDelta.rangeDecimals(reading.value, finite.max() - finite.min())
@@ -1806,28 +1808,19 @@ fun GarminZoneLegend(channel: Channel, modifier: Modifier = Modifier) {
         else -> return
     }
 
-    Column(modifier.fillMaxWidth().padding(top = 6.dp)) {
-        Row(
-            Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
-        ) {
-            items.forEach { (_, col) ->
-                Box(
-                    Modifier
-                        .weight(1f)
-                        .height(5.dp)
-                        .clip(RoundedCornerShape(3.dp))
-                        .background(col)
+    // Popisek patří pod svůj proužek; když se pět zón vedle sebe nevejde, rozdělí se do více řádků.
+    FitColumns(modifier.fillMaxWidth().padding(top = 6.dp), spacing = 4.dp, rowSpacing = 4.dp) {
+        items.forEach { (label, zoneColor) ->
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Box(Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(3.dp)).background(zoneColor))
+                Spacer(Modifier.height(3.dp))
+                Text(
+                    if (label[0] in "<>") label.replace(' ', '\u00A0') else label,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Color(0xFF94A3B8),
+                    fontSize = 10.sp,
+                    textAlign = TextAlign.Center
                 )
-            }
-        }
-        Spacer(Modifier.height(3.dp))
-        Row(
-            Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            items.forEach { (lbl, _) ->
-                Text(lbl, style = MaterialTheme.typography.labelSmall, color = Color(0xFF94A3B8), fontSize = 10.sp)
             }
         }
     }

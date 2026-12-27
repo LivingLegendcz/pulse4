@@ -129,7 +129,7 @@ internal fun WelcomeSharingReminder(settings: Settings, route: String?, onSetUp:
         onDismissRequest = { close() },
         icon = { Icon(Icons.Outlined.Group, contentDescription = null) },
         title = { Text(stringResource(R.string.welcome_sharing_title), textAlign = TextAlign.Center) },
-        text = { Text(stringResource(R.string.welcome_sharing_body)) },
+        text = { DialogText(stringResource(R.string.welcome_sharing_body)) },
         confirmButton = {
             Button(onClick = { close(); onSetUp() }) { Text(stringResource(R.string.welcome_sharing_set_up), fontWeight = FontWeight.Bold) }
         },

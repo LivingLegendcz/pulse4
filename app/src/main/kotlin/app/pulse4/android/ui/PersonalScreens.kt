@@ -754,7 +754,7 @@ private fun WidgetOrderReorderDialog(
                             Spacer(Modifier.width(10.dp))
                             Column(Modifier.weight(1f)) {
                                 Text(meta.first, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, color = Color.White)
-                                Text(meta.second, style = MaterialTheme.typography.labelSmall, color = Color(0xFF94A3B8), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(meta.second, style = MaterialTheme.typography.labelSmall, color = Color(0xFF94A3B8))
                             }
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 IconButton(
@@ -1684,7 +1684,7 @@ fun MetricInfoPopupDialog(
             }
         },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(
                     cfg.explanation,
                     style = MaterialTheme.typography.bodyMedium,
@@ -4148,17 +4148,22 @@ fun LazyMetricHistoryListCard(
 
                                     val bandDotColor = metricDotColor(type, obs.value, statusBand, cfg.color)
 
-                                    Row(
+                                    ContentWithActions(
                                         Modifier
                                             .fillMaxWidth()
                                             .padding(horizontal = 12.dp, vertical = 10.dp),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
+                                        actions = {
+                                            Text(
+                                                text = displayValue,
+                                                style = MaterialTheme.typography.bodyMedium.copy(
+                                                    fontFamily = app.pulse4.android.ui.theme.JetBrainsMonoFamily
+                                                ),
+                                                fontWeight = FontWeight.ExtraBold,
+                                                color = if (counted) cfg.color else MutedText
+                                            )
+                                        },
                                     ) {
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            modifier = Modifier.weight(1f)
-                                        ) {
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
                                             Box(
                                                 modifier = Modifier
                                                     .size(7.dp)
@@ -4197,15 +4202,6 @@ fun LazyMetricHistoryListCard(
                                                 }
                                             }
                                         }
-
-                                        Text(
-                                            text = displayValue,
-                                            style = MaterialTheme.typography.bodyMedium.copy(
-                                                fontFamily = app.pulse4.android.ui.theme.JetBrainsMonoFamily
-                                            ),
-                                            fontWeight = FontWeight.ExtraBold,
-                                            color = if (counted) cfg.color else MutedText
-                                        )
                                     }
                                 }
                             }
@@ -4937,10 +4933,9 @@ fun MetricsScreen(sl: ServiceLocator, initialType: MetricType? = null) {
                                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                                     Icon(c.icon, contentDescription = null, tint = c.color, modifier = Modifier.size(18.dp))
                                                     Spacer(Modifier.width(8.dp))
-                                                    Text(c.title, style = MaterialTheme.typography.bodyMedium)
-                                                    if (c.unit.isNotBlank()) {
-                                                        Spacer(Modifier.width(4.dp))
-                                                        Text("(${c.unit})", style = MaterialTheme.typography.labelSmall, color = Color(0xFF94A3B8))
+                                                    FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), itemVerticalAlignment = Alignment.CenterVertically) {
+                                                        Text(c.title, style = MaterialTheme.typography.bodyMedium)
+                                                        if (c.unit.isNotBlank()) Text("(${c.unit})", style = MaterialTheme.typography.labelSmall, color = Color(0xFF94A3B8))
                                                     }
                                                 }
                                             },
@@ -6704,7 +6699,7 @@ fun ActivitiesScreen(
 
         // Hero Summary Card s dynamickou fotografickou scénou podle vybraného sportu a přepínátkem období
         item(key = "hero_summary") {
-            val activeSingleSport = if (sportsFilter.size == 1) sportsFilter.first() else null
+            val activeSingleSport = sportsFilter.singleOrNull()
             val heroAtmo = activeSingleSport?.atmosphere()
             val heroBgRes = heroAtmo?.artworkRes ?: R.drawable.img_alpine_trail_hero
             val heroPrimary = heroAtmo?.primaryColor ?: Color(0xFFF59E0B)
@@ -7054,18 +7049,20 @@ fun ActivitiesScreen(
                 // 2. SPORT (s možností zaškrtnutí více sportů najednou — barevný bod místo ikony)
                 Box {
                     val isSportFiltered = sportsFilter.isNotEmpty()
+                    // Hodnota se čte jednou venku: ikona se překresluje dřív než čip a po zrušení filtru by first() shodilo aplikaci.
+                    val onlySport = sportsFilter.singleOrNull()
                     FilterChip(
                         selected = isSportFiltered,
                         onClick = { sportMenuExpanded = true },
-                        leadingIcon = if (sportsFilter.size == 1) {
+                        leadingIcon = onlySport?.let { sport ->
                             {
                                 Box(
                                     Modifier
                                         .size(8.dp)
-                                        .background(sportsFilter.first().badgeColor(), CircleShape)
+                                        .background(sport.badgeColor(), CircleShape)
                                 )
                             }
-                        } else null,
+                        },
                         trailingIcon = {
                             Icon(Icons.Outlined.ArrowDropDown, contentDescription = null, modifier = Modifier.size(18.dp))
                         },
@@ -7073,7 +7070,7 @@ fun ActivitiesScreen(
                             Text(
                                 when {
                                     sportsFilter.isEmpty() -> "Sport: Vše"
-                                    sportsFilter.size == 1 -> "${sportsFilter.first().czechName()} (${aggregates.sportCounts[sportsFilter.first()] ?: 0})"
+                                    onlySport != null -> "${onlySport.czechName()} (${aggregates.sportCounts[onlySport] ?: 0})"
                                     else -> "Vybrané sporty (${sportsFilter.size})"
                                 }
                             )

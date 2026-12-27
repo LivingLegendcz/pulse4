@@ -16,8 +16,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -370,7 +372,7 @@ internal fun GlobalSharingSection(
                         )
                     },
                     text = {
-                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             diff.addedByRecipient.forEach { (recipientId, cats) ->
                                 Text(
                                     "Nově uvidí ${contactName(recipientId)}: ${cats.joinToString(", ") { categoryLabel(it) }}",
@@ -572,7 +574,7 @@ internal fun GlobalSharingSection(
                 textContentColor = Color(0xFFCBD5E1),
                 title = { Text(stringResource(R.string.ui_odvolat_opravneni), fontWeight = FontWeight.ExtraBold) },
                 text = {
-                    Text(
+                    DialogText(
                         "Sdílení pro ${CzechPlural.count(g.recipients.size, "příjemce", "příjemce", "příjemců")} (${CzechPlural.count(g.fields.size, "pole", "pole", "polí")}) se okamžitě zastaví a data se u příjemce smažou, pokud je nedostává i přes jiné sdílení.",
                         style = MaterialTheme.typography.bodySmall
                     )

@@ -381,7 +381,7 @@ private fun InPersonDialog(sl: ServiceLocator, contacts: List<ContactRow>, onClo
             titleContentColor = Color.White,
             textContentColor = CardSoft,
             title = { Text(stringResource(R.string.identity_inperson_confirm_title, nameOf(n), nameOf(o)), fontWeight = FontWeight.ExtraBold) },
-            text = { Text(stringResource(R.string.identity_inperson_confirm_text, nameOf(o)), style = MaterialTheme.typography.bodySmall) },
+            text = { DialogText(stringResource(R.string.identity_inperson_confirm_text, nameOf(o)), style = MaterialTheme.typography.bodySmall) },
             confirmButton = {
                 Button(onClick = {
                     confirming = false

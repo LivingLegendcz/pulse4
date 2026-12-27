@@ -17,7 +17,7 @@ internal fun GarminAccountChangeDialog(busy: Boolean, onKeep: () -> Unit, onRemo
     AlertDialog(
         onDismissRequest = {},
         title = { Text(stringResource(R.string.garmin_account_changed_title)) },
-        text = { Text(stringResource(R.string.garmin_account_changed_text)) },
+        text = { DialogText(stringResource(R.string.garmin_account_changed_text)) },
         confirmButton = {
             TextButton(onClick = onKeep, enabled = !busy) { Text(stringResource(R.string.garmin_account_changed_keep)) }
         },

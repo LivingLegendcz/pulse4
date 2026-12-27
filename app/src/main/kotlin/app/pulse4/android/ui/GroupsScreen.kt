@@ -840,7 +840,7 @@ private fun GroupsTreeRootView(
                 textContentColor = Color(0xFFCBD5E1),
                 title = { Text("Odebrat kontakt ${target.displayName}?", fontWeight = FontWeight.ExtraBold) },
                 text = {
-                    Text(stringResource(R.string.ui_zrusi_se_aktivni_sdileni_pro_tento),
+                    DialogText(stringResource(R.string.ui_zrusi_se_aktivni_sdileni_pro_tento),
                         style = MaterialTheme.typography.bodySmall
                     )
                 },
@@ -1137,10 +1137,12 @@ private fun GroupDetailBranchView(
     }
     val headerBgRes = if (currentGroup == null) R.drawable.img_nordic_wellness_hero else R.drawable.img_alpine_trail_hero
 
+    // Posouvá se celá obrazovka: pevná hlavička by na malém displeji s velkým písmem nenechala na obsah místo.
     Column(
         Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
+            .verticalScroll(rememberScrollState())
             .padding(horizontal = 12.dp, vertical = 8.dp)
     ) {
         // Atmosférická Hero hlavička rozkliknuté skupiny se skleněným přepínačem sekcí
@@ -1441,7 +1443,7 @@ private fun GroupMetricsComparisonSection(
         else -> R.drawable.img_nordic_wellness_hero
     }
 
-    Column(Modifier.verticalScroll(rememberScrollState())) {
+    Column {
         // Výběr metriky a časového okna
         Row(
             Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
@@ -1782,7 +1784,7 @@ private fun GroupSharedActivitiesSection(
         }
     }
 
-    Column(Modifier.verticalScroll(rememberScrollState())) {
+    Column {
         Row(
             Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -1933,7 +1935,7 @@ private fun GroupBranchMembersAndSharingSection(
                 Text(stringResource(R.string.ui_predat_spravu_kruhu), fontWeight = FontWeight.ExtraBold)
             },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
                         "Jste poslední správce kruhu '${currentGroup.name}'. Před odchodem vyberte nástupce, kterému předáte správu. Zůstáváte správcem, dokud nástupce převzetí nepotvrdí.",
                         style = MaterialTheme.typography.bodySmall
@@ -1989,7 +1991,7 @@ private fun GroupBranchMembersAndSharingSection(
             textContentColor = Color(0xFFCBD5E1),
             title = { Text("Zrušit kruh '${currentGroup.name}'?", fontWeight = FontWeight.ExtraBold) },
             text = {
-                Text(stringResource(R.string.ui_kruh_bude_rozpusten_a_vsechna_aktivni),
+                DialogText(stringResource(R.string.ui_kruh_bude_rozpusten_a_vsechna_aktivni),
                     style = MaterialTheme.typography.bodySmall
                 )
             },
@@ -2049,7 +2051,7 @@ private fun GroupBranchMembersAndSharingSection(
         )
     }
 
-    Column(Modifier.verticalScroll(rememberScrollState())) {
+    Column {
         // Banner pro převzetí správy kruhu
         // Review B-12: an expired offer is not offered to the target; its initiator is told that it expired.
         val handoverNow = System.currentTimeMillis()
@@ -2218,7 +2220,7 @@ private fun GroupBranchMembersAndSharingSection(
                         textContentColor = Color(0xFFCBD5E1),
                         title = { Text("Zapnout sdílení: $catTitle", fontWeight = FontWeight.ExtraBold) },
                         text = {
-                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Text(stringResource(R.string.ui_zapnutim_sdileni_do_kruhu_se_clenum),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = Color(0xFFFDE68A)
@@ -2301,7 +2303,7 @@ private fun GroupBranchMembersAndSharingSection(
                         textContentColor = Color(0xFFCBD5E1),
                         title = { Text("Odvolat sdílení: $catTitle?", fontWeight = FontWeight.ExtraBold) },
                         text = {
-                            Text(stringResource(R.string.ui_budouci_synchronizace_teto_sekce_pro_kruh),
+                            DialogText(stringResource(R.string.ui_budouci_synchronizace_teto_sekce_pro_kruh),
                                 style = MaterialTheme.typography.bodySmall
                             )
                         },
@@ -2929,7 +2931,7 @@ private fun CreateGroupModalDialog(
             }
         },
         text = {
-            Column {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
@@ -3071,7 +3073,7 @@ private fun AddFamilyLinkModalDialog(
             }
         },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 if (confirmationMessage != null) {
                     Text(
                         confirmationMessage!!,

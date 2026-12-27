@@ -46,6 +46,7 @@ import app.pulse4.android.BuildConfig
 import app.pulse4.android.R
 import app.pulse4.android.data.MapProvider
 import app.pulse4.android.di.ServiceLocator
+import app.pulse4.android.net.MapHttp
 import app.pulse4.domain.runCatchingCancellable
 import app.pulse4.ui.Fmt
 import app.pulse4.ui.UnitSystem
@@ -59,6 +60,7 @@ internal fun DisplaySettings(sl: ServiceLocator) {
     val scope = rememberCoroutineScope()
     val currentUnits by sl.settings.unitSystemFlow.collectAsStateWithLifecycle()
     val currentMapProvider by sl.settings.mapProviderFlow.collectAsStateWithLifecycle()
+    val esriReady by io(currentMapProvider) { sl.secrets.getString(MapHttp.ESRI_KEY) != null }
     val currentShowChartPoints by sl.settings.showChartPointsFlow.collectAsStateWithLifecycle()
     val currentShowAllTodayWidgets by sl.settings.showAllTodayWidgetsFlow.collectAsStateWithLifecycle()
     var feedback by remember { mutableStateOf<String?>(null) }
@@ -97,7 +99,7 @@ internal fun DisplaySettings(sl: ServiceLocator) {
         }
         SettingsCard(stringResource(R.string.ui_kartograficky_engine_aktivit)) {
             FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                MapProvider.entries.forEach { mp ->
+                MapProvider.entries.filter { it != MapProvider.ESRI_OWN_KEY || it == currentMapProvider || esriReady == true }.forEach { mp ->
                     FilterChip(
                         selected = currentMapProvider == mp,
                         onClick = { scope.launch(Dispatchers.IO) { sl.settings.mapProvider = mp } },
@@ -111,6 +113,7 @@ internal fun DisplaySettings(sl: ServiceLocator) {
             if (currentMapProvider == MapProvider.CUSTOM_URL) CustomMapSourceEditor(sl) { feedback = it }
             Text(stringResource(R.string.ui_zvolte_mapovy_podklad_pro_vykreslovani_gps), style = MaterialTheme.typography.labelSmall, color = SettingsMuted)
         }
+        EsriKeyCard(sl) { feedback = it }
         // Výsledek akce dole ve Snackbaru, ne v kartě mimo dohled (bod 38).
         SettingsNotice(feedback) { feedback = null }
     }

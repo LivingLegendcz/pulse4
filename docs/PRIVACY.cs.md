@@ -124,7 +124,7 @@ Když vy a váš kontakt otevřete „Předat přes Bluetooth“, telefony se na
 
 ### 5.4 Poskytovatelé mapových dlaždic
 
-**Ve výchozím stavu aplikace kreslí trasy na prázdné plátno a žádný mapový server nekontaktuje.** Online mapa je volba: když dospělý poprvé otevře trasu s GPS daty, aplikace vysvětlí, co se mapový server dozví, a nechá vás vybrat zdroj nebo zůstat bez mapy. V telefonu nastaveném pro dítě zůstává výchozí offline plátno a nabídka se nezobrazuje; mapový zdroj lze zvolit jen záměrně v nastavení.
+**Ve výchozím stavu aplikace kreslí trasy na prázdné plátno a žádný mapový server nekontaktuje.** Online mapa je volba: když dospělý poprvé otevře trasu s GPS daty, aplikace nabídne zapnutí mapy OpenStreetMap, vysvětlí, co se mapový server dozví, a nechá vás vybrat jiný zdroj nebo zůstat bez mapy. V telefonu nastaveném pro dítě zůstává výchozí offline plátno a nabídka se nezobrazuje; mapový zdroj lze zvolit jen záměrně v nastavení.
 
 Zvolíte-li online mapu, mapová knihovna stahuje dlaždice map přes internet. Server dlaždic vidí vaši **IP adresu**, technické údaje požadavku a **které dlaždice žádáte, z čehož lze poznat přibližnou oblast vašich tras (často okolí vašeho bydliště)**. Přesnou GPS trasu nedostane, ta se kreslí v telefonu.
 
@@ -134,9 +134,10 @@ Zvolíte-li online mapu, mapová knihovna stahuje dlaždice map přes internet. 
 | OpenStreetMap | servery dlaždic OpenStreetMap (`tile.openstreetmap.org`) |
 | OpenTopoMap | OpenTopoMap (`*.tile.opentopomap.org`) |
 | CyclOSM | CyclOSM (`*.tile-cyclosm.openstreetmap.fr`) |
+| Satelit (Esri, jen s vaším vlastním klíčem) | Esri (`ibasemaps-api.arcgis.com`). S každou dlaždicí dostane i váš klíč. Klíč je v telefonu uložený šifrovaně a do záloh se neukládá |
 | Vlastní zdroj | Server, jehož adresu zadáte (styl MapLibre nebo adresa dlaždic). Je-li pole prázdné, trasa se kreslí bez mapy |
 
-Název mapového zdroje a jeho autorská doložka se zobrazují přímo v každé mapě. Každý poskytovatel má vlastní zásady ochrany soukromí. Starší verze nabízely podklady Esri a CARTO; byly odstraněny a telefon, který měl některý z nich zvolený, se vrací k offline plátnu, dokud si nevyberete znovu.
+Název mapového zdroje a jeho autorská doložka se zobrazují přímo v každé mapě. Každý poskytovatel má vlastní zásady ochrany soukromí. Starší verze nabízely podklady Esri a CARTO bez klíče; byly odstraněny a telefon, který měl některý z nich zvolený, se vrací k offline plátnu, dokud si nevyberete znovu.
 
 ### 5.5 Síť Reticulum / LXMF (P2P)
 

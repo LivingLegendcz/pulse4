@@ -96,7 +96,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-private val navRequestFlow = MutableStateFlow<String?>(null)
+internal val navRequestFlow = MutableStateFlow<String?>(null)
 private val playUpdateDownloadedFlow = MutableStateFlow(false)
 
 class MainActivity : ComponentActivity() {

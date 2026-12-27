@@ -83,8 +83,8 @@ internal object PrivacyDocsCatalog {
         ),
         DataFlow(
             name = "Online map tiles",
-            destination = "the tile server the user chose (OpenStreetMap, OpenTopoMap, CyclOSM or a custom address)",
-            leaves = "IP address and tile coordinates around the user's routes",
+            destination = "the tile server the user chose (OpenStreetMap, OpenTopoMap, CyclOSM, Esri with the user's own key or a custom address)",
+            leaves = "IP address and tile coordinates around the user's routes; for Esri also the user's API key",
             trigger = "user picks an online map source after an in-app disclosure; default is no map; not offered to minors",
             policySection = "5.4",
             playClass = PlayClass.DECLARE,
@@ -97,8 +97,8 @@ internal object PrivacyDocsCatalog {
                     purpose = FUNCTIONALITY,
                 ),
             ),
-            hosts = listOf("tile.openstreetmap.org", "tile.opentopomap.org", "tile-cyclosm.openstreetmap.fr"),
-            policyMentions = listOf("tile.openstreetmap.org", "tile.opentopomap.org", "tile-cyclosm.openstreetmap.fr"),
+            hosts = listOf("tile.openstreetmap.org", "tile.opentopomap.org", "tile-cyclosm.openstreetmap.fr", "ibasemaps-api.arcgis.com"),
+            policyMentions = listOf("tile.openstreetmap.org", "tile.opentopomap.org", "tile-cyclosm.openstreetmap.fr", "ibasemaps-api.arcgis.com"),
         ),
         DataFlow(
             name = "Reticulum gateway and propagation node",
@@ -220,7 +220,8 @@ internal object PrivacyDocsCatalog {
             policySection = "-",
             playClass = PlayClass.ON_DEVICE,
             hosts = listOf(
-                "github.com", "www.openstreetmap.org", "opentopomap.org", "www.cyclosm.org", "developer.garmin.com",
+                "github.com", "www.openstreetmap.org", "opentopomap.org", "www.cyclosm.org", "www.esri.com", "location.arcgis.com",
+                "developer.garmin.com",
                 "directory.rns.recipes", "play.google.com",
             ),
         ),

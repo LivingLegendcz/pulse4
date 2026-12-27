@@ -38,7 +38,6 @@ import androidx.lifecycle.Lifecycle
 import app.pulse4.android.data.MapProvider
 import app.pulse4.ui.CustomMapSource
 import app.pulse4.ui.MapSourcePolicy
-import org.maplibre.android.MapLibre
 import org.maplibre.android.camera.CameraUpdateFactory
 import org.maplibre.android.geometry.LatLng
 import org.maplibre.android.geometry.LatLngBounds
@@ -119,7 +118,7 @@ fun MapLibreRoute(
     }
     val ctx = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    val mapView = remember { MapLibre.getInstance(ctx); MapView(ctx) }
+    val mapView = remember { ctx.newMapView() }
     val styleAttributions = remember { mutableStateOf<List<String>>(emptyList()) }
     val attributionMarginPx = (ATTRIBUTION_MARGIN_DP * ctx.resources.displayMetrics.density).toInt()
 
@@ -166,6 +165,8 @@ fun MapLibreRoute(
             }
         }
 
+        MapOfflineLabel(Modifier.align(Alignment.TopCenter))
+
         // Dole vlevo plovoucí minilegenda, vpravo atribuce podkladu. Atribuci kreslí mapa
         // sama, aby ji žádný volající nemohl vynechat; řádek zaručí, že ji legenda nepřekryje.
         Row(
@@ -191,7 +192,7 @@ fun MapLibreRoute(
     }
 }
 
-/** Všechny vestavěné podklady jsou světlé; tmavé (Esri) aplikace už nenabízí. */
+/** Čitelná na světlých mapách i na satelitních snímcích. */
 private const val ROUTE_COLOR = "#E11D48"
 
 private fun Pair<Double, Double>.toPoint(): Point = Point.fromLngLat(second, first)
@@ -375,7 +376,7 @@ fun MapLibreMultiRoute(
     }
     val ctx = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    val mapView = remember { MapLibre.getInstance(ctx); MapView(ctx) }
+    val mapView = remember { ctx.newMapView() }
     val mapInstance = remember { mutableStateOf<MapLibreMap?>(null) }
     val styleAttributions = remember { mutableStateOf<List<String>>(emptyList()) }
     val attributionMarginPx = (ATTRIBUTION_MARGIN_DP * ctx.resources.displayMetrics.density).toInt()
@@ -521,6 +522,7 @@ fun MapLibreMultiRoute(
                 }
             }
         }
+        MapOfflineLabel(Modifier.align(Alignment.TopCenter))
         // Atribuci podkladu kreslí mapa sama, aby ji žádný volající nemohl vynechat.
         MapAttributionLabel(provider, customStyleUrl, styleAttributions.value, Modifier.align(Alignment.BottomEnd))
     }

@@ -56,14 +56,28 @@
     <!-- Mapovy podklad: atribuce v mape, volba zdroje a vlastni zdroj (I-V01) -->
     <string name="play_map_attribution_custom">Vlastní zdroj: %1$s</string>
     <string name="play_map_attribution_open">Otevřít licenci mapového podkladu</string>
-    <string name="play_map_notice_title">Mapa pod trasou je volitelná</string>
-    <string name="play_map_notice_retired">Podklad Esri, který jste měli zvolený, aplikace už nenabízí: jeho podmínky vyžadují vlastní účet u Esri.</string>
-    <string name="play_map_notice_body">Trasa se teď kreslí bez mapy a nic se nestahuje. Když v přepínači nad mapou zvolíte podklad (OSM, Topo nebo CyclOSM), začnou se mapové dlaždice stahovat z internetu přímo od jeho poskytovatele. Ten při tom uvidí IP adresu telefonu a oblast, kterou si prohlížíte. Volbu změníte kdykoli tady nebo v Nastavení.</string>
-    <string name="play_map_notice_stay_offline">Zůstat bez mapy</string>
+    <string name="play_map_notice_title">Zobrazit pod trasou mapu?</string>
+    <string name="play_map_notice_retired">Dřívější podklad Esri dnes vyžaduje vlastní klíč. Přidáte ho v Nastavení na stránce Jednotky, grafy a mapy.</string>
+    <string name="play_map_notice_body">Mapa OpenStreetMap se stahuje z internetu. Její server uvidí IP adresu telefonu a oblast, kterou si prohlížíte. Trasu ani zdravotní údaje nedostane. Volba platí pro všechny trasy, jiný podklad nebo vypnutí najdete v přepínači nad trasou.</string>
+    <string name="play_map_notice_stay_offline">Nechat bez mapy</string>
     <string name="play_map_custom_attribution_label">Text atribuce (např. © Poskytovatel)</string>
     <string name="play_map_custom_hint">Zadejte https adresu stylu MapLibre (style.json) nebo šablonu dlaždic ve tvaru https://…/{z}/{x}/{y}.png. Za podmínky poskytovatele (klíč, atribuce, limity) odpovídáte vy. Poskytovatel uvidí IP adresu telefonu a oblast mapy.</string>
     <string name="play_map_custom_invalid">Adresa musí začínat https://. Dokud není platná, kreslí se trasa bez mapy a nic se nestahuje.</string>
     <string name="play_map_custom_saved">Vlastní zdroj mapy uložen.</string>
+    <string name="play_map_notice_turn_on">Zapnout mapu</string>
+    <string name="play_map_no_internet">Bez internetu se mapa nenačte. Doplní se, až se telefon připojí.</string>
+    <string name="play_map_esri_title">Satelitní mapa Esri</string>
+    <string name="play_map_esri_summary">Volitelná, potřebuje váš vlastní klíč</string>
+    <string name="play_map_esri_saved">Klíč je uložený</string>
+    <string name="play_map_esri_body">Satelitní snímky poskytuje firma Esri a potřebujete k nim vlastní klíč z účtu ArcGIS Location Platform. Podmínky, limity a případné platby jsou mezi vámi a Esri. Klíč zůstane zašifrovaný v telefonu, do zálohy se neukládá a posílá se jen serveru Esri. Ten uvidí i IP adresu telefonu a oblast mapy.</string>
+    <string name="play_map_esri_get">Založit klíč na webu Esri</string>
+    <string name="play_map_esri_label">Klíč Esri (API key)</string>
+    <string name="play_map_esri_save">Ověřit a zapnout</string>
+    <string name="play_map_esri_checking">Ověřuji klíč…</string>
+    <string name="play_map_esri_remove">Odebrat klíč</string>
+    <string name="play_map_esri_accepted">Klíč funguje, satelitní mapa je zapnutá.</string>
+    <string name="play_map_esri_rejected">Esri klíč nepřijala. Zkontrolujte, že je celý, platný a má povolené mapové podklady.</string>
+    <string name="play_map_esri_unreachable">Server Esri teď neodpovídá. Zkontrolujte internet a zkuste to znovu. Klíč se neuložil.</string>
 
     <!-- Neutralni zadani veku a rezim nezletileho (I-V03, Google Play Families) -->
     <string name="play_birth_title">Datum narození</string>

@@ -1,0 +1,33 @@
+#!/usr/bin/env bash
+# Projde všechny obrazovky běžící debug aplikace a vypíše uříznuté, zkrácené a rozpadlé texty.
+# Použití: tools/text-audit/run.sh LABEL ŠÍŘKAxVÝŠKA DPI PÍSMO cs-CZ|en-US [mělce|hluboce] [regex obrazovek]
+# Příklad: tools/text-audit/run.sh maly-nejvetsi-cs 720x1280 360 1.3 cs-CZ hluboce
+# Potřebuje emulátor nebo telefon s Androidem 10+ a adb root (kvůli jazyku). Spouští se ručně, ne v CI.
+set -euo pipefail
+label=$1 size=$2 density=$3 font=$4 locale=$5 mode=${6:-mělce} only=${7:-}
+app=app.pulse4
+out=files/text-audit/$label.txt
+# run-as jde jen u laditelného balíčku; na emulátoru s adb root stačí přímá cesta.
+in_app() { adb shell "run-as $app $1 $out 2>/dev/null || $1 /data/data/$app/$out 2>/dev/null"; }
+adb shell wm size "$size"
+adb shell wm density "$density"
+adb shell settings put system font_scale "$font"
+if [ "$(adb shell getprop persist.sys.locale | tr -d '\r')" != "$locale" ]; then
+  adb root >/dev/null; adb wait-for-device
+  adb shell "setprop persist.sys.locale $locale; stop; start"
+  sleep 20
+  until [ "$(adb shell getprop init.svc.bootanim | tr -d '\r')" = stopped ]; do sleep 3; done
+fi
+adb shell am force-stop $app
+in_app "rm -f" || true
+adb shell am start -W -n $app/.android.ui.MainActivity >/dev/null
+sleep "${START_WAIT:-15}"
+args=(--es label "$label")
+[ "$mode" = hluboce ] && args+=(--ez deep true)
+[ -n "$only" ] && args+=(--es only "'$only'")
+adb shell am broadcast -n $app/.android.debug.DebugCommandReceiver -a $app.debug.TEXT_AUDIT "${args[@]}" >/dev/null
+until in_app cat | grep -q '^DONE'; do
+  adb shell pidof $app >/dev/null || { echo "Aplikace během kontroly skončila" >&2; exit 1; }
+  sleep 5
+done
+in_app cat

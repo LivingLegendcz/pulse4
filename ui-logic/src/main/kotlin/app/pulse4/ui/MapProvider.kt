@@ -12,8 +12,8 @@ import kotlinx.serialization.json.putJsonObject
  * a klíče (se zřetelnou atribucí přímo v mapě); k nim vlastní zdroj uživatele a vykreslení bez mapy.
  *
  * Do nastavení se ukládá [storedName], ne název konstanty: CyclOSM se historicky ukládal jako
- * `CARTO_VOYAGER` a starší verze aplikace ho tak pořád čtou. Dlaždice Esri (dříve `CARTO_DARK`
- * a `ESRI_SATELLITE`) aplikace už nenabízí, viz [fromStored].
+ * `CARTO_VOYAGER` a starší verze aplikace ho tak pořád čtou. Dlaždice Esri bez klíče (dříve `CARTO_DARK`
+ * a `ESRI_SATELLITE`) aplikace nenabízí, viz [fromStored]; [ESRI_OWN_KEY] jede na klíč uživatele.
  */
 enum class MapProvider(
     val storedName: String,
@@ -67,6 +67,17 @@ enum class MapProvider(
             "https://b.tile-cyclosm.openstreetmap.fr/cyclosm/{z}/{x}/{y}.png",
         ),
     ),
+
+    /** Jen s vlastním klíčem uživatele z ArcGIS Location Platform. Klíč do adresy doplní až síťová vrstva. */
+    ESRI_OWN_KEY(
+        storedName = "ESRI_OWN_KEY",
+        title = "Satelitní snímky (Esri)",
+        shortLabel = "Satelit",
+        subtitle = "Letecké a satelitní snímky; stahují se na váš vlastní klíč Esri",
+        attribution = "Powered by Esri | Esri, Vantor, Earthstar Geographics, and the GIS User Community",
+        attributionUrl = "https://www.esri.com",
+        tileUrls = listOf("https://$ESRI_TILE_HOST/arcgis/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"),
+    ),
     CUSTOM_URL(
         storedName = "CUSTOM_URL",
         title = "Vlastní zdroj mapy",
@@ -83,6 +94,9 @@ enum class MapProvider(
     companion object {
         /** Bez volby uživatele se nic nestahuje: trasa se kreslí bez mapy. */
         val DEFAULT = OFFLINE_CANVAS
+
+        /** Podklad, který zapne tlačítko u první trasy. Podmínky OSM použití jako výchozí mapy dovolují. */
+        val SUGGESTED = OSM_STANDARD
 
         /** Uložené názvy zdrojů, které aplikace přestala nabízet (dlaždice Esri bez účtu a klíče). */
         private val RETIRED = setOf("CARTO_DARK", "ESRI_SATELLITE")
@@ -104,11 +118,15 @@ enum class MapProvider(
         /**
          * Rychlý přepínač u mapy: vestavěné zdroje; vlastní zdroj jen když je právě zvolený. Nezletilému
          * přepínač online zdroje nenabízí (jen ten, který už má zapnutý v nastavení, aby šel vypnout).
+         * Satelitní mapa se ukáže, jen když je uložený klíč ([esriReady]).
          */
-        fun quickChoices(current: MapProvider, minor: Boolean): List<MapProvider> =
-            entries.filter { it == current || it == OFFLINE_CANVAS || (!minor && it != CUSTOM_URL) }
+        fun quickChoices(current: MapProvider, minor: Boolean, esriReady: Boolean): List<MapProvider> =
+            entries.filter { it == current || it == OFFLINE_CANVAS || (!minor && it != CUSTOM_URL && (esriReady || it != ESRI_OWN_KEY)) }
     }
 }
+
+/** Server satelitních dlaždic Esri; jen k němu se smí přidat klíč uživatele. */
+const val ESRI_TILE_HOST = "ibasemaps-api.arcgis.com"
 
 /**
  * Uložená volba podkladu. [chosen] je false, dokud uživatel sám nevybral; [retired] říká, že měl

@@ -124,7 +124,7 @@ When you and your contact both open "Hand over via Bluetooth", the phones find e
 
 ### 5.4 Map tile providers
 
-**By default the app draws routes on a plain canvas and contacts no map server.** Online maps are a choice: the first time an adult opens a route with GPS data, the app explains what a map server learns and lets you pick a source or stay without a map. On a phone set up for a child the offline canvas stays the default and no such offer is shown; a map source can only be chosen deliberately in settings.
+**By default the app draws routes on a plain canvas and contacts no map server.** Online maps are a choice: the first time an adult opens a route with GPS data, the app offers to turn on the OpenStreetMap map, explains what a map server learns and lets you pick another source or stay without a map. On a phone set up for a child the offline canvas stays the default and no such offer is shown; a map source can only be chosen deliberately in settings.
 
 If you choose an online map, the map library downloads map tiles over the internet. The tile server sees your **IP address**, the technical request data and **which tiles you request, which reveals the approximate area of your routes (often the area where you live)**. It does not receive your exact GPS track, which is drawn on the phone.
 
@@ -134,9 +134,10 @@ If you choose an online map, the map library downloads map tiles over the intern
 | OpenStreetMap | OpenStreetMap tile servers (`tile.openstreetmap.org`) |
 | OpenTopoMap | OpenTopoMap (`*.tile.opentopomap.org`) |
 | CyclOSM | CyclOSM (`*.tile-cyclosm.openstreetmap.fr`) |
+| Satellite (Esri, only with your own key) | Esri (`ibasemaps-api.arcgis.com`). Esri also receives your API key with every tile. The key is stored encrypted on the phone and is not part of backups |
 | Custom source | The server whose address you enter (a MapLibre style or a tile address). If the field is empty, the route is drawn without a map |
 
-The name of the map source and its copyright notice are shown inside every map. Each provider has its own privacy policy. Earlier versions offered Esri and CARTO backgrounds; they were removed, and a phone that had one of them selected returns to the offline canvas until you choose again.
+The name of the map source and its copyright notice are shown inside every map. Each provider has its own privacy policy. Earlier versions offered Esri and CARTO backgrounds without a key; they were removed, and a phone that had one of them selected returns to the offline canvas until you choose again.
 
 ### 5.5 Reticulum / LXMF peer-to-peer network
 

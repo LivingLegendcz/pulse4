@@ -7923,8 +7923,6 @@ fun ActivityDetailScreen(sl: ServiceLocator, id: String, onBack: () -> Unit = {}
     val scope = rememberCoroutineScope()
     val units by sl.settings.unitSystemFlow.collectAsStateWithLifecycle()
     val mapProvider by sl.settings.mapProviderFlow.collectAsStateWithLifecycle()
-    // Nabídka podkladů závisí na věku účtu; stav se sleduje, aby se po změně věku překreslila.
-    val isMinorAccount by sl.settings.isMinorFlow.collectAsStateWithLifecycle()
     val customStyleUrl by io(mapProvider) { sl.settings.mapStyleUrl }
 
     val loaded by io(id to units) {
@@ -8441,40 +8439,7 @@ fun ActivityDetailScreen(sl: ServiceLocator, id: String, onBack: () -> Unit = {}
                         }
                     }
 
-                    // Skleněný přepínač mapového podkladu (bez generických FilterChipů)
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 10.dp)
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        MapProvider.quickChoices(mapProvider, isMinorAccount).forEach { mp ->
-                            val isSelected = mapProvider == mp
-                            androidx.compose.material3.Surface(
-                                shape = RoundedCornerShape(50),
-                                color = if (isSelected) detailAtmo.primaryColor.copy(alpha = 0.22f) else Color(0xCC0A111D),
-                                border = BorderStroke(
-                                    1.dp,
-                                    if (isSelected) detailAtmo.primaryColor else Color(0xFF1E293B)
-                                ),
-                                modifier = Modifier.clickable {
-                                    scope.launch(Dispatchers.IO) {
-                                        sl.settings.mapProvider = mp
-                                    }
-                                }
-                            ) {
-                                Text(
-                                    mp.shortLabel,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.Medium,
-                                    color = if (isSelected) Color.White else Color(0xFF94A3B8),
-                                    fontSize = 10.5.sp,
-                                    modifier = Modifier.padding(horizontal = 11.dp, vertical = 5.dp)
-                                )
-                            }
-                        }
-                    }
+                    MapSourceSwitch(sl, detailAtmo.primaryColor)
 
                     if (pts.size >= 2) {
                         MapSourceNotice(sl, Modifier.padding(bottom = 10.dp))
@@ -10377,7 +10342,8 @@ fun ActivityCompareScreen(
                         )
                         ChartInfoAction(remember { ChartInfoTexts.build(ChartKey.ACTIVITY_COMPARE_ROUTES) })
                     }
-                    Spacer(Modifier.height(10.dp))
+                    MapSourceSwitch(sl, Color(0xFF38BDF8))
+                    MapSourceNotice(sl, Modifier.padding(bottom = 10.dp))
                     if (mapProvider != MapProvider.OFFLINE_CANVAS) {
                         MapLibreMultiRoute(
                             provider = mapProvider,

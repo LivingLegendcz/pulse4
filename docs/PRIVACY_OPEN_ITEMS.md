@@ -60,7 +60,7 @@ Until these are resolved, the policy and the app must **not** be described as co
 
 These are code facts the policy depends on. They were last checked for version 0.2.15 (branch of the design-review fixes, December 2026) and can change:
 
-- The default map is the offline canvas. Built-in online sources are OpenStreetMap, OpenTopoMap and CyclOSM only; a stored Esri or CARTO choice falls back to the offline canvas. An empty or non-https custom source draws no map.
+- The default map is the offline canvas. Built-in online sources are OpenStreetMap, OpenTopoMap and CyclOSM, plus Esri imagery with the user's own ArcGIS Location Platform key. CyclOSM (OSM France) allows only free, not-for-profit apps (https://www.openstreetmap.fr/usage/, checked 2026-12-27), so it has to go if the app is ever sold or shows ads; a stored Esri or CARTO choice falls back to the offline canvas. An empty or non-https custom source draws no map.
 - No gateway or propagation node is preconfigured (`Settings.gatewayHost` defaults to an empty string).
 - The local TCP server starts whenever the network layer runs, in every mode and without any contact; the mDNS advert (random service name per session) is skipped only in manual mode. The policy says so (section 5.5). Starting the local server only when a contact exists or pairing is in progress would be better privacy by default; it was left to the Reticulum work.
 - "Remember password" for Withings is **off** by default; with it on, the app signs in again in the background (at most about every 6 hours).

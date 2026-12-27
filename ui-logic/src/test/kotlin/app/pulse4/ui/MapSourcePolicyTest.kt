@@ -61,7 +61,7 @@ class MapSourcePolicyTest {
     @Test
     fun `built in sources use only servers that allow use without an account or key`() {
         val allowedHosts = listOf("tile.openstreetmap.org", "tile.opentopomap.org", "tile-cyclosm.openstreetmap.fr")
-        val urls = MapProvider.entries.flatMap { it.tileUrls }
+        val urls = (MapProvider.entries - MapProvider.ESRI_OWN_KEY).flatMap { it.tileUrls }
         assertTrue(urls.isNotEmpty())
         for (url in urls) {
             assertTrue(url.startsWith("https://"), url)
@@ -75,33 +75,42 @@ class MapSourcePolicyTest {
     fun `every online built in source carries its attribution and a licence page`() {
         val builtIn = MapProvider.entries.filter { it.tileUrls.isNotEmpty() }
         assertEquals(
-            listOf(MapProvider.OSM_STANDARD, MapProvider.OPENTOPOMAP, MapProvider.CYCLOSM),
+            listOf(MapProvider.OSM_STANDARD, MapProvider.OPENTOPOMAP, MapProvider.CYCLOSM, MapProvider.ESRI_OWN_KEY),
             builtIn,
         )
         for (provider in builtIn) {
             assertTrue(provider.online)
-            assertTrue("© OpenStreetMap contributors" in provider.attribution, provider.name)
+            val credit = if (provider == MapProvider.ESRI_OWN_KEY) "Powered by Esri" else "© OpenStreetMap contributors"
+            assertTrue(credit in provider.attribution, provider.name)
             assertTrue(provider.attributionUrl.orEmpty().startsWith("https://"), provider.name)
         }
     }
 
     @Test
     fun `the quick switch offers the custom source only while it is selected`() {
-        assertFalse(MapProvider.CUSTOM_URL in MapProvider.quickChoices(MapProvider.OSM_STANDARD, minor = false))
-        assertTrue(MapProvider.CUSTOM_URL in MapProvider.quickChoices(MapProvider.CUSTOM_URL, minor = false))
+        assertFalse(MapProvider.CUSTOM_URL in MapProvider.quickChoices(MapProvider.OSM_STANDARD, minor = false, esriReady = true))
+        assertTrue(MapProvider.CUSTOM_URL in MapProvider.quickChoices(MapProvider.CUSTOM_URL, minor = false, esriReady = false))
         assertEquals(
             listOf(MapProvider.OFFLINE_CANVAS, MapProvider.OSM_STANDARD, MapProvider.OPENTOPOMAP, MapProvider.CYCLOSM),
-            MapProvider.quickChoices(MapProvider.OFFLINE_CANVAS, minor = false),
+            MapProvider.quickChoices(MapProvider.OFFLINE_CANVAS, minor = false, esriReady = false),
         )
     }
 
     @Test
+    fun `the Esri map appears only with a key and its address never contains one`() {
+        val offered = MapProvider.quickChoices(MapProvider.OSM_STANDARD, minor = false, esriReady = true)
+        assertTrue(MapProvider.ESRI_OWN_KEY in offered)
+        assertEquals(offered - MapProvider.ESRI_OWN_KEY, MapProvider.quickChoices(MapProvider.OSM_STANDARD, minor = false, esriReady = false))
+        assertTrue(MapProvider.ESRI_OWN_KEY.tileUrls.none { "token" in it || "?" in it })
+    }
+
+    @Test
     fun `the quick switch does not offer online maps to a minor`() {
-        assertEquals(listOf(MapProvider.OFFLINE_CANVAS), MapProvider.quickChoices(MapProvider.OFFLINE_CANVAS, minor = true))
+        assertEquals(listOf(MapProvider.OFFLINE_CANVAS), MapProvider.quickChoices(MapProvider.OFFLINE_CANVAS, minor = true, esriReady = true))
         // A source switched on in Settings stays visible, so that it can be switched off here.
         assertEquals(
             listOf(MapProvider.OFFLINE_CANVAS, MapProvider.OPENTOPOMAP),
-            MapProvider.quickChoices(MapProvider.OPENTOPOMAP, minor = true),
+            MapProvider.quickChoices(MapProvider.OPENTOPOMAP, minor = true, esriReady = true),
         )
     }
 

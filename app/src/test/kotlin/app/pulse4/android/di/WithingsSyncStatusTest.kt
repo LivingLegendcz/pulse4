@@ -62,7 +62,7 @@ class WithingsSyncStatusTest {
         assertEquals(listOf(WithingsSubArea.SLEEP, WithingsSubArea.WORKOUTS), WithingsSubArea.failedIn(state.lastError))
         assertNotNull(env.db.observations().latest(MetricType.WEIGHT.name))
         // Kód chyby musí jít přečíst z telefonu, jinak se z „Chyba serveru“ příčina nepozná.
-        assertTrue("ECG=0,STEPS=0,SLEEP=err503,WORKOUTS=err503" in env.withings.authDiagnosticsText())
+        assertTrue("WEIGHT=1,ECG=0,STEPS=0,SLEEP=err503,WORKOUTS=err503,DROPPED=0" in env.withings.authDiagnosticsText())
     }
 
     @Test
@@ -79,6 +79,20 @@ class WithingsSyncStatusTest {
         assertTrue("SESSION alive(age=" in text && "SESSION dead(age=" in text, text)
         assertTrue("interval=1 h" in text, text)
         assertTrue("REAUTH" !in text, text)
+    }
+
+    @Test
+    fun `the diagnostics count weighings and dropped values once although two queries return them`() {
+        val env = newEnv()
+        val now = System.currentTimeMillis()
+        env.oneWeighing(now)
+        env.withings.runWebImport(now)
+        env.http.groupsJson += "," + group(grpId = 112, attrib = 0, dateSec = now / 1000L - 1800L, weightG = 600_000)
+
+        assertIs<AreaResult.Success>(env.withings.runWebImport(now + 60_000L))
+
+        val text = env.withings.authDiagnosticsText()
+        assertTrue("WEIGHT=1,ECG=0,STEPS=0,SLEEP=0,WORKOUTS=0,DROPPED=1" in text, text)
     }
 
     @Test

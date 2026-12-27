@@ -131,7 +131,7 @@ class WithingsWebTest {
         assertEquals(1, groups.size)
 
         val mapResult = WithingsWebMapper.map(groups, 1001L, "Europe/Prague")
-        assertEquals(0, mapResult.skipped)
+        assertEquals(0, mapResult.skipped.size)
         assertEquals(12, mapResult.items.size)
         // Ensure all mapped IDs are strictly unique (no segmental collisions!)
         assertEquals(12, mapResult.items.map { it.id }.toSet().size)
@@ -393,7 +393,7 @@ class WithingsWebTest {
         )
         val noWeightRes = WithingsWebMapper.map(listOf(noWeightGroup), 1001L, "Europe/Prague")
         assertEquals(0, noWeightRes.items.size)
-        assertEquals(1, noWeightRes.skipped)
+        assertEquals(1, noWeightRes.skipped.size)
 
         val outOfRangeGroup = MeasureGroup(
             grpId = 101L,

@@ -509,7 +509,8 @@ object WithingsWebMapper {
     class MapResult(
         val items: List<MetricObservation>,
         val deletedGroupIds: Set<Long>,
-        val skipped: Int,
+        /** Klíče `skupina:typ` zahozených hodnot; tatáž hodnota ze dvou dotazů se tak počítá jednou. */
+        val skipped: Set<String>,
     )
 
     fun map(
@@ -518,7 +519,7 @@ object WithingsWebMapper {
         defaultZone: String,
         config: WithingsWebConfig = WithingsWebConfig(),
     ): MapResult {
-        var skipped = 0
+        val skipped = LinkedHashSet<String>()
         val out = ArrayList<MetricObservation>()
         val deletedGrpIds = LinkedHashSet<Long>()
         val uidStr = userId.toString()
@@ -571,7 +572,7 @@ object WithingsWebMapper {
                     WithingsWebTypes.BONE_MASS -> Triple(MetricType.BONE_MASS, m.value, m.value in 0.5..15.0)
                     WithingsWebTypes.HYDRATION -> {
                         if (weightInGroup == null || weightInGroup <= 18.0) {
-                            skipped++
+                            skipped += "${g.grpId}:${m.type}"
                             continue
                         }
                         val pct = (m.value / weightInGroup) * 100.0
@@ -587,7 +588,7 @@ object WithingsWebMapper {
                     else -> continue
                 }
                 if (!ok) {
-                    skipped++
+                    skipped += "${g.grpId}:${m.type}"
                     continue
                 }
                 val ext = "${g.grpId}:${m.type}"
@@ -753,12 +754,9 @@ class WithingsWebFetcher(
     private val existingIdsByGrpIds: (Set<Long>) -> Set<String> = { emptySet() },
     private val onWorkouts: (List<Activity>) -> Unit = {},
     private val subAreas: WithingsSubAreaStore = InMemoryWithingsSubAreaStore(),
-    /** Počty položek a kódy chyb dílčích oblastí do diagnostiky (`SLEEP=12,WORKOUTS=err2554`); žádné hodnoty ani ID. */
+    /** Počet vážení, položek a zahozených hodnot a kódy chyb do diagnostiky (`WEIGHT=2,SLEEP=err2554,DROPPED=0`); žádné hodnoty ani ID. */
     private val onSubAreaTrace: (String) -> Unit = {},
 ) : AreaFetcher {
-    var skippedItems = 0
-        private set
-
     override fun fetch(area: SyncArea, sinceMs: Long?): Batch {
         if (area != SyncArea.WEIGHT) return Batch(emptyList(), sinceMs ?: nowMs())
         val s = sessionProvider() ?: throw ProviderError.NotConfigured("Withings webová relace není připojena")
@@ -844,10 +842,10 @@ class WithingsWebFetcher(
         val (workouts, workoutObs) = WithingsWatchMapper.mapWorkouts(
             subArea(WithingsSubArea.WORKOUTS, series.map { it.second }), uidStr, zone,
         )
-        onSubAreaTrace(trace.joinToString(","))
+        val weighings = (windowMapped.items + modifiedMapped?.items.orEmpty()).filter { it.type == MetricType.WEIGHT }.distinctBy { it.id }
+        val dropped = windowMapped.skipped + modifiedMapped?.skipped.orEmpty()
+        onSubAreaTrace("WEIGHT=${weighings.size},${trace.joinToString(",")},DROPPED=${dropped.size}")
         if (workouts.isNotEmpty()) onWorkouts(workouts)
-
-        skippedItems += windowMapped.skipped + (modifiedMapped?.skipped ?: 0)
 
         // Sloučíme položky (při kolizi vyhrává novější z modifiedMapped)
         val mergedById = LinkedHashMap<String, MetricObservation>()

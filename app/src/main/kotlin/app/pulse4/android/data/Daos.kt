@@ -83,6 +83,7 @@ interface ActivityDao {
     @Query("SELECT * FROM track WHERE activityId = :id") fun trackStored(id: String): TrackRow?
 
     fun track(id: String): TrackRow? = trackStored(id)?.let { it.copy(json = TrackCodec.decode(it.json)) }
+    @Query("SELECT EXISTS(SELECT 1 FROM track WHERE activityId = :id)") fun hasTrack(id: String): Boolean
     @Query("SELECT COUNT(*) FROM activity") fun count(): Int
     @Query("SELECT EXISTS(SELECT 1 FROM activity)") fun anyFlow(): Flow<Boolean>
     @Query("SELECT * FROM activity WHERE startUtcMs BETWEEN :fromMs AND :toMs") fun between(fromMs: Long, toMs: Long): List<ActivityRow>
@@ -132,6 +133,12 @@ interface OutboxDao {
     @Query("SELECT * FROM outbox WHERE eventId = :id") fun find(id: String): OutboxRow?
     @Query("SELECT * FROM outbox") fun all(): List<OutboxRow>
     @Query("SELECT * FROM outbox WHERE state IN ('QUEUED','HANDED_TO_TRANSPORT','STORED_IN_PROPAGATION')") fun openRows(): List<OutboxRow>
+    /** Celá fronta bez těl zpráv; pro rozhodování podle stavu, druhu nebo objektu. */
+    @Query("SELECT eventId, recipient, kind, objectType, objectId, objectVersion, grantId, createdAtMs, state, lastError FROM outbox") fun heads(): List<OutboxHead>
+    @Query("SELECT * FROM outbox WHERE recipient = :recipient AND kind = :kind") fun rowsOf(recipient: String, kind: String): List<OutboxRow>
+    @Query("SELECT DISTINCT kind FROM outbox WHERE state = 'QUEUED'") fun queuedKinds(): List<String>
+    @Query("SELECT COALESCE(SUM(LENGTH(wire)), 0) FROM outbox WHERE state IN ('QUEUED','HANDED_TO_TRANSPORT','STORED_IN_PROPAGATION')") fun openBytes(): Long
+    @Query("SELECT * FROM outbox WHERE state = 'FAILED_PERMANENT' OR (state = 'REJECTED_BY_PEER' AND lastError IS 'UNKNOWN_SCHEMA')") fun parkedRows(): List<OutboxRow>
     /** Jen klíče položek v konečném stavu (bez BLOBu `wire`) – pro úklid cache depozitů při každém pumpu. */
     @Query("SELECT eventId, recipient FROM outbox WHERE state IN ('CANCELLED','SUPERSEDED','ACKED','FAILED_PERMANENT','REJECTED_BY_PEER')") fun terminalKeys(): List<OutboxKey>
     /** Vznik nejstarší zprávy, která ještě neodešla z telefonu; `null` = nic nečeká. */

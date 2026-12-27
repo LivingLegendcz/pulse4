@@ -67,8 +67,7 @@ internal object FamilyWeightReceiver {
 
     private fun store(data: PulseDataAccess, env: Envelope, obs: MetricObservation, store: ReceiverStore, nowMs: Long) {
         // Kam jsme toto měření rodiče uložili minule (čas se u zdroje mohl opravit, místní ID z něj vychází).
-        val previousLocalId = data.inbox().objectsNow(OBJECT_TYPE)
-            .firstOrNull { it.author == env.author && it.objectId == env.objectId }?.payload?.takeIf { it.isNotBlank() }
+        val previousLocalId = data.inbox().received(env.author, OBJECT_TYPE, env.objectId)?.payload?.takeIf { it.isNotBlank() }
         val id = if (obs.deleted) null else localId(env.author, obs.type, obs.startUtcMs)
         if (previousLocalId != null && previousLocalId != id) data.observations().markDeleted(listOf(previousLocalId))
         if (id == null) {

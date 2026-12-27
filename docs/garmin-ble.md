@@ -70,7 +70,11 @@ soubory vydají hodinky jen jednomu klientovi a Garmin Connect ho drží po celo
 
 3. **Zkušební upozornění** (`NotificationSender`, tlačítko na kartě hodinek): jedna pevná věta druhou relací GFDI na
    volném páru. V záznamu z 2026-12-26 fenix 7 takovou relaci vedle Garmin Connect pustil (Connect na 2812, druhý klient
-   na 2811, oba dál komunikovaly), ale upozornění v ní nikdo nezkoušel. Skutečná upozornění z telefonu pulse4 nečte
+   na 2811, oba dál komunikovaly). Zkouška 2026-12-27 (verze 32, třikrát): hodinky odběr poslaly vypnutý (5036 `00 00`), ohlášení
+   potvrdily a o obsah si neřekly. V relacích Garmin Connect přijde po odpovědi telefonu hned `01 00`. Na naše odmítnutí
+   protobufu bez čísla žádosti hodinky navíc nedaly a po 5 s je opakovaly. Další zkouška proto odpovídá správným tvarem,
+   a když odběr zůstane vypnutý, ohlásí v druhé relaci všechny schopnosti. Když neprojde ani ta, berou hodinky upozornění
+   nejspíš jen od Garmin Connect. Skutečná upozornění z telefonu pulse4 nečte
    a oprávnění k nim nemá; bude o ně žádat, jen pokud tahle zkouška na hodinkách projde.
 
 **Stav: na fenixu 7 s telefonem Samsung funguje** (první zkouška 2026-12-26, testovací verze 26): telefon notifikace

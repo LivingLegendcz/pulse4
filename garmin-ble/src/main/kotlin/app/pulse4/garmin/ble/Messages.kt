@@ -127,6 +127,12 @@ enum class HostCapabilities(val bits: List<Int>) {
 
     /** Všechny schopnosti, jak je hlásí Gadgetbridge. Pro laboratorní srovnání, když zmenšená sada nestačí. */
     EVERYTHING((0 until Configuration.HOST_MASK_BYTES * 8).toList()),
+    ;
+
+    companion object {
+        /** Schopnost „telefon posílá upozornění“. */
+        const val GNCS = 6
+    }
 }
 
 /** Systémové události posílané telefonem (např. „synchronizace připravena“, „synchronizace hotová“). */
@@ -322,6 +328,12 @@ data class ProtobufPacket(val requestId: Int, val dataOffset: Long, val totalLen
         LeWriter().u16(requestId).u32(dataOffset).u32(totalLength).bytes(payload).toByteArray(),
     )
 
+    /**
+     * Přijato, ale pulse4 takovou žádost nezná: `requestId u16 | dataOffset u32 | zahozeno u8 | důvod u8`. Na odpověď
+     * bez čísla žádosti fenix 7 nedá a po 5 s žádost opakuje (záznam 2026-12-27).
+     */
+    fun refusal() = GfdiResponse.ack(GfdiId.PROTOBUF_REQUEST, LeWriter().u16(requestId).u32(dataOffset).u8(1).u8(UNKNOWN_REQUEST).toByteArray())
+
     override fun equals(other: Any?): Boolean =
         other is ProtobufPacket && other.requestId == requestId && other.dataOffset == dataOffset &&
             other.totalLength == totalLength && other.payload.contentEquals(payload)
@@ -330,6 +342,7 @@ data class ProtobufPacket(val requestId: Int, val dataOffset: Long, val totalLen
 
     companion object {
         const val HEADER_BYTES = 10
+        private const val UNKNOWN_REQUEST = 100
 
         fun parseOrNull(msg: GfdiMessage): ProtobufPacket? {
             if (msg.payload.size < HEADER_BYTES) return null

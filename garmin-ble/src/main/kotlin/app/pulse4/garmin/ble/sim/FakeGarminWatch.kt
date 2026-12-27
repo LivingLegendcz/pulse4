@@ -68,6 +68,8 @@ class FakeGarminWatch(
     private val live: Map<MlService, ByteArray> = emptyMap(),
     /** Co si hodinky vyžádají po ohlášení upozornění (údaje za id); `null` = upozornění odmítnou. */
     private val notificationQuery: ByteArray? = null,
+    /** Odběr upozornění zapnou, jen když telefon hlásí všechny schopnosti; jinak ohlášení potvrdí a zahodí (fenix 7, 2026-12-27). */
+    private val notificationsNeedAllCapabilities: Boolean = false,
 ) : GattLink {
     /**
      * Chování skutečných hodinek při pokračování zatím nikdo neověřil (Gadgetbridge pokračování nepoužívá), proto
@@ -273,6 +275,7 @@ class FakeGarminWatch(
     private fun onNotification(payload: ByteArray) {
         val query = notificationQuery ?: return send(GfdiResponse.status(GfdiId.NOTIFICATION_UPDATE, GfdiStatus.UNSUPPORTED).toMessage())
         send(GfdiResponse.ack(GfdiId.NOTIFICATION_UPDATE, ByteArray(1)).toMessage())
+        if (!subscribing()) return
         send(GfdiMessage(GfdiId.NOTIFICATION_CONTROL, byteArrayOf(0) + payload.copyOfRange(4, 8) + query))
     }
 
@@ -295,8 +298,10 @@ class FakeGarminWatch(
             hostCapabilities = payload.copyOfRange(1, payload.size)
         }
         send(GfdiResponse.ack(GfdiId.CONFIGURATION).toMessage())
-        if (notificationQuery != null) send(GfdiMessage(GfdiId.NOTIFICATION_SUBSCRIPTION, byteArrayOf(1, 0)))
+        if (notificationQuery != null) send(GfdiMessage(GfdiId.NOTIFICATION_SUBSCRIPTION, byteArrayOf(if (subscribing()) 1 else 0, 0)))
     }
+
+    private fun subscribing() = !notificationsNeedAllCapabilities || hostCapabilities?.all { it == 0xFF.toByte() } == true
 
     /** SYSTEM_EVENT: `kód u8 | hodnota u8`. */
     private fun onSystemEvent(payload: ByteArray) {

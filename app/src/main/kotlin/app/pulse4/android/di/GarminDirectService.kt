@@ -40,9 +40,11 @@ import java.util.UUID
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -85,6 +87,11 @@ class GarminDirectService(private val context: Context, private val sl: ServiceL
     @Volatile private var lastLogSaved: Boolean? = null
     private val _running = MutableStateFlow(false)
     val running: StateFlow<Boolean> get() = _running
+
+    /** Zkouška upozornění běží mimo obrazovku, aby ji odchod z karty nepřerušil a výsledek se neztratil. */
+    private val trialScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val _trialResult = MutableStateFlow<String?>(null)
+    val trialResult: StateFlow<String?> get() = _trialResult
 
     private val dir: File get() = File(context.noBackupFilesDir, "garmin-ble").apply { mkdirs() }
     val logDir: File get() = File(dir, "logs").apply { mkdirs() }
@@ -255,41 +262,60 @@ class GarminDirectService(private val context: Context, private val sl: ServiceL
      * Zkouška upozornění vedle Garmin Connect: jedna pevná věta vlastní relací na páru, který Garmin Connect nepoužívá.
      * Tak ji 2026-12-26 fenix 7 pustil souběžně. Soubory se nestahují; po skončení se vlastní kanály zavřou.
      */
-    suspend fun sendTrialNotification(nowMs: Long = System.currentTimeMillis()): String = withContext(Dispatchers.IO) {
-        val addr = address ?: return@withContext "Hodinky nejsou spárované."
-        mutex.withLock {
+    fun startTrialNotification() {
+        val nowMs = System.currentTimeMillis()
+        _trialResult.value = WatchNotificationTexts.SENDING
+        trialScope.launch { _trialResult.value = sendTrialNotification(nowMs) ?: WatchNotificationTexts.outcome(NotificationOutcome.NO_ANSWER) }
+    }
+
+    /**
+     * Poprvé se hlásí jen to, co pulse4 umí. Když hodinky odběr nezapnou, druhá relace ohlásí všechny schopnosti jako
+     * Gadgetbridge a upozornění pošle v každém případě. Každá relace má vlastní čas, tedy i vlastní záznam provozu.
+     */
+    private suspend fun sendTrialNotification(nowMs: Long): String? {
+        val addr = address ?: return "Hodinky nejsou spárované."
+        return mutex.withLock {
             _running.value = true
             try {
-                val busy = listener.busySources.ifEmpty { setOf(GarminGatt.RX_NOTIFY_V2) }
-                val outcome = try {
-                    notifyWatch(addr, nowMs, busy)
-                } catch (e: GarminChannelBusyException) {
-                    // Hodinky řekly, kde mají volno: jednou to zkusit tam (vlastní čas = vlastní záznam provozu).
-                    val free = e.tryOn ?: throw e
-                    notifyWatch(addr, nowMs + 1, GarminGatt.V2_PAIRS.map { it.first }.toSet() - free)
+                var outcome = notifyWatch(addr, nowMs, HostCapabilities.NOTIFICATIONS)
+                PLog.i(TAG) { "trial notification: $outcome" }
+                if (outcome == NotificationOutcome.NOT_SUBSCRIBED) {
+                    outcome = notifyWatch(addr, nowMs + 2, HostCapabilities.EVERYTHING)
+                    PLog.i(TAG) { "trial notification, all capabilities: $outcome" }
                 }
-                WatchNotificationTexts.outcome(outcome).also { PLog.i(TAG) { "trial notification: $outcome" } }
+                WatchNotificationTexts.outcome(outcome)
             } catch (e: GarminChannelBusyException) {
                 PLog.i(TAG) { "trial notification: ${e.message}" }
                 WatchNotificationTexts.outcome(NotificationOutcome.REFUSED)
             } catch (@Suppress("TooGenericExceptionCaught") e: Exception) {
-                GarminSyncFailures.message(e, "Zkouška")?.also { PLog.i(TAG) { "trial notification: $it" } } ?: throw e
+                GarminSyncFailures.message(e, "Zkouška").also { PLog.i(TAG) { "trial notification: $it" } }
             } finally {
                 _running.value = false
             }
         }
     }
 
-    private suspend fun notifyWatch(addr: String, nowMs: Long, busy: Set<UUID>): NotificationOutcome = withWatch(addr, nowMs) { client, recorder ->
+    private suspend fun notifyWatch(addr: String, nowMs: Long, capabilities: HostCapabilities): NotificationOutcome {
+        val busy = listener.busySources.ifEmpty { setOf(GarminGatt.RX_NOTIFY_V2) }
+        return try {
+            notifyOnce(addr, nowMs, capabilities, busy)
+        } catch (e: GarminChannelBusyException) {
+            // Hodinky řekly, kde mají volno: jednou to zkusit tam.
+            val free = e.tryOn ?: throw e
+            notifyOnce(addr, nowMs + 1, capabilities, GarminGatt.V2_PAIRS.map { it.first }.toSet() - free)
+        }
+    }
+
+    private suspend fun notifyOnce(addr: String, nowMs: Long, capabilities: HostCapabilities, busy: Set<UUID>) = withWatch(addr, nowMs) { client, recorder ->
         client.requireBonded()
         val link = GarminBleLink.open(client, this, busy)
-        recorder.note("GATT pár: ${link.pairLabel}, zkušební upozornění vedle Garmin Connect")
-        val session = GfdiSession(link, GfdiSessionConfig(clientId, hostCapabilities = HostCapabilities.NOTIFICATIONS), recorder)
+        recorder.note("GATT pár: ${link.pairLabel}, zkušební upozornění vedle Garmin Connect, schopnosti $capabilities")
+        val session = GfdiSession(link, GfdiSessionConfig(clientId, hostCapabilities = capabilities), recorder)
         session.start(this)
         try {
             session.connect()
             val sample = WatchNotification(nowMs and MAX_NOTIFICATION_ID, context.packageName, WatchNotificationTexts.SAMPLE_TITLE, WatchNotificationTexts.SAMPLE_TEXT, nowMs)
-            NotificationSender(session, recorder).send(sample).also { session.closeChannels() }
+            NotificationSender(session, recorder).send(sample, insist = capabilities == HostCapabilities.EVERYTHING).also { session.closeChannels() }
         } finally {
             session.stop()
         }

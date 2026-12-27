@@ -108,7 +108,7 @@ class GfdiSession(
     @Volatile var syncRequested: Boolean = false
         private set
 
-    /** Hodinky se přihlásily k odběru upozornění (jen s [HostCapabilities.NOTIFICATIONS]). */
+    /** Hodinky se přihlásily k odběru upozornění (jen s [HostCapabilities.NOTIFICATIONS] nebo [HostCapabilities.EVERYTHING]). */
     @Volatile var notificationsWanted: Boolean = false
         private set
 
@@ -399,13 +399,7 @@ class GfdiSession(
                     send(GfdiResponse.status(msg.id, GfdiStatus.UNSUPPORTED).toMessage())
                 }
             }
-            GfdiId.PROTOBUF_REQUEST -> {
-                val pb = ProtobufPacket.parseOrNull(msg)
-                val summary = pb?.let { "reqId=${it.requestId} off=${it.dataOffset}/${it.totalLength} ${ProtobufWire.summarize(it.payload)}" }
-                    ?: msg.payload.toHex().take(48)
-                recorder.note("PROTOBUF_REQUEST $summary")
-                send(GfdiResponse.status(msg.id, GfdiStatus.UNSUPPORTED).toMessage())
-            }
+            GfdiId.PROTOBUF_REQUEST -> refuseProtobuf(msg)
             GfdiId.SYNCHRONIZATION -> {
                 send(GfdiResponse.ack(GfdiId.SYNCHRONIZATION).toMessage())
                 val req = SynchronizationRequest.parse(msg)
@@ -425,11 +419,22 @@ class GfdiSession(
         }
     }
 
+    private suspend fun refuseProtobuf(msg: GfdiMessage) {
+        val pb = ProtobufPacket.parseOrNull(msg)
+        val summary = pb?.let { "reqId=${it.requestId} off=${it.dataOffset}/${it.totalLength} ${ProtobufWire.summarize(it.payload)}" }
+            ?: msg.payload.toHex().take(48)
+        recorder.note("PROTOBUF_REQUEST $summary")
+        send((pb?.refusal() ?: GfdiResponse.status(msg.id, GfdiStatus.UNSUPPORTED)).toMessage())
+    }
+
     private fun subscriptionAnswer(msg: GfdiMessage): GfdiResponse {
-        if (config.hostCapabilities != HostCapabilities.NOTIFICATIONS) return GfdiResponse.status(msg.id, GfdiStatus.UNSUPPORTED)
+        if (HostCapabilities.GNCS !in config.hostCapabilities.bits) return GfdiResponse.status(msg.id, GfdiStatus.UNSUPPORTED)
         notificationsWanted = msg.payload.firstOrNull()?.toInt() == 1
         return GfdiResponse.ack(msg.id, byteArrayOf(0) + msg.payload) // 0 = telefon upozornění posílá; za tím ozvěna žádosti
     }
+
+    /** Oznámí hodinkám, že telefon upozornění posílá, i když si o ně samy neřekly. */
+    suspend fun offerNotifications() = send(GfdiResponse.ack(GfdiId.NOTIFICATION_SUBSCRIPTION, byteArrayOf(0, 1, 0)).toMessage())
 
     /** Přeplnění schránky = hodinky posílají víc, než protokol dovoluje (přenos souborů čeká na potvrzení). Relaci ukončit. */
     private fun toInbox(msg: GfdiMessage) {

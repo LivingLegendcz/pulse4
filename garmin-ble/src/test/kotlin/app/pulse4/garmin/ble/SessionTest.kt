@@ -56,11 +56,11 @@ class SessionTest {
         s.stop()
     }
 
-    private suspend fun kotlinx.coroutines.test.TestScope.notify(w: FakeGarminWatch, text: String): NotificationOutcome {
-        val s = GfdiSession(w, GfdiSessionConfig(clientId = 99, zone = zone, hostCapabilities = HostCapabilities.NOTIFICATIONS))
+    private suspend fun kotlinx.coroutines.test.TestScope.notify(w: FakeGarminWatch, text: String, capabilities: HostCapabilities = HostCapabilities.NOTIFICATIONS): NotificationOutcome {
+        val s = GfdiSession(w, GfdiSessionConfig(clientId = 99, zone = zone, hostCapabilities = capabilities))
         s.start(backgroundScope)
         s.connect()
-        return NotificationSender(s, zone = zone).send(WatchNotification(0x1419, "app.pulse4", "Žluťoučký kůň", text, FitFixtures.night * 1000L)).also { s.stop() }
+        return NotificationSender(s, zone = zone).send(WatchNotification(0x1419, "app.pulse4", "Žluťoučký kůň", text, FitFixtures.night * 1000L), insist = capabilities == HostCapabilities.EVERYTHING).also { s.stop() }
     }
 
     @Test fun `notification is announced and its content goes out as the watch asked`() = runTest {
@@ -79,7 +79,14 @@ class SessionTest {
         assertEquals(NotificationOutcome.FETCHED, notify(full, "x".repeat(650)))
         assertTrue(full.notificationContent.size > 650, "dlouhý text jde po částech")
         assertEquals(emptyList(), full.violations)
-        assertEquals(NotificationOutcome.REFUSED, notify(FakeGarminWatch(emptyList()), "x"))
+        assertEquals(NotificationOutcome.REFUSED, notify(FakeGarminWatch(emptyList()), "x", HostCapabilities.EVERYTHING))
+
+        // Fenix 7 vedle Garmin Connect (2026-12-27): odběr nechal vypnutý, ohlášení potvrdil a zahodil.
+        fun picky() = FakeGarminWatch(emptyList(), notificationQuery = "0005".hexToBytes(), notificationsNeedAllCapabilities = true)
+        val silent = picky()
+        assertEquals(NotificationOutcome.NOT_SUBSCRIBED, notify(silent, "x"))
+        assertTrue(silent.received.none { it.id == GfdiId.NOTIFICATION_UPDATE }, "bez odběru se nic neposílá")
+        assertEquals(NotificationOutcome.FETCHED, notify(picky(), "x", HostCapabilities.EVERYTHING))
     }
 
     @Test fun `full sync downloads new files, parses health data and imports activity`() = runTest {

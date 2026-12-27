@@ -17,6 +17,8 @@ enum class NotificationOutcome {
     FETCHED,
     /** Ohlášení potvrdily, ale o text si neřekly. */
     ACKNOWLEDGED,
+    /** O upozornění od tohoto telefonního klienta nestojí: odběr nezapnuly. Ohlášení pak potvrdí a zahodí. */
+    NOT_SUBSCRIBED,
     REFUSED,
     NO_ANSWER,
 }
@@ -80,23 +82,35 @@ internal data class NotificationQuery(val command: Int, val id: Long, val fields
     }
 }
 
-/** Pošle upozornění otevřenou relací s [HostCapabilities.NOTIFICATIONS] a obslouží dotazy hodinek na jeho obsah. */
+/** Pošle upozornění otevřenou relací, která hlásí schopnost [HostCapabilities.GNCS], a obslouží dotazy hodinek na jeho obsah. */
 class NotificationSender(
     private val session: GfdiSession,
     private val recorder: TrafficRecorder = TrafficRecorder.None,
     private val zone: ZoneId = ZoneId.systemDefault(),
 ) {
-    suspend fun send(n: WatchNotification): NotificationOutcome {
-        // Hodinky se k odběru hlásí samy krátce po navázání; když ne, zkusí se to i tak.
-        val asked = withTimeoutOrNull(SUBSCRIBE_MS) { while (!session.notificationsWanted) delay(POLL_MS) } != null
-        recorder.note("Upozornění: odběr hodinkami ${if (asked) "zapnutý" else "neohlášený"}")
+    /** @param insist když hodinky odběr samy nezapnou, nabídnout jim ho a upozornění poslat i tak; jinak se nepošle nic. */
+    suspend fun send(n: WatchNotification, insist: Boolean = false): NotificationOutcome {
+        // Hodinky nejdřív pošlou odběr vypnutý a zapnou ho hned po odpovědi telefonu (záznam relací Garmin Connect).
+        var wanted = subscribed()
+        if (!wanted && insist) {
+            session.offerNotifications()
+            wanted = subscribed()
+        }
+        recorder.note("Upozornění: odběr hodinkami ${if (wanted) "zapnutý" else "nezapnutý"}")
+        if (!wanted && !insist) return NotificationOutcome.NOT_SUBSCRIBED
         session.send(GfdiMessage(GfdiId.NOTIFICATION_UPDATE, LeWriter().u8(ADD).u8(FLAGS).u8(CATEGORY_OTHER).u8(1).u32(n.id).u8(0).toByteArray()))
         return when (answerTo(GfdiId.NOTIFICATION_UPDATE)?.ack) {
             null -> NotificationOutcome.NO_ANSWER
             false -> NotificationOutcome.REFUSED
-            true -> if (serve(n)) NotificationOutcome.FETCHED else NotificationOutcome.ACKNOWLEDGED
+            true -> when {
+                serve(n) -> NotificationOutcome.FETCHED
+                wanted -> NotificationOutcome.ACKNOWLEDGED
+                else -> NotificationOutcome.NOT_SUBSCRIBED
+            }
         }
     }
+
+    private suspend fun subscribed() = withTimeoutOrNull(SUBSCRIBE_MS) { while (!session.notificationsWanted) delay(POLL_MS) } != null
 
     /** Odpovídá na dotazy, dokud chodí. @return převzaly hodinky aspoň jednou obsah? */
     private suspend fun serve(n: WatchNotification): Boolean {

@@ -1,10 +1,16 @@
 package app.pulse4.garmin.ble
 
 import app.pulse4.domain.MetricObservation
+import app.pulse4.domain.runCatchingCancellable
 import app.pulse4.fit.FitHealthImporter
 import app.pulse4.fit.FitHealthResult
 import app.pulse4.fit.SleepContent
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.channels.ReceiveChannel
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.selects.select
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** Kam synchronizace ukládá výsledky. V aplikaci Room + šifrované FIT přílohy, v testech paměť. */
 interface GarminDataSink {
@@ -55,36 +61,83 @@ class GarminDirectSync(
         val session = GfdiSession(link, config, recorder, clock)
         session.start(this)
         try {
-            val connected = session.connect()
-            val origin = "${connected.device.deviceName.ifBlank { connected.device.deviceModel }} #${connected.device.unitId}"
-            var obsCount = 0
-            var activities = 0
-            val sleepKinds = ArrayList<SleepContent>()
-            val unparsed = ArrayList<Pair<DirectoryEntry, String>>()
-            val report = FileSync(session, clock, partials).syncNewFiles(ledger, options) { file ->
-                sink.rawFile(file.entry, file.bytes)
-                when (val parsed = FitHealthImporter.parse(file.bytes)) {
-                    is FitHealthResult.Invalid -> unparsed += file.entry to parsed.reason
-                    is FitHealthResult.Ok -> {
-                        if (parsed.health.info?.isActivity == true || file.entry.kind == FitFileTypes.Kind.ACTIVITY) {
-                            sink.activityFit(file.entry, file.bytes)
-                            activities++
-                        }
-                        val items = GarminDirectMapper.map(parsed.health, accountId, dataZoneId, origin, watchZoneId = config.watchZone().id)
-                        if (items.isNotEmpty()) sink.observations(items)
-                        obsCount += items.size
-                        sleepKinds += parsed.health.sleepContent
-                        recorder.note("Soubor ${file.entry.fileIndex} (${file.entry.kind}, ${file.bytes.size} B): ${items.size} měření")
-                    }
-                }
-            }
-            GarminDirectResult(
-                connected.device, report, obsCount, activities, unparsed, session.badFrames,
-                sleepFilesWithoutStages = sleepKinds.count { it == SleepContent.UNSTAGED },
-                sleepFilesUnreadable = sleepKinds.count { it == SleepContent.NO_SLEEP_STAGES },
-            )
+            download(session, session.connect(), options)
         } finally {
             session.stop()
         }
+    }
+
+    /**
+     * Trvalé spojení: upozornění a hledání obstarává [services], soubory se stahují hned po spojení, na [syncNow]
+     * a když hodinky ohlásí nová data. Nepovedené stažení spojení neukončí. Vrací se, až když spojení skončí.
+     *
+     * @param syncNow přání uživatele stáhnout data hned
+     * @param onLinked relace je navázaná
+     * @param onSync výsledek každého stažení
+     */
+    suspend fun stay(
+        services: WatchServices,
+        options: suspend () -> FileSyncOptions,
+        syncNow: ReceiveChannel<Unit>,
+        onLinked: suspend (GfdiConnected) -> Unit,
+        onSync: suspend (Result<GarminDirectResult>) -> Unit,
+    ): Unit = coroutineScope {
+        val announced = Channel<Unit>(Channel.CONFLATED)
+        val session = GfdiSession(link, config, recorder, clock) { if (it.id == GfdiId.SYNCHRONIZATION) announced.trySend(Unit) else services.onMessage(it) }
+        session.start(this)
+        try {
+            val connected = session.connect()
+            onLinked(connected)
+            val serving = launch { services.run(session) }
+            val syncing = launch {
+                while (true) {
+                    session.discardReceived { true }
+                    announced.tryReceive() // ohlášená data stáhne právě tohle kolo
+                    onSync(runCatchingCancellable { download(session, connected, options()) })
+                    // Hodinky hlásí data i po každém drobném zápisu; přání uživatele ale na odstup nečeká.
+                    val asked = withTimeoutOrNull(MIN_GAP_MS) { syncNow.receive() } != null
+                    if (!asked) select { syncNow.onReceive {}; announced.onReceive {} }
+                }
+            }
+            session.awaitEnd()
+            syncing.cancel()
+            serving.cancel()
+        } finally {
+            session.stop()
+        }
+    }
+
+    private suspend fun download(session: GfdiSession, connected: GfdiConnected, options: FileSyncOptions): GarminDirectResult {
+        val origin = "${connected.device.deviceName.ifBlank { connected.device.deviceModel }} #${connected.device.unitId}"
+        var obsCount = 0
+        var activities = 0
+        val sleepKinds = ArrayList<SleepContent>()
+        val unparsed = ArrayList<Pair<DirectoryEntry, String>>()
+        val report = FileSync(session, clock, partials).syncNewFiles(ledger, options) { file ->
+            sink.rawFile(file.entry, file.bytes)
+            when (val parsed = FitHealthImporter.parse(file.bytes)) {
+                is FitHealthResult.Invalid -> unparsed += file.entry to parsed.reason
+                is FitHealthResult.Ok -> {
+                    if (parsed.health.info?.isActivity == true || file.entry.kind == FitFileTypes.Kind.ACTIVITY) {
+                        sink.activityFit(file.entry, file.bytes)
+                        activities++
+                    }
+                    val items = GarminDirectMapper.map(parsed.health, accountId, dataZoneId, origin, watchZoneId = config.watchZone().id)
+                    if (items.isNotEmpty()) sink.observations(items)
+                    obsCount += items.size
+                    sleepKinds += parsed.health.sleepContent
+                    recorder.note("Soubor ${file.entry.fileIndex} (${file.entry.kind}, ${file.bytes.size} B): ${items.size} měření")
+                }
+            }
+        }
+        return GarminDirectResult(
+            connected.device, report, obsCount, activities, unparsed, session.badFrames,
+            sleepFilesWithoutStages = sleepKinds.count { it == SleepContent.UNSTAGED },
+            sleepFilesUnreadable = sleepKinds.count { it == SleepContent.NO_SLEEP_STAGES },
+        )
+    }
+
+    private companion object {
+        const val MIN_GAP_MS = 5 * 60_000L
     }
 }

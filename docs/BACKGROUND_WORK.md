@@ -8,7 +8,7 @@ Texty pro formuláře Google Play (deklarace služeb v popředí) jsou v `docs/P
 
 1. Importy z Garminu, Withings a Health Connect jsou odložitelná práce. Běží jen ve WorkManageru, nikdy ve službě v popředí.
 2. Ve výchozím stavu neběží žádná služba v popředí a po startu telefonu se žádná nespustí.
-3. Dlouho běžící služby jsou dvě a obě si uživatel zapíná sám: „živé doručování“ a „čtení vedle Garmin Connect“. Mají viditelné oznámení a tlačítko, které je vypne. Čtení vedle Garmin Connect jde zkusmo přepnout do tichého režimu bez služby (oddíl 3a); výchozí je služba.
+3. Dlouho běžící služby jsou dvě a obě si uživatel zapíná sám: „živé doručování“ a „čtení vedle Garmin Connect“, bez něj „stálé spojení“ s hodinkami. Mají viditelné oznámení a tlačítko, které je vypne. Čtení vedle Garmin Connect jde zkusmo přepnout do tichého režimu bez služby (oddíl 3a); výchozí je služba.
 4. Aplikace nežádá o výjimku z optimalizace baterie (`ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`). Zásady Google Play ji tomuto typu aplikace nedovolují. V tichém režimu ji Android dává sám, a to jen po dobu, kdy jsou přidružené hodinky připojené.
 5. Texty v aplikaci neslibují víc, než Android dovolí.
 
@@ -24,7 +24,9 @@ Texty pro formuláře Google Play (deklarace služeb v popředí) jsou v `docs/P
 | Živé doručování (volitelné) | služba v popředí `specialUse`; krok po 10 minutách, příchozí data průběžně přes otevřené spojení | `PulseSyncService`, `ExchangeLoop` (hostitel `LIVE_SERVICE`) |
 | Ruční synchronizace hodinek, ranní měření HRV | služba v popředí `connectedDevice` jen po dobu spojení | `BleSessionService`, `BleSessions` |
 | Čtení vedle Garmin Connect (volitelné) | služba v popředí `connectedDevice` po dobu zapnutí; procesor nedrží, krátký wakelock (20 s) jen při přenosu dat z hodinek; po 30 minutách asi desetisekundové čtení živých hodnot, spící telefon kvůli němu nevzbudí | `GarminWatchListener`, `BleSessions.startListening` |
-| Totéž v tichém režimu (zkušební, výchozí vypnuto) | žádná služba v popředí; proces drží systém, dokud jsou hodinky připojené | `QuietWatchService`, `BleSessions.setQuiet` |
+| Stálé spojení s hodinkami bez Garmin Connect (volitelné) | stejná služba `connectedDevice`, nebo tichý režim; procesor drží jen při stahování (nejvýš 10 minut) a 5 s při předání upozornění | `WatchCompanion`, `BleSessions.startListening` |
+| Upozornění z telefonu na hodinky (volitelné) | službu připojuje systém, když uživatel přístup povolí; bez stálého spojení nic nedělá | `PhoneNotificationService` |
+| Čtení i stálé spojení v tichém režimu (zkušební, výchozí vypnuto) | žádná služba v popředí; proces drží systém, dokud jsou hodinky připojené | `QuietWatchService`, `BleSessions.setQuiet` |
 | Předání dat přes Bluetooth mezi telefony | jen při otevřené obrazovce předání, bez služby; na pozadí se nikdy nevysílá ani nehledá | `NearbyHandoff`, `BluetoothNearbyRadio` |
 | Periodická synchronizace hodinek | WorkManager: periodická úloha po 2 hodinách, baterie ne slabá | `GarminBleSyncWorker` |
 | Úklid diagnostického balíčku | WorkManager: jednorázová úloha se zpožděním a úklid při každém startu procesu | `DiagnosticsCleanupWorker` |
@@ -64,7 +66,7 @@ Zapíná se na kartě hodinek, od Androidu 12. **Na skutečném telefonu zatím 
 - Čtení samo je stejné jako se službou (`GarminWatchListener`). Když Android proces ukončí a hodinky jsou připojené, službu připojí znovu a čtení se rozběhne.
 - Zavření v seznamu spuštěných aplikací má čtení přežít. Android 16 při něm neukončí proces, který drží systémové připojení nebo má spuštěnou službu; `QuietWatchService` má obojí (sama se spustí přes `startService`, bez oznámení). Když ji telefon přesto ukončí, vrátí ji `START_STICKY` a systém ji asi po 10 sekundách připojí znovu. Poslední pojistka je periodická úloha po 15 minutách (`BleSessions.reviveQuiet`).
 - Nepřežije vynucené zastavení v nastavení telefonu; pak je potřeba Pulse4 otevřít. Jak se chová „Zavřít vše“ na Samsungu, zatím ověřené není.
-- Přístup k oznámením, který systém drží ještě pevněji, aplikace nežádá: viděla by obsah všech oznámení v telefonu.
+- Přístup k oznámením kvůli běhu na pozadí aplikace nežádá. Povolit si ho může jen uživatel, který chce upozornění na hodinkách; systém pak proces drží i díky němu.
 - Když přidružení chybí (zamítnuté nebo zrušené v nastavení telefonu), čtení se vrátí ke službě s oznámením.
 - Průběh je v diagnostice pod značkou `QuietWatch` (`created`, `watch appeared`, `app closed in recents`, `watch disappeared`, `destroyed`).
 

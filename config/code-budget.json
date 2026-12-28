@@ -15,8 +15,8 @@
     "domain:test": 589,
     "fit-import:main": 974,
     "fit-import:test": 621,
-    "garmin-ble:main": 3960,
-    "garmin-ble:test": 2156,
+    "garmin-ble:main": 4179,
+    "garmin-ble:test": 2300,
     "physio:main": 744,
     "physio:test": 900,
     "provider-router:main": 195,
@@ -98,14 +98,10 @@
     "training/src/main/kotlin/app/pulse4/training/Plan.kt:headRevision"
   ],
   "last_raise": {
-    "reason": "meze pro soubory a hodnoty z hodinek a záznam provozu; Nastavení po stránkách; zkušební upozornění do hodinek; mapa OpenFreeMap uložená v telefonu",
+    "reason": "stálé spojení s hodinkami bez Garmin Connect: upozornění, hledání a stahování v jedné relaci",
     "limits": [
-      "lines app:main",
-      "lines app:test",
       "lines garmin-ble:main",
-      "lines garmin-ble:test",
-      "lines ui-logic:main",
-      "lines ui-logic:test"
+      "lines garmin-ble:test"
     ]
   }
 }

@@ -56,39 +56,6 @@ class SessionTest {
         s.stop()
     }
 
-    private suspend fun kotlinx.coroutines.test.TestScope.notify(w: FakeGarminWatch, text: String, capabilities: HostCapabilities = HostCapabilities.NOTIFICATIONS): NotificationOutcome {
-        val s = GfdiSession(w, GfdiSessionConfig(clientId = 99, zone = zone, hostCapabilities = capabilities))
-        s.start(backgroundScope)
-        s.connect()
-        return NotificationSender(s, zone = zone).send(WatchNotification(0x1419, "app.pulse4", "Žluťoučký kůň", text, FitFixtures.night * 1000L), insist = capabilities == HostCapabilities.EVERYTHING).also { s.stop() }
-    }
-
-    @Test fun `notification is announced and its content goes out as the watch asked`() = runTest {
-        // Žádosti zachycené z fenixu 7 vedle Garmin Connect (2026-12-26), bez příkazu a id: náhled a celý text.
-        val preview = FakeGarminWatch(emptyList(), notificationQuery = "0005012b00022b0003530081000004".hexToBytes())
-        assertEquals(NotificationOutcome.FETCHED, notify(preview, "č".repeat(100)))
-        val r = LeReader(preview.notificationContent, 5)
-        val fields = buildMap { while (r.remaining > 0) put(r.u8(), r.bytes(r.u16()).decodeToString()) }
-        assertEquals(listOf(0, 5, 1, 2, 3, 129, 4), fields.keys.toList(), "délka zprávy jde poslední")
-        assertEquals("Žluťoučký kůň", fields[1])
-        assertEquals("č".repeat(41), fields[3], "83 bajtů se zkrátí na hranici znaku")
-        assertEquals("100", fields[4])
-        assertEquals(emptyList(), preview.violations)
-
-        val full = FakeGarminWatch(emptyList(), notificationQuery = "01960002960003bc027f14050104".hexToBytes())
-        assertEquals(NotificationOutcome.FETCHED, notify(full, "x".repeat(650)))
-        assertTrue(full.notificationContent.size > 650, "dlouhý text jde po částech")
-        assertEquals(emptyList(), full.violations)
-        assertEquals(NotificationOutcome.REFUSED, notify(FakeGarminWatch(emptyList()), "x", HostCapabilities.EVERYTHING))
-
-        // Fenix 7 vedle Garmin Connect (2026-12-27): odběr nechal vypnutý, ohlášení potvrdil a zahodil.
-        fun picky() = FakeGarminWatch(emptyList(), notificationQuery = "0005".hexToBytes(), notificationsNeedAllCapabilities = true)
-        val silent = picky()
-        assertEquals(NotificationOutcome.NOT_SUBSCRIBED, notify(silent, "x"))
-        assertTrue(silent.received.none { it.id == GfdiId.NOTIFICATION_UPDATE }, "bez odběru se nic neposílá")
-        assertEquals(NotificationOutcome.FETCHED, notify(picky(), "x", HostCapabilities.EVERYTHING))
-    }
-
     @Test fun `full sync downloads new files, parses health data and imports activity`() = runTest {
         val w = watch()
         val ledger = InMemorySyncLedger()

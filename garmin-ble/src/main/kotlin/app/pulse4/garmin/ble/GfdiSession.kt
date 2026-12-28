@@ -90,7 +90,12 @@ class GfdiSession(
     private val config: GfdiSessionConfig,
     private val recorder: TrafficRecorder = TrafficRecorder.None,
     private val clock: () -> Long = System::currentTimeMillis,
+    /** Zprávy trvalého spojení (upozornění, hledání). Volá se z příjmu, nesmí čekat. `null` = relace je nenabízí. */
+    private val onService: ((GfdiMessage) -> Unit)? = null,
 ) {
+    /** Celé zprávy za sebou: na spolehlivém kanálu se zpráva posílá po částech a dvě by se jinak promíchaly. */
+    private val messageMutex = Mutex()
+    private val replies = Channel<GfdiMessage>(MAX_INBOX)
     private val writeMutex = Mutex()
     // Horní meze: hodinky (nebo útočník vydávající se za ně) nesmí nekonečným proudem zpráv vyčerpat paměť.
     private val mgmt = Channel<MlMgmt>(MAX_MGMT)
@@ -99,6 +104,7 @@ class GfdiSession(
     private val assembler = CobsFrameAssembler()
     private var dispatchJob: Job? = null
     private var retransmitJob: Job? = null
+    private var replyJob: Job? = null
 
     @Volatile private var mlr: MlrChannel? = null
 
@@ -108,7 +114,7 @@ class GfdiSession(
     @Volatile var syncRequested: Boolean = false
         private set
 
-    /** Hodinky se přihlásily k odběru upozornění (jen s [HostCapabilities.NOTIFICATIONS] nebo [HostCapabilities.EVERYTHING]). */
+    /** Hodinky se přihlásily k odběru upozornění (jen s [HostCapabilities.COMPANION]). */
     @Volatile var notificationsWanted: Boolean = false
         private set
 
@@ -120,9 +126,16 @@ class GfdiSession(
         check(dispatchJob == null) { "Relace už běží" }
         dispatchJob = scope.launch { dispatch() }
         retransmitJob = scope.launch { retransmitLoop() }
+        replyJob = scope.launch { for (m in replies) send(m) }
+    }
+
+    /** Čeká na konec spojení s hodinkami. */
+    suspend fun awaitEnd() {
+        dispatchJob?.join()
     }
 
     fun stop() {
+        replyJob?.cancel()
         retransmitJob?.cancel()
         dispatchJob?.cancel()
         inbox.close()
@@ -212,12 +225,22 @@ class GfdiSession(
 
     suspend fun send(msg: GfdiMessage) {
         check(gfdiHandle > 0) { "GFDI kanál není otevřený" }
+        messageMutex.withLock { sendWhole(msg) }
+    }
+
+    /** Text cizích upozornění do záznamu provozu nepatří, ani v telefonu: zapíše se jen, že odešel. */
+    private fun recordTx(msg: GfdiMessage, packet: ByteArray) {
+        if (msg.id != GfdiId.NOTIFICATION_DATA) recorder.tx(packet)
+    }
+
+    private suspend fun sendWhole(msg: GfdiMessage) {
         val wire = GfdiCodec.toWire(msg)
+        if (msg.id == GfdiId.NOTIFICATION_DATA) recorder.note("NOTIFICATION_DATA ${msg.payload.size} B (obsah vynechán)")
         val ch = mlr
         if (ch == null) {
             writeMutex.withLock {
                 for (p in MultiLink.split(gfdiHandle, wire, link.maxWriteSize)) {
-                    recorder.tx(p)
+                    recordTx(msg, p)
                     link.write(p)
                 }
             }
@@ -232,7 +255,7 @@ class GfdiSession(
             val packets = ch.prepareData(wire.copyOfRange(offset, end), link.maxWriteSize, clock())
             writeMutex.withLock {
                 for (p in packets) {
-                    recorder.tx(p)
+                    recordTx(msg, p)
                     link.write(p)
                 }
             }
@@ -267,6 +290,7 @@ class GfdiSession(
                 } catch (e: GarminProtocolException) {
                     recorder.note("MLR opakování selhalo: ${e.message}")
                     inbox.close(e)
+                    dispatchJob?.cancel()
                     running = false
                     emptyList()
                 }
@@ -390,41 +414,73 @@ class GfdiSession(
             return
         }
         when (msg.id) {
-            GfdiId.CURRENT_TIME_REQUEST -> send(CurrentTimeRequest.parse(msg).response(clock(), config.watchZone()))
+            GfdiId.CURRENT_TIME_REQUEST -> reply(CurrentTimeRequest.parse(msg).response(clock(), config.watchZone()))
             GfdiId.AUTH_NEGOTIATION -> {
                 recorder.note("AUTH_NEGOTIATION [${msg.payload.size} B] ${msg.payload.toHex()}")
                 if (config.acceptAuthNegotiation) {
-                    send(AuthNegotiation.parse(msg).ackResponse())
+                    reply(AuthNegotiation.parse(msg).ackResponse())
                 } else {
-                    send(GfdiResponse.status(msg.id, GfdiStatus.UNSUPPORTED).toMessage())
+                    reply(GfdiResponse.status(msg.id, GfdiStatus.UNSUPPORTED).toMessage())
                 }
             }
-            GfdiId.PROTOBUF_REQUEST -> refuseProtobuf(msg)
-            GfdiId.SYNCHRONIZATION -> {
-                send(GfdiResponse.ack(GfdiId.SYNCHRONIZATION).toMessage())
-                val req = SynchronizationRequest.parse(msg)
-                if (req.wantsSync) syncRequested = true
-                toInbox(msg)
+            GfdiId.PROTOBUF_REQUEST, GfdiId.PROTOBUF_RESPONSE -> onProtobuf(msg)
+            GfdiId.SYNCHRONIZATION -> onSynchronization(msg)
+            GfdiId.NOTIFICATION_SUBSCRIPTION -> {
+                reply(subscriptionAnswer(msg).toMessage())
+                onService?.invoke(msg)
             }
-            GfdiId.NOTIFICATION_SUBSCRIPTION -> send(subscriptionAnswer(msg).toMessage())
+            GfdiId.FIND_MY_PHONE_REQUEST, GfdiId.FIND_MY_PHONE_CANCEL, GfdiId.NOTIFICATION_CONTROL -> toService(msg)
+            GfdiId.RESPONSE -> onAnswer(msg)
             // Nastavení a informační zprávy hodinek stačí potvrdit.
             GfdiId.DEVICE_SETTINGS, GfdiId.FIT_DEFINITION, GfdiId.FIT_DATA, GfdiId.SYSTEM_EVENT ->
-                send(GfdiResponse.ack(msg.id).toMessage())
+                reply(GfdiResponse.ack(msg.id).toMessage())
             in INBOX_IDS -> toInbox(msg)
-            // Počasí, hledání telefonu, hudbu ani nic neznámého pulse4 neposkytuje. Každá zpráva dostane odpověď; neznámou hodinky jinak mohou čekat do vypršení a synchronizaci zdržet.
-            else -> {
-                recorder.note("Nepodporovaná zpráva ${msg.name} [${msg.payload.size} B]")
-                send(GfdiResponse.status(msg.id, GfdiStatus.UNSUPPORTED).toMessage())
-            }
+            // Počasí, hudbu ani nic neznámého pulse4 neposkytuje. Každá zpráva dostane odpověď; neznámou hodinky jinak mohou čekat do vypršení a synchronizaci zdržet.
+            else -> unsupported(msg)
         }
     }
 
-    private suspend fun refuseProtobuf(msg: GfdiMessage) {
+    private suspend fun onSynchronization(msg: GfdiMessage) {
+        reply(GfdiResponse.ack(GfdiId.SYNCHRONIZATION).toMessage())
+        val wants = SynchronizationRequest.parse(msg).wantsSync
+        if (wants) syncRequested = true
+        if (onService == null) toInbox(msg) else if (wants) onService(msg)
+    }
+
+    private fun onAnswer(msg: GfdiMessage) =
+        if (onService != null && GfdiResponse.parse(msg).requestId in SERVICE_ANSWERS) onService(msg) else toInbox(msg)
+
+    /**
+     * Odpověď z příjmu paketů. Na spolehlivém kanálu nesmí čekat na okno ani na jinou zprávu, protože potvrzení, které
+     * okno uvolní, přijde právě sem; odejde tedy z vlastní fronty.
+     */
+    private suspend fun reply(msg: GfdiMessage) {
+        if (mlr == null) send(msg) else if (!replies.trySend(msg).isSuccess) recorder.note("Zahozena odpověď ${msg.name} (plná fronta)")
+    }
+
+    private suspend fun toService(msg: GfdiMessage) {
+        if (onService == null) return unsupported(msg)
+        // Dotaz na upozornění potvrzuje hned relace: `stav u8 | chyba u8`.
+        reply(GfdiResponse.ack(msg.id, ByteArray(if (msg.id == GfdiId.NOTIFICATION_CONTROL) 2 else 0)).toMessage())
+        onService(msg)
+    }
+
+    private suspend fun unsupported(msg: GfdiMessage) {
+        recorder.note("Nepodporovaná zpráva ${msg.name} [${msg.payload.size} B]")
+        reply(GfdiResponse.status(msg.id, GfdiStatus.UNSUPPORTED).toMessage())
+    }
+
+    private suspend fun onProtobuf(msg: GfdiMessage) {
         val pb = ProtobufPacket.parseOrNull(msg)
+        if (onService != null && pb != null && FindWatch.concerns(pb)) {
+            reply(pb.accepted(msg.id).toMessage())
+            return onService(msg)
+        }
+        if (msg.id == GfdiId.PROTOBUF_RESPONSE) return unsupported(msg)
         val summary = pb?.let { "reqId=${it.requestId} off=${it.dataOffset}/${it.totalLength} ${ProtobufWire.summarize(it.payload)}" }
             ?: msg.payload.toHex().take(48)
         recorder.note("PROTOBUF_REQUEST $summary")
-        send((pb?.refusal() ?: GfdiResponse.status(msg.id, GfdiStatus.UNSUPPORTED)).toMessage())
+        reply((pb?.refusal() ?: GfdiResponse.status(msg.id, GfdiStatus.UNSUPPORTED)).toMessage())
     }
 
     private fun subscriptionAnswer(msg: GfdiMessage): GfdiResponse {
@@ -433,14 +489,12 @@ class GfdiSession(
         return GfdiResponse.ack(msg.id, byteArrayOf(0) + msg.payload) // 0 = telefon upozornění posílá; za tím ozvěna žádosti
     }
 
-    /** Oznámí hodinkám, že telefon upozornění posílá, i když si o ně samy neřekly. */
-    suspend fun offerNotifications() = send(GfdiResponse.ack(GfdiId.NOTIFICATION_SUBSCRIPTION, byteArrayOf(0, 1, 0)).toMessage())
-
     /** Přeplnění schránky = hodinky posílají víc, než protokol dovoluje (přenos souborů čeká na potvrzení). Relaci ukončit. */
     private fun toInbox(msg: GfdiMessage) {
         if (inbox.trySend(msg).isSuccess) return
         recorder.note("Schránka zpráv přeplněna (${MAX_INBOX}), relace se ukončuje")
         inbox.close(GarminProtocolException("Hodinky poslaly příliš mnoho nevyžádaných zpráv ($MAX_INBOX)"))
+        dispatchJob?.cancel()
     }
 
     companion object {
@@ -449,8 +503,11 @@ class GfdiSession(
 
         /** Zprávy, které si z [inbox] bere handshake nebo přenos souborů. */
         private val INBOX_IDS = setOf(
-            GfdiId.RESPONSE, GfdiId.DEVICE_INFORMATION, GfdiId.CONFIGURATION, GfdiId.FILE_TRANSFER_DATA, GfdiId.NOTIFICATION_CONTROL,
+            GfdiId.DEVICE_INFORMATION, GfdiId.CONFIGURATION, GfdiId.FILE_TRANSFER_DATA,
         )
+
+        /** Odpovědi hodinek, které patří trvalému spojení, ne přenosu souborů. */
+        private val SERVICE_ANSWERS = setOf(GfdiId.NOTIFICATION_UPDATE, GfdiId.NOTIFICATION_DATA, GfdiId.PROTOBUF_REQUEST)
         private const val RELAXED_MS = 3_000L
         private const val MAX_STASH = 256
         private const val MAX_MGMT = 64

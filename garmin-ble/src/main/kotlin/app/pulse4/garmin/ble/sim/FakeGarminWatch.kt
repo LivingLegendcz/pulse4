@@ -68,8 +68,6 @@ class FakeGarminWatch(
     private val live: Map<MlService, ByteArray> = emptyMap(),
     /** Co si hodinky vyžádají po ohlášení upozornění (údaje za id); `null` = upozornění odmítnou. */
     private val notificationQuery: ByteArray? = null,
-    /** Odběr upozornění zapnou, jen když telefon hlásí všechny schopnosti; jinak ohlášení potvrdí a zahodí (fenix 7, 2026-12-27). */
-    private val notificationsNeedAllCapabilities: Boolean = false,
 ) : GattLink {
     /**
      * Chování skutečných hodinek při pokračování zatím nikdo neověřil (Gadgetbridge pokračování nepoužívá), proto
@@ -275,15 +273,16 @@ class FakeGarminWatch(
     private fun onNotification(payload: ByteArray) {
         val query = notificationQuery ?: return send(GfdiResponse.status(GfdiId.NOTIFICATION_UPDATE, GfdiStatus.UNSUPPORTED).toMessage())
         send(GfdiResponse.ack(GfdiId.NOTIFICATION_UPDATE, ByteArray(1)).toMessage())
-        if (!subscribing()) return
-        send(GfdiMessage(GfdiId.NOTIFICATION_CONTROL, byteArrayOf(0) + payload.copyOfRange(4, 8) + query))
+        if (payload[0].toInt() != NOTIFICATION_REMOVE) send(GfdiMessage(GfdiId.NOTIFICATION_CONTROL, byteArrayOf(0) + payload.copyOfRange(4, 8) + query))
     }
 
     /** Část obsahu: `celkem u16 | průběžné CRC u16 | posun u16 | data`. */
     private fun onNotificationData(r: LeReader) {
         val total = r.u16()
         val crc = r.u16()
-        if (r.u16() != notificationContent.size) violation("NOTIFICATION_DATA: posun nenavazuje")
+        val from = r.u16()
+        if (from == 0) notificationContent = ByteArray(0)
+        if (from != notificationContent.size) violation("NOTIFICATION_DATA: posun nenavazuje")
         notificationContent += r.rest()
         if (GarminCrc.of(notificationContent) != crc) violation("NOTIFICATION_DATA: CRC nesouhlasí")
         if (notificationContent.size > total) violation("NOTIFICATION_DATA: víc dat, než bylo ohlášeno")
@@ -298,10 +297,8 @@ class FakeGarminWatch(
             hostCapabilities = payload.copyOfRange(1, payload.size)
         }
         send(GfdiResponse.ack(GfdiId.CONFIGURATION).toMessage())
-        if (notificationQuery != null) send(GfdiMessage(GfdiId.NOTIFICATION_SUBSCRIPTION, byteArrayOf(if (subscribing()) 1 else 0, 0)))
+        if (notificationQuery != null) send(GfdiMessage(GfdiId.NOTIFICATION_SUBSCRIPTION, byteArrayOf(0, 0)))
     }
-
-    private fun subscribing() = !notificationsNeedAllCapabilities || hostCapabilities?.all { it == 0xFF.toByte() } == true
 
     /** SYSTEM_EVENT: `kód u8 | hodnota u8`. */
     private fun onSystemEvent(payload: ByteArray) {
@@ -393,6 +390,8 @@ class FakeGarminWatch(
             GfdiId.DEVICE_INFORMATION -> hostAckedDeviceInfo = ack && hostInformationValid(extra)
             GfdiId.AUTH_NEGOTIATION -> hostAckedAuthNegotiation = ack && authAnswerValid(extra)
             GfdiId.CURRENT_TIME_REQUEST -> timeAnswerValid(extra)
+            // Fenix 7 odběr nejdřív ohlásí vypnutý a zapne ho hned po první odpovědi telefonu.
+            GfdiId.NOTIFICATION_SUBSCRIPTION -> if (extra.getOrNull(1)?.toInt() == 0) send(GfdiMessage(GfdiId.NOTIFICATION_SUBSCRIPTION, byteArrayOf(1, 0)))
             GfdiId.FILE_TRANSFER_DATA -> if (exactly("odpověď na FILE_TRANSFER_DATA", extra, TRANSFER_ACK_BYTES)) onTransferAck(extra)
             UNKNOWN_MESSAGE_ID -> hostRejectedUnknownMessage = payload[2].toInt() == GfdiStatus.UNSUPPORTED.code && extra.isEmpty()
             else -> Unit
@@ -508,6 +507,7 @@ class FakeGarminWatch(
         private const val TRANSFER_ACK_BYTES = 5
         private const val SYSTEM_EVENT_BYTES = 2
         private const val NOTIFICATION_UPDATE_BYTES = 9
+        private const val NOTIFICATION_REMOVE = 2
         private const val DOWNLOAD_REQUEST_BYTES = 13
         private const val SET_FILE_FLAG_BYTES = 3
         private const val DOWNLOAD_INDEX_UNKNOWN = 1

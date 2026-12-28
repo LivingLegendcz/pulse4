@@ -14,11 +14,16 @@
 
     <!-- Spojeni s hodinkami a hrudnim pasem: sluzba connectedDevice (I-04) -->
     <string name="play_ble_channel_name">Spojení s hodinkami a hrudním pásem</string>
-    <string name="play_ble_channel_description">Oznámení po dobu synchronizace hodinek, ranního měření nebo čtení vedle Garmin Connect, které jste sami zapnuli.</string>
+    <string name="play_ble_channel_description">Oznámení po dobu synchronizace hodinek, ranního měření nebo stálého spojení s hodinkami, které jste sami zapnuli.</string>
     <string name="play_ble_session_title">Pulse4 je spojený se zařízením</string>
     <string name="play_ble_session_watch">Synchronizuji data z hodinek</string>
     <string name="play_ble_session_hrv">Probíhá ranní měření HRV</string>
-    <string name="play_ble_session_listen">Ukládám kopii dat, která si z hodinek bere Garmin Connect</string>
+    <string name="play_ble_session_listen">Hodinky jsou spojené s Pulse4, data se ukládají průběžně</string>
+    <string name="play_watch_dismiss">Smazat</string>
+    <string name="play_find_channel_name">Hledání telefonu z hodinek</string>
+    <string name="play_find_channel_description">Hlasité zvonění, když na hodinkách spustíte hledání telefonu.</string>
+    <string name="play_find_title">Hodinky hledají telefon</string>
+    <string name="play_find_text">Klepnutím zvonění vypnete.</string>
     <string name="play_ble_session_action_cancel">Ukončit</string>
     <string name="play_ble_session_cancelled">Synchronizace zrušena.</string>
 

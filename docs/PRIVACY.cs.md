@@ -95,6 +95,8 @@ Garmin dostává požadavky, které aplikace posílá, vaši IP adresu a běžn�
 
 Pokud spárujete hodinky přímo (experimentální funkce „Garmin přímo z hodinek“), aplikace čte FIT soubory **přímo z hodinek přes Bluetooth**. Nic se při tom neposílá na internet ani do Garminu. Stažené FIT soubory se ukládají šifrovaně v telefonu. Volitelný záznam provozu pro diagnostiku zůstává v telefonu, dokud ho sami výslovně neuložíte a nepošlete.
 
+Když hodinky používáte bez Garmin Connect, můžete si zapnout **předávání upozornění z telefonu na hodinky**. Je ve výchozím stavu vypnuté. Přístup k upozorněním povolujete sami v nastavení telefonu a vybíráte aplikace, kterých se to týká. Text upozornění je jen v paměti telefonu, jde přes šifrované Bluetooth do hodinek a aplikace ho neukládá, nezapisuje do diagnostiky ani neposílá na internet.
+
 ### 5.2 Withings
 
 Pokud připojíte Withings, aplikace kontaktuje servery Withings přímo (`account.withings.com`, `scalews.withings.com`, `app.withings.com`) a stahuje měření včetně složení těla, tepu a EKG a seznam profilů na vašem účtu.
@@ -307,10 +309,11 @@ Napíšete-li na kontakt z oddílu 2, poskytovatel vám sdělí, co může a nem
 | Stav Wi-Fi, multicast, místní síť | Hledání dalších telefonů s Pulse4 ve stejné Wi-Fi a spojení s nimi |
 | Čtení Health Connect: váha, tělesný tuk, čtení na pozadí | Volitelný import váhy a tělesného tuku |
 | Zařízení v okolí (připojení, vyhledání a ohlášení přes Bluetooth; na Androidu 11 a starším klasické oprávnění Bluetooth) | Volitelný ranní test HRV s Bluetooth hrudním pásem nebo hodinkami, volitelná experimentální přímá BLE synchronizace Garmin a předání dat mezi telefony přes Bluetooth. Vyhledání se používá jen při otevřené obrazovce předání nebo seznamu snímačů tepu, ohlášení jen na obrazovce předání, nikdy ke zjišťování polohy |
+| Přístup k upozorněním (povoluje se v nastavení telefonu) | Jen když chcete upozornění vybraných aplikací na hodinkách bez Garmin Connect. Obsah jde jen do hodinek a nikam se neukládá |
 | Fotoaparát | Jen když je otevřená čtečka QR kódů (párování kontaktu, přidání uzlu Reticulum); aplikace o něj požádá při prvním klepnutí na čtečku. Obraz se přečte v telefonu a hned zahodí; nic se neukládá ani neodesílá. Bez oprávnění můžete kód vložit jako text |
 | Oznámení | Upozornění na žádosti, které čekají na vaše rozhodnutí (spárování, rodinné propojení, žádost dítěte o souhlas, pozvánka do kruhu nebo nový člen kruhu, předání nebo převzetí správy kruhu, návrh změny tréninkového plánu, náhrada zástupce a plnoletost ohlášená telefonem dítěte), na zprávy, které máte vidět (noví členové v kruhu dítěte, konec dohledu, odmítnutá náhrada zástupce, námitka zástupce proti konci dohledu, kontakt, který přešel na nový klíč), a oznámení běžící služby (živé doručování, relace Bluetooth, jednorázová optimalizace dat po aktualizaci). Upozornění jmenuje osobu nebo kruh, nikdy ale neobsahuje zdravotní údaje; na zamčené obrazovce, která skrývá citlivý obsah, říká jen, že čeká nová žádost nebo zpráva. Aby se stejná žádost neohlásila dvakrát, pamatuje si telefon označení ohlášených žádostí (nejvýš 400; jen v tomto telefonu, mimo zálohu). Každá skupina upozornění má vlastní kanál, který lze vypnout v nastavení Androidu |
 | Služba v popředí (zvláštní použití) | Jen když zapnete „živé doručování“: drží otevřené P2P spojení, aby sdílená data dorazila bez čekání na další plánovanou úlohu. Ve výchozím stavu vypnuto; oznámení má tlačítko „Vypnout“ |
-| Služba v popředí (připojené zařízení) | Jen po dobu relace Bluetooth, kterou jste spustili: ruční synchronizace hodinek nebo ranní test HRV |
+| Služba v popředí (připojené zařízení) | Jen po dobu relace Bluetooth, kterou jste spustili: ruční synchronizace hodinek nebo ranní test HRV; a po dobu, kdy máte zapnuté stálé spojení s hodinkami |
 | Spuštění po startu | Znovu naplánuje úlohy na pozadí po restartu a obnoví živé doručování, pokud jste ho měli zapnuté |
 | Wake lock | Dokončení krátkého kroku výměny, když telefon spí (jen živé doručování, nejvýše asi minutu) |
 

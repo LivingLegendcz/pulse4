@@ -6,7 +6,6 @@ import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -112,7 +111,7 @@ private fun LegacyBackgroundDialog(onEnable: () -> Unit, onKeepOff: () -> Unit) 
     AlertDialog(
         onDismissRequest = onKeepOff,
         title = { Text(stringResource(R.string.play_prompt_legacy_title)) },
-        text = { Text(stringResource(R.string.play_prompt_legacy_body)) },
+        text = { DialogText(stringResource(R.string.play_prompt_legacy_body)) },
         confirmButton = { TextButton(onClick = onEnable) { Text(stringResource(R.string.play_prompt_legacy_enable)) } },
         dismissButton = { TextButton(onClick = onKeepOff) { Text(stringResource(R.string.play_prompt_legacy_keep_off)) } },
     )
@@ -123,7 +122,7 @@ private fun UnusedAppDialog(onOpenSettings: () -> Unit, onLater: () -> Unit) {
     AlertDialog(
         onDismissRequest = onLater,
         title = { Text(stringResource(R.string.play_prompt_unused_title)) },
-        text = { Text(stringResource(R.string.play_unused_enabled) + "\n\n" + stringResource(R.string.play_unused_hint)) },
+        text = { DialogText(stringResource(R.string.play_unused_enabled) + "\n\n" + stringResource(R.string.play_unused_hint)) },
         confirmButton = { TextButton(onClick = onOpenSettings) { Text(stringResource(R.string.play_unused_open_settings)) } },
         dismissButton = { TextButton(onClick = onLater) { Text(stringResource(R.string.ui_ted_ne)) } },
     )

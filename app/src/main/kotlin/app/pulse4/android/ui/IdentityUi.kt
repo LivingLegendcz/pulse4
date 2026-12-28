@@ -18,7 +18,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RadioButton
-import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -78,6 +77,8 @@ private data class IdentityCardInfo(
     val contacts: List<ContactRow>,
     /** A backup that moves the identity was saved and the phone uses the identity again (review G-01). */
     val moveBackupAtMs: Long? = null,
+    /** After a recovery, until confirmed: whom the restored identity shares with (`null` = nothing is held). */
+    val heldSharing: List<String>? = null,
 )
 
 private fun loadIdentityCard(sl: ServiceLocator): IdentityCardInfo {
@@ -90,6 +91,10 @@ private fun loadIdentityCard(sl: ServiceLocator): IdentityCardInfo {
         switchedAtMs = sl.identity.ownRotation()?.takeIf { it.followUpDone }?.switchedAtMs,
         contacts = sl.db.contacts().allNow().filter { it.identity != selfId },
         moveBackupAtMs = app.pulse4.android.di.IdentityTransfer.moveBackupAtLarge(sl.settings::getRaw),
+        heldSharing = if (!app.pulse4.android.di.IdentityTransfer.sharingHeld(sl.settings::getRaw)) null else
+            app.pulse4.android.di.IdentityTransfer.restoredSharingNames(
+                selfId, sl.shareService.grants(), sl.shareService.groups(), sl.db.contacts().allNow().associate { it.identity to it.displayName },
+            ),
     )
 }
 
@@ -118,6 +123,7 @@ internal fun IdentityCard(sl: ServiceLocator) {
         Spacer(Modifier.height(8.dp))
         IdentityAwayBanner(sl) { refresh(null) }
         current.moveBackupAtMs?.let { MoveBackupAdvice(sl, it, canRotate = current.block == RotationBlock.NONE) { refresh(null) } }
+        current.heldSharing?.let { names -> current.takeover?.let { RestoredSharingCheck(sl, it, names, refresh) } }
         current.takeover?.takeIf { it.phase == TakeoverPhase.DONE && !it.acknowledged }?.let { TakeoverAdvice(sl, it, current.block, refresh) }
         RotationSection(sl, current, refresh)
         notice?.let {
@@ -126,6 +132,30 @@ internal fun IdentityCard(sl: ServiceLocator) {
         }
     }
     InPersonPanel(sl, current.contacts, refresh)
+}
+
+/** After a recovery: nothing shared leaves the phone until the user has seen whom the backup shares with. */
+@Composable
+private fun RestoredSharingCheck(sl: ServiceLocator, takeover: TakeoverState, names: List<String>, refresh: (String?) -> Unit) {
+    val scope = rememberCoroutineScope()
+    val day = remember(takeover.backupCreatedAtMs) {
+        java.time.format.DateTimeFormatter.ofLocalizedDate(java.time.format.FormatStyle.MEDIUM)
+            .format(java.time.Instant.ofEpochMilli(takeover.backupCreatedAtMs).atZone(java.time.ZoneId.systemDefault()).toLocalDate())
+    }
+    Text(stringResource(R.string.identity_recovery_sharing_held, day), style = MaterialTheme.typography.bodySmall, color = CardWarn)
+    Text(
+        if (names.isEmpty()) stringResource(R.string.identity_recovery_sharing_none)
+        else stringResource(R.string.identity_recovery_sharing_list, names.joinToString(", ")),
+        style = MaterialTheme.typography.bodySmall,
+        color = CardSoft,
+    )
+    TextButton(onClick = {
+        scope.launch {
+            withContext(Dispatchers.IO) { sl.identityTransfer.confirmRestoredSharing() }
+            refresh(null)
+        }
+    }) { Text(stringResource(R.string.identity_recovery_sharing_confirm), color = CardAccent) }
+    Spacer(Modifier.height(6.dp))
 }
 
 @Composable
@@ -351,7 +381,7 @@ private fun InPersonDialog(sl: ServiceLocator, contacts: List<ContactRow>, onClo
             titleContentColor = Color.White,
             textContentColor = CardSoft,
             title = { Text(stringResource(R.string.identity_inperson_confirm_title, nameOf(n), nameOf(o)), fontWeight = FontWeight.ExtraBold) },
-            text = { Text(stringResource(R.string.identity_inperson_confirm_text, nameOf(o)), style = MaterialTheme.typography.bodySmall) },
+            text = { DialogText(stringResource(R.string.identity_inperson_confirm_text, nameOf(o)), style = MaterialTheme.typography.bodySmall) },
             confirmButton = {
                 Button(onClick = {
                     confirming = false

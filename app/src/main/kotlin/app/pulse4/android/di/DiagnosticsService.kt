@@ -24,7 +24,15 @@ data class DiagnosticsSelection(
     val rawFit: Boolean = false,
     val appLog: Boolean = true,
     val deviceInfo: Boolean = true,
-)
+) {
+    fun encode(): String = listOf(bleTraffic, rawFit, appLog, deviceInfo).joinToString("") { if (it) "1" else "0" }
+
+    companion object {
+        /** Nečitelná nebo chybějící volba = výchozí výběr (bez surových FIT souborů). */
+        fun decode(raw: String?): DiagnosticsSelection =
+            raw?.takeIf { it.length == 4 }?.map { it == '1' }?.let { (ble, fit, log, device) -> DiagnosticsSelection(ble, fit, log, device) } ?: DiagnosticsSelection()
+    }
+}
 
 data class DiagnosticsInventory(val trafficLogs: Int, val rawFits: Int, val rawFitBytes: Long, val appLogBytes: Long, val appLogEnabled: Boolean)
 
@@ -33,6 +41,11 @@ data class DiagnosticsInventory(val trafficLogs: Int, val rawFits: Int, val rawF
  * jen tehdy, když ho uživatel sám uloží nebo pošle přes systémové sdílení. Nic se neodesílá automaticky.
  */
 class DiagnosticsService(private val context: Context, private val sl: ServiceLocator) {
+    /** Co si uživatel naposledy zaškrtl; volba vydrží odchod z obrazovky i restart, souhlas se potvrzuje pokaždé. */
+    var selection: DiagnosticsSelection
+        get() = DiagnosticsSelection.decode(sl.settings.getRaw(K_SELECTION))
+        set(v) = sl.settings.put(K_SELECTION, v.encode())
+
     private val outDir: File get() = File(context.cacheDir, "diagnostics").apply { mkdirs() }
 
     fun inventory(): DiagnosticsInventory {
@@ -70,7 +83,7 @@ class DiagnosticsService(private val context: Context, private val sl: ServiceLo
         if (selection.rawFit) {
             // FIT jsou v telefonu zapečetěné klíčem z Keystore; do balíčku jdou rozšifrované, aby šly otevřít.
             sl.garminDirect.sealedFits().take(MAX_FITS).forEach { f ->
-                entries += DiagnosticBundle.Entry("fit/${f.name.removeSuffix(".enc")}") { sl.sealedFiles.open(f.readBytes()) }
+                entries += DiagnosticBundle.Entry("fit/${f.name.removeSuffix(".enc")}") { sl.garminDirect.openFit(f) }
             }
         }
         if (selection.appLog) DiagnosticsLog.files(context).forEach { f -> entries += DiagnosticBundle.Entry("app/${f.name}") { f.readBytes() } }
@@ -114,6 +127,10 @@ class DiagnosticsService(private val context: Context, private val sl: ServiceLo
             appendLine()
             appendLine("Garmin přímo z hodinek (BLE):")
             appendLine("  spárováno: ${gd.address != null}, název: ${gd.name ?: "-"}, koexistence: ${gd.coexistenceMode}")
+            with(gd.listen) {
+                appendLine("  čtení vedle Garmin Connect: ${if (enabled) "zapnuté" else "vypnuté"} (${sl.garminDirect.listener.phase.value})")
+                appendLine("  zachycený přenos: ${lastHeardMs?.let { Instant.ofEpochMilli(it) } ?: "nikdy"}, soubory: $files, neúplné: $incomplete")
+            }
             appendLine("  hodinky: ${sl.garminDirect.lastDeviceInfo() ?: "zatím nepřipojeno"}")
             appendLine("  poslední synchronizace: ${gd.lastSyncMs?.let { Instant.ofEpochMilli(it) } ?: "-"}")
             appendLine("  poslední výsledek: ${gd.lastResult?.takeIf { it.isNotBlank() } ?: "-"}")
@@ -131,6 +148,7 @@ class DiagnosticsService(private val context: Context, private val sl: ServiceLo
 
     companion object {
         private const val MAX_FITS = 60
+        private const val K_SELECTION = "diagnostics.selection"
         val README = """
             Diagnostika pulse4 pro ladění přímého spojení s Garmin hodinkami.
             OBSAHUJE ZDRAVOTNÍ ÚDAJE (tep, spánek, HRV, aktivity včetně GPS) a údaje o telefonu a hodinkách.
@@ -139,6 +157,9 @@ class DiagnosticsService(private val context: Context, private val sl: ServiceLo
             Vývojář, kterému balíček pošlete, se stává správcem těchto údajů. Použije je jen k vyřešení vašeho
             hlášení, nikomu je nepředá a smaže je nejpozději do 30 dnů od přijetí. O dřívější smazání můžete
             požádat kdykoli na kontaktu v zásadách ochrany soukromí (Nastavení → O aplikaci).
+
+            Sériové číslo hodinek je odstraněné. Záznamy Bluetooth provozu jsou bez obsahu zpráv, tedy i bez polohy;
+            trasy GPS jsou jen v surových FIT souborech aktivit.
 
             info/   souhlas uživatele a údaje o aplikaci, telefonu a hodinkách (bez Bluetooth adresy)
             ble/    záznamy Bluetooth provozu (.gfdilog) a jejich dekódovaný výpis (.decoded.txt)

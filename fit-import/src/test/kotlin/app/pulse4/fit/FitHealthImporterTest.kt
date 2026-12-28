@@ -1,5 +1,6 @@
 package app.pulse4.fit
 
+import app.pulse4.domain.MetricType
 import com.garmin.fit.ActivityType
 import com.garmin.fit.Bool
 import com.garmin.fit.DateTime
@@ -22,6 +23,8 @@ import com.garmin.fit.SleepLevel
 import com.garmin.fit.SleepLevelMesg
 import com.garmin.fit.Spo2DataMesg
 import com.garmin.fit.StressLevelMesg
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -153,6 +156,7 @@ class FitHealthImporterTest {
             File.MONITORING_B,
             MonitoringMesg().apply { timestamp = DateTime(t0); activityType = ActivityType.WALKING; steps = 100L; heartRate = 255.toShort() },
             MonitoringMesg().apply { timestamp = DateTime(t0 + 60); activityType = ActivityType.CYCLING; cycles = 50f },
+            MonitoringMesg().apply { timestamp = DateTime(t0 + 120); activityType = ActivityType.WALKING; steps = 4_000_000L },
             RespirationRateMesg().apply { timestamp = DateTime(t0); respirationRate = 14.5f },
             Spo2DataMesg().apply { timestamp = DateTime(t0); readingSpo2 = 96 },
             Spo2DataMesg().apply { timestamp = DateTime(t0 + 60); readingSpo2 = 20 },
@@ -242,11 +246,65 @@ class FitHealthImporterTest {
         assertEquals(listOf(1L, 40L, 1L), segs.map { it.durationS / 60 })
     }
 
-    private fun rawSleepSample(): Mesg = object : Mesg("sleep_data_raw", 274) {}.apply {
+    private fun byteMesg(num: Int, field: Int, bytes: ByteArray): Mesg = object : Mesg("unknown", num) {}.apply {
         addField(
-            object : Field("bytes", 0, Fit.BASE_TYPE_BYTE, 1.0, 0.0, "", false, com.garmin.fit.Profile.Type.BYTE) {}
-                .apply { repeat(20) { i -> addValue(i.toShort()) } },
+            object : Field("bytes", field, Fit.BASE_TYPE_BYTE, 1.0, 0.0, "", false, com.garmin.fit.Profile.Type.BYTE) {}
+                .apply { bytes.forEach { addValue((it.toInt() and 0xFF).toShort()) } },
         )
+    }
+
+    private fun rawSleepSample(): Mesg = byteMesg(274, 0, ByteArray(20) { it.toByte() })
+
+    @Test fun `day summary gives calories, floors and intensity minutes only when its calories add up`() {
+        fun item(item: Int, value: Int) = byteMesg(
+            WatchDaySummary.MESG, 2,
+            ByteBuffer.allocate(10).order(ByteOrder.LITTLE_ENDIAN).putInt(t0.toInt()).put(3).put(item.toByte()).putInt(value).array(),
+        )
+        fun totals(resting: Int) = assertIs<FitHealthResult.Ok>(
+            FitHealthImporter.parse(build(File.MONITORING_B, item(3, 412_300), item(4, 2_000), item(5, 300), item(6, resting), item(7, 20f.toRawBits()), item(11, 95))),
+        ).health.dayTotals
+        assertEquals(
+            listOf(
+                MetricType.CALORIES to 2_000.0, MetricType.ACTIVE_CALORIES to 300.0, MetricType.DISTANCE to 4_123.0,
+                MetricType.FLOORS to 6.0, MetricType.ASCENT to 20.0, MetricType.INTENSITY_MINUTES to 95.0,
+            ).map { (type, v) -> DayTotal(type, ms(t0), v) },
+            totals(1_700),
+        )
+        assertEquals(emptyList(), totals(1_600))
+    }
+
+    @Test fun `monitoring summary written at midnight gives the totals of the whole day`() {
+        fun moved(type: ActivityType, metres: Float, kcal: Int) = MonitoringMesg().apply {
+            timestamp = DateTime(t0); activityType = type; distance = metres; activeCalories = kcal; durationMin = 1_440
+        }
+        val climbed = object : Mesg("monitoring", 55) {}.apply {
+            for ((num, value) in listOf(253 to t0, 35 to 42_888L)) {
+                addField(object : Field("f$num", num, Fit.BASE_TYPE_UINT32, 1.0, 0.0, "", false, com.garmin.fit.Profile.Type.UINT32) {}.apply { setValue(value) })
+            }
+        }
+        val info = MonitoringInfoMesg().apply { timestamp = DateTime(t0 - 3_600); restingMetabolicRate = 2_250 }
+        val summary = arrayOf(moved(ActivityType.SEDENTARY, 0f, 14), moved(ActivityType.WALKING, 3_000f, 199), climbed)
+        fun totals(vararg m: Mesg) = assertIs<FitHealthResult.Ok>(FitHealthImporter.parse(build(File.MONITORING_B, *m))).health.dayTotals
+        val all = listOf(
+            MetricType.CALORIES to 2_463.0, MetricType.ACTIVE_CALORIES to 213.0, MetricType.DISTANCE to 3_000.0,
+            MetricType.FLOORS to 14.0, MetricType.ASCENT to 42.888,
+        ).map { (type, v) -> DayTotal(type, ms(t0), v) }
+        assertEquals(all, totals(info, *summary))
+        assertEquals(all.drop(1), totals(*summary), "bez klidového výdeje hodinek se celkové kalorie neodhadují")
+        val text = assertNotNull(FitInspector.inspect(build(File.MONITORING_B, object : Mesg("unknown", 273) {}.apply {
+            addField(object : Field("f4", 4, Fit.BASE_TYPE_STRING, 1.0, 0.0, "", false, com.garmin.fit.Profile.Type.STRING) {}.apply { setValue("6.24") })
+        })))
+        assertEquals(2, text.totalMessages, "textové neznámé pole nesmí vyřadit celý soubor z přehledu")
+    }
+
+    @Test fun `altitude is read in metres and nonsense is dropped`() {
+        fun altitude(at: Long, raw: Long) = object : Mesg("unknown", 279) {}.apply {
+            for ((num, value) in listOf(253 to at, 0 to raw)) {
+                addField(object : Field("f$num", num, Fit.BASE_TYPE_UINT32, 1.0, 0.0, "", false, com.garmin.fit.Profile.Type.UINT32) {}.apply { setValue(value) })
+            }
+        }
+        val health = assertIs<FitHealthResult.Ok>(FitHealthImporter.parse(build(File.MONITORING_B, altitude(t0, 3_750), altitude(t0 + 60, 90_000)))).health
+        assertEquals(listOf(TimedValue(ms(t0), 250.0)), health.altitude)
     }
 
     @Test fun `sleep file without stages yields an estimated window from the raw samples`() {

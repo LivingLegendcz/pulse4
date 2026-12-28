@@ -13,7 +13,6 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -144,7 +143,7 @@ private fun ClaimConfirmDialog(onDismiss: () -> Unit, onConfirm: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.circles_succession_confirm_title)) },
-        text = { Text(stringResource(R.string.circles_succession_confirm_text)) },
+        text = { DialogText(stringResource(R.string.circles_succession_confirm_text)) },
         confirmButton = { TextButton(onClick = onConfirm) { Text(stringResource(R.string.circles_succession_claim_button)) } },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.circles_succession_cancel)) } },
     )

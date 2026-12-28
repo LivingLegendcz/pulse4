@@ -91,7 +91,7 @@ Dva telefony (A a B), ideálně jeden s Androidem 14 nebo novějším. Stačí i
 
 ### Mapy a diagnostika
 
-- [ ] První otevření aktivity s trasou (dospělý): trasa je nakreslená bez mapy a aplikace nabídne výběr zdroje s vysvětlením. „Zůstat bez mapy“ nic nestahuje.
+- [ ] První otevření aktivity s trasou (dospělý): pod trasou je mapa OpenStreetMap a pod ní krátké vysvětlení. „Vypnout mapu“ nic nestahuje a platí pro všechny trasy. Kdo měl dřív zvoleno „Bez mapy“, tomu zůstane. V režimu letadlo je trasa vidět a mapa řekne, že chybí internet.
 - [ ] S online zdrojem je autorská doložka vidět přímo v mapě, u detailu aktivity i u porovnání tras, a odkaz na ni se otevře.
 - [ ] Telefon dítěte: mapa se nenabízí, trasy jsou bez podkladu.
 - [ ] Vlastní zdroj: adresa bez `https` se odmítne; s platnou adresou se mapa načte.

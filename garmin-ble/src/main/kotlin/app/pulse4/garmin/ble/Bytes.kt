@@ -11,7 +11,7 @@ open class GarminProtocolException(message: String) : RuntimeException(message)
  * Hodinky odmítly kanál, protože ho drží jiná aplikace (stav registrace ML 3 = „už používá jiný klient“).
  * U GFDI to v praxi znamená připojený Garmin Connect: přenos souborů hodinky povolí jen jednomu klientovi naráz.
  */
-class GarminChannelBusyException(val service: Int) :
+class GarminChannelBusyException(val service: Int, val tryOn: java.util.UUID? = null) :
     GarminProtocolException("Kanál služby $service drží jiná aplikace (stav registrace ${MlRegisterStatus.ALREADY_IN_USE})")
 
 /** Čtení little-endian hodnot s kontrolou mezí (zkrácená data vyhodí [GarminProtocolException], ne IndexOutOfBounds). */

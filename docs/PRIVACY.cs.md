@@ -2,7 +2,7 @@
 
 *English version: [PRIVACY.md](PRIVACY.md)*
 
-*Stav: návrh ke zveřejnění (údaje o poskytovateli v oddílu 2 je ještě třeba doplnit). Poslední aktualizace: 26. prosince 2026. Popisuje aplikaci ve verzi 0.2.18.*
+*Stav: návrh ke zveřejnění (údaje o poskytovateli v oddílu 2 je ještě třeba doplnit). Poslední aktualizace: 27. prosince 2026. Popisuje aplikaci ve verzi 0.2.18.*
 
 Pulse4 je Android aplikace s důrazem na soukromí, která na jednom místě sbírá vaše sportovní a zdravotní údaje z Garminu, Withings a Health Connect. **Nemá vlastní server, uživatelské účty, reklamy ani vlastní analytiku.** Tyto zásady vysvětlují prostým jazykem, co aplikace s vašimi údaji dělá, a neslibují víc, než kolik skutečně dělá kód.
 
@@ -11,7 +11,7 @@ Pulse4 je Android aplikace s důrazem na soukromí, která na jednom místě sb�
 ## 1. Stručně
 
 - Vaše zdravotní a sportovní údaje jsou uložené **jen ve vašem telefonu**, v šifrované databázi. Vývojář je nevidí a nemá z nich žádnou kopii. Jedinou výjimkou je diagnostický balíček, který se rozhodnete poslat sami (oddíl 5.8).
-- Aplikace komunikuje přímo z telefonu s **Garminem** a **Withings** (s vaším vlastním účtem), aby stáhla vaše data. Se servery **mapových dlaždic** komunikuje, jen když si zvolíte online mapový podklad; ve výchozím stavu se trasy kreslí bez mapy a bez síťového požadavku. Tyto třetí strany vidí technické údaje popsané v oddílu 5.
+- Aplikace komunikuje přímo z telefonu s **Garminem** a **Withings** (s vaším vlastním účtem), aby stáhla vaše data. Když dospělý otevře aktivitu s trasou, stáhne se mapa pod ní ze serverů **mapových dlaždic** (ve výchozím stavu OpenStreetMap); mapu můžete vypnout. V telefonu nastaveném pro dítě se ve výchozím stavu žádná mapa nenačítá. Tyto třetí strany vidí technické údaje popsané v oddílu 5.
 - Sdílení s rodinou nebo přáteli („okruhy“) je **dobrovolné, ve výchozím stavu vypnuté a probíhá přímo mezi telefony (P2P)**. Zprávy jsou šifrované end-to-end. Cokoli dostanou jen ty kontakty a jen ta datová pole, která vyberete.
 - Aplikace **neobsahuje žádné vlastní reklamní, analytické, crash-reportovací ani sledovací komponenty** a data nikdy neprodává. Jedna komponenta Googlu (kontrola aktualizací přes Google Play) posílá Googlu technické údaje (oddíl 5.6). QR kódy čte aplikace sama, jen v telefonu.
 - U dětí vyžaduje sdílení i vstup do okruhů **schválení z telefonu rodiče** (oddíl 8).
@@ -36,7 +36,7 @@ Vše níže uvedené se zpracovává ve vašem telefonu. Nic z této tabulky se 
 | Tep, klidový tep, variabilita tepu (HRV), dech, SpO2 | Garmin, Withings | **Klidový tep: ano** (posílá ho pole „Tep: klidový tep“), řada tepu: ano, HRV: ano. Dech a SpO2: ne |
 | Ranní test HRV (RMSSD, průměrný tep, počet úderů, název zařízení) | Váš Bluetooth hrudní pás nebo hodinky v režimu vysílání tepu | Ne |
 | Spánek (délka, fáze, skóre, zdřímnutí) | Garmin | Délka a skóre: ano. **Fáze spánku a zdřímnutí se v této verzi neposílají**, přestože obrazovka sdílení pole „Spánek: fáze“ nabízí |
-| Body Battery, stres, kroky | Garmin | Body Battery: ano. Stres a kroky: ne |
+| Body Battery, stres, kroky, vzdálenost, kalorie, vystoupaná patra a metry, nadmořská výška, minuty intenzity | Garmin | Body Battery: ano. Ostatní: ne |
 | Aktivity: sport, čas, vzdálenost, okruhy, grafy a **GPS trasy** | Garmin (včetně původních souborů FIT), import FIT | Ano, v několika úrovních detailu, volitelně se zónou soukromí, která skryje okolí místa, např. domova |
 | Tréninkové plány a tréninky | Vytvořeny v aplikaci | Ano, s právem zobrazit, kopírovat, navrhovat změny nebo upravovat |
 | Rodinné profily Withings (jména, data narození) a váš e-mail u Withings | Váš účet Withings | Ne (viz níže funkce váhy od rodiče k dítěti) |
@@ -124,19 +124,23 @@ Když vy a váš kontakt otevřete „Předat přes Bluetooth“, telefony se na
 
 ### 5.4 Poskytovatelé mapových dlaždic
 
-**Ve výchozím stavu aplikace kreslí trasy na prázdné plátno a žádný mapový server nekontaktuje.** Online mapa je volba: když dospělý poprvé otevře trasu s GPS daty, aplikace vysvětlí, co se mapový server dozví, a nechá vás vybrat zdroj nebo zůstat bez mapy. V telefonu nastaveném pro dítě zůstává výchozí offline plátno a nabídka se nezobrazuje; mapový zdroj lze zvolit jen záměrně v nastavení.
+**Dospělým je mapa ve výchozím stavu zapnutá a dodává ji OpenStreetMap.** Poprvé aplikace pod mapou vysvětlí, co se mapový server dozví, a nabídne vypnutí. Jiný zdroj nebo trasu bez mapy zvolíte kdykoli nad trasou nebo v nastavení. V telefonu nastaveném pro dítě, a dokud není zadané datum narození, se trasy kreslí na prázdné plátno, žádný mapový server se nekontaktuje a nabídka se nezobrazuje; mapový zdroj lze zvolit jen záměrně v nastavení.
 
-Zvolíte-li online mapu, mapová knihovna stahuje dlaždice map přes internet. Server dlaždic vidí vaši **IP adresu**, technické údaje požadavku a **které dlaždice žádáte, z čehož lze poznat přibližnou oblast vašich tras (často okolí vašeho bydliště)**. Přesnou GPS trasu nedostane, ta se kreslí v telefonu.
+Když je mapa zapnutá, mapová knihovna stahuje dlaždice přes internet, až když trasu otevřete, a jen pro oblast, která je vidět. Stažené dlaždice zůstávají v telefonu a použijí se znovu, dokud to poskytovatel dovoluje. V požadavku je jméno a verze aplikace a nic dalšího o vás ani o telefonu. Server dlaždic vidí vaši **IP adresu**, technické údaje požadavku a **které dlaždice žádáte, z čehož lze poznat přibližnou oblast vašich tras (často okolí vašeho bydliště)**. Přesnou GPS trasu nedostane, ta se kreslí v telefonu.
 
 | Mapový zdroj v aplikaci | Kontaktovaný server dlaždic |
 |---|---|
-| Bez mapového podkladu (offline plátno, **výchozí**) | Žádný. Trasa se kreslí bez jakéhokoli síťového požadavku |
-| OpenStreetMap | servery dlaždic OpenStreetMap (`tile.openstreetmap.org`) |
+| Bez mapového podkladu (offline plátno, výchozí v telefonu nastaveném pro dítě) | Žádný. Trasa se kreslí bez jakéhokoli síťového požadavku |
+| OpenStreetMap (**výchozí pro dospělé**) | servery dlaždic OpenStreetMap (`tile.openstreetmap.org`) |
+| OpenFreeMap | OpenFreeMap (`tiles.openfreemap.org`). Jen pro trasy, jejichž okolí nemáte uložené v telefonu, a při stahování okolí do telefonu |
 | OpenTopoMap | OpenTopoMap (`*.tile.opentopomap.org`) |
 | CyclOSM | CyclOSM (`*.tile-cyclosm.openstreetmap.fr`) |
+| Satelit (Esri, jen s vaším vlastním klíčem) | Esri (`ibasemaps-api.arcgis.com`). S každou dlaždicí dostane i váš klíč. Klíč je v telefonu uložený šifrovaně a do záloh se neukládá |
 | Vlastní zdroj | Server, jehož adresu zadáte (styl MapLibre nebo adresa dlaždic). Je-li pole prázdné, trasa se kreslí bez mapy |
 
-Název mapového zdroje a jeho autorská doložka se zobrazují přímo v každé mapě. Každý poskytovatel má vlastní zásady ochrany soukromí. Starší verze nabízely podklady Esri a CARTO; byly odstraněny a telefon, který měl některý z nich zvolený, se vrací k offline plátnu, dokud si nevyberete znovu.
+**Mapa uložená v telefonu.** U podkladu OpenFreeMap můžete klepnutím pod mapou stáhnout okolí trasy do telefonu. Aplikace vždy žádá o celý čtverec pevné sítě (v Česku asi 50 × 50 km), takže server při stažení vidí vaši IP adresu a tento čtverec, ne kudy v něm trasa vede. Trasy, které celé leží v uložených oblastech, se pak kreslí jen ze souborů v telefonu a žádný mapový server se nekontaktuje. Uložené mapy nejsou v zálohách, smažete je v nastavení a mažou se i se všemi vašimi daty.
+
+Název mapového zdroje a jeho autorská doložka se zobrazují přímo v každé mapě. Každý poskytovatel má vlastní zásady ochrany soukromí. Starší verze nabízely podklady Esri a CARTO bez klíče; byly odstraněny a telefon, který měl některý z nich zvolený, používá výchozí podklad, dokud si nevyberete znovu.
 
 ### 5.5 Síť Reticulum / LXMF (P2P)
 
@@ -176,7 +180,7 @@ Aplikace se distribuuje přes Google Play. Google zpracovává informace o insta
 
 Obrazovka diagnostiky (slouží hlavně experimentálnímu přímému spojení s hodinkami Garmin) umí sestavit balíček ZIP pro vývojáře. **Nic se neposílá automaticky.** Balíček vznikne, jen když o něj požádáte, a telefon opustí, jen když ho sami nasdílíte nebo uložíte, po dialogu se souhlasem, který vyjmenuje jeho obsah.
 
-- **Co může obsahovat** (části volíte vy): informace o zařízení a aplikaci (model telefonu, verze Androidu, verze aplikace), dešifrovaný záznam komunikace Bluetooth s hodinkami, seznam souborů přijatých z hodinek, log aplikace, pokud jste ho měli zapnutý, a **jen když to zaškrtnete, původní soubory FIT z hodinek (nejvýše 60)**. Soubory FIT a záznam Bluetooth obsahují zdravotní údaje (tep, spánek, HRV, stres) a aktivity **včetně GPS tras**, ze kterých lze poznat, kde bydlíte. Balíček obsahuje také krátký záznam o vašem souhlasu.
+- **Co může obsahovat** (části volíte vy): informace o zařízení a aplikaci (model telefonu, verze Androidu, verze aplikace), záznam komunikace Bluetooth s hodinkami bez obsahu zpráv (jen jejich druh, čas a velikost a živé hodnoty: tep, kroky, Body Battery, dech, kalorie, patra a minuty intenzity), seznam souborů přijatých z hodinek, log aplikace, pokud jste ho měli zapnutý, a **jen když to zaškrtnete, původní soubory FIT z hodinek (nejvýše 60)**. Soubory FIT obsahují zdravotní údaje (tep, spánek, HRV, stres) a aktivity **včetně GPS tras**, ze kterých lze poznat, kde bydlíte. Sériové číslo hodinek aplikace z balíčku odstraní. Balíček obsahuje také krátký záznam o vašem souhlasu.
 - **Kdo ho dostane.** Ten, komu ho pošlete. Pošlete-li ho poskytovateli (kontakt v oddílu 2), stává se poskytovatel správcem osobních údajů v něm.
 - **Účel a právní základ.** Hledání a oprava chyb aplikace. Právním základem je váš **výslovný souhlas** (čl. 6 odst. 1 písm. a) GDPR a u zdravotních údajů čl. 9 odst. 2 písm. a) GDPR), který dáváte v dialogu se souhlasem. Poslání diagnostiky je dobrovolné a aplikace funguje i bez něj.
 - **Doba uchování.** Poskytovatel přijatý balíček smaže po vyřešení závady, **nejpozději do 30 dnů od přijetí**. Nikomu dalšímu ho nepředává a nepoužívá ho k žádnému jinému účelu.
@@ -248,7 +252,7 @@ Aplikace umí vyexportovat **šifrovaný záložní soubor**, který si sami vyt
 
 - Obsahuje: vaše měření (observace), aktivity, GPS trasy a tréninkové plány.
 - **Volitelně vaši identitu.** Když do zálohy zahrnete identitu („přesun na nový telefon“ nebo „záloha pro případ ztráty“), obsahuje navíc soukromý klíč identity Reticulum, kontakty, oprávnění ke sdílení, okruhy, rodinné vazby, schválení rodiče, prohlášení o věku, data, která s vámi sdíleli jiní lidé, evidenci odeslaného a přijatého a dosud nedoručené zprávy. Nový telefon pak pokračuje jako vy: kontakty, okruhy i rodinné vazby fungují bez nového párování.
-- **Jednu identitu nesmějí používat dva telefony.** Při přesunu tento telefon přestane identitu používat ještě před zápisem souboru: nic neodesílá ani nepřijímá, dokud si identitu nevezmete zpět. Záloha pro případ ztráty nechá telefon běžet a obnova z ní chce potvrzení, že starý telefon už není. Identitu lze převzít jen na telefonu, kde ještě není nic nastaveno (žádné kontakty, sdílení, okruhy ani rodinné vazby).
+- **Jednu identitu nesmějí používat dva telefony.** Při přesunu tento telefon přestane identitu používat ještě před zápisem souboru: nic neodesílá ani nepřijímá, dokud si identitu nevezmete zpět. Záloha pro případ ztráty nechá telefon běžet a obnova z ní chce potvrzení, že starý telefon už není. Taková záloha má pořád zapnuté i sdílení, které jste po jejím vytvoření ukončili, proto aplikace po obnově vaše data nikomu neposílá, dokud neuvidíte, s kým záloha sdílí, a nepotvrdíte to (Nastavení, vaše identita). Identitu lze převzít jen na telefonu, kde ještě není nic nastaveno (žádné kontakty, sdílení, okruhy ani rodinné vazby).
 - **Neobsahuje:** tokeny ani hesla Garmin či Withings, datum narození ani klíče, kterými síť chrání jednotlivé zprávy (ratchety). Bez zahrnuté identity neobsahuje ani soukromou identitu Reticulum, kontakty, oprávnění ke sdílení, rodinné vazby, schválení rodiče a prohlášení o věku.
 - Je šifrovaný (AES-256-GCM) klíčem odvozeným z vámi zvoleného hesla (alespoň 12 znaků) pomocí PBKDF2. Když heslo ztratíte, soubor nelze otevřít. Poskytovatel s obnovou pomoci nemůže.
 - **Obnova.** Po výběru souboru a zadání hesla aplikace nejdřív ukáže, co soubor obsahuje a co by obnova přidala; dokud to nepotvrdíte, nic se nezapíše. Obnova jen doplní, co chybí: záznamy v telefonu nepřepisuje ani nemaže. Jedinou výjimku náhled ukáže: měření, která záloha vede jako „není moje“, se skryjí i v tomto telefonu.
@@ -258,7 +262,7 @@ Aplikace umí vyexportovat **šifrovaný záložní soubor**, který si sami vyt
 
 ## 10. Protokolování
 
-- **Vydané sestavení** (verze z Google Play) protokoluje na minimum: informační a ladicí zprávy jsou potlačeny, varování a chyby se zbavují e-mailových adres, tokenů, cookies, identifikátorů relace, hesel a názvů hostitelů s porty, zkracují se a nemají výpisy zásobníku. Logy zůstávají v telefonu v systémovém logu Androidu a aplikace je nikam neposílá. Samostatný log aplikace, který je vypnutý, dokud ho nezapnete, opustí telefon jen jako součást diagnostického balíčku, který pošlete sami (oddíl 5.8).
+- **Vydané sestavení** (verze z Google Play) protokoluje na minimum: informační a ladicí zprávy do systémového logu Androidu nejdou, varování a chyby se zbavují e-mailových adres, tokenů, cookies, identifikátorů relace, hesel a názvů hostitelů s porty, zkracují se a nemají výpisy zásobníku. Logy zůstávají v telefonu v systémovém logu Androidu a aplikace je nikam neposílá. Samostatný log aplikace je vypnutý, dokud ho nezapnete. Zapnutý zaznamenává i informační zprávy: průběh importů a doručování vašim kontaktům s časy a druhy zpráv, adresy kontaktů zkrácené na první znaky. Telefon opustí jen jako součást diagnostického balíčku, který pošlete sami (oddíl 5.8).
 - **Ladicí sestavení (debug)** (vývojářské verze, které se nedistribuují přes Google Play) protokolují podrobněji bez tohoto čištění a obsahují přijímač vývojářských příkazů. Ladicí sestavení s reálnými daty nepoužívejte v telefonu, který sdílíte s ostatními.
 - Diagnostická obrazovka přihlášení Withings ukazuje očištěný záznam posledních pokusů o přihlášení (nejvýše 30 záznamů). Je uložen lokálně a ven se dostane, jen když stisknete tlačítko kopírovat.
 - Váš párovací kód a diagnostický záznam Withings se do schránky kopírují označené jako citlivé a aplikace je ze schránky asi po dvou minutách zase smaže. Pozná je podle vlastní značky u položky schránky a obsah schránky kvůli tomu nečte. Když je aplikace na pozadí, Android jí nahlédnout do schránky nedovolí, a tak ji smaže bez kontroly; může s tím zmizet i něco jiného, co jste si během těch dvou minut zkopírovali.
@@ -299,7 +303,7 @@ Napíšete-li na kontakt z oddílu 2, poskytovatel vám sdělí, co může a nem
 
 | Oprávnění | Proč |
 |---|---|
-| Internet, stav sítě | Stahování z Garminu a Withings, mapové dlaždice (jen když zvolíte online mapu), brány Reticulum |
+| Internet, stav sítě | Stahování z Garminu a Withings, mapové dlaždice (pokud mapu nevypnete), brány Reticulum |
 | Stav Wi-Fi, multicast, místní síť | Hledání dalších telefonů s Pulse4 ve stejné Wi-Fi a spojení s nimi |
 | Čtení Health Connect: váha, tělesný tuk, čtení na pozadí | Volitelný import váhy a tělesného tuku |
 | Zařízení v okolí (připojení, vyhledání a ohlášení přes Bluetooth; na Androidu 11 a starším klasické oprávnění Bluetooth) | Volitelný ranní test HRV s Bluetooth hrudním pásem nebo hodinkami, volitelná experimentální přímá BLE synchronizace Garmin a předání dat mezi telefony přes Bluetooth. Vyhledání se používá jen při otevřené obrazovce předání nebo seznamu snímačů tepu, ohlášení jen na obrazovce předání, nikdy ke zjišťování polohy |

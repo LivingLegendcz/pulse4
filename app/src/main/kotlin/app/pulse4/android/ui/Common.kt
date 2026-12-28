@@ -30,7 +30,6 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
@@ -58,6 +57,7 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
@@ -78,6 +78,7 @@ import app.pulse4.ui.ChartInfoOptions
 import app.pulse4.ui.ChartInfoTexts
 import app.pulse4.ui.ChartKey
 import app.pulse4.ui.Fmt
+import app.pulse4.ui.MetricDelta
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -398,7 +399,7 @@ fun SinglestatCard(
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold,
                                 color = Color.White,
-                                maxLines = 1,
+                                maxLines = 2,
                                 overflow = TextOverflow.Ellipsis
                             )
                         }
@@ -447,10 +448,10 @@ fun SinglestatCard(
 
                 when (reading) {
                     is Reading.Value -> {
-                        Row(
+                        FlowRow(
                             Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.Bottom
+                            itemVerticalAlignment = Alignment.Bottom
                         ) {
                             Text(
                                 reading.value,
@@ -492,19 +493,15 @@ fun SinglestatCard(
                         }
                         Spacer(Modifier.height(4.dp))
                         val syncMs = reading.fetchedAtUtcMs.takeIf { it > 0L } ?: lastSyncMs?.takeIf { it > 0L }
-                        Row(
-                            Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
+                        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                             Text(
                                 measuredLabel ?: "Měřeno ${fmt.time(reading.measuredAtUtcMs)}",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = Color(0xFFCBD5E1)
+                                color = Color(0xFFCBD5E1),
+                                modifier = Modifier.padding(end = 12.dp)
                             )
                             if (finite.size >= 2) {
-                                val minMaxDecimals = if (reading.value.contains("kg") || reading.value.contains("lb") || (finite.max() - finite.min()) < 3.0) 2
-                                else if (reading.value.contains("%") || reading.value.contains("m/s")) 1 else 0
+                                val minMaxDecimals = MetricDelta.rangeDecimals(reading.value, finite.max() - finite.min())
                                 Text(
                                     "Min ${fmt.number(finite.min(), minMaxDecimals)} · Max ${fmt.number(finite.max(), minMaxDecimals)}",
                                     style = MaterialTheme.typography.labelSmall,
@@ -763,7 +760,7 @@ private fun ChartXAxisLabels(
             Text(xLabels[s], style = MaterialTheme.typography.labelSmall, color = color, maxLines = 1, softWrap = false)
         }
     } else {
-        Row(
+        FlowRow(
             Modifier
                 .fillMaxWidth()
                 .padding(start = startPadding, top = topPadding),
@@ -1811,28 +1808,19 @@ fun GarminZoneLegend(channel: Channel, modifier: Modifier = Modifier) {
         else -> return
     }
 
-    Column(modifier.fillMaxWidth().padding(top = 6.dp)) {
-        Row(
-            Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
-        ) {
-            items.forEach { (_, col) ->
-                Box(
-                    Modifier
-                        .weight(1f)
-                        .height(5.dp)
-                        .clip(RoundedCornerShape(3.dp))
-                        .background(col)
+    // Popisek patří pod svůj proužek; když se pět zón vedle sebe nevejde, rozdělí se do více řádků.
+    FitColumns(modifier.fillMaxWidth().padding(top = 6.dp), spacing = 4.dp, rowSpacing = 4.dp) {
+        items.forEach { (label, zoneColor) ->
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Box(Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(3.dp)).background(zoneColor))
+                Spacer(Modifier.height(3.dp))
+                Text(
+                    if (label[0] in "<>") label.replace(' ', '\u00A0') else label,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Color(0xFF94A3B8),
+                    fontSize = 10.sp,
+                    textAlign = TextAlign.Center
                 )
-            }
-        }
-        Spacer(Modifier.height(3.dp))
-        Row(
-            Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            items.forEach { (lbl, _) ->
-                Text(lbl, style = MaterialTheme.typography.labelSmall, color = Color(0xFF94A3B8), fontSize = 10.sp)
             }
         }
     }

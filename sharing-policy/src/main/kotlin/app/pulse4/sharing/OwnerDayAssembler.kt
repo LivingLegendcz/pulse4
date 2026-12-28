@@ -6,6 +6,7 @@ import app.pulse4.domain.MetricType
 import app.pulse4.domain.Provider
 import app.pulse4.domain.SleepWindows
 import app.pulse4.domain.TrendSelector
+import app.pulse4.domain.WatchWindows
 import app.pulse4.domain.Weighings
 import java.time.LocalDate
 import kotlinx.serialization.json.JsonArray
@@ -56,8 +57,10 @@ object OwnerDayAssembler {
             // přichází jeden řádek s maximem dne, přímo z hodinek řada úseků. Poslední vzorek dne by u obou zdrojů
             // znamenal něco jiného. Název pole zůstává kvůli starším verzím příjemců.
             val peak = bb.maxBy { it.value }
-            values[Field.BB_LAST] = JsonPrimitive(peak.value)
-            fieldTimestamps[Field.BB_LAST] = tsOf(peak)
+            if (WatchWindows.coverDayPeak(bb)) {
+                values[Field.BB_LAST] = JsonPrimitive(peak.value)
+                fieldTimestamps[Field.BB_LAST] = tsOf(peak)
+            }
             values[Field.BB_MIN_MAX] = buildJsonObject { put("min", bb.minOf { it.value }); put("max", bb.maxOf { it.value }) }
             fieldTimestamps[Field.BB_MIN_MAX] = bbMaxTs
             values[Field.BB_SERIES] = series(bb)

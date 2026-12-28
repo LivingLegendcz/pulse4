@@ -34,5 +34,5 @@
     <string name="sharing_erase_keep_data">Keep my data</string>
     <string name="sharing_erase_wipe_early">Some removal requests have not been sent yet. If you continue, those recipients will not get them and will keep your data.</string>
     <string name="sharing_erase_wipe_adult">Everything the app holds on this phone is deleted: data, source accounts, contacts, keys and your network identity. The app closes and starts from scratch.</string>
-    <string name="sharing_erase_wipe_minor">Your health data, activities and received data are deleted. A minor\'s account keeps its contacts, family link and age setting; only a guardian can end those.</string>
+    <string name="sharing_erase_wipe_minor">Your health data, activities and received data are deleted and the app signs out of Garmin Connect and Withings, so the data is not downloaded again. A minor\'s account keeps its contacts, family link and age setting; only a guardian can end those.</string>
 </resources>

@@ -13,7 +13,7 @@ import kotlinx.coroutines.launch
  */
 class GarminBleLink private constructor(
     private val client: BleGattClient,
-    private val rxUuid: java.util.UUID,
+    val rxUuid: java.util.UUID,
     private val txUuid: java.util.UUID,
     val pairLabel: String,
     /** Druh zápisu podle vlastností TX charakteristiky (některé modely zápis bez odpovědi nenabízejí). */
@@ -47,13 +47,12 @@ class GarminBleLink private constructor(
 
         /**
          * Připojí se jen k hodinkám s dokončeným párováním (šifrovaný bond), ověří transport a zapne notifikace.
-         * Při [preferSecondaryPair] (koexistenční režim vedle Garmin Connect) nejdřív zkouší záložní páry
-         * `2811/2821` až `2814/2824`, aby nekolidoval s hlavním párem `2810/2820`.
+         * Páry, na kterých mluví jiná aplikace ([busy], podle notifikační charakteristiky), zkouší až nakonec.
          */
         suspend fun open(
             client: BleGattClient,
             scope: CoroutineScope,
-            preferSecondaryPair: Boolean = false,
+            busy: Set<java.util.UUID> = emptySet(),
         ): GarminBleLink {
             client.connect(requireBond = true)
             val services = client.discoverServices()
@@ -64,12 +63,7 @@ class GarminBleLink private constructor(
                     throw BleException("Tyto hodinky používají starší Garmin protokol, který pulse4 zatím neumí")
                 GarminGatt.Transport.NOT_GARMIN -> throw BleException("Zařízení nenabízí Garmin službu (je spárované s Garmin Connect?)")
             }
-            val orderedPairs = if (preferSecondaryPair && GarminGatt.V2_PAIRS.size > 1) {
-                GarminGatt.V2_PAIRS.drop(1) + GarminGatt.V2_PAIRS.first()
-            } else {
-                GarminGatt.V2_PAIRS
-            }
-            val (rxChar, txChar) = orderedPairs.firstOrNull { (r, t) ->
+            val (rxChar, txChar) = GarminGatt.V2_PAIRS.sortedBy { it.first in busy }.firstOrNull { (r, t) ->
                 client.hasCharacteristic(GarminGatt.SERVICE_V2, r) && client.hasCharacteristic(GarminGatt.SERVICE_V2, t)
             } ?: throw BleException("Garmin služba V2 neobsahuje žádný známý pár RX/TX charakteristik")
             val label = "${rxChar.toString().substring(4, 8)}/${txChar.toString().substring(4, 8)}"

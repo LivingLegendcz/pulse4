@@ -55,13 +55,18 @@ object GarminGatt {
     enum class Transport { V2_MULTILINK, V1_UNSUPPORTED, V0_UNSUPPORTED, NOT_GARMIN }
 }
 
-/** Služby, které lze přes ML zaregistrovat. Pro čtení dat stačí GFDI. */
+/** Služby, které lze přes ML zaregistrovat. Soubory dává jen GFDI, živé hodnoty mají vlastní služby. */
 enum class MlService(val code: Int) {
     GFDI(1),
     REGISTRATION(4),
     REALTIME_HR(6),
     REALTIME_STEPS(7),
+    REALTIME_CALORIES(8),
+    REALTIME_FLOORS(9),
+    REALTIME_INTENSITY(10),
     REALTIME_HRV(12),
+    REALTIME_BODY_BATTERY(20),
+    REALTIME_RESPIRATION(21),
     ;
 
     companion object {
@@ -100,6 +105,22 @@ sealed interface MlMgmt {
     data class RegisterRequest(override val clientId: Long, val service: Int, val reliable: Boolean = false) : MlMgmt
     data class RegisterResponse(override val clientId: Long, val service: Int, val status: Int, val handle: Int, val reliable: Int) : MlMgmt {
         val ok: Boolean get() = status == 0
+
+        /** Spolehlivý kanál (MLR): hodinky ho hlásí příznakem i nejvyšším bitem handlu (např. 0x86 = kanál 6). */
+        val isReliable: Boolean get() = reliable != 0 || handle and MlrHeader.RELIABLE_FLAG != 0
+
+        /** Číslo kanálu, jak ho nesou pakety: u MLR 3 bity, jinak celý handle. */
+        val channel: Int get() = if (isReliable) handle and MlrHeader.MAX_HANDLE else handle
+
+        /** Odmítnutí stavem 3 nese místo kanálu číslo notifikační charakteristiky, na které to má telefon zkusit znovu (0x2810). */
+        val tryOn: UUID?
+            get() = GarminGatt.V2_PAIRS.map { it.first }.takeIf { status == MlRegisterStatus.ALREADY_IN_USE }
+                ?.firstOrNull { it.toString().substring(SHORT_ID) == "%04x".format((reliable shl Byte.SIZE_BITS) or handle) }
+
+        private companion object {
+            /** Kde je v UUID Garminu krátké číslo charakteristiky. */
+            val SHORT_ID = 4..7
+        }
     }
     data class CloseAllRequest(override val clientId: Long) : MlMgmt
     data class CloseAllResponse(override val clientId: Long, val status: Int) : MlMgmt

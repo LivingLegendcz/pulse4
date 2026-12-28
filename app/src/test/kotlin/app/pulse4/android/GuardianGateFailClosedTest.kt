@@ -27,6 +27,7 @@ class GuardianGateFailClosedTest {
             "app/pulse4/android/work/HealthConnectManualSync.kt",
             "app/pulse4/android/di/GarminDirectService.kt",
             "app/pulse4/android/di/GarminUsbMtpService.kt",
+            "app/pulse4/android/di/GarminWatchListener.kt",
         )
         for (path in importers) {
             val found = defaults(source(path) ?: return)

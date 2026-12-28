@@ -49,11 +49,11 @@ class MapStyleNoFallbackTest {
     fun bothMapsDrawTheRouteOnACanvasWhenThereIsNoStyle() {
         val src = file("src/main/kotlin/app/pulse4/android/ui/MapRoute.kt").readText()
         val guards = Regex(
-            """val styleBuilder = remember\(provider, customStyleUrl\) \{ buildStyleBuilder\(provider, customStyleUrl\) \}\s+""" +
+            """val mapStyle = rememberRouteMapStyle\(provider, customStyleUrl, [^\n]*\)\s+val styleBuilder = mapStyle\?\.builder\s+""" +
                 """if \(styleBuilder == null\) \{\s+//[^\n]*\n\s+(RouteCanvas|MultiRouteCanvas)\([^\n]*\n\s+return\s+\}""",
         ).findAll(src).map { it.groupValues[1] }.toList()
         assertEquals(listOf("RouteCanvas", "MultiRouteCanvas"), guards, "the canvas replaces the map before any MapView exists")
-        assertEquals(2, Regex("""buildStyleBuilder\(provider, customStyleUrl\)""").findAll(src).count())
+        assertEquals(0, Regex("""buildStyleBuilder\(provider, customStyleUrl\)""").findAll(src).count())
         // The style reaches the map only through the checked builder.
         assertEquals(
             Regex("""\.setStyle\(""").findAll(src).count(),

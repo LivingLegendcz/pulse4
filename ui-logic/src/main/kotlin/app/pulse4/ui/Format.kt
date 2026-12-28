@@ -1,5 +1,6 @@
 package app.pulse4.ui
 
+import app.pulse4.domain.MetricType
 import java.time.Clock
 import java.time.DateTimeException
 import java.time.Instant
@@ -156,6 +157,16 @@ class Fmt(
     fun speedUnit(): String = if (isImperial) "mph" else "km/h"
     fun strideUnit(): String = if (isImperial) "ft" else "m"
 
+    /**
+     * Čím vynásobit uloženou hodnotu metriky, aby byla v jednotkách uživatele: vzdálenost je uložená v metrech a píše se
+     * v km (mi), výšky v metrech (ft). Ostatní metriky mají 1. Hmotnost má vlastní [convertWeight].
+     */
+    fun lengthScale(type: MetricType): Double = when (type) {
+        MetricType.DISTANCE -> 1 / (if (isImperial) MI_KM * M_PER_KM else M_PER_KM)
+        MetricType.ASCENT, MetricType.ALTITUDE -> convertElevation(1.0)
+        else -> 1.0
+    }
+
     fun convertWeight(kg: Double): Double = if (isImperial) kg * 2.20462 else kg
     fun convertElevation(m: Double): Double = if (isImperial) m * 3.28084 else m
     fun convertDistanceKm(m: Double): Double = if (isImperial) m / 1609.344 else m / 1000.0
@@ -186,6 +197,7 @@ class Fmt(
     companion object {
         val default = Fmt()
         private const val MI_KM = 1.609344
+        private const val M_PER_KM = 1000.0
         private const val MPS_TO_KMH = 3.6
         private const val MPS_TO_MPH = 3600.0 / 1609.344
     }

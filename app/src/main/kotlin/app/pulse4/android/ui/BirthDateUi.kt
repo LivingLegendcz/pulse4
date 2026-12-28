@@ -20,7 +20,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -243,7 +242,7 @@ private fun BirthDateConfirmDialog(date: LocalDate, onConfirm: () -> Unit, onDis
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.play_birth_confirm_title)) },
-        text = { Text(stringResource(R.string.play_birth_confirm_body, formatted)) },
+        text = { DialogText(stringResource(R.string.play_birth_confirm_body, formatted)) },
         confirmButton = { Button(onClick = onConfirm) { Text(stringResource(R.string.play_birth_confirm_yes)) } },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.play_birth_confirm_edit)) } },
     )

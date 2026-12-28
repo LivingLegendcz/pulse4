@@ -23,7 +23,6 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -130,7 +129,7 @@ internal fun WelcomeSharingReminder(settings: Settings, route: String?, onSetUp:
         onDismissRequest = { close() },
         icon = { Icon(Icons.Outlined.Group, contentDescription = null) },
         title = { Text(stringResource(R.string.welcome_sharing_title), textAlign = TextAlign.Center) },
-        text = { Text(stringResource(R.string.welcome_sharing_body)) },
+        text = { DialogText(stringResource(R.string.welcome_sharing_body)) },
         confirmButton = {
             Button(onClick = { close(); onSetUp() }) { Text(stringResource(R.string.welcome_sharing_set_up), fontWeight = FontWeight.Bold) }
         },

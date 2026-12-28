@@ -12,25 +12,54 @@ class SettingsIntegrityTest {
     private val zone = ZoneId.of("Europe/Prague")
 
     @Test
-    fun `settings route reaches every tab including diagnostics`() {
-        assertEquals(SettingsTabs.DIAGNOSTICS, SettingsTabs.fromRoute("6"))
-        assertEquals(SettingsTabs.FAMILY, SettingsTabs.fromRoute("5"))
-        assertEquals(SettingsTabs.DIAGNOSTICS, SettingsTabs.fromRoute("42"))
-        assertEquals(SettingsTabs.UNITS, SettingsTabs.fromRoute("-1"))
-        assertEquals(SettingsTabs.UNITS, SettingsTabs.fromRoute("x"))
-        assertEquals(SettingsTabs.UNITS, SettingsTabs.fromRoute(null))
+    fun `routes reach every page and numbers from older notifications still work`() {
+        for (page in SettingsPage.entries) assertEquals(page, SettingsPage.fromRoute(page.route.removePrefix("settings/")))
+        assertEquals(SettingsPage.FAMILY, SettingsPage.fromRoute("5"))
+        assertEquals(SettingsPage.DIAGNOSTICS, SettingsPage.fromRoute("6"))
+        for (unknown in listOf("42", "-1", "x", null)) assertEquals(SettingsPage.OVERVIEW, SettingsPage.fromRoute(unknown))
     }
 
     @Test
-    fun `diagnostics tab is shown only with experimental tools and the home tab follows the same rule`() {
-        assertEquals(SettingsTabs.DIAGNOSTICS, SettingsTabs.shown(SettingsTabs.DIAGNOSTICS, diagnosticsShown = true))
-        // Without the tools the route `settings/6` lands on the first tab, and that is also where "back" returns:
-        // comparing with the raw 6 kept the back handler enabled for ever.
-        assertEquals(SettingsTabs.UNITS, SettingsTabs.shown(SettingsTabs.fromRoute("6"), diagnosticsShown = false))
-        for (tab in SettingsTabs.UNITS..SettingsTabs.FAMILY) {
-            assertEquals(tab, SettingsTabs.shown(tab, diagnosticsShown = false))
-            assertEquals(tab, SettingsTabs.shown(tab, diagnosticsShown = true))
-        }
+    fun `every page but the overview is listed in one group and diagnostics only with experimental tools`() {
+        val all = SettingsGroup.entries.flatMap { SettingsPage.of(it, diagnosticsShown = true) }
+        assertEquals(SettingsPage.entries.toSet() - SettingsPage.OVERVIEW, all.toSet())
+        assertEquals(all.size, all.toSet().size)
+        val sources = SettingsPage.of(SettingsGroup.SOURCES, diagnosticsShown = false)
+        assertEquals(listOf(SettingsPage.GARMIN, SettingsPage.WITHINGS, SettingsPage.HEALTH_CONNECT, SettingsPage.WEIGHT), sources)
+        val plain = SettingsGroup.entries.flatMap { SettingsPage.of(it, diagnosticsShown = false) }
+        assertEquals(all - SettingsPage.DIAGNOSTICS, plain)
+    }
+
+    @Test
+    fun `back leads to the overview only from a page opened there`() {
+        val overview = SettingsPlace.opened(SettingsPage.OVERVIEW)
+        assertEquals(false, overview.backGoesToOverview(diagnosticsShown = true))
+        assertTrue(SettingsPlace(SettingsPage.GARMIN, direct = false).backGoesToOverview(diagnosticsShown = false))
+        // Opened from a notification: back returns to where the user came from.
+        assertEquals(false, SettingsPlace.opened(SettingsPage.FAMILY).backGoesToOverview(diagnosticsShown = false))
+        // Hidden diagnostics shows the overview, so Settings must not swallow the system "back".
+        assertEquals(false, SettingsPlace(SettingsPage.DIAGNOSTICS, direct = true).backGoesToOverview(diagnosticsShown = false))
+        assertEquals(false, SettingsPlace(SettingsPage.DIAGNOSTICS, direct = false).backGoesToOverview(diagnosticsShown = false))
+    }
+
+    @Test
+    fun `search ignores diacritics and needs every word`() {
+        val items = mapOf(SettingsPage.BACKUP to listOf("Záloha a smazání dat"), SettingsPage.DISPLAY to listOf("Jednotky", "Tmavý režim"))
+        assertEquals(listOf(SettingsPage.BACKUP), SettingsSearch.find("zaloha", items).map { it.page })
+        assertEquals(listOf(SettingsPage.DISPLAY), SettingsSearch.find("REZIM tmavy", items).map { it.page })
+        assertEquals(emptyList(), SettingsSearch.find("zaloha tmavy", items))
+        assertEquals(emptyList(), SettingsSearch.find("  ", items))
+    }
+
+    @Test
+    fun `the source status puts what needs the user first`() {
+        fun of(connected: Boolean = true, expired: Boolean = false, failed: Boolean = false, last: Long? = 1L) = SourceHealth.of(connected, expired, failed, last)
+        assertEquals(SourceHealth.OFF, of(connected = false, last = null))
+        assertEquals(SourceHealth.SIGN_IN_AGAIN, of(expired = true, failed = true))
+        assertEquals(SourceHealth.FAILED, of(failed = true))
+        assertEquals(SourceHealth.WAITING, of(last = null))
+        assertEquals(SourceHealth.OK, of())
+        assertEquals(setOf(SourceHealth.SIGN_IN_AGAIN, SourceHealth.FAILED), SourceHealth.entries.filter { it.needsAttention }.toSet())
     }
 
     @Test

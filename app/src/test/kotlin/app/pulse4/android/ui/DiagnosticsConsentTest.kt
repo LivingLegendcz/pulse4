@@ -13,6 +13,10 @@ class DiagnosticsConsentTest {
     fun `raw fit files are not part of the diagnostics package unless the user selects them`() {
         assertFalse(DiagnosticsSelection().rawFit)
         assertFalse(R.string.play_diag_consent_fit in diagnosticsContentLines(DiagnosticsSelection()))
+        // Zaškrtnutá volba se ukládá a po návratu na obrazovku platí dál; bez uložené volby zůstává výchozí.
+        val picked = DiagnosticsSelection(bleTraffic = false, rawFit = true)
+        assertEquals(picked, DiagnosticsSelection.decode(picked.encode()))
+        assertEquals(DiagnosticsSelection(), DiagnosticsSelection.decode(null))
     }
 
     @Test

@@ -4,6 +4,7 @@ import app.pulse4.domain.MetricObservation
 import app.pulse4.domain.MetricType
 import app.pulse4.domain.Provider
 import app.pulse4.domain.Quality
+import app.pulse4.fit.DayTotal
 import app.pulse4.fit.FitHealthImporter
 import app.pulse4.fit.FitHealthResult
 import app.pulse4.fit.FitHealth
@@ -23,7 +24,7 @@ class MapperTest {
 
     @Test fun `monitoring maps heart rate buckets, steps, resting hr and stress`() {
         val obs = GarminDirectMapper.map(health(FitFixtures.monitoring()), "acc", zone, "FR265")
-        assertTrue(obs.all { it.provider == Provider.GARMIN_DIRECT && it.origin == "FR265" })
+        assertTrue(obs.all { it.provider == Provider.GARMIN_DIRECT && it.origin?.substringBefore('|') == "FR265" })
         val hr = obs.filter { it.type == MetricType.HEART_RATE }.sortedBy { it.startUtcMs }
         // 61, 63, 65 v prvním 15min okně (timestamp_16 dopočítán), 90 v okně o 30 min později.
         assertEquals(2, hr.size)
@@ -178,6 +179,16 @@ class MapperTest {
         assertEquals(morning.id, later.id)
         assertEquals(52.0, GarminDirectMerge.merge(later, morning).value)
         assertEquals(52.0, GarminDirectMerge.merge(morning, later).value)
+    }
+
+    @Test fun `running totals of the watch are one row per day and the higher state wins`() {
+        val noon = 1_797_100_000_000L
+        fun row(value: Double, at: Long) = GarminDirectMapper.map(FitHealth(null, dayTotals = listOf(DayTotal(MetricType.CALORIES, at, value))), "acc", "Europe/Prague", null).single()
+        val later = row(1_900.0, noon + 3_600_000)
+        val earlier = row(1_500.0, noon)
+        assertEquals(later.id, earlier.id)
+        assertEquals(1_900.0, GarminDirectMerge.merge(later, earlier).value)
+        assertEquals(1_900.0, GarminDirectMerge.merge(earlier, later).value)
     }
 
     @Test fun `ids are deterministic so re-sync overwrites instead of duplicating`() {

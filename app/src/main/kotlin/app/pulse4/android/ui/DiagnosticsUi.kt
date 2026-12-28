@@ -8,7 +8,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -16,7 +18,6 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Switch
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -53,9 +54,14 @@ internal object DiagnosticsTexts {
         "vašeho hlášení a smaže je do 30 dnů od přijetí. Posílejte ho jen vývojáři, kterému důvěřujete."
     const val RAW_FIT = "Surové FIT soubory z hodinek: zdravotní údaje a GPS trasy; přiložte, jen když o ně vývojář požádá"
     const val RECORD_BLE = "Zaznamenávat Bluetooth provoz s hodinkami"
-    const val RECORD_APP = "Zaznamenávat log aplikace (e-maily, tokeny a hesla se maskují)"
+    const val RECORD_APP = "Zaznamenávat log aplikace: průběh importů a doručování (e-maily, tokeny a hesla se maskují)"
 
-    fun kb(bytes: Long): String = if (bytes < 1024 * 1024) "${bytes / 1024} kB" else "%.1f MB".format(bytes / 1024.0 / 1024.0)
+    /** Malý soubor není prázdný: pod 1 kB se ukazují bajty. */
+    fun kb(bytes: Long): String = when {
+        bytes < 1024 -> "$bytes B"
+        bytes < 1024 * 1024 -> "${bytes / 1024} kB"
+        else -> "%.1f MB".format(bytes / 1024.0 / 1024.0)
+    }
 }
 
 /** Co uživatel s hotovým balíčkem udělá. */
@@ -69,13 +75,19 @@ internal fun DiagnosticsSection(sl: ServiceLocator) {
     var refresh by remember { mutableIntStateOf(0) }
     var notice by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
-    var selection by remember { mutableStateOf(DiagnosticsSelection()) }
     var bundle by remember { mutableStateOf<File?>(null) }
     var pendingAction by remember { mutableStateOf<DiagnosticsAction?>(null) }
     val consentNote = stringResource(R.string.play_diag_consent_note, java.time.LocalDate.now().toString())
     // Po doběhnutí synchronizace (i na pozadí) přepočítat počty záznamů.
     val syncRunning by sl.garminDirect.running.collectAsState()
-    val snapshot by io(refresh to syncRunning) { sl.diagnostics.inventory() to sl.garminDirect.recordTraffic }
+    val heard by sl.garminDirect.listener.changes.collectAsState()
+    val snapshot by io(Triple(refresh, syncRunning, heard)) { Triple(sl.diagnostics.inventory(), sl.garminDirect.recordTraffic, sl.diagnostics.selection) }
+    var picked by remember { mutableStateOf<DiagnosticsSelection?>(null) }
+    val selection = picked ?: snapshot?.third ?: DiagnosticsSelection()
+    fun select(value: DiagnosticsSelection) {
+        picked = value
+        sl.diagnostics.selection = value
+    }
 
     val save = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
         val f = bundle
@@ -131,12 +143,16 @@ internal fun DiagnosticsSection(sl: ServiceLocator) {
         )
     }
 
-    val (inv, recordBle) = snapshot ?: return
+    var showCaptures by remember { mutableStateOf(false) }
+    if (showCaptures) WatchCapturesDialog(sl) { showCaptures = false }
+
+    val (inv, recordBle, _) = snapshot ?: return
     Card(
         shape = RoundedCornerShape(22.dp),
         border = BorderStroke(1.dp, Color(0xFFF59E0B).copy(alpha = 0.38f)),
         colors = CardDefaults.cardColors(containerColor = Color(0xFF0A101B)),
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+        // Nastavení kolem sekcí neroluje, každá sekce roluje sama; bez toho byla tlačítka balíčku pod okrajem obrazovky.
+        modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp),
     ) {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(DiagnosticsTexts.TITLE, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.ExtraBold, color = Color.White)
@@ -155,11 +171,13 @@ internal fun DiagnosticsSection(sl: ServiceLocator) {
                 }
             }
 
+            OutlinedButton(onClick = { showCaptures = true }, enabled = inv.rawFits + inv.trafficLogs > 0) { Text(WatchCapturesTexts.OPEN) }
+
             Text("Co přiložit do balíčku:", style = MaterialTheme.typography.bodySmall, color = Color.White)
-            CheckRow("Záznamy Bluetooth provozu (${inv.trafficLogs})", selection.bleTraffic) { selection = selection.copy(bleTraffic = it) }
-            CheckRow("${DiagnosticsTexts.RAW_FIT} (${inv.rawFits}, ${DiagnosticsTexts.kb(inv.rawFitBytes)})", selection.rawFit) { selection = selection.copy(rawFit = it) }
-            CheckRow("Log aplikace (${DiagnosticsTexts.kb(inv.appLogBytes)})", selection.appLog) { selection = selection.copy(appLog = it) }
-            CheckRow("Údaje o aplikaci, telefonu a hodinkách", selection.deviceInfo) { selection = selection.copy(deviceInfo = it) }
+            CheckRow("Záznamy Bluetooth provozu (${inv.trafficLogs})", selection.bleTraffic) { select(selection.copy(bleTraffic = it)) }
+            CheckRow("${DiagnosticsTexts.RAW_FIT} (${inv.rawFits}, ${DiagnosticsTexts.kb(inv.rawFitBytes)})", selection.rawFit) { select(selection.copy(rawFit = it)) }
+            CheckRow("Log aplikace (${DiagnosticsTexts.kb(inv.appLogBytes)})", selection.appLog) { select(selection.copy(appLog = it)) }
+            CheckRow("Údaje o aplikaci, telefonu a hodinkách", selection.deviceInfo) { select(selection.copy(deviceInfo = it)) }
 
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(onClick = { pendingAction = DiagnosticsAction.SHARE }, enabled = !busy) { Text(if (busy) "Připravuji…" else "Sdílet ZIP") }

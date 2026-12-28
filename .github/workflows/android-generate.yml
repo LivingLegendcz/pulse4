@@ -15,8 +15,10 @@ concurrency:
   group: pulse4-generate-${{ github.head_ref || github.ref_name }}
   cancel-in-progress: true
 
+# The build job only reads. It runs dependencies before their checksums are pinned, so it gets no token that can
+# write; the generated files leave it as an artifact and the separate `commit` job, which runs no build, pushes them.
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   generate:
@@ -30,8 +32,8 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           ref: ${{ github.head_ref || github.ref_name }}
-          # Audit 2026-12-23 (10, finding 1): the build runs dependencies that are not verified yet, so no write token
-          # stays in .git/config. Only the push step below gets the token.
+          # Audit 2026-12-23 (10, finding 1): the build runs dependencies that are not verified yet, so no token
+          # stays in .git/config.
           persist-credentials: false
 
       - name: Enable KVM
@@ -178,21 +180,6 @@ jobs:
             python3 tools/ci/check_verification_metadata.py "$RUNNER_TEMP/verification-metadata.old.xml" gradle/verification-metadata.xml
           fi
 
-      - name: Commit generated files back to the branch
-        env:
-          PUSH_TOKEN: ${{ github.token }}
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add gradle/verification-metadata.xml app/src/release/generated/baselineProfiles/
-          if git diff --cached --quiet; then
-            echo "Nic nového k commitnutí."
-          else
-            git commit -m "build: vygenerovaný Baseline Profile a dependency verification metadata (CI emulátor)"
-            auth="$(printf 'x-access-token:%s' "$PUSH_TOKEN" | base64 -w0)"
-            git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $auth" push origin "HEAD:${{ github.head_ref || github.ref_name }}"
-          fi
-
       - name: Upload generated files and reports
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
@@ -204,3 +191,51 @@ jobs:
             app/build/outputs/androidTest-results/
             baselineprofile/build/outputs/
           if-no-files-found: ignore
+
+  commit:
+    name: Commit generated files back to the branch
+    needs: generate
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ github.head_ref || github.ref_name }}
+
+      - name: Fetch the generated files
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh run download "${{ github.run_id }}" -n "pulse4-generated-${{ github.run_id }}-${{ github.run_attempt }}" -D "$RUNNER_TEMP/generated"
+
+      # Audit 2026-12-23 (10, finding 21): checked on the final file, with the checker and the previous file from
+      # this fresh checkout, which no build step has touched.
+      - name: Pinned checksums and settings unchanged
+        run: |
+          test -f "$RUNNER_TEMP/generated/gradle/verification-metadata.xml"
+          if [ -f gradle/verification-metadata.xml ]; then
+            python3 tools/ci/check_verification_metadata.py gradle/verification-metadata.xml "$RUNNER_TEMP/generated/gradle/verification-metadata.xml"
+          fi
+
+      - name: Commit and push
+        env:
+          BRANCH: ${{ github.head_ref || github.ref_name }}
+        run: |
+          cp "$RUNNER_TEMP/generated/gradle/verification-metadata.xml" gradle/verification-metadata.xml
+          if [ -d "$RUNNER_TEMP/generated/app/src/release/generated/baselineProfiles" ]; then
+            mkdir -p app/src/release/generated/baselineProfiles
+            find "$RUNNER_TEMP/generated/app/src/release/generated/baselineProfiles" -maxdepth 1 -type f -name '*.txt' \
+              -exec cp {} app/src/release/generated/baselineProfiles/ \;
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add gradle/verification-metadata.xml app/src/release/generated/baselineProfiles/
+          if git diff --cached --quiet; then
+            echo "Nic nového k commitnutí."
+          else
+            git commit -m "build: vygenerovaný Baseline Profile a dependency verification metadata (CI emulátor)"
+            git push origin "HEAD:$BRANCH"
+          fi

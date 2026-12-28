@@ -14,7 +14,7 @@ import kotlin.test.assertTrue
 /**
  * A minor edits the global share profile (Settings). An edit is a new version of the same grant: what it takes away
  * applies at once, what it adds waits for the guardian, and the approval replaces the old grant instead of adding a
- * second one. The calls are the ones SettingsHubScreen makes (a fresh grant id on every save).
+ * second one. The calls are the ones the sharing page of Settings makes (a fresh grant id on every save).
  */
 class MinorProfileChangeTest : ConsentWorld() {
     private val a = "contact-a"

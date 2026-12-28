@@ -7,6 +7,7 @@ import android.util.Log
 import app.pulse4.android.di.ServiceLocator
 import app.pulse4.android.work.ExchangeLoop
 import app.pulse4.android.work.LiveDelivery
+import app.pulse4.android.work.BleSessions
 import app.pulse4.android.work.PulseSyncService
 import app.pulse4.android.work.Scheduler
 import app.pulse4.domain.PLog
@@ -189,6 +190,7 @@ class Pulse4App : Application() {
     fun onAppForeground() {
         // Živé doručování, které Android mezitím ukončil, se smí vrátit jen z popředí.
         PulseSyncService.syncState(this)
+        appScope.launch { if (BleSessions.listenMarker.isSet(this@Pulse4App)) BleSessions.startListening(this@Pulse4App) }
         catchUpInForeground()
         syncHealthConnectInForeground()
         val now = android.os.SystemClock.elapsedRealtime()

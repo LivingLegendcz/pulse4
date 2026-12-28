@@ -1,17 +1,27 @@
 package app.pulse4.android.di
 
 import app.pulse4.android.data.AppDatabase
+import app.pulse4.android.ui.DiagnosticsTexts
+import app.pulse4.android.ui.GarminDirectTexts
+import app.pulse4.android.testContext
 import app.pulse4.android.withJdbcRoomDb
+import app.pulse4.android.work.BleSessions
 import app.pulse4.domain.MetricType
 import app.pulse4.domain.Quality
+import app.pulse4.fit.DayTotal
 import app.pulse4.fit.FitHealth
 import app.pulse4.fit.SleepAssessment
 import app.pulse4.fit.SleepSegment
 import app.pulse4.fit.SleepStage
+import app.pulse4.fit.StepSample
 import app.pulse4.fit.TimedValue
 import app.pulse4.garmin.ble.GarminDirectMapper
+import app.pulse4.garmin.ble.LiveSnapshot
+import app.pulse4.garmin.ble.MlService
+import kotlin.io.path.createTempDirectory
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 /** Ukládání měření přečtených přímo z hodinek do databáze: stejná cesta pro Bluetooth i USB-C. */
@@ -78,5 +88,95 @@ class GarminDirectStoreTest {
         val row = db.live(MetricType.RESTING_HEART_RATE).single()
         assertEquals(52.0, row.value)
         assertEquals(Quality.OK.name, row.quality)
+    }
+
+    @Test
+    fun `live values are stored and later replaced by the higher step count from a file`() = withJdbcRoomDb { db ->
+        val noon = night + 13 * 60 * minute
+        db.put(LiveSnapshot(noon, listOf(TimedValue(noon, 61.0)), steps = 5_000, bodyBattery = 70).toHealth())
+        db.put(FitHealth(info = null, stepSamples = listOf(StepSample(noon + minute, 6, 5_300))))
+        assertEquals(listOf(5_300.0), db.live(MetricType.STEPS).map { it.value })
+        assertEquals(listOf(61.0), db.live(MetricType.HEART_RATE).map { it.value })
+        assertEquals(listOf(70.0), db.live(MetricType.BODY_BATTERY).map { it.value })
+    }
+
+    @Test
+    fun `counters written exactly at midnight close the previous day and repair a day stored before`() = withJdbcRoomDb { db ->
+        val midnight = night + 60 * minute
+        val files = listOf(
+            FitHealth(
+                info = null, stepSamples = listOf(StepSample(midnight - 80 * minute, 6, 4_000), StepSample(midnight, 6, 4_244)),
+                altitude = listOf(TimedValue(midnight + 2 * minute, 210.0)),
+                dayTotals = listOf(DayTotal(MetricType.CALORIES, midnight, 2_464.0)),
+            ),
+            FitHealth(info = null, stepSamples = listOf(StepSample(midnight + 586 * minute, 6, 66))),
+        )
+        fun steps(date: String) = db.live(MetricType.STEPS, date).map { it.value }
+        files.forEach { db.put(it) }
+        assertEquals(listOf(4_244.0) to listOf(66.0), steps("2026-12-11") to steps(day))
+        assertEquals(listOf(2_464.0), db.live(MetricType.CALORIES, "2026-12-11").map { it.value })
+        assertTrue(db.live(MetricType.CALORIES).isEmpty())
+
+        // Stav po verzi, která půlnoční záznam připsala i novému dni; vyšší hodnotu by samo další čtení nepřepsalo.
+        db.observations().upsert(db.live(MetricType.STEPS).map { it.copy(value = 4_244.0) })
+        db.put(files.last())
+        assertEquals(listOf(4_244.0), steps(day))
+        // Soubor uložený verzí, která nadmořskou výšku ještě nečetla.
+        db.observations().markDeleted(db.live(MetricType.ALTITUDE).map { it.id })
+        repeat(2) { GarminDirectStore.rebuildDayCounters(db, files, "acc", zone, "watch", zone) }
+        assertEquals(listOf(4_244.0) to listOf(66.0), steps("2026-12-11") to steps(day))
+        assertEquals(listOf(210.0), db.live(MetricType.ALTITUDE).map { it.value })
+    }
+
+    @Test
+    fun `watch with a wrong clock or counter does not change the stored days`() = withJdbcRoomDb { db ->
+        val now = night + 13 * 60 * minute
+        fun put(tMs: Long, distance: Double) = GarminDirectStore.store(
+            db, GarminDirectMapper.map(FitHealth(info = null, dayTotals = listOf(DayTotal(MetricType.DISTANCE, tMs, distance))), "acc", zone, "watch"),
+            GarminDirectStore.HEARD_MAX_AGE_MS, now,
+        )
+        val dayMs = 24 * 60 * minute
+        put(now, 1_200.0)
+        put(now, 4_000_000.0)
+        put(now + 2 * dayMs, 1_000.0)
+        put(now - 200 * dayMs, 1_000.0)
+        assertEquals(listOf(1_200.0), db.observations().forTypeInRange(MetricType.DISTANCE.name, "2000-01-01", "2100-01-01").map { it.value })
+    }
+
+    @Test
+    fun `quiet mode starts only when the phone watches for the paired watch`() {
+        val context = testContext(createTempDirectory("quiet").toFile())
+        BleSessions.quietMarker.set(context, on = true)
+        assertFalse(BleSessions.setQuiet(context, "AA:BB:CC:DD:EE:FF", on = true), "bez hlídání přítomnosti hodinek by čtení nic nedrželo")
+        assertFalse(BleSessions.quietMarker.isSet(context), "čtení se vrací ke službě s oznámením")
+    }
+
+    @Test
+    fun `card tells apart waiting, silence and data really heard from the watch`() {
+        val time = { ms: Long -> "v $ms" }
+        val nothing = WatchListenStatus(enabled = true, lastHeardMs = null, lastFileMs = null, files = 0, incomplete = 0)
+        val heard = nothing.copy(lastHeardMs = 15, lastFileMs = 16, files = 3, incomplete = 1)
+        val lines = listOf(
+            GarminDirectTexts.listenState(WatchListenPhase.OFF, nothing, time),
+            GarminDirectTexts.listenState(WatchListenPhase.WAITING, heard, time),
+            GarminDirectTexts.listenState(WatchListenPhase.RADIO_OFF, heard, time),
+            GarminDirectTexts.listenState(WatchListenPhase.NO_WATCH_DATA, heard, time),
+            GarminDirectTexts.listenState(WatchListenPhase.CONNECTED, nothing, time),
+            GarminDirectTexts.listenState(WatchListenPhase.CONNECTED, heard, time),
+        )
+        assertEquals(6, lines.toSet().size)
+        assertTrue("vypnutý Bluetooth" in lines[2])
+        assertTrue("v 15" in lines.last())
+        assertEquals(null, GarminDirectTexts.listenFiles(nothing, time))
+        assertEquals("Uloženo z hodinek: 3 soubory, naposledy v 16. Nedošlo celých: 1.", GarminDirectTexts.listenFiles(heard, time))
+        assertEquals("Teď v hodinkách: tep 61, kroky 5000.", GarminLiveTexts.describe(LiveSnapshot(1, listOf(TimedValue(1, 61.0)), steps = 5_000)))
+        assertEquals("Teď v hodinkách: kalorie 2100, patra 7.", GarminLiveTexts.describe(LiveSnapshot(1, totals = mapOf(MetricType.FLOORS to 7L, MetricType.CALORIES to 2_100L))))
+        assertEquals(GarminLiveTexts.BUSY, GarminLiveTexts.describe(LiveSnapshot(1, refused = mapOf(MlService.REALTIME_HR to 3))))
+        val gap = GarminWatchListener.LIVE_GAP_MS
+        assertEquals(listOf(true, false, true, true), listOf(null, 1L, 1L - gap, 5L).map { GarminWatchListener.liveReadDue(2L, it) }, "živé hodnoty po synchronizaci nejvýš jednou za 10 minut")
+        val every = GarminWatchListener.LIVE_EVERY_MS
+        assertEquals(listOf(false, false, true), listOf(gap, every - 1, every).map { GarminWatchListener.liveReadDue(it, 0L, every) }, "bez Garmin Connect samo po 30 minutách")
+        assertEquals(listOf("0 B", "300 B", "10 kB"), listOf(0L, 300L, 10_500L).map(DiagnosticsTexts::kb), "malý log nesmí vypadat jako prázdný")
+        assertEquals(GarminLiveTexts.NOTHING, GarminLiveTexts.describe(LiveSnapshot(1)))
     }
 }

@@ -32,7 +32,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
-import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -490,7 +489,7 @@ internal fun IdentityDialog(
         titleContentColor = Color.White,
         textContentColor = IdSoft,
         title = { Text(stringResource(title), fontWeight = FontWeight.ExtraBold) },
-        text = { Text(text, style = MaterialTheme.typography.bodySmall) },
+        text = { DialogText(text, style = MaterialTheme.typography.bodySmall) },
         confirmButton = {
             Button(
                 onClick = onConfirm,

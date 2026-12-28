@@ -77,5 +77,8 @@ object FitFileTypes {
         68 to Kind.HRV_STATUS,
     )
 
-    fun kindOf(e: DirectoryEntry): Kind = if (!e.isFit) Kind.OTHER else known[e.subType] ?: Kind.OTHER
+    fun kindOf(e: DirectoryEntry): Kind = if (!e.isFit) Kind.OTHER else kindOfType(e.subType)
+
+    /** Druh podle čísla typu souboru (`file_id.type`, v adresáři hodinek `subType`). */
+    fun kindOfType(type: Int): Kind = known[type] ?: Kind.OTHER
 }

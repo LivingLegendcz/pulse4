@@ -35,7 +35,7 @@ class RotationStateTest {
             "selectedSourceMode", "pendingGroupEnableCat", "pendingGroupDisableCat", "includeActRoute", "includeActExactTime",
             "includeActCharts",
         ),
-        "SettingsHubScreen.kt" to listOf(
+        "SettingsSharingUi.kt" to listOf(
             "enabledCategoryNames", "selectedRecipients", "extraActFieldNames", "selectedSourceChoiceName", "sourceModified", "isDirty",
             // Direct sharing editor: the open confirmations and the ticked consent survive too.
             "showConfirmSaveDialog", "pendingRevokeGrantId", "confirmedWidening",
@@ -88,7 +88,7 @@ class RotationStateTest {
      */
     @Test
     fun restoredSharingConfirmationWaitsForTheGrantsAndKeepsTheTickOnlyForTheSameChanges() {
-        val editor = source("SettingsHubScreen.kt").substringAfter("private fun GlobalSharingSection(").substringBefore("\nprivate fun ")
+        val editor = source("SettingsSharingUi.kt")
         assertTrue("val grantRows by remember(sl) { sl.db.grants().all() }.collectAsStateWithLifecycle(null)" in editor)
         assertTrue("val grants = grantRows.orEmpty()" in editor)
         assertTrue("if (showConfirmSaveDialog && grantRows != null) {" in editor)

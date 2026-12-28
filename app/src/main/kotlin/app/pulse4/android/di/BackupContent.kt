@@ -170,6 +170,9 @@ internal enum class ContentMigration(
 
     /** Aktivity stažené z hodinek a uložené dřív jako ruční import; přeznačení jde jen podle kopií souborů v telefonu. */
     WATCH_IMPORT_RELABEL(GarminDirectService.RELABEL_FLAG, BackupContent.ACTIVITIES, doneValue = "1"),
+
+    /** Kroky z hodinek započtené o půlnoci i do dalšího dne: starší záloha je přinese znovu. */
+    WATCH_DAY_COUNTERS(GarminDirectService.DAY_COUNTERS_FLAG, BackupContent.OBSERVATIONS),
     ;
 
     /** Je oprava ve zdrojové databázi hotová? */

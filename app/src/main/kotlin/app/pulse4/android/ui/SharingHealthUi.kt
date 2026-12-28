@@ -10,7 +10,9 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -19,7 +21,6 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -182,7 +183,7 @@ internal fun DataErasureCard(sl: ServiceLocator) {
             onDismissRequest = { preview = null },
             title = { Text(stringResource(R.string.sharing_erase_title), fontWeight = FontWeight.ExtraBold) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(stringResource(R.string.sharing_erase_confirm_steps, p.ownGrants, p.circlesToLeave, p.circlesToHandOver))
                     Text(stringResource(R.string.sharing_erase_confirm_backup), style = MaterialTheme.typography.bodySmall)
                     Text(stringResource(R.string.sharing_erase_confirm_irreversible), style = MaterialTheme.typography.bodySmall, color = warning)
@@ -210,7 +211,7 @@ internal fun DataErasureCard(sl: ServiceLocator) {
             onDismissRequest = { confirmWipe = false },
             title = { Text(stringResource(R.string.sharing_erase_wipe), fontWeight = FontWeight.ExtraBold) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     if (!leftPhone) Text(stringResource(R.string.sharing_erase_wipe_early), color = warning)
                     Text(stringResource(if (isMinor) R.string.sharing_erase_wipe_minor else R.string.sharing_erase_wipe_adult))
                 }
@@ -241,9 +242,12 @@ private fun wipeLocalData(ctx: Context, sl: ServiceLocator, erasure: DataErasure
     if (isMinor) {
         // Připravená záloha je kopie mazaných dat: karta zálohy ji přestane nabízet a soubor zmizí s pracovní složkou.
         sl.backupController.discard()
+        sl.offlineMaps.cancel()
         sl.settings.flushPendingWrites()
+        DataErasure.signOutSources(sl)
         DataErasure.wipeHealthData(sl.db, DataErasure.healthDataDirs(ctx.noBackupFilesDir, ctx.cacheDir))
         sl.settings.reloadFromDb()
+        sl.offlineMaps.refresh()
         erasure.forget()
     } else {
         (ctx.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager).clearApplicationUserData()

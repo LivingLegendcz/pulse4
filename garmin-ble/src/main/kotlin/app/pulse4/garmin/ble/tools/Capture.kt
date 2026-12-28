@@ -86,6 +86,41 @@ class BoundedLogWriter(private val maxChars: Int = DEFAULT_MAX_CHARS) : Writer()
 }
 
 /**
+ * Záznam provozu jednoho spojení, které může trvat i celé dny. Přepínač záznamu a smazání záznamů proto platí hned:
+ * po každé změně ([changes]) se dosavadní obsah zahodí a začne se nový záznam, nebo se už nic nezapisuje.
+ */
+class SwitchedTrafficLog(private val wanted: () -> Boolean, private val changes: () -> Int, private val clock: () -> Long = System::currentTimeMillis) : TrafficRecorder {
+    private var seen: Int? = null
+    private var content: BoundedLogWriter? = null
+    private var recorder: TrafficRecorder = TrafficRecorder.None
+
+    /** Začátek současného záznamu; odlišuje jeho soubor od předchozích. */
+    var startedMs = 0L
+        private set
+
+    override fun tx(packet: ByteArray) = current().tx(packet)
+    override fun rx(packet: ByteArray) = current().rx(packet)
+    override fun note(text: String) = current().note(text)
+
+    /** Obsah k uložení; `null` = záznam je vypnutý. */
+    @Synchronized fun text(): String? {
+        current()
+        return content?.toString()
+    }
+
+    @Synchronized private fun current(): TrafficRecorder {
+        val now = changes()
+        if (now != seen) {
+            seen = now
+            startedMs = clock()
+            content = if (wanted()) BoundedLogWriter().also { it.write(GfdiLogRecorder.HEADER + "\n") } else null
+            recorder = content?.let { GfdiLogRecorder(it, clock) } ?: TrafficRecorder.None
+        }
+        return recorder
+    }
+}
+
+/**
  * Čtení Android HCI snoop logu (`btsnoop_hci.log`, formát btsnoop dle RFC 1761 s datalinkem 1002 = HCI UART/H4,
  * nebo 1001 = HCI bez typu). Vytáhne ATT zápisy (Write Command/Request) a notifikace/indikace a vrátí je jako
  * [CapturedPacket]. Fragmentované L2CAP pakety skládá podle spojení (ACL handle).
@@ -227,8 +262,9 @@ object BtSnoopReader {
 object CaptureDecoder {
     data class Stats(var packets: Int = 0, var messages: Int = 0, var badFrames: Int = 0, val counts: MutableMap<String, Int> = sortedMapOf())
 
+    /** S `contents = false` jen druh, čas a velikost zpráv (výpis do balíčku diagnostiky). */
     @Suppress("CyclomaticComplexMethod", "LoopWithTooManyJumpStatements")
-    fun decode(packets: List<CapturedPacket>, out: Appendable): Stats {
+    fun decode(packets: List<CapturedPacket>, out: Appendable, contents: Boolean = true): Stats {
         val stats = Stats()
         // Každý směr a každý ATT handle má vlastní proud COBS.
         val assemblers = HashMap<String, CobsFrameAssembler>()
@@ -274,12 +310,12 @@ object CaptureDecoder {
                     GfdiCodec.decode(f)
                 } catch (e: GarminProtocolException) {
                     stats.badFrames++
-                    out.append("$t ${p.dir} !!  ${e.message}: ${f.toHex()}\n")
+                    out.append("$t ${p.dir} !!  ${e.message}${if (contents) ": ${f.toHex()}" else ""}\n")
                     continue
                 }
                 stats.messages++
                 stats.counts.merge(msg.name, 1, Int::plus)
-                val detail = formatDetail(msg)
+                val detail = if (contents) formatDetail(msg) else outline(msg)
                 out.append("$t ${p.dir} $tag ${msg.name}${msg.sequence?.let { " seq=$it" } ?: ""} [${msg.payload.size} B] $detail\n")
             }
         }
@@ -294,6 +330,11 @@ object CaptureDecoder {
      */
     internal fun summaryLine(stats: Stats): String =
         "Souhrn: pakety: ${stats.packets}, zprávy GFDI: ${stats.messages}, chybné rámce: ${stats.badFrames}"
+
+    /** Jen na kterou zprávu je to odpověď a s jakým výsledkem; samotný obsah se nevypíše. */
+    private fun outline(msg: app.pulse4.garmin.ble.GfdiMessage): String =
+        runCatchingCancellable { GfdiResponse.parse(msg) }.getOrNull()?.takeIf { msg.id == GfdiId.RESPONSE }
+            ?.let { "na ${GfdiId.name(it.requestId)} stav=${it.status}" }.orEmpty()
 
     private fun formatDetail(msg: app.pulse4.garmin.ble.GfdiMessage): String = when (msg.id) {
         GfdiId.RESPONSE -> runCatchingCancellable { GfdiResponse.parse(msg) }.getOrNull()?.let {

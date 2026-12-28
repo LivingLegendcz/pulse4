@@ -15,7 +15,10 @@ enum class MetricDirection {
     RISE_UNFAVOURABLE,
     /** Odchylka se jen popisuje (hmotnost, voda, BMR, tep). */
     NEUTRAL,
-    /** Kód klasifikace, ne veličina (AFib 0/1/2): pásmo ani rozdíl se nepočítají vůbec. */
+    /**
+     * Hodnoty dvou dní spolu nejde srovnat: kód klasifikace (AFib 0/1/2) nebo součet od pondělí, který závisí na dni
+     * v týdnu (minuty intenzity). Pásmo ani rozdíl se nepočítají vůbec.
+     */
     CATEGORICAL,
 }
 
@@ -31,12 +34,13 @@ data class MetricStatus(val direction: MetricDirection, val position: PersonalBa
 object MetricStatuses {
     fun direction(type: MetricType): MetricDirection = when (type) {
         MetricType.HRV, MetricType.HRV_MORNING, MetricType.BODY_BATTERY, MetricType.STEPS, MetricType.SPO2,
+        MetricType.FLOORS, MetricType.ACTIVE_CALORIES, MetricType.DISTANCE, MetricType.ASCENT,
         MetricType.SLEEP_SCORE, MetricType.SLEEP_DURATION, MetricType.SLEEP_DEEP, MetricType.SLEEP_REM,
         MetricType.MUSCLE_MASS, MetricType.FAT_FREE_MASS, MetricType.BONE_MASS -> MetricDirection.HIGHER_BETTER
         MetricType.RESTING_HEART_RATE, MetricType.STRESS, MetricType.VISCERAL_FAT, MetricType.PULSE_WAVE_VELOCITY,
         MetricType.VASCULAR_AGE, MetricType.METABOLIC_AGE, MetricType.SLEEP_AWAKE, MetricType.SLEEP_AWAKE_COUNT -> MetricDirection.LOWER_BETTER
         MetricType.BODY_FAT, MetricType.RESPIRATION, MetricType.ECG, MetricType.ECG_QTC, MetricType.ECG_QRS -> MetricDirection.RISE_UNFAVOURABLE
-        MetricType.ECG_AFIB -> MetricDirection.CATEGORICAL
+        MetricType.ECG_AFIB, MetricType.INTENSITY_MINUTES -> MetricDirection.CATEGORICAL
         else -> MetricDirection.NEUTRAL
     }
 

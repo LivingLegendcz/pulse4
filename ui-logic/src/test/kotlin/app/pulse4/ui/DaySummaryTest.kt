@@ -88,6 +88,8 @@ class DaySummaryTest {
         assertEquals(80.0, UsualValue.of(MetricType.WEIGHT, r, today))
         assertNull(UsualValue.of(MetricType.WEIGHT, r.drop(1), today))
         assertNull(UsualValue.of(MetricType.ECG_AFIB, r, today))
+        val week = (1..14).map { obs(MetricType.INTENSITY_MINUTES, it, 20.0 * it) }
+        assertNull(UsualValue.of(MetricType.INTENSITY_MINUTES, week, today), "součet od pondělí nejde srovnat s jiným dnem v týdnu")
     }
 
     @Test
@@ -97,11 +99,16 @@ class DaySummaryTest {
         assertEquals("12 min", MetricDelta.magnitude(MetricType.SLEEP_DURATION, 720.0, "h", f))
         assertEquals("12 ms", MetricDelta.magnitude(MetricType.HRV, -12.2, "ms", f))
         assertEquals("5", MetricDelta.magnitude(MetricType.BODY_BATTERY, 5.0, "/ 100", f))
+        assertEquals(f.number(1.2, 1) + " km", MetricDelta.magnitude(MetricType.DISTANCE, 1_234.0, f.distanceUnit(), f), "vzdálenost je uložená v metrech")
+        assertEquals("120 m", MetricDelta.magnitude(MetricType.ASCENT, 120.0, f.elevationUnit(), f))
         assertEquals("21\u00a0300", UsualValue.steps(21_342.0, f))
         assertEquals("900", UsualValue.steps(912.0, f))
         assertEquals("0,4 kg", MetricDelta.magnitude(MetricType.WEIGHT, 0.4, "kg", f))
         assertEquals("0,9 lb", MetricDelta.magnitude(MetricType.WEIGHT, 0.4, "kg", Fmt(units = UnitSystem.IMPERIAL)))
         assertNull(MetricDelta.magnitude(MetricType.HRV, 0.3, "ms", f))
+        val shown = listOf(f.km(10_184.0), f.elevation(255.0), "9", "160 min", f.weight(75.0), f.weight(31.4, 1), Fmt(units = UnitSystem.IMPERIAL).km(5_000.0))
+        assertEquals(listOf(2, 0, 0, 0, 2, 1, 2), shown.map { MetricDelta.rangeDecimals(it, 2.0) }, "rozsah má desetiny jako hodnota nad ním")
+        assertEquals(listOf(2, 0), listOf(1.4, 5.0).map { MetricDelta.rangeDecimals(f.sleep(28_080.0), it) })
         assertNull(MetricDelta.magnitude(MetricType.SLEEP_DURATION, 20.0, "h", f))
     }
 }

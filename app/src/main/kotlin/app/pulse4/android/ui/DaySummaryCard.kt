@@ -13,7 +13,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -33,6 +32,7 @@ import app.pulse4.android.R
 import app.pulse4.domain.MetricType
 import app.pulse4.ui.BusyYesterday
 import app.pulse4.ui.DaySummary
+import app.pulse4.ui.MetricComparisons
 import app.pulse4.ui.MetricDelta
 import app.pulse4.ui.UsualValue
 
@@ -213,12 +213,11 @@ private fun dayMetricValue(type: MetricType, value: Double): String = when (type
 @Composable
 internal fun usualComparison(type: MetricType, value: Double?, usual: Double?, isToday: Boolean, unit: String): String? = when {
     value == null || usual == null -> null
-    isToday && type in GROWING_TODAY -> stringResource(R.string.day_delta_daily, if (type == MetricType.STEPS) UsualValue.steps(usual, fmt) else fmt.number(usual, 0))
+    isToday && type in MetricComparisons.GROWING_TODAY -> stringResource(R.string.day_delta_daily, if (type == MetricType.STEPS) UsualValue.steps(usual, fmt) else formatMetricValue(type, usual))
     else -> when (val size = MetricDelta.magnitude(type, value - usual, unit, fmt)) {
         null -> stringResource(R.string.day_delta_same)
         else -> stringResource(if (value > usual) R.string.day_delta_more else R.string.day_delta_less, size)
     }
 }
 
-private val GROWING_TODAY = setOf(MetricType.STEPS, MetricType.STRESS)
 private const val BODY_BATTERY_MAX = 100.0

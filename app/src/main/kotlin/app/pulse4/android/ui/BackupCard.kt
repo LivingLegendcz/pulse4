@@ -26,7 +26,6 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -217,18 +216,18 @@ private fun BackupForm(
     Spacer(Modifier.height(8.dp))
     options()
     Spacer(Modifier.height(8.dp))
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    FitColumns(Modifier.fillMaxWidth(), spacing = 8.dp) {
         Button(
             enabled = app.pulse4.ui.BackupPassphraseRule.canSave(pass, passRepeat, BackupCodec.MIN_PASSPHRASE_CHARS),
             onClick = onSave,
-            modifier = Modifier.weight(1f),
-        ) { Text(stringResource(R.string.ui_ulozit_zalohu), maxLines = 1, softWrap = false) }
+            modifier = Modifier.fillMaxWidth(),
+        ) { Text(stringResource(R.string.ui_ulozit_zalohu)) }
         OutlinedButton(
             // Obnova musí jít i se starší zálohou s kratším heslem (dřívější minimum 8 znaků).
             enabled = pass.isNotEmpty(),
             onClick = onRestore,
-            modifier = Modifier.weight(1f),
-        ) { Text(stringResource(R.string.ui_obnovit_ze_souboru), maxLines = 1, softWrap = false) }
+            modifier = Modifier.fillMaxWidth(),
+        ) { Text(stringResource(R.string.ui_obnovit_ze_souboru)) }
     }
 }
 
@@ -251,12 +250,12 @@ private fun PreparedBackupActions(prepared: PreparedBackup, onChoose: () -> Unit
     val size = Formatter.formatShortFileSize(LocalContext.current, prepared.bytes)
     Text(stringResource(R.string.backup_prepared, size), style = MaterialTheme.typography.bodySmall, color = BackupBody)
     Spacer(Modifier.height(8.dp))
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Button(onClick = onChoose, modifier = Modifier.weight(1f)) {
-            Text(stringResource(R.string.backup_choose_location), maxLines = 1, softWrap = false)
+    FitColumns(Modifier.fillMaxWidth(), spacing = 8.dp) {
+        Button(onClick = onChoose, modifier = Modifier.fillMaxWidth()) {
+            Text(stringResource(R.string.backup_choose_location))
         }
-        OutlinedButton(onClick = onDiscard, modifier = Modifier.weight(1f)) {
-            Text(stringResource(R.string.backup_discard), maxLines = 1, softWrap = false)
+        OutlinedButton(onClick = onDiscard, modifier = Modifier.fillMaxWidth()) {
+            Text(stringResource(R.string.backup_discard))
         }
     }
 }

@@ -4,6 +4,7 @@ import app.pulse4.domain.runCatchingCancellable
 import app.pulse4.sharing.AgeState
 import app.pulse4.sharing.PrivacyZone
 import app.pulse4.sync.Wire
+import app.pulse4.ui.MapSourcePolicy
 import app.pulse4.ui.StoredMapChoice
 import app.pulse4.ui.SyncProvider
 import app.pulse4.ui.SyncSchedule
@@ -162,16 +163,21 @@ class Settings(private val dbProvider: () -> AppDatabase) {
     private val _unitSystemFlow = MutableStateFlow(UnitSystem.METRIC)
     val unitSystemFlow: StateFlow<UnitSystem> get() = _unitSystemFlow
 
-    private val _mapProviderFlow = MutableStateFlow(MapProvider.DEFAULT)
+    private val _mapProviderFlow = MutableStateFlow(MapProvider.OFFLINE_CANVAS)
+    /** Podklad, který se kreslí: volba uživatele, u dospělého bez volby výchozí OpenStreetMap. */
     val mapProviderFlow: StateFlow<MapProvider> get() = _mapProviderFlow
 
     private val _mapChoiceFlow = MutableStateFlow(StoredMapChoice.NOT_CHOSEN)
-    /** Uložená volba podkladu včetně toho, zda uživatel už volil; bez volby se nic nestahuje (offline plátno). */
+    /** Uložená volba podkladu včetně toho, zda uživatel už volil. */
     val mapChoiceFlow: StateFlow<StoredMapChoice> get() = _mapChoiceFlow
 
     private fun readMapChoice(): StoredMapChoice =
         runCatchingCancellable { MapProvider.fromStored(getRaw("mapProvider")) }.getOrDefault(StoredMapChoice.NOT_CHOSEN)
-            .also { _mapChoiceFlow.value = it; _mapProviderFlow.value = it.provider }
+            .also { _mapChoiceFlow.value = it; refreshMapProvider() }
+
+    private fun refreshMapProvider() {
+        _mapProviderFlow.value = MapSourcePolicy.effective(_mapChoiceFlow.value, _isMinorFlow.value)
+    }
 
     private val _networkModeFlow = MutableStateFlow(NetworkMode.AUTO)
     val networkModeFlow: StateFlow<NetworkMode> get() = _networkModeFlow
@@ -204,6 +210,7 @@ class Settings(private val dbProvider: () -> AppDatabase) {
         val state = ageProfileManager.state
         _ageStateFlow.value = state
         _isMinorFlow.value = state != AgeState.ADULT
+        refreshMapProvider()
     }
 
     private val _zoneIdFlow = MutableStateFlow(java.time.ZoneId.systemDefault().id)
@@ -217,7 +224,7 @@ class Settings(private val dbProvider: () -> AppDatabase) {
         }
 
     var mapProvider: MapProvider
-        get() = readMapChoice().provider
+        get() = readMapChoice().let { _mapProviderFlow.value }
         set(v) {
             put("mapProvider", v.storedName)
             readMapChoice()

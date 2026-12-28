@@ -34,6 +34,20 @@ enum class MetricType(val unit: String) {
     HRV_MORNING("ms"),
     STRESS("score"),
     STEPS("count"),
+    /** Celkový výdej od půlnoci (klidový i aktivní), jak ho počítají hodinky. */
+    CALORIES("kcal"),
+    /** Část [CALORIES] spálená pohybem. */
+    ACTIVE_CALORIES("kcal"),
+    /** Vzdálenost chůze a běhu od půlnoci. */
+    DISTANCE("m"),
+    /** Vystoupaná patra od půlnoci. */
+    FLOORS("count"),
+    /** Nastoupané výškové metry od půlnoci. */
+    ASCENT("m"),
+    /** Nadmořská výška podle výškoměru hodinek. */
+    ALTITUDE("m"),
+    /** Minuty intenzity od začátku týdne (pondělí). Hodnota dne je průběžný týdenní součet. */
+    INTENSITY_MINUTES("min"),
     RESPIRATION("brpm"),
     SPO2("%"),
     WEIGHT("kg"),

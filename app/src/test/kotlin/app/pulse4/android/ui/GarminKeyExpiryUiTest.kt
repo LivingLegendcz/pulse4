@@ -7,8 +7,7 @@ import kotlin.test.assertTrue
 
 /**
  * H2-11 po revizi: datum vypršení klíče Garmin zadává uživatel. Musí jít i smazat (jinak chybné datum drží
- * varování do příštího uložení klíče), patří ke klíči, u kterého bylo zadáno, a trasa na skrytou záložku
- * Nastavení nesmí spolknout systémové „zpět“.
+ * varování do příštího uložení klíče) a patří ke klíči, u kterého bylo zadáno.
  */
 class GarminKeyExpiryUiTest {
     private fun file(rel: String): File = listOf(File(rel), File("app/$rel")).first { it.isFile }
@@ -17,7 +16,7 @@ class GarminKeyExpiryUiTest {
 
     @Test
     fun aWronglyEnteredExpiryDateCanBeRemoved() {
-        val picker = source("SettingsHubScreen.kt").substringAfter("val pickKeyExpiry: () -> Unit = {").substringBefore("val savedGarminKey")
+        val picker = source("SettingsGarminUi.kt").substringAfter("val pickKeyExpiry: () -> Unit = {").substringBefore("val savedGarminKey")
         assertTrue("showGarminKeyExpiryPicker(" in picker)
         assertTrue("canClear = keyExpires != null" in picker, "the removal is offered only when a date is stored")
         val cleared = picker.substringAfter("onCleared = {", "")
@@ -33,7 +32,7 @@ class GarminKeyExpiryUiTest {
 
     @Test
     fun theDateIsDroppedWithTheKeyItWasEnteredFor() {
-        val lines = source("SettingsHubScreen.kt").lines()
+        val lines = source("SettingsGarminUi.kt").lines()
         val keyWrites = lines.withIndex().filter { (_, text) ->
             "sl.secrets.putString(SecretStore.GARMIN_API_KEY," in text || "sl.secrets.delete(SecretStore.GARMIN_API_KEY)" in text
         }
@@ -42,16 +41,5 @@ class GarminKeyExpiryUiTest {
             val next = lines.subList(i + 1, i + 3).joinToString("\n")
             assertTrue("sl.secrets.delete(SecretStore.GARMIN_API_KEY_EXPIRES)" in next, "line ${i + 1} keeps the date of the previous key: ${text.trim()}")
         }
-    }
-
-    @Test
-    fun backOnSettingsOpenedOnAHiddenTabLeavesTheScreen() {
-        val hub = source("SettingsHubScreen.kt")
-        assertTrue("val activeTab = app.pulse4.ui.SettingsTabs.shown(selectedTab, showExperimental)" in hub)
-        assertTrue("val homeTab = app.pulse4.ui.SettingsTabs.shown(initialTab, showExperimental)" in hub)
-        assertTrue(
-            "BackHandler(enabled = activeTab != homeTab) { selectedTab = homeTab }" in hub,
-            "back must compare with the tab that is really shown, or `settings/6` without experimental tools swallows it for good",
-        )
     }
 }

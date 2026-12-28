@@ -262,7 +262,7 @@ class BackupRoundTripTest {
         val secretLooking = listOf(
             "ageProfile.v2", "consent.grandfatheredGrantIds", "migration.lxmf_identity_v1", "hcToken", "ble.hr.address",
             "childRecipientIdentity", "acceptWeightFromParent", "gatewayHost", "connection.relayServers", "connection.mailboxes",
-            "connection.contactMailboxes", "mapStyleUrl", "withings.web.session",
+            "connection.contactMailboxes", "mapStyleUrl", "withings.web.session", "map.esri.key",
             // Stav a volby vázané na zařízení, které přibyly s dalšími opravami: věk, živé doručování, síť, mapa,
             // evidence sdílení a mazání, účet Garmin, kurzory a příznaky.
             "age.birthDate", "age.birthDateCorrections", "liveDelivery.enabled", "liveDelivery.legacyNotice", "networkMode",

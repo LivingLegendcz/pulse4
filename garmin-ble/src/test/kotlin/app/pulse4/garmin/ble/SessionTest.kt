@@ -56,6 +56,39 @@ class SessionTest {
         s.stop()
     }
 
+    private suspend fun kotlinx.coroutines.test.TestScope.notify(w: FakeGarminWatch, text: String, capabilities: HostCapabilities = HostCapabilities.NOTIFICATIONS): NotificationOutcome {
+        val s = GfdiSession(w, GfdiSessionConfig(clientId = 99, zone = zone, hostCapabilities = capabilities))
+        s.start(backgroundScope)
+        s.connect()
+        return NotificationSender(s, zone = zone).send(WatchNotification(0x1419, "app.pulse4", "Žluťoučký kůň", text, FitFixtures.night * 1000L), insist = capabilities == HostCapabilities.EVERYTHING).also { s.stop() }
+    }
+
+    @Test fun `notification is announced and its content goes out as the watch asked`() = runTest {
+        // Žádosti zachycené z fenixu 7 vedle Garmin Connect (2026-12-26), bez příkazu a id: náhled a celý text.
+        val preview = FakeGarminWatch(emptyList(), notificationQuery = "0005012b00022b0003530081000004".hexToBytes())
+        assertEquals(NotificationOutcome.FETCHED, notify(preview, "č".repeat(100)))
+        val r = LeReader(preview.notificationContent, 5)
+        val fields = buildMap { while (r.remaining > 0) put(r.u8(), r.bytes(r.u16()).decodeToString()) }
+        assertEquals(listOf(0, 5, 1, 2, 3, 129, 4), fields.keys.toList(), "délka zprávy jde poslední")
+        assertEquals("Žluťoučký kůň", fields[1])
+        assertEquals("č".repeat(41), fields[3], "83 bajtů se zkrátí na hranici znaku")
+        assertEquals("100", fields[4])
+        assertEquals(emptyList(), preview.violations)
+
+        val full = FakeGarminWatch(emptyList(), notificationQuery = "01960002960003bc027f14050104".hexToBytes())
+        assertEquals(NotificationOutcome.FETCHED, notify(full, "x".repeat(650)))
+        assertTrue(full.notificationContent.size > 650, "dlouhý text jde po částech")
+        assertEquals(emptyList(), full.violations)
+        assertEquals(NotificationOutcome.REFUSED, notify(FakeGarminWatch(emptyList()), "x", HostCapabilities.EVERYTHING))
+
+        // Fenix 7 vedle Garmin Connect (2026-12-27): odběr nechal vypnutý, ohlášení potvrdil a zahodil.
+        fun picky() = FakeGarminWatch(emptyList(), notificationQuery = "0005".hexToBytes(), notificationsNeedAllCapabilities = true)
+        val silent = picky()
+        assertEquals(NotificationOutcome.NOT_SUBSCRIBED, notify(silent, "x"))
+        assertTrue(silent.received.none { it.id == GfdiId.NOTIFICATION_UPDATE }, "bez odběru se nic neposílá")
+        assertEquals(NotificationOutcome.FETCHED, notify(picky(), "x", HostCapabilities.EVERYTHING))
+    }
+
     @Test fun `full sync downloads new files, parses health data and imports activity`() = runTest {
         val w = watch()
         val ledger = InMemorySyncLedger()
@@ -73,7 +106,7 @@ class SessionTest {
             assertTrue(t in types, "chybí $t")
         }
         assertEquals(48.0, sink.obs.single { it.type == MetricType.HRV }.value)
-        assertTrue(sink.obs.all { it.origin == "Forerunner 265 #3456789012" })
+        assertTrue(sink.obs.all { it.origin?.substringBefore('|') == "Forerunner 265 #3456789012" })
         // Hodinky dostaly SYNC_COMPLETE.
         assertTrue(w.received.any { it.id == GfdiId.SYSTEM_EVENT && it.payload[0].toInt() == SystemEvent.SYNC_COMPLETE.code })
         assertEquals(emptyList(), w.violations)
@@ -123,7 +156,7 @@ class SessionTest {
     @Test fun `gfdi held by garmin connect surfaces as channel busy with a note in the traffic log`() = runTest {
         val w = FakeGarminWatch(files = emptyList(), gfdiHeldByOtherClient = true)
         val log = StringWriter()
-        val s = GfdiSession(w, GfdiSessionConfig(clientId = 9, zone = zone, sendCloseAll = false), GfdiLogRecorder(log) { 0L })
+        val s = GfdiSession(w, GfdiSessionConfig(clientId = 9, zone = zone), GfdiLogRecorder(log) { 0L })
         s.start(backgroundScope)
         val e = assertFailsWith<GarminChannelBusyException> { s.connect() }
         assertEquals(MlService.GFDI.code, e.service)
@@ -195,32 +228,5 @@ class SessionTest {
         assertEquals(0, stats.badFrames)
         assertTrue(decoded.contains("MLR-ACK"), decoded.toString())
         assertTrue((stats.counts["AUTH_NEGOTIATION"] ?: 0) == 1)
-    }
-
-    @Test fun `coexistence mode skips CLOSE_ALL and HOST_DID_ENTER_FOREGROUND while syncing over MLR`() = runTest {
-        val w = FakeGarminWatch(
-            files = listOf(
-                FakeGarminWatch.SimFile(128, 32, 1, FitFixtures.night + 36000, FitFixtures.monitoring()),
-            ),
-            maxWriteSize = 20,
-            chunkSize = 180,
-            reliableTransport = true,
-            requireAuthNegotiation = true,
-        )
-        val cfg = GfdiSessionConfig(
-            clientId = 999,
-            zone = zone,
-            firstPairing = false,
-            sendCloseAll = false,
-            sendForegroundEvent = false,
-        )
-        val r = GarminDirectSync(w, cfg, InMemorySyncLedger(), MemorySink(), "acc").run()
-        assertEquals(1, r.files.downloaded)
-        assertTrue(!w.closedAll, "Koexistenční režim nesmí posílat CLOSE_ALL")
-        assertTrue(w.hostAckedAuthNegotiation)
-        assertTrue(
-            w.received.none { it.id == GfdiId.SYSTEM_EVENT && it.payload[0].toInt() == SystemEvent.HOST_DID_ENTER_FOREGROUND.code },
-            "Koexistenční režim nesmí posílat HOST_DID_ENTER_FOREGROUND",
-        )
     }
 }

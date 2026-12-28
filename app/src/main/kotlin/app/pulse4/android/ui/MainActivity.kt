@@ -21,6 +21,11 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -37,12 +42,11 @@ import androidx.compose.material.icons.outlined.Timer
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarDefaults
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
@@ -59,6 +63,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.navigation.NavController
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.NavHost
 import app.pulse4.android.ui.theme.MutedText
@@ -95,7 +100,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-private val navRequestFlow = MutableStateFlow<String?>(null)
+internal val navRequestFlow = MutableStateFlow<String?>(null)
 private val playUpdateDownloadedFlow = MutableStateFlow(false)
 
 class MainActivity : ComponentActivity() {
@@ -286,7 +291,7 @@ internal fun resolveRootContent(hasRecoveryIssue: Boolean, migrationsCompleted: 
 private val ALLOWED_STATIC_ROUTES = setOf(
     "today", "metrics", "activities", "training", "groups", "sharing_overview", "settings", "settings_sources", "morning_hrv",
     "guardian_requests",
-    // Oznámení o náhradě zástupce, konci dohledu a nových členech kruhů dětí vedou do Nastavení → Rodina. Jiné záložky
+    // Oznámení o náhradě zástupce, konci dohledu a nových členech kruhů dětí vedou do Nastavení → Rodina. Jiné stránky
     // Nastavení (Diagnostika) oznámení otevřít nesmí.
     app.pulse4.ui.FAMILY_ROUTE,
 )
@@ -299,6 +304,18 @@ private val ALLOWED_STATIC_ROUTES = setOf(
  */
 internal fun notificationRoute(entryClass: String?, route: String?): String? =
     route?.takeIf { entryClass == app.pulse4.android.notify.REQUEST_NOTIFICATION_ENTRY && isAllowedNavigationRoute(it) }
+
+/** Zavře stránku Nastavení otevřenou přímo z jiné obrazovky, aby se neuložila do zásobníku záložky pod ní. */
+private fun NavController.leaveDirectSettings() {
+    val route = currentDestination?.route.orEmpty()
+    if (route == "settings_sources" || route.startsWith("settings/")) popBackStack()
+}
+
+/** Otevře [route] nad současnou obrazovkou. Přímo otevřenou stránku Nastavení nahradí: jiná stránka je stejný cíl. */
+private fun NavController.openOver(route: String) {
+    leaveDirectSettings()
+    navigate(route) { launchSingleTop = true }
+}
 
 internal fun isAllowedNavigationRoute(route: String): Boolean {
     if (route in ALLOWED_STATIC_ROUTES) return true
@@ -446,7 +463,7 @@ private fun Root(sl: app.pulse4.android.di.ServiceLocator, onCompletePlayUpdate:
         val target = navReq
         if (!target.isNullOrBlank()) {
             navRequestFlow.value = null
-            nav.navigate(target) { launchSingleTop = true }
+            nav.openOver(target)
         }
     }
 
@@ -478,11 +495,14 @@ private fun Root(sl: app.pulse4.android.di.ServiceLocator, onCompletePlayUpdate:
                             )
                         )
                 )
-                NavigationBar(
-                    containerColor = Color(0xFF070C13),
-                    contentColor = MineralOnSurfaceDark,
-                    tonalElevation = 0.dp
+                // Vlastní řada místo NavigationBar: ta má mezi položkami mezery, kvůli kterým se šest popisků na malý displej nevejde.
+                androidx.compose.foundation.layout.BoxWithConstraints(
+                    Modifier.background(Color(0xFF070C13)).windowInsetsPadding(NavigationBarDefaults.windowInsets)
                 ) {
+                    val slot = maxWidth / main.size
+                    val labelStyle = MaterialTheme.typography.labelSmall
+                    val labelSize = sharedLabelSize(main.map { it.label }, labelStyle.copy(fontWeight = FontWeight.Bold), slot - 4.dp, max = 11.sp)
+                    Row(Modifier.fillMaxWidth().defaultMinSize(minHeight = 80.dp).selectableGroup()) {
                     val curRoute = entry?.destination?.route.orEmpty()
                     main.forEach { d ->
                         val isSelected = when (d.route) {
@@ -494,43 +514,45 @@ private fun Root(sl: app.pulse4.android.di.ServiceLocator, onCompletePlayUpdate:
                         NavigationBarItem(
                             selected = isSelected,
                             onClick = {
+                                nav.leaveDirectSettings()
                                 nav.navigate(d.route) {
                                     popUpTo(nav.graph.findStartDestination().id) {
                                         saveState = true
                                     }
                                     launchSingleTop = true
-                                    restoreState = true
+                                    // Pod Dnes se uloží i to, co z ní bylo otevřené; obnova by místo Dnes vrátila právě to.
+                                    restoreState = d.route != "today"
                                 }
                             },
                             icon = {
-                                Icon(
-                                    imageVector = d.icon,
-                                    contentDescription = d.label,
-                                    modifier = Modifier.size(20.dp)
-                                )
+                                // Zvýraznění od Material je široké 64 dp a na malém displeji by přesahovalo přes kraj.
+                                androidx.compose.foundation.layout.Box(
+                                    Modifier.size(minOf(64.dp, slot - 4.dp), 32.dp).clip(CircleShape)
+                                        .background(if (isSelected) SagePrimaryDark.copy(alpha = 0.16f) else Color.Transparent),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(d.icon, contentDescription = d.label, modifier = Modifier.size(20.dp))
+                                }
                             },
                             colors = NavigationBarItemDefaults.colors(
                                 selectedIconColor = SagePrimaryDark,
                                 selectedTextColor = Color.White,
                                 unselectedIconColor = MutedText,
                                 unselectedTextColor = MutedText,
-                                indicatorColor = SagePrimaryDark.copy(alpha = 0.16f)
+                                indicatorColor = Color.Transparent
                             ),
                             label = {
-                                // Popisek se při velkém systémovém písmu zmenší místo oříznutí (bod 40).
-                                val labelColor = androidx.compose.material3.LocalContentColor.current
-                                FitText(
+                                Text(
                                     d.label,
-                                    style = MaterialTheme.typography.labelSmall.copy(
-                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                    ),
-                                    color = labelColor,
-                                    minFontSize = 7.sp,
-                                    maxFontSize = 11.sp,
-                                    modifier = Modifier.padding(horizontal = 2.dp),
+                                    style = labelStyle,
+                                    fontSize = labelSize,
+                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                    maxLines = 1,
+                                    softWrap = false
                                 )
                             }
                         )
+                    }
                     }
                 }
             }
@@ -606,7 +628,7 @@ private fun Root(sl: app.pulse4.android.di.ServiceLocator, onCompletePlayUpdate:
                         }
                         TextButton(
                             onClick = {
-                                nav.navigate("settings/3") { launchSingleTop = true }
+                                nav.openOver(app.pulse4.ui.SettingsPage.CONNECTION.route)
                             }
                         ) {
                             Text(stringResource(R.string.relay_bar_pick), color = Color(0xFF38BDF8), fontWeight = FontWeight.Bold)
@@ -629,7 +651,7 @@ private fun Root(sl: app.pulse4.android.di.ServiceLocator, onCompletePlayUpdate:
             val onToday = entry?.destination?.route == "today"
             if (app.pulse4.ui.ConnectSourcePrompt.show(onToday, sourceBannerHidden, anySourceSynced, hasOwnData)) {
                 ConnectSourceBanner(
-                    onConnect = { nav.navigate(ROUTE_SETTINGS_SOURCES) { launchSingleTop = true } },
+                    onConnect = { nav.openOver(ROUTE_SETTINGS_SOURCES) },
                     onDismiss = {
                         sourceBannerHidden = true
                         sl.settings.put(KEY_SOURCE_BANNER_HIDDEN, "true")
@@ -727,14 +749,15 @@ private fun Root(sl: app.pulse4.android.di.ServiceLocator, onCompletePlayUpdate:
             composable("settings_sources") {
                 SettingsHubScreen(
                     sl = sl,
-                    initialTab = 2,
+                    initialPage = app.pulse4.ui.SettingsPage.GARMIN,
+                    garminDeviceFirst = true,
                     onOpenSharingOverview = { nav.navigate("sharing_overview") }
                 )
             }
-            composable("settings/{tab}") { backStack ->
+            composable("settings/{page}") { backStack ->
                 SettingsHubScreen(
                     sl = sl,
-                    initialTab = app.pulse4.ui.SettingsTabs.fromRoute(backStack.arguments?.getString("tab")),
+                    initialPage = app.pulse4.ui.SettingsPage.fromRoute(backStack.arguments?.getString("page")),
                     onOpenSharingOverview = { nav.navigate("sharing_overview") }
                 )
             }

@@ -54,6 +54,17 @@ Legenda stavu:
 | `timestamp_16` dopočet od předchozího záznamu monitoringu (před prvním od `monitoring_info`) | `FitHealthImporter` | FIT SDK, „Compressed timestamps“ | standard |
 | Den kroků podle místního času hodinek (`monitoring_info.local_timestamp` − `timestamp`) | `FitHealthImporter`, `GarminDirectMapper` | FIT SDK 21.221 (pole) | standard |
 | Kroky = `cycles` u chůze/běhu, kumulativní za den | `FitHealthImporter`, `GarminDirectMapper` | FIT profil (subpole `steps`); denní nulování = obecně známé | hypotéza |
+| Stavy registrace ML (3 = ALREADY_IN_USE); u spolehlivého kanálu má handle v odpovědi nastavený nejvyšší bit (0x86 = kanál 6) | `MlRegisterStatus`, `MlMgmt.RegisterResponse` | veřejný popis protokolu Gadgetbridge („Garmin Protocol“), jen fakta | stav 3 ověřen (fenix 7, 2026-12-26), zbytek hypotéza |
+| Stav registrace 3 nese místo kanálu číslo notifikační charakteristiky pro nový pokus (bajty `10 28` = 0x2810) | `MlMgmt.RegisterResponse.tryOn` | dokumentace projektu AngelFreak/Nimrag-Connect (jen fakta), záznam z fenixu 7 | v záznamu 2026-12-26 odmítnutí na 2811 a úspěch na 2810; automatický nový pokus na hodinkách neověřený |
+| Upozornění: 5033 ohlášení (`druh, příznaky, kategorie, počet, id u32, příznaky telefonu`), 5034 dotaz na obsah, 5035 obsah (`celkem u16, průběžné CRC u16, posun u16, data`), 5036 odběr; schopnost 6 (GNCS) | `NotificationSender`, `NotificationQuery` | veřejná implementace Gadgetbridge (jen fakta); tvar dotazů 5034 a 5036 z vlastního záznamu | dotazy ověřené záznamem (fenix 7, 2026-12-26), odesílání z pulse4 vedle Garmin Connect 2026-12-27 neprošlo (odběr zůstal vypnutý) |
+| Odpověď na protobuf 5043: `číslo žádosti u16, posun u32, přijato/zahozeno u8, důvod u8` (100 = neznámá žádost) | `ProtobufPacket.refusal` | veřejná implementace Gadgetbridge (jen fakta); tvar kladné odpovědi z vlastního záznamu | tvar ověřen záznamem (fenix 7), odmítnutí neověřené |
+| Android předá notifikaci všem aplikacím, které si ji v telefonu zapsaly, na jednom společném spojení | `SharedLinkListener`, `BleGattClient.listen` | zdrojový kód Androidu (AOSP, Bluetooth stack: `gatt_process_notification`, `BTA_GATTC_RegisterForNotifications`) | hypotéza pro Samsung |
+| Obsah souboru vlastním kanálem ML (služby 0x2018, 0x4018 … 0xE018, střídají se dokola), konec = zavření kanálu; 3 bajty hlavičky a obsah zabalený zlib | `SharedLinkListener`, `FitExtractor` | dokumentace projektu mskerwiderski/GarminHRM600 (MIT), popis Gadgetbridge; záznam z fenixu 7 (2026-12-26) | ověřeno záznamem |
+| Živé služby ML: tep 6 (`druh u8, tep u8, klidový tep u8`, spouští se bajtem 1), kroky 7 (`kroky u32, cíl u32`), Body Battery 20 (u8), dech 21 (u8) | `LiveValueReader` | veřejný popis protokolu, jen fakta | hypotéza |
+| Živé služby ML: kalorie 8 (`celkem u32, aktivní u32`), patra 9 (`nahoru u16, dolů u16, cíl u16`), minuty intenzity 10 (6 bajtů neznámých, `tento týden u32, cíl u32`) | `LiveValueReader` | názvy z veřejného popisu protokolu, rozložení z vlastního záznamu | ověřeno záznamem a porovnáním s Garmin Connect ve stejnou chvíli (fenix 7, 2026-12-26) |
+| Souhrn dne: zpráva FIT 24, pole 2 = `čas u32, druh u8, údaj u8, hodnota`; druh 3: 3 vzdálenost v cm, 4 celkové, 5 aktivní a 6 klidové kalorie, 7 nastoupané metry (float), 11 minuty intenzity tento týden; patro = 3,048 m | `WatchDaySummary` | vlastní rozbor záznamu, ve veřejném profilu FIT není | ověřeno porovnáním s Garmin Connect (fenix 7, 2026-12-26); jiné modely neověřené, proto kontrola součtu kalorií |
+| Shrnující záznamy `monitoring` (55) na začátku a na konci souboru, i přesně o půlnoci: pole 29 minuty dne, 2 vzdálenost, 19 aktivní kalorie na druh pohybu; pole 35 nastoupáno od půlnoci v mm; klidové kalorie = `monitoring_info.resting_metabolic_rate` × minuty / 1440 | `MonitoringTotals` | pole 2, 19, 29 a klidový výdej veřejný profil FIT; pole 35 a výpočet klidových kalorií ze záznamu z fenixu 7, shodné se souhrnem dne ze zprávy 24 a s Garmin Connect | ověřeno na fenixu 7 (2026-12-27) |
+| Nadmořská výška: zpráva FIT 279, pole 0 = (m + 500) × 5 | `FitHealthImporter` | veřejný seznam nepopsaných zpráv (projekt ThomasKuehne/FIT-test-files, jen fakta) a vlastní záznam | hodnota v záznamu odpovídá, měnící se výška neověřená |
 | btsnoop formát, HCI ACL, L2CAP, ATT opkódy | `tools/Capture.kt` | RFC 1761, Bluetooth Core Specification | standard |
 
 ## Deník ověření
@@ -62,7 +73,8 @@ Doplňovat po každém záznamu z hodinek:
 
 | Datum | Hodinky / FW | Záznam | Co se potvrdilo / změnilo |
 |---|---|---|---|
-| – | – | – | zatím žádný záznam |
+| 2026-12-26 | fenix 7 / neznámý FW | hlášení aplikace 0.2.18 (bez záznamu provozu) | registrace GFDI vedle Garmin Connect vrací stav 3 |
+| 2026-12-26 | fenix 7 / neznámý FW | hlášení aplikace, testovací verze 26 (záznam provozu zatím nerozebraný) | telefon Samsung předává notifikace i pulse4; celý soubor monitoringu složen a uložen vedle Garmin Connect |
 
 ## Co testy ověřují a co ne
 

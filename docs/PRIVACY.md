@@ -2,7 +2,7 @@
 
 *Czech version: [PRIVACY.cs.md](PRIVACY.cs.md)*
 
-*Status: draft for publication (the provider details in section 2 are still to be filled in). Last updated: 26 December 2026. Describes the app as of version 0.2.18.*
+*Status: draft for publication (the provider details in section 2 are still to be filled in). Last updated: 27 December 2026. Describes the app as of version 0.2.18.*
 
 Pulse4 is a privacy-first Android app that gathers your fitness and health data from Garmin, Withings and Health Connect in one place. It has **no server of its own, no user accounts, no advertising and no analytics of its own**. This policy explains what the app does with your data, in plain terms and without promising more than the code does.
 
@@ -11,7 +11,7 @@ Pulse4 is a privacy-first Android app that gathers your fitness and health data 
 ## 1. In short
 
 - Your health and fitness data is stored **only on your phone**, in an encrypted database. The developer cannot see it and has no copy of it. The one exception is a diagnostics package that you decide to send yourself (section 5.8).
-- The app talks directly from your phone to **Garmin** and **Withings** (with your own account) to download your data. It contacts **map tile servers** only if you choose an online map background; by default routes are drawn without a map and without any network request. These third parties see the technical data described in section 5.
+- The app talks directly from your phone to **Garmin** and **Withings** (with your own account) to download your data. When an adult opens an activity with a route, it downloads the map under it from **map tile servers** (OpenStreetMap by default); you can turn the map off. On a phone set up for a child no map is loaded by default. These third parties see the technical data described in section 5.
 - Sharing with family or friends ("circles") is **optional, off by default and peer to peer**. Messages are end-to-end encrypted. Only the contacts and data fields you choose receive anything.
 - The app contains **no advertising, analytics, crash-reporting or tracking components of its own** and never sells data. One Google component (the Play update check) sends technical data to Google (section 5.6). QR codes are read by the app itself, only on the phone.
 - For children, sharing and joining circles require **approval from a parent's device** (section 8).
@@ -36,7 +36,7 @@ All of the following is processed on your phone. Nothing in this table is sent t
 | Heart rate, resting heart rate, heart-rate variability (HRV), respiration, SpO2 | Garmin, Withings | **Resting heart rate: yes** (it is what the field "Heart rate: resting heart rate" sends), heart-rate series: yes, HRV: yes. Respiration and SpO2: no |
 | Morning HRV test (RMSSD, average heart rate, beat count, device name) | Your Bluetooth chest strap or watch in heart-rate broadcast mode | No |
 | Sleep (duration, stages, score, naps) | Garmin | Duration and score: yes. **Sleep stages and naps are not sent in this version**, even though the sharing screen lists a "Sleep: stages" field |
-| Body Battery, stress, steps | Garmin | Body Battery: yes. Stress and steps: no |
+| Body Battery, stress, steps, distance, calories, floors and metres climbed, altitude, intensity minutes | Garmin | Body Battery: yes. The others: no |
 | Activities: sport, time, distance, laps, charts and **GPS tracks** | Garmin (including original FIT files), FIT import | Yes, in several detail levels, optionally with a privacy zone that hides the area around a place such as your home |
 | Training plans and workouts | Created in the app | Yes, with a view, copy, propose or edit right |
 | Withings family profiles (names, birth dates) and your Withings e-mail address | Your Withings account | No (see below for the parent-to-child weight feature) |
@@ -124,19 +124,23 @@ When you and your contact both open "Hand over via Bluetooth", the phones find e
 
 ### 5.4 Map tile providers
 
-**By default the app draws routes on a plain canvas and contacts no map server.** Online maps are a choice: the first time an adult opens a route with GPS data, the app explains what a map server learns and lets you pick a source or stay without a map. On a phone set up for a child the offline canvas stays the default and no such offer is shown; a map source can only be chosen deliberately in settings.
+**For adults the map is on by default and comes from OpenStreetMap.** The first time, the app explains under the map what the map server learns and offers to turn the map off. You can pick another source or no map at any time above the route or in settings. On a phone set up for a child, and until the date of birth is entered, routes are drawn on a plain canvas, no map server is contacted and no such offer is shown; a map source can only be chosen deliberately in settings.
 
-If you choose an online map, the map library downloads map tiles over the internet. The tile server sees your **IP address**, the technical request data and **which tiles you request, which reveals the approximate area of your routes (often the area where you live)**. It does not receive your exact GPS track, which is drawn on the phone.
+While a map is on, the map library downloads map tiles over the internet when you open a route, and only for the area in view. Tiles already downloaded are kept on the phone and reused for as long as the provider allows. The request carries the name and version of the app and nothing else about you or the phone. The tile server sees your **IP address**, the technical request data and **which tiles you request, which reveals the approximate area of your routes (often the area where you live)**. It does not receive your exact GPS track, which is drawn on the phone.
 
 | Map source in the app | Tile server contacted |
 |---|---|
-| No map background (offline canvas, **the default**) | None. The route is drawn without any network request |
-| OpenStreetMap | OpenStreetMap tile servers (`tile.openstreetmap.org`) |
+| No map background (offline canvas, the default on a phone set up for a child) | None. The route is drawn without any network request |
+| OpenStreetMap (**the default for adults**) | OpenStreetMap tile servers (`tile.openstreetmap.org`) |
+| OpenFreeMap | OpenFreeMap (`tiles.openfreemap.org`). Only for routes whose area is not stored on the phone, and while you download an area to the phone |
 | OpenTopoMap | OpenTopoMap (`*.tile.opentopomap.org`) |
 | CyclOSM | CyclOSM (`*.tile-cyclosm.openstreetmap.fr`) |
+| Satellite (Esri, only with your own key) | Esri (`ibasemaps-api.arcgis.com`). Esri also receives your API key with every tile. The key is stored encrypted on the phone and is not part of backups |
 | Custom source | The server whose address you enter (a MapLibre style or a tile address). If the field is empty, the route is drawn without a map |
 
-The name of the map source and its copyright notice are shown inside every map. Each provider has its own privacy policy. Earlier versions offered Esri and CARTO backgrounds; they were removed, and a phone that had one of them selected returns to the offline canvas until you choose again.
+**Map stored on the phone.** With the OpenFreeMap background you can tap under the map to download the area around a route to the phone. The app always asks for a whole square of a fixed grid (about 50 × 50 km in central Europe), so during the download the server sees your IP address and this square, not where the route leads inside it. Routes that lie entirely in stored areas are then drawn only from files on the phone and no map server is contacted. Stored maps are not part of backups, can be deleted in settings and are deleted together with all your data.
+
+The name of the map source and its copyright notice are shown inside every map. Each provider has its own privacy policy. Earlier versions offered Esri and CARTO backgrounds without a key; they were removed, and a phone that had one of them selected uses the default until you choose again.
 
 ### 5.5 Reticulum / LXMF peer-to-peer network
 
@@ -176,7 +180,7 @@ The app is distributed through Google Play. Google processes information about t
 
 The diagnostics screen (used mainly for the experimental direct Garmin watch connection) can build a ZIP package for the developer. **Nothing is sent automatically.** The package is created only when you ask for it, and it leaves the phone only when you share or save it yourself, after a consent dialog that lists its contents.
 
-- **What it can contain** (you choose the parts): device and app information (phone model, Android version, app version), the decrypted record of Bluetooth communication with your watch, a list of files received from the watch, the app log if you had turned it on, and, **only if you tick it, original FIT files from your watch (up to 60)**. FIT files and the Bluetooth record contain health data (heart rate, sleep, HRV, stress) and activities **including GPS tracks**, which can reveal where you live. The package also contains a short note recording your consent.
+- **What it can contain** (you choose the parts): device and app information (phone model, Android version, app version), a record of Bluetooth communication with your watch without the content of the messages (only their kind, time and size, and live values: heart rate, steps, Body Battery, respiration, calories, floors and intensity minutes), a list of files received from the watch, the app log if you had turned it on, and, **only if you tick it, original FIT files from your watch (up to 60)**. FIT files contain health data (heart rate, sleep, HRV, stress) and activities **including GPS tracks**, which can reveal where you live. The app removes the serial number of your watch from the package. The package also contains a short note recording your consent.
 - **Who receives it.** Whoever you send it to. If you send it to the provider (contact in section 2), the provider becomes the controller of the personal data in it.
 - **Purpose and legal basis.** Finding and fixing faults in the app. The legal basis is your **explicit consent** (GDPR Article 6(1)(a) and, for health data, Article 9(2)(a)), given in the consent dialog. Sending diagnostics is voluntary and the app works without it.
 - **Retention.** The provider deletes a received package once the fault is resolved, and **no later than 30 days after receiving it**. It is not passed on to anyone else and is not used for any other purpose.
@@ -248,7 +252,7 @@ The app can export an **encrypted backup file** that you create and save yoursel
 
 - It contains: your measurements (observations), your activities, GPS tracks and training plans.
 - **Optionally your identity.** When you include your identity ("move to a new phone" or "backup in case of loss"), it also contains your private Reticulum identity key, your contacts, sharing grants, circles, family links, guardian approvals, the age declaration, data that other people shared with you, the record of what was sent and received, and messages not delivered yet. The new phone then continues as you: contacts, circles and family links keep working without new pairing.
-- **Two phones must never use one identity.** When moving, this phone stops using the identity before the file is written: it sends and receives nothing until you take the identity back. A backup in case of loss keeps this phone running, and restoring it asks you to confirm that the old phone is gone. An identity can be taken over only on a phone where nothing is set up yet (no contacts, sharing, circles or family links).
+- **Two phones must never use one identity.** When moving, this phone stops using the identity before the file is written: it sends and receives nothing until you take the identity back. A backup in case of loss keeps this phone running, and restoring it asks you to confirm that the old phone is gone. Such a backup still holds sharing you ended after it was written, so after the restore the app sends your data to nobody until you have seen whom the backup shares with and confirmed it (Settings, your identity). An identity can be taken over only on a phone where nothing is set up yet (no contacts, sharing, circles or family links).
 - It does **not** contain: Garmin or Withings tokens, passwords, the date of birth, or the keys the network uses to protect single messages (ratchets). Without the identity it also does not contain your Reticulum private identity, contacts, sharing grants, family links, guardian approvals or the age declaration.
 - It is encrypted (AES-256-GCM) with a key derived from a passphrase you choose (at least 12 characters) using PBKDF2. If you lose the passphrase, the file cannot be opened. The provider cannot help recover it.
 - **Restoring.** After you pick a file and enter its passphrase, the app first shows what the file holds and what a restore would add; nothing is written until you confirm. A restore only adds what is missing: it does not overwrite or delete records on the phone. The one exception is shown in the preview: measurements that the backup lists as "not mine" are hidden on this phone too.
@@ -258,7 +262,7 @@ The app can export an **encrypted backup file** that you create and save yoursel
 
 ## 10. Logging
 
-- **Release builds** (the version from Google Play) keep logging to a minimum: informational and debug messages are suppressed, warning and error messages are cleaned of e-mail addresses, tokens, cookies, session identifiers, passwords and host names with ports, shortened, and stripped of stack traces. Logs stay on the phone in Android's system log and are not sent anywhere by the app. The separate in-app log, which is off unless you turn it on, leaves the phone only as part of a diagnostics package you send yourself (section 5.8).
+- **Release builds** (the version from Google Play) keep logging to a minimum: informational and debug messages do not go to Android's system log, warning and error messages are cleaned of e-mail addresses, tokens, cookies, session identifiers, passwords and host names with ports, shortened, and stripped of stack traces. Logs stay on the phone in Android's system log and are not sent anywhere by the app. The separate in-app log is off unless you turn it on. While it is on it also records informational messages: the progress of imports and of deliveries to your contacts with times and message kinds, with contact addresses shortened to their first characters. It leaves the phone only as part of a diagnostics package you send yourself (section 5.8).
 - **Debug builds** (developer builds that are not distributed through Google Play) log more verbosely without this cleaning and include a developer command receiver. Do not use debug builds with real data on a phone you share with others.
 - The Withings login diagnostic screen shows a redacted record of recent sign-in attempts (up to 30 entries). It is stored locally and is copied out only if you press the copy button.
 - Your pairing code and the Withings diagnostic record are copied to the clipboard marked as sensitive, and the app removes them from the clipboard again after about two minutes. It recognises them by its own mark on the clipboard entry and does not read the clipboard content for this. While the app is in the background Android does not let it look at the clipboard, so it then clears the clipboard without checking; something else you copied during those two minutes can disappear with it.
@@ -299,7 +303,7 @@ If you write to the contact in section 2, the provider will tell you what it can
 
 | Permission | Why |
 |---|---|
-| Internet, network state | Download from Garmin and Withings, map tiles (only if you choose an online map), Reticulum gateways |
+| Internet, network state | Download from Garmin and Withings, map tiles (unless the map is turned off), Reticulum gateways |
 | Wi-Fi state, multicast, local network | Find and reach other Pulse4 phones on the same Wi-Fi |
 | Health Connect read: weight, body fat, background read | Optional import of weight and body fat |
 | Nearby devices (Bluetooth connect, scan and advertise; on Android 11 and older the legacy Bluetooth permission) | Optional morning HRV test with a Bluetooth chest strap or watch, optional experimental direct Garmin BLE sync, and handing data over between phones via Bluetooth. Scanning is used only while the handover screen or the heart-rate device list is open, advertising only on the handover screen, never to determine location |

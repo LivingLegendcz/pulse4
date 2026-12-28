@@ -51,7 +51,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -269,7 +268,8 @@ fun SharingOverviewScreen(
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.Medium,
                                     color = if (selected) Color.White else Color(0xFF94A3B8),
-                                    maxLines = 1,
+                                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                                    maxLines = 2,
                                     overflow = TextOverflow.Ellipsis
                                 )
                             }
@@ -306,7 +306,7 @@ fun SharingOverviewScreen(
                 textContentColor = Color(0xFFCBD5E1),
                 title = { Text(stringResource(R.string.ui_odvolat_opravneni), fontWeight = FontWeight.ExtraBold) },
                 text = {
-                    Text(
+                    DialogText(
                         "Sdílení pro $recNames bude okamžitě zastaveno a data se u příjemce smažou, pokud je nedostává i přes jiné sdílení. Již doručené kopie v cizích zařízeních nelze technicky vynutit zpět.",
                         style = MaterialTheme.typography.bodySmall
                     )
@@ -490,15 +490,12 @@ private fun OutgoingGrantsTab(
 
                 Spacer(Modifier.height(10.dp))
 
-                Row(
-                    Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
+                FitColumns(Modifier.fillMaxWidth(), spacing = 8.dp) {
                     OutlinedButton(
                         onClick = { onEdit(grant) },
                         shape = RoundedCornerShape(12.dp),
                         border = BorderStroke(1.dp, Color(0xFF38BDF8).copy(alpha = 0.5f)),
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier.fillMaxWidth()
                     ) {
                         Icon(Icons.Outlined.Edit, contentDescription = null, tint = Color(0xFF38BDF8), modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))
@@ -508,7 +505,7 @@ private fun OutgoingGrantsTab(
                         onClick = { onRevoke(grant) },
                         shape = RoundedCornerShape(12.dp),
                         border = BorderStroke(1.dp, Color(0xFFF43F5E).copy(alpha = 0.5f)),
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier.fillMaxWidth()
                     ) {
                         Icon(Icons.Outlined.DeleteOutline, contentDescription = null, tint = Color(0xFFF43F5E), modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))
@@ -712,7 +709,7 @@ private fun PendingRequestsTab(
                 onDismissRequest = { confirmMinor.value = false },
                 title = { Text("Stát se nezletilým pod dohledem?") },
                 text = {
-                    Text(
+                    DialogText(
                         stringResource(R.string.consent_become_minor_text, senderName)
                     )
                 },
@@ -939,7 +936,7 @@ private fun PendingRequestsTab(
                 }
             },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
                         "Tento účet má profil nezletilého. Rozšíření sdílení v kruhu '${grp.name}' pro nové členy vyžaduje schválení zákonného zástupce na jeho zařízení. Žádost se odešle a sdílení se rozšíří až po schválení.",
                         style = MaterialTheme.typography.bodySmall
@@ -1001,7 +998,7 @@ private fun RevocationPlanDialog(
             }
         },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(stringResource(R.string.ui_budouci_synchronizace_i_neodeslane_zpravy_ve),
                     style = MaterialTheme.typography.bodySmall,
                     color = Color.White

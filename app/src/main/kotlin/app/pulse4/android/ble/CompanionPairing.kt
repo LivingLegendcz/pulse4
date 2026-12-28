@@ -6,6 +6,7 @@ import android.bluetooth.le.ScanFilter
 import android.bluetooth.le.ScanResult
 import android.companion.AssociationInfo
 import android.companion.AssociationRequest
+import android.companion.BluetoothDeviceFilter
 import android.companion.BluetoothLeDeviceFilter
 import android.companion.CompanionDeviceManager
 import android.content.Context
@@ -17,6 +18,7 @@ import android.os.Handler
 import android.os.Looper
 import android.os.ParcelUuid
 import androidx.core.content.ContextCompat
+import app.pulse4.domain.PLog
 import app.pulse4.domain.runCatchingCancellable
 import java.util.UUID
 
@@ -42,6 +44,30 @@ object CompanionPairing {
             if (serviceUuid != null) setScanFilter(ScanFilter.Builder().setServiceUuid(ParcelUuid(serviceUuid)).build())
         }.build()
         return AssociationRequest.Builder().addDeviceFilter(filter).setSingleDevice(single).build()
+    }
+
+    /** Přidružení už spárovaných hodinek: Android se zeptá jen na souhlas, nic nehledá a párování nemění. */
+    fun requestBonded(address: String): AssociationRequest =
+        AssociationRequest.Builder().addDeviceFilter(BluetoothDeviceFilter.Builder().setAddress(address).build()).setSingleDevice(true).build()
+
+    /** Umí telefon budit aplikaci podle přítomnosti přidruženého zařízení? (Android 12 a novější) */
+    fun canObservePresence(ctx: Context): Boolean = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && isSupported(ctx)
+
+    /**
+     * Zapne nebo vypne buzení aplikace podle přítomnosti zařízení ([android.companion.CompanionDeviceService]).
+     * @return povedlo se? `false` i tehdy, když přidružení chybí (uživatel ho mohl zrušit v nastavení telefonu).
+     */
+    @Suppress("DEPRECATION") // varianta s adresou funguje od Androidu 12 do nejnovějšího; nová je až od Androidu 16
+    fun observePresence(ctx: Context, address: String?, on: Boolean): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || address == null) return false
+        val cdm = ctx.getSystemService(CompanionDeviceManager::class.java) ?: return false
+        return runCatchingCancellable {
+            val known = cdm.associations.any { it.equals(address, ignoreCase = true) }
+            if (known) {
+                if (on) cdm.startObservingDevicePresence(address) else cdm.stopObservingDevicePresence(address)
+            }
+            known
+        }.onFailure { PLog.w("CompanionPairing", it) { "presence observing (on=$on) failed" } }.getOrDefault(false)
     }
 
     /** Spustí výběr; [onChooser] a [onError] se vždy volají na hlavním vlákně (UI). */

@@ -88,6 +88,25 @@ class OutboxPermanentFailureTest {
     }
 
     @Test
+    fun `requeue does not bring back a version that a later removal or newer version replaced`() {
+        for (newerKind in listOf(Kinds.PROJECTION_REMOVE, Kinds.PROJECTION_UPSERT)) {
+            val store = InMemoryOutboxStore()
+            val ob = OutboxManager(store)
+            val v1 = josef.build("bob", Kinds.PROJECTION_UPSERT, "activity", "a", 1, "{}", 0)
+            ob.enqueue(item(v1))
+            ob.onTransportResult(v1.envelope.eventId, TransportResult.fromBridge("FAILED", "TOO_LARGE: 40 KB > 32 KB"), 1_000L)
+            val v2 = josef.build("bob", newerKind, "activity", "a", 2, "{}", 0)
+            ob.enqueue(item(v2, at = 2_000L))
+            ob.onTransportResult(v2.envelope.eventId, TransportResult.Handed, 2_000L)
+            assertTrue(ob.onAck("bob", Ack(v2.envelope.eventId, Ack.Status.ACCEPTED, null)))
+
+            assertEquals(0, ob.requeuePermanentFailures(3_000L), newerKind)
+            assertEquals(DeliveryState.SUPERSEDED, store.find(v1.envelope.eventId)!!.state, newerKind)
+            assertTrue(ob.due(3_000L).isEmpty(), newerKind)
+        }
+    }
+
+    @Test
     fun `A5-9 cancelForRecipient cancels all open items for removed contact only`() {
         val store = InMemoryOutboxStore()
         val ob = OutboxManager(store)

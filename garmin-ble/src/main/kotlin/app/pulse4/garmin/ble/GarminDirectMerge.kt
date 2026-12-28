@@ -4,12 +4,13 @@ import app.pulse4.domain.MetricObservation
 import app.pulse4.domain.MetricType
 import app.pulse4.domain.Quality
 import app.pulse4.domain.TimeRules
+import app.pulse4.domain.WatchWindows
 import java.time.LocalDate
 
 /**
  * Slučování měření z hodinek s tím, co už je uložené. Hodinky dělí den do více souborů, tentýž soubor se čte znovu,
  * když povyroste, a stejné soubory přijdou přes Bluetooth i přes USB. „Novější přepíše starší“ proto nestačí:
- * - kroky: vyšší denní stav vyhrává (čítače jsou kumulativní),
+ * - kroky, kalorie, patra a minuty intenzity: vyšší denní stav vyhrává (čítače jsou kumulativní),
  * - 15minutová okna: části okna ze dvou souborů se zváží podle pokrytého času; soubor, který celé uložené pokrytí
  *   obsahuje (opakované čtení povyrostlého souboru), ho nahradí, aby se nic nezapočítalo dvakrát,
  * - klidový tep a HRV: hodnota hodinek (OK) má přednost před odhadem,
@@ -60,14 +61,13 @@ private object RowRules {
         MetricType.SLEEP_DURATION, MetricType.SLEEP_DEEP, MetricType.SLEEP_LIGHT, MetricType.SLEEP_REM,
         MetricType.SLEEP_AWAKE, MetricType.SLEEP_AWAKE_COUNT, MetricType.SLEEP_SCORE,
     )
-    private val BUCKET_TYPES = setOf(
-        MetricType.HEART_RATE, MetricType.STRESS, MetricType.BODY_BATTERY, MetricType.RESPIRATION, MetricType.SPO2,
-    )
+
+    private val COUNTERS = WatchWindows.RUNNING_TOTALS + MetricType.STEPS
 
     fun merge(existing: MetricObservation?, incoming: MetricObservation): MetricObservation = when {
         existing == null || existing.deleted || incoming.deleted -> incoming
-        incoming.type == MetricType.STEPS -> steps(existing, incoming)
-        incoming.type in BUCKET_TYPES -> bucket(existing, incoming)
+        incoming.type in COUNTERS -> runningTotal(existing, incoming)
+        incoming.type in WatchWindows.TYPES -> bucket(existing, incoming)
         incoming.type == MetricType.SLEEP_NAP -> nap(existing, incoming)
         incoming.type == MetricType.RESTING_HEART_RATE -> if (restingHeartRateWins(existing, incoming)) incoming else existing
         incoming.type == MetricType.HRV -> if (hrvWins(existing, incoming)) incoming else existing
@@ -78,8 +78,8 @@ private object RowRules {
     /** Místní den, ve kterém řádek skončil. */
     fun endDate(row: MetricObservation): String = TimeRules.localDate(row.endUtcMs ?: row.startUtcMs, row.zoneId).toString()
 
-    /** Kumulativní kroky: starší (dílčí) soubor nesmí přepsat vyšší denní stav z novějšího souboru. */
-    private fun steps(existing: MetricObservation, incoming: MetricObservation): MetricObservation =
+    /** Kumulativní čítače: starší (dílčí) soubor nesmí přepsat vyšší denní stav z novějšího souboru. */
+    private fun runningTotal(existing: MetricObservation, incoming: MetricObservation): MetricObservation =
         if (existing.value > incoming.value) existing.copy(endUtcMs = maxOf(existing.span().end, incoming.span().end)) else incoming
 
     /**
@@ -96,6 +96,8 @@ private object RowRules {
                 startUtcMs = minOf(stored.start, fresh.start),
                 endUtcMs = maxOf(stored.end, fresh.end),
                 value = (existing.value * stored.length + incoming.value * fresh.length) / (stored.length + fresh.length),
+                // Poslední vzorek okna nese ta část, která končí později.
+                origin = if (stored.end > fresh.end) existing.origin else incoming.origin,
             )
         }
     }

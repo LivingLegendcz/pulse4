@@ -88,7 +88,7 @@ class DatesAndUnitsAppTest {
         val chip = source("MetricStatusChip.kt")
         assertFalse("LocalDate.now(" in chip)
         assertTrue("produceState<PersonalBand.Band?>(null, type, refreshKey, today)" in chip, "the band is recomputed after midnight")
-        val settings = source("SettingsHubScreen.kt")
+        val settings = source("SettingsSharingUi.kt")
         assertFalse("remember(sl.settings.zoneId) { LocalDate.now(" in settings, "a remembered \"today\" stays yesterday after midnight")
         assertTrue("val today by rememberToday(sl)" in settings)
     }

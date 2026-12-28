@@ -1,0 +1,275 @@
+package app.pulse4.android.di
+
+import android.bluetooth.BluetoothManager
+import android.content.Context
+import android.os.SystemClock
+import app.pulse4.android.ble.BleException
+import app.pulse4.android.ble.BleGattClient
+import app.pulse4.android.ble.bluetoothOn
+import app.pulse4.android.work.BoundedWakeLock
+import app.pulse4.domain.PLog
+import app.pulse4.domain.runCatchingCancellable
+import app.pulse4.garmin.ble.FitFileTypes
+import app.pulse4.garmin.ble.GarminGatt
+import app.pulse4.garmin.ble.GarminWatchFiles
+import app.pulse4.garmin.ble.HeardFiles
+import app.pulse4.garmin.ble.LinkKeeper
+import app.pulse4.garmin.ble.MlrHeader
+import app.pulse4.garmin.ble.RadioOffException
+import app.pulse4.garmin.ble.SharedLinkListener
+import app.pulse4.garmin.ble.TrafficRecorder
+import java.time.ZoneId
+import java.util.UUID
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+
+/** Co čtení vedle Garmin Connect právě dělá. */
+enum class WatchListenPhase { OFF, RADIO_OFF, WAITING, NO_WATCH_DATA, CONNECTED }
+
+/** Zařízení se spojí, ale službu hodinek Garmin nemá. */
+private class NoWatchDataException : RuntimeException("Hodinky nenabízejí službu, kterou pulse4 umí číst")
+
+/** Co už pulse4 vedle Garmin Connect zachytil (přežije restart aplikace). */
+data class WatchListenStatus(
+    val enabled: Boolean,
+    /** Kdy naposledy telefon předal pulse4 zprávu hodinek pro Garmin Connect; `null` = ještě nikdy. */
+    val lastHeardMs: Long?,
+    val lastFileMs: Long?,
+    val files: Int,
+    val incomplete: Int,
+)
+
+/**
+ * Čtení vedle Garmin Connect: pulse4 se připojí ke spojení, které telefon s hodinkami už má, a poslouchá, co
+ * hodinky posílají. Hodinkám nic nezapisuje. Skládání souborů je v [SharedLinkListener], tady je Android lepidlo:
+ * připojení, opakování po odpojení a uložení stejnou cestou jako soubory z USB.
+ *
+ * Hostitelem je `BleSessionService` (viz `BleSessions.startListening`).
+ */
+class GarminWatchListener(private val context: Context, private val sl: ServiceLocator, private val garmin: GarminDirectService) {
+    private val _phase = MutableStateFlow(WatchListenPhase.OFF)
+    val phase: StateFlow<WatchListenPhase> get() = _phase
+
+    /** Roste s každou změnou [status]; karta podle něj obnoví údaje. */
+    private val _changes = MutableStateFlow(0)
+    val changes: StateFlow<Int> get() = _changes
+
+    private val wakeLock = BoundedWakeLock("pulse4:garmin-listen")
+    private val liveWakeLock = BoundedWakeLock("pulse4:garmin-live")
+
+    /** Kdy (elapsedRealtime) hodinky naposledy něco poslaly pro Garmin Connect. */
+    @Volatile private var lastHeardElapsed = 0L
+
+    /** Páry charakteristik, na kterých hodinky mluví s jinou aplikací (vlastní kanály si pulse4 otevře jinde). */
+    @Volatile var busySources: Set<UUID> = emptySet()
+        private set
+
+    fun status() = WatchListenStatus(
+        enabled = garmin.listening,
+        lastHeardMs = long(K_HEARD),
+        lastFileMs = long(K_FILE),
+        files = long(K_FILES)?.toInt() ?: 0,
+        incomplete = long(K_INCOMPLETE)?.toInt() ?: 0,
+    )
+
+    fun clearStatus() = listOf(K_HEARD, K_FILE, K_FILES, K_INCOMPLETE).forEach { sl.settings.put(it, "") }
+
+    private fun long(key: String): Long? = sl.settings.getRaw(key)?.toLongOrNull()
+
+    private fun add(key: String, count: Int) {
+        if (count > 0) sl.settings.put(key, ((long(key) ?: 0L) + count).toString())
+    }
+
+    /** Běží, dokud je čtení vedle Garmin Connect zapnuté; hodinky mimo dosah a vypnutý Bluetooth jen čekají. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    suspend fun run() = withContext(Dispatchers.IO.limitedParallelism(1)) {
+        try {
+            _phase.value = WatchListenPhase.WAITING
+            // Vedle čtení: přepočet starších souborů nesmí zdržet spojení, první soubor by začal bez pulse4.
+            launch(Dispatchers.IO) { runCatchingCancellable { garmin.rebuildDayCountersOnce() }.onFailure { PLog.w(TAG, it) { "day counters not rebuilt" } } }
+            val radio = launch {
+                bluetoothOn(context).collect { on ->
+                    if (!on) _phase.value = WatchListenPhase.RADIO_OFF else _phase.compareAndSet(WatchListenPhase.RADIO_OFF, WatchListenPhase.WAITING)
+                }
+            }
+            LinkKeeper(bluetoothOn(context), { wakeLock.hold(context, it) }, SystemClock::elapsedRealtime).keep(
+                wanted = { garmin.listening && allowed() },
+                onEnd = { error ->
+                    _phase.value = when (error) {
+                        is RadioOffException -> WatchListenPhase.RADIO_OFF
+                        is NoWatchDataException -> WatchListenPhase.NO_WATCH_DATA
+                        else -> WatchListenPhase.WAITING
+                    }
+                    PLog.i(TAG) { "watch link ended: ${error?.message ?: "closed"}" }
+                },
+                attempt = ::listenOnce,
+            )
+            radio.cancel()
+        } finally {
+            _phase.value = WatchListenPhase.OFF
+            wakeLock.release()
+        }
+    }
+
+    /** Čeká aplikace na souhlas zákonného zástupce? Pak se nic neukládá. */
+    private fun allowed(): Boolean = !runCatchingCancellable { sl.shareService.isAppGatedForGuardian() }.getOrDefault(true)
+
+    private suspend fun listenOnce(linked: () -> Unit) = coroutineScope {
+        val address = garmin.address ?: throw BleException("Hodinky nejsou vybrané")
+        val adapter = context.getSystemService(BluetoothManager::class.java)?.adapter?.takeIf { it.isEnabled } ?: throw BleException("Bluetooth je vypnutý")
+        val recorder = garmin.trafficLog()
+        val client = BleGattClient(context, adapter.getRemoteDevice(address))
+        val listener = SharedLinkListener { recorder.note(it) }
+        val files = HeardFiles()
+        val synced = Channel<Unit>(Channel.CONFLATED)
+        val saving = launch {
+            files.forEach { bytes ->
+                store(bytes)
+                synced.trySend(Unit)
+            }
+        }
+        val live = launch { for (sync in synced) readLiveAfterSync() }
+        var savedMessages = 0L
+        var savedIncomplete = 0
+        fun checkpoint() {
+            if (listener.messagesHeard == savedMessages && listener.filesIncomplete == savedIncomplete) return
+            savedMessages = listener.messagesHeard
+            add(K_INCOMPLETE, listener.filesIncomplete - savedIncomplete)
+            savedIncomplete = listener.filesIncomplete
+            sl.settings.put(K_HEARD, System.currentTimeMillis().toString())
+            garmin.saveTrafficLog(recorder)
+            _changes.value++
+        }
+        // Krok neběží, když telefon spí, a sám ho nebudí: čtení se pak jen opozdí do nejbližšího probuzení.
+        val checkpoints = launch {
+            while (true) {
+                delay(CHECKPOINT_MS)
+                checkpoint()
+                if (_phase.value == WatchListenPhase.CONNECTED && liveReadDue(System.currentTimeMillis(), garmin.lastAttemptMs, LIVE_EVERY_MS)) synced.trySend(Unit)
+            }
+        }
+        try {
+            client.connect(CONNECT_WAIT_MS, requireBond = true, whenAvailable = true, onLinked = linked)
+            client.discoverServices()
+            client.requireBonded()
+            val sources = GarminGatt.V2_PAIRS.map { it.first }.filter { client.listen(GarminGatt.SERVICE_V2, it) }
+            if (sources.isEmpty()) throw NoWatchDataException()
+            recorder.note("Čtení vedle Garmin Connect: ${sources.size} zdrojů, nic se nezapisuje")
+            PLog.i(TAG) { "watch link open, listening on ${sources.size} characteristics" }
+            _phase.value = WatchListenPhase.CONNECTED
+            hear(client, listener, recorder, files)
+        } finally {
+            client.close()
+            listener.onDisconnected().forEach { queue(files, it) }
+            files.close()
+            checkpoints.cancel()
+            live.cancel()
+            checkpoint()
+            busySources = emptySet()
+            // Celé zachycené soubory se uloží i při odpojení nebo vypnutí: ukládání doběhne a zbytek fronty se vybere tady.
+            withContext(NonCancellable) {
+                saving.join()
+                files.forEach(::store)
+            }
+        }
+    }
+
+    private suspend fun hear(client: BleGattClient, listener: SharedLinkListener, recorder: TrafficRecorder, files: HeardFiles) {
+        var source: UUID? = null
+        var awakeUntil = 0L
+        for ((uuid, packet) in client.notifications) {
+            if (uuid != source) recorder.note("zdroj %04x".format(shortId(uuid)))
+            source = uuid
+            val before = listener.messagesHeard
+            val heard = listener.onPacket(shortId(uuid), packet)
+            recorder.rx(if (listener.recordable(shortId(uuid), packet)) packet else packet.copyOf(MlrHeader.HEADER_SIZE))
+            heard.forEach { queue(files, it) }
+            if (listener.messagesHeard == before) continue
+            if (uuid !in busySources) busySources = busySources + uuid
+            // Přenos běží: nenechat telefon usnout uprostřed souboru.
+            val now = SystemClock.elapsedRealtime()
+            lastHeardElapsed = now
+            if (now > awakeUntil - WAKE_MS / 2) {
+                wakeLock.hold(context, WAKE_MS)
+                awakeUntil = now + WAKE_MS
+            }
+        }
+    }
+
+    private fun queue(files: HeardFiles, file: ByteArray) {
+        if (files.offer(file)) return
+        PLog.w(TAG) { "heard file ${file.size} B dropped, too many are waiting" }
+        add(K_INCOMPLETE, 1)
+    }
+
+    /**
+     * Když si Garmin Connect dotáhne soubory, pulse4 si k nim přečte i živé hodnoty; když dlouho nic nestahuje, přečte je
+     * samo po [LIVE_EVERY_MS]. Čeká, až přenos utichne, aby Connectu nebral spojení, a kvůli baterii nečte častěji než
+     * po [LIVE_GAP_MS].
+     */
+    private suspend fun readLiveAfterSync() {
+        if (!liveReadDue(System.currentTimeMillis(), garmin.lastAttemptMs)) return
+        liveWakeLock.hold(context, LIVE_WAKE_MS)
+        try {
+            withTimeoutOrNull(QUIET_LIMIT_MS) {
+                while (SystemClock.elapsedRealtime() - lastHeardElapsed < QUIET_MS) delay(QUIET_STEP_MS)
+            }
+            runCatchingCancellable { garmin.sync(interactive = false) }.onFailure { PLog.w(TAG, it) { "live values after sync not read" } }
+            _changes.value++
+        } finally {
+            liveWakeLock.release()
+        }
+    }
+
+    /** Uloží zachycený soubor stejně jako soubor z USB; obsah, který už přišel jinou cestou, se přeskočí. */
+    private suspend fun store(bytes: ByteArray) = withContext(NonCancellable + Dispatchers.IO) {
+        if (!allowed()) return@withContext
+        val nowMs = System.currentTimeMillis()
+        val ref = GarminWatchFiles.WatchFileRef("connect", "$nowMs.fit", bytes.size.toLong(), nowMs, FitFileTypes.Kind.OTHER)
+        runCatchingCancellable {
+            val report = GarminWatchFiles.importSelected(listOf(ref), { bytes }, garmin.ledger(), nowMs) { r, content ->
+                GarminWatchFiles.ingestFit(
+                    r, content, sl.settings.accountId, sl.settings.zoneId, garmin.deviceName ?: "Garmin", garmin.sink(nowMs, GarminDirectStore.HEARD_MAX_AGE_MS),
+                    watchZoneId = ZoneId.systemDefault().id,
+                )
+            }
+            sl.settings.put(K_FILE, nowMs.toString())
+            add(K_FILES, report.imported)
+            PLog.i(TAG) { "heard file ${bytes.size} B: ${report.observations} měření, aktivity ${report.activities}, známý obsah ${report.sameContent}, chyby ${report.failed}" }
+            _changes.value++
+        }.onFailure { PLog.w(TAG, it) { "heard file not stored" } }
+    }
+
+    internal companion object {
+        /** Čas posunutý dozadu (změna hodin telefonu) čtení nezablokuje. */
+        fun liveReadDue(nowMs: Long, lastAttemptMs: Long?, gapMs: Long = LIVE_GAP_MS): Boolean =
+            lastAttemptMs == null || nowMs - lastAttemptMs !in 0 until gapMs
+
+        const val LIVE_GAP_MS = 10L * 60_000L
+        const val LIVE_EVERY_MS = 30L * 60_000L
+        private const val QUIET_MS = 10_000L
+        private const val QUIET_STEP_MS = 1_000L
+        private const val QUIET_LIMIT_MS = 60_000L
+        private const val LIVE_WAKE_MS = 120_000L
+        private const val TAG = "GarminListen"
+        private const val K_HEARD = "garminBle.listen.heardMs"
+        private const val K_FILE = "garminBle.listen.fileMs"
+        private const val K_FILES = "garminBle.listen.files"
+        private const val K_INCOMPLETE = "garminBle.listen.incomplete"
+        private const val CONNECT_WAIT_MS = 30L * 60_000L
+        private const val CHECKPOINT_MS = 15_000L
+        private const val WAKE_MS = 20_000L
+
+        /** Čtyři číslice, kterými se charakteristiky Garminu liší (0x2810 až 0x2814). */
+        private fun shortId(uuid: UUID): Int = (uuid.mostSignificantBits ushr Int.SIZE_BITS).toInt() and 0xFFFF
+    }
+}

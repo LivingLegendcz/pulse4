@@ -6,6 +6,7 @@ import app.pulse4.domain.MetricObservation
 import app.pulse4.domain.MetricType
 import app.pulse4.domain.Reading
 import app.pulse4.domain.SleepWindows
+import app.pulse4.domain.WatchWindows
 import app.pulse4.provider.SyncArea
 import java.time.LocalDate
 
@@ -18,7 +19,7 @@ enum class Agg { SUM, LAST, AVG, MAX }
 object Aggregation {
     fun of(t: MetricType): Agg = when (t) {
         MetricType.STEPS, MetricType.SLEEP_DURATION -> Agg.SUM
-        MetricType.BODY_BATTERY -> Agg.MAX
+        MetricType.BODY_BATTERY, in WatchWindows.RUNNING_TOTALS -> Agg.MAX
         MetricType.RESTING_HEART_RATE,
         MetricType.WEIGHT,
         MetricType.BODY_FAT,
@@ -60,13 +61,14 @@ object Aggregation {
                 (if (t == MetricType.SLEEP_DURATION) SleepWindows.distinctNights(deduped) else deduped).sumOf { it.value }
             }
             Agg.LAST -> (if (t in dailySummaryTypes) ofPreferredProvider(s) else s).last().value
-            Agg.AVG -> s.map { it.value }.average()
-            Agg.MAX -> s.maxOf { it.value }
+            Agg.AVG -> DailySources.withoutRepeatedWatch(s).map { it.value }.average()
+            Agg.MAX -> if (WatchWindows.coverDayPeak(s)) s.maxOf { it.value } else null
         }
     }
 }
 
-data class Card(val key: String, val title: String, val reading: Reading<String>)
+/** [measuredLabel] říká, k jakému času nebo dni hodnota patří ([MeasuredAt]); bez hodnoty je `null`. */
+data class Card(val key: String, val title: String, val reading: Reading<String>, val measuredLabel: String? = null)
 
 /** Karty obrazovky „Dnes“. „Není sdíleno“, „zařízení neměří“, „zatím nesynchronizováno“ a skutečná nula jsou různé stavy. */
 object TodayCards {
@@ -74,7 +76,7 @@ object TodayCards {
 
     private val specs = listOf(
         Spec("sleep", "Spánek", MetricType.SLEEP_DURATION, SyncArea.SLEEP) { f, v -> f.sleep(v) },
-        Spec("bb", "Body Battery (denní maximum)", MetricType.BODY_BATTERY, SyncArea.BODY_BATTERY) { f, v -> f.number(v) },
+        Spec("bb", "Body Battery", MetricType.BODY_BATTERY, SyncArea.BODY_BATTERY) { f, v -> f.number(v) },
         Spec("rhr", "Klidový tep", MetricType.RESTING_HEART_RATE, SyncArea.HEART_RATE) { f, v -> f.number(v) + " bpm" },
         Spec("hrv", "HRV", MetricType.HRV, SyncArea.HRV) { f, v -> f.number(v) + " ms" },
         Spec("stress", "Stres", MetricType.STRESS, SyncArea.STEPS_STRESS) { f, v -> f.number(v) },
@@ -84,14 +86,23 @@ object TodayCards {
     fun build(day: List<MetricObservation>, lastSuccessMs: Map<SyncArea, Long?>, fmt: Fmt = Fmt.default): List<Card> =
         specs.map { sp ->
             val samples = day.filter { it.type == sp.type && !it.deleted }
-            val value = Aggregation.value(sp.type, samples)
+            val dayValue = Aggregation.value(sp.type, samples)
+            // Body Battery přímo z hodinek: stav teď (jako v hodinkách a v Garmin Connect), denní maximum v popisku.
+            val current = samples.takeIf { sp.type == MetricType.BODY_BATTERY }?.filter(WatchWindows::isWindow)
+                ?.map(WatchWindows::lastSample)?.maxByOrNull { it.startUtcMs }
+            val value = current?.value ?: dayValue
             val fetched = lastSuccessMs[sp.area]
             val reading: Reading<String> = when {
                 value == null && fetched == null -> Reading.NotSyncedYet
                 value == null -> Reading.DeviceDoesNotMeasure // synchronizováno, ale pro dnešek žádné měření
-                else -> Reading.Value(sp.fmt(fmt, value), samples.maxOf { it.endUtcMs ?: it.startUtcMs }, fetched ?: 0)
+                else -> Reading.Value(sp.fmt(fmt, value), current?.startUtcMs ?: samples.maxOf { it.endUtcMs ?: it.startUtcMs }, fetched ?: 0)
             }
-            Card(sp.key, sp.title, reading)
+            val label = when {
+                current == null -> MeasuredAt.dayLabel(sp.type, samples, fmt)
+                dayValue == null -> MeasuredAt.label(current, fmt)
+                else -> "${MeasuredAt.label(current, fmt)} · nejvíc dnes ${sp.fmt(fmt, dayValue)}"
+            }
+            Card(sp.key, sp.title, reading, label)
         }
 }
 

@@ -6,6 +6,7 @@ import app.pulse4.android.data.DbMaintenance
 import app.pulse4.android.data.OwnPresence
 import app.pulse4.android.data.RoomReceiverStore
 import app.pulse4.android.data.Settings
+import app.pulse4.android.di.IdentityTransfer
 import app.pulse4.domain.PLog
 import app.pulse4.sync.AckSink
 import app.pulse4.sync.BuiltInHandlers
@@ -199,7 +200,7 @@ class ReticulumTransport(
      */
     internal fun handOver(item: OutboxItem, nowMs: Long, usePropagation: Boolean): Boolean {
         // Pokus se označí před odesláním, aby asynchronní Delivery event nepřepsal backoff.
-        val admitted = !grantRevoked(item) && outbox.markAttempt(item.eventId, nowMs, inFlightWaitMs)
+        val admitted = !heldAfterRecovery(item) && !grantRevoked(item) && outbox.markAttempt(item.eventId, nowMs, inFlightWaitMs)
         if (admitted) {
             bridge.send(item.recipient, item.wire.toString(Charsets.UTF_8), propagated = usePropagation, eventId = item.eventId, forceGateway = forceGateway)
         }
@@ -213,6 +214,10 @@ class ReticulumTransport(
      * (a narrowing in place or a removal from the circle that a running share plan did not see yet). Such an item waits
      * here until [app.pulse4.android.di.RecipientRecheck] cancels it under the plan lock. A removal request still goes.
      */
+    /** Shared data waits while sharing restored from a recovery backup is unconfirmed; removals and control go on. */
+    private fun heldAfterRecovery(item: OutboxItem): Boolean =
+        item.kind in Kinds.supersedable && IdentityTransfer.sharingHeld(settings::getRaw)
+
     private fun grantRevoked(item: OutboxItem): Boolean =
         item.effectiveGrantRefs.any { id ->
             runCatchingCancellable {
@@ -510,7 +515,7 @@ class ReticulumTransport(
                 sentIds += item.eventId
                 // Audit 2026-12-23 (10, finding 2): the same admission as [handOver]. An item that a revocation cancelled
                 // (markAttempt refuses it) or whose grant is revoked does not leave over Bluetooth either.
-                if (grantRevoked(item) || !outbox.markAttempt(item.eventId, System.currentTimeMillis(), inFlightWaitMs)) continue
+                if (heldAfterRecovery(item) || grantRevoked(item) || !outbox.markAttempt(item.eventId, System.currentTimeMillis(), inFlightWaitMs)) continue
                 runCatchingCancellable {
                     bridge.send(item.recipient, item.wire.toString(Charsets.UTF_8), propagated = false, eventId = item.eventId)
                 }.onFailure { e ->

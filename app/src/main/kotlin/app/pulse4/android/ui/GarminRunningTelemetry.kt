@@ -11,6 +11,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -20,8 +21,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Assessment
 import androidx.compose.material.icons.outlined.Info
@@ -32,7 +35,6 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -290,7 +292,7 @@ fun TelemetryInfoDialog(
             Text(content.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.ExtraBold, color = Color.White)
         },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(content.subtitle, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = Color(0xFF38BDF8))
                 Text(content.description, style = MaterialTheme.typography.bodySmall, color = Color(0xFFCBD5E1))
                 content.benchmark?.let { bm ->
@@ -371,10 +373,10 @@ fun GarminGroundContactBalanceMeter(
         modifier = modifier.fillMaxWidth()
     ) {
         Column(Modifier.padding(14.dp)) {
-            Row(
+            FlowRow(
                 Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                itemVerticalAlignment = Alignment.CenterVertically
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(
@@ -416,10 +418,10 @@ fun GarminGroundContactBalanceMeter(
                 }
             }
             Spacer(Modifier.height(10.dp))
-            Row(
+            FlowRow(
                 Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                itemVerticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
                     "Levá ${activeFmt.number(left, 1)} %",
@@ -530,10 +532,10 @@ fun GarminTrainingEffectCard(
             }
             Column(Modifier.padding(16.dp)) {
                 // Záhlaví karty
-                Row(
+                FlowRow(
                     Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                    itemVerticalAlignment = Alignment.CenterVertically
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Box(
@@ -672,15 +674,15 @@ fun GarminTrainingEffectCard(
 
                     // Popisky matice
                     Column(Modifier.matchParentSize(), verticalArrangement = Arrangement.SpaceBetween) {
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                             Text(stringResource(R.string.ui_anaerobni_kapacita_3_0), style = MaterialTheme.typography.labelSmall, fontSize = 10.sp, color = Color(0xFFC084FC))
                             Text(stringResource(R.string.ui_sprint_vo2_max), style = MaterialTheme.typography.labelSmall, fontSize = 10.sp, color = Color(0xFFFB7185))
                         }
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                             Text(stringResource(R.string.ui_udrzovani_anaerobni_baze_1_02_9), style = MaterialTheme.typography.labelSmall, fontSize = 10.sp, color = Color(0xFF94A3B8))
                             Text(stringResource(R.string.ui_laktatovy_prah), style = MaterialTheme.typography.labelSmall, fontSize = 10.sp, color = Color(0xFFFBBF24))
                         }
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                             Text(stringResource(R.string.ui_bez_anaerobniho_efektu_1_0), style = MaterialTheme.typography.labelSmall, fontSize = 10.sp, color = MutedText)
                             Text(stringResource(R.string.ui_dlouhy_beh_vytrvalost), style = MaterialTheme.typography.labelSmall, fontSize = 10.sp, color = Color(0xFF34D399))
                         }
@@ -688,7 +690,7 @@ fun GarminTrainingEffectCard(
                 }
 
                 // Osa X dole – 4 segmenty
-                Row(
+                FlowRow(
                     Modifier
                         .fillMaxWidth()
                         .padding(top = 4.dp, bottom = 12.dp),
@@ -725,13 +727,8 @@ fun GarminTrainingEffectCard(
                     border = BorderStroke(1.dp, Color.White.copy(alpha = 0.09f)),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 14.dp, vertical = 12.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Column(Modifier.weight(1f)) {
+                    FitColumns(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp)) {
+                        Column {
                             Text(
                                 trainingLoad?.let { "%.0f".format(it) } ?: "—",
                                 style = MaterialTheme.typography.titleMedium,
@@ -740,7 +737,7 @@ fun GarminTrainingEffectCard(
                             )
                             Text(stringResource(R.string.ui_treninkova_zatez), style = MaterialTheme.typography.labelSmall, color = Color(0xFF94A3B8))
                         }
-                        Column(Modifier.weight(1f)) {
+                        Column {
                             Text(
                                 bodyBatteryImpact?.let { "${if (it > 0) "+$it" else "$it"} BB" } ?: "—",
                                 style = MaterialTheme.typography.titleMedium,
@@ -749,7 +746,7 @@ fun GarminTrainingEffectCard(
                             )
                             Text(stringResource(R.string.ui_dopad_body_battery), style = MaterialTheme.typography.labelSmall, color = Color(0xFF94A3B8))
                         }
-                        Column(Modifier.weight(1f)) {
+                        Column {
                             val mod = moderateMinutes ?: 0
                             val vig = vigorousMinutes ?: 0
                             val total = mod + vig * 2
@@ -789,10 +786,10 @@ private fun GarminSegmentedGaugeBar(
     }
 
     Column(modifier.fillMaxWidth()) {
-        Row(
+        FlowRow(
             Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
+            itemVerticalAlignment = Alignment.CenterVertically
         ) {
             Text(title, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold, color = Color.White)
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -914,10 +911,10 @@ fun GarminStaminaCard(
                 )
             }
             Column(Modifier.padding(16.dp)) {
-                Row(
+                FlowRow(
                     Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                    itemVerticalAlignment = Alignment.CenterVertically
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Box(
@@ -954,7 +951,7 @@ fun GarminStaminaCard(
 
                 Spacer(Modifier.height(14.dp))
 
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     Column {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Box(Modifier.size(8.dp).clip(CircleShape).background(Color(0xFF38BDF8)))
@@ -1070,10 +1067,10 @@ fun GarminPerformanceConditionCard(
                 )
             }
             Column(Modifier.padding(16.dp)) {
-                Row(
+                FlowRow(
                     Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                    itemVerticalAlignment = Alignment.CenterVertically
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Box(
@@ -1134,7 +1131,7 @@ fun GarminPerformanceConditionCard(
                         }
                     }
                 }
-                Row(
+                FlowRow(
                     Modifier
                         .fillMaxWidth()
                         .padding(top = 3.dp),
@@ -1198,10 +1195,10 @@ fun RelativeEffortCard(
                 )
             }
             Column(Modifier.padding(16.dp)) {
-                Row(
+                FlowRow(
                     Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                    itemVerticalAlignment = Alignment.CenterVertically
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Box(
@@ -1314,10 +1311,10 @@ fun BestEffortsCard(
                 )
             }
             Column(Modifier.padding(16.dp)) {
-                Row(
+                FlowRow(
                     Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                    itemVerticalAlignment = Alignment.CenterVertically
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Box(
@@ -1372,12 +1369,12 @@ fun BestEffortsCard(
                             .fillMaxWidth()
                             .padding(vertical = 3.5.dp)
                     ) {
-                        Row(
+                        FlowRow(
                             Modifier
                                 .fillMaxWidth()
                                 .padding(horizontal = 12.dp, vertical = 8.dp),
                             horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
+                            itemVerticalAlignment = Alignment.CenterVertically
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Box(
@@ -1473,10 +1470,10 @@ fun GapCard(
                 )
             }
             Column(Modifier.padding(16.dp)) {
-                Row(
+                FlowRow(
                     Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                    itemVerticalAlignment = Alignment.CenterVertically
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Box(
@@ -1518,7 +1515,7 @@ fun GapCard(
                     border = BorderStroke(1.dp, Color.White.copy(alpha = 0.08f)),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Row(
+                    FlowRow(
                         Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 14.dp, vertical = 10.dp),

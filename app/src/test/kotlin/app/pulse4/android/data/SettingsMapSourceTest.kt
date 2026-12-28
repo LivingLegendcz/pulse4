@@ -1,14 +1,27 @@
 package app.pulse4.android.data
 
 import app.pulse4.android.withJdbcRoomDb
+import app.pulse4.sharing.AgeState
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
 class SettingsMapSourceTest {
     @Test
-    fun aFreshInstallDrawsRoutesWithoutAMapUntilTheUserChooses() = withJdbcRoomDb { db ->
+    fun theMapTurnsOnForAnAdultOnlyAndNeverOverTheirOwnChoice() = withJdbcRoomDb { db ->
+        val s = Settings(db)
+        assertEquals(MapProvider.OFFLINE_CANVAS, s.mapProvider, "age not known yet")
+        assertNotNull(s.ageProfileManager.declare(AgeState.ADULT, 1_000L))
+        assertEquals(MapProvider.OSM_STANDARD, s.mapProviderFlow.value)
+        assertEquals(MapProvider.OSM_STANDARD, s.mapProvider)
+        s.mapProvider = MapProvider.OFFLINE_CANVAS
+        assertEquals(MapProvider.OFFLINE_CANVAS, Settings(db).mapProvider)
+    }
+
+    @Test
+    fun aFreshInstallHasNoChoiceStored() = withJdbcRoomDb { db ->
         val s = Settings(db)
         assertEquals(MapProvider.OFFLINE_CANVAS, s.mapProvider)
         assertFalse(s.mapProvider.online)

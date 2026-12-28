@@ -35,6 +35,21 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 /**
+ * Stopa „služba má běžet“, čitelná synchronně bez šifrované databáze. [BootReceiver] podle ní rozhoduje přímo
+ * v `onReceive`, dokud platí výjimka Androidu pro start služby po startu telefonu; bez stopy se nespustí nic.
+ */
+internal class StartMarker(private val fileName: String) {
+    private fun file(context: Context) = File(context.noBackupFilesDir, fileName)
+
+    fun isSet(context: Context): Boolean = runCatchingCancellable { file(context).exists() }.getOrDefault(false)
+
+    fun set(context: Context, on: Boolean) {
+        runCatchingCancellable { if (on) file(context).createNewFile() else file(context).delete() }
+            .onFailure { PLog.w("StartMarker", it) { "Cannot update the marker $fileName" } }
+    }
+}
+
+/**
  * Stav volitelného „živého doručování“ (revize I-04 / G-08): jediná dlouho běžící služba aplikace. Ve výchozím stavu
  * je vypnutá; uživatel ji zapíná v Nastavení a kdykoli ji vypne z jejího oznámení.
  */
@@ -48,23 +63,12 @@ internal object LiveDelivery {
     const val NOTICE_DONE = "done"
 
     private const val TAG = "LiveDelivery"
-    private const val MARKER_FILE = "live-delivery.on"
+    private val marker = StartMarker("live-delivery.on")
     private const val LEGACY_CHANNEL_ID = "pulse4_background_sync_min"
 
-    private fun markerFile(context: Context) = File(context.noBackupFilesDir, MARKER_FILE)
+    fun isMarked(context: Context): Boolean = marker.isSet(context)
 
-    /**
-     * Stopa „služba má běžet“, čitelná synchronně bez šifrované databáze. [BootReceiver] podle ní rozhoduje přímo
-     * v `onReceive`, dokud platí výjimka Androidu pro start služby po startu telefonu; bez stopy se nespustí nic.
-     */
-    fun isMarked(context: Context): Boolean = runCatchingCancellable { markerFile(context).exists() }.getOrDefault(false)
-
-    fun mark(context: Context, on: Boolean) {
-        runCatchingCancellable {
-            val file = markerFile(context)
-            if (on) file.createNewFile() else file.delete()
-        }.onFailure { PLog.w(TAG, it) { "Cannot update the live delivery marker" } }
-    }
+    fun mark(context: Context, on: Boolean) = marker.set(context, on)
 
     private fun hasContacts(sl: ServiceLocator): Boolean = sl.db.contacts().allNow().isNotEmpty()
 

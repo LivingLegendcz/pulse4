@@ -34,8 +34,8 @@ import kotlinx.coroutines.withContext
  * má viditelné oznámení s tlačítkem „Vypnout“ a běží jen, dokud je s kým si data vyměňovat
  * ([app.pulse4.ui.LiveDeliveryPolicy]). Vlastní výměnu provádí [ExchangeLoop], služba je jen jeho hostitel.
  *
- * Když Android službu ukončí, z pozadí se sama nevrací (Android 12+ to nedovoluje): obnoví ji další otevření
- * aplikace nebo start telefonu.
+ * Když Android službu ukončí, vrátí ji [LiveDeliveryRevival], pokud to z pozadí jde, jinak ji nabídne oznámením.
+ * Vždy ji obnoví další otevření aplikace nebo start telefonu.
  */
 class PulseSyncService : Service() {
 
@@ -65,6 +65,7 @@ class PulseSyncService : Service() {
         } catch (@Suppress("TooGenericExceptionCaught") e: Exception) {
             // Start z pozadí (restart služby systémem na Androidu 12+) nebo odebrané oprávnění: neběžet potají.
             PLog.w(TAG, e) { "startForeground not allowed; live delivery resumes when the app is opened" }
+            LiveDeliveryRevival.onRefused(this)
             stopSelf()
             false
         }
@@ -121,6 +122,7 @@ class PulseSyncService : Service() {
         synchronized(hostLock) {
             if (released || ExchangeLoop.isHostActive(ExchangeLoop.Host.LIVE_SERVICE)) return
             LiveDelivery.mark(applicationContext, on = true)
+            LiveDeliveryRevival.onHosted(applicationContext)
             ExchangeLoop.acquire(ExchangeLoop.Host.LIVE_SERVICE, applicationContext)
             LiveDeliveryAlarm.schedule(applicationContext)
             wakePoker.register()
@@ -189,6 +191,7 @@ class PulseSyncService : Service() {
                         LiveDelivery.state(services) == LiveDeliveryState.RUNNING
                     }.getOrDefault(false)
                     LiveDelivery.mark(appCtx, shouldRun)
+                    if (!shouldRun) LiveDeliveryRevival.forget(appCtx)
                     val running = ExchangeLoop.isHostActive(ExchangeLoop.Host.LIVE_SERVICE)
                     val intent = Intent(appCtx, PulseSyncService::class.java)
                     if (shouldRun && !running) {

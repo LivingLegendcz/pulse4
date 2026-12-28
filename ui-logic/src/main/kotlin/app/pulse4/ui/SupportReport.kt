@@ -8,7 +8,9 @@ import java.time.format.DateTimeFormatter
 data class AreaSyncStatus(val area: String, val lastSuccessMs: Long?, val lastAttemptMs: Long?, val lastError: String?)
 
 /** Jedno ukončení procesu aplikace, jak ho eviduje Android (důvod a čas, bez výpisu zásobníku). */
-data class ProcessExit(val reason: String, val atMs: Long, val description: String?)
+data class ProcessExit(val reason: String, val atMs: Long, val description: String?) {
+    companion object { const val USER_REQUESTED = "USER_REQUESTED" }
+}
 
 /**
  * Stav jednorázové údržby dat na pozadí (G-07), například úklidu vymyšlených hodnot starších aktivit. Jen jestli

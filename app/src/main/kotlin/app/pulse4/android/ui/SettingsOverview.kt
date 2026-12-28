@@ -61,6 +61,7 @@ import app.pulse4.sharing.AgeState
 import app.pulse4.sharing.ShareGrant
 import app.pulse4.sync.Wire
 import app.pulse4.domain.runCatchingCancellable
+import app.pulse4.ui.BackgroundMode
 import app.pulse4.ui.SettingsGroup
 import app.pulse4.ui.SettingsPage
 import app.pulse4.ui.SettingsSearch
@@ -204,6 +205,7 @@ private class OverviewFacts(
     val withingsSession: Boolean,
     val watch: String?,
     val watchListening: Boolean,
+    val watchQuiet: Boolean,
     val healthConnect: Boolean,
     val hiddenPlaces: Int,
     val name: String,
@@ -229,6 +231,7 @@ private fun pageStatuses(sl: ServiceLocator): Map<SettingsPage, PageStatus> {
             withingsSession = sl.withings.loadWebSession()?.isConnected() == true,
             watch = watch.name ?: watch.address,
             watchListening = watch.listen.enabled,
+            watchQuiet = watch.quiet && watch.listen.enabled,
             healthConnect = sl.settings.healthConnectEnabled,
             hiddenPlaces = sl.settings.privacyZones.size,
             name = sl.settings.displayName,
@@ -256,7 +259,7 @@ private fun pageStatuses(sl: ServiceLocator): Map<SettingsPage, PageStatus> {
         }
         familyStatus(requests, age)?.let { put(SettingsPage.FAMILY, it) }
         put(SettingsPage.DISPLAY, PageStatus(displayLine(units, map)))
-        put(SettingsPage.BACKGROUND, PageStatus(stringResource(if (live) R.string.settings_live_on else R.string.settings_live_off)))
+        facts?.let { put(SettingsPage.BACKGROUND, PageStatus(stringResource(backgroundLine(BackgroundMode.of(live, it.watchQuiet))))) }
         put(SettingsPage.ABOUT, PageStatus(stringResource(R.string.settings_version, BuildConfig.VERSION_NAME)))
     }
 }
@@ -283,6 +286,12 @@ private fun connectionLine(mode: NetworkMode, server: String): String = when {
     server.isNotBlank() -> stringResource(R.string.settings_connection_server, server)
     mode == NetworkMode.OWN_NODE -> stringResource(R.string.ui_net_zadny_uzel_neni_vybran)
     else -> stringResource(R.string.settings_connection_no_server)
+}
+
+private fun backgroundLine(mode: BackgroundMode): Int = when (mode) {
+    BackgroundMode.SAVING -> R.string.play_mode_saving_title
+    BackgroundMode.QUIET -> R.string.play_mode_quiet_title
+    BackgroundMode.LIVE -> R.string.settings_live_on
 }
 
 @Composable

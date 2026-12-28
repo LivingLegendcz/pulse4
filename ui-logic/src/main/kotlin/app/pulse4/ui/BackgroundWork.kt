@@ -51,6 +51,41 @@ object LiveDeliveryPolicy {
     }
 }
 
+/** What keeps running while the app is closed; one choice in Settings. Periodic work runs in every mode. */
+enum class BackgroundMode {
+    /** Periodic work only. */
+    SAVING,
+
+    /** Continuous reading of the watch without a notification, while the watch is connected. */
+    QUIET,
+
+    /** The live delivery service. A quiet watch keeps being read next to it. */
+    LIVE;
+
+    companion object {
+        fun of(liveEnabled: Boolean, quietWatch: Boolean): BackgroundMode = when {
+            liveEnabled -> LIVE
+            quietWatch -> QUIET
+            else -> SAVING
+        }
+    }
+}
+
+object LiveDeliveryRevivalPolicy {
+    // Android files these under "user requested" too, but nobody asked for the service to end: a memory or battery
+    // clean-up, and closing the app in recents, which live delivery is meant to survive.
+    private val NOT_A_STOP = listOf("KILL BACKGROUND", "REMOVE TASK")
+
+    /**
+     * Did the user stop the app in the system (the active apps list, force stop) since the service last started at
+     * [hostedSinceMs]? A stop without a known description counts: when unsure, the service stays off.
+     */
+    fun stoppedByUser(exits: List<ProcessExit>, hostedSinceMs: Long): Boolean = exits.any { e ->
+        e.atMs >= hostedSinceMs && e.reason == ProcessExit.USER_REQUESTED &&
+            NOT_A_STOP.none { e.description.orEmpty().contains(it, ignoreCase = true) }
+    }
+}
+
 /**
  * Pacing of the in-process exchange loop (plan new projections, pump the Reticulum transport). The loop only runs
  * while something keeps the process in the foreground: the visible UI, or the live delivery service.

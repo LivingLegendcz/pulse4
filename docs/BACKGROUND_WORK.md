@@ -72,10 +72,11 @@ Zapíná se na kartě hodinek, od Androidu 12. **Na skutečném telefonu zatím 
 
 ## 4. Živé doručování
 
-- Zapíná se přepínačem na kartě „Práce na pozadí“. Při zapnutí aplikace požádá o oprávnění k oznámením (Android 13+).
+- Karta „Práce na pozadí“ nabízí jednu volbu ze tří (`BackgroundMode`): Úsporně (jen WorkManager), Tiše s hodinkami (oddíl 3a) a Živé doručování. Tiše vypne živé doručování; Živé doručování tiché čtení hodinek nechá běžet; Úsporně vypne obojí. Čtení hodinek se službou a oznámením se tu nemění, karta na něj jen upozorní. Při zapnutí aplikace požádá o oprávnění k oznámením (Android 13+).
 - Běží jen ve stavu `RUNNING` podle `LiveDeliveryPolicy`: zapnuto, režim sítě není ruční a existuje aspoň jeden kontakt. Jinak služba neběží a karta říká proč.
 - Oznámení je v kanálu „Živé doručování“ (důležitost nízká, tedy viditelné), ukazuje stav spojení a má tlačítko „Vypnout“. To přepínač opravdu vypne.
-- Když Android službu ukončí, z pozadí se nevrací (Android 12+ start služby z pozadí nedovolí). Obnoví ji další otevření aplikace nebo start telefonu.
+- Když Android službu ukončí, zkusí ji `ShareWorker` (po 15 minutách, ve spánku později) spustit znovu (`LiveDeliveryRevival`). Android 12+ start z pozadí dovolí jen s výjimkou, například když uživatel aplikaci vypne optimalizaci baterie. Bez ní ukáže aplikace jednou za každé přerušení oznámení s tlačítky „Obnovit“ a „Vypnout“. Otevření aplikace a start telefonu službu obnoví vždy.
+- Službu, kterou uživatel zastavil v systému (seznam aktivních aplikací, vynucené ukončení), aplikace na pozadí nevrací ani nenabízí; počká na otevření aplikace nebo start telefonu. Pozná to z `getHistoricalProcessExitReasons` (Android 11+): důvod `USER_REQUESTED` kromě popisů `KILL BACKGROUND` (úklid telefonu) a `REMOVE TASK` (zavření v seznamu spuštěných aplikací).
 - Po startu telefonu se služba spustí jen tehdy, když existuje stopa `noBackupFilesDir/live-delivery.on`. Tu aplikace udržuje podle stavu výše. `BootReceiver` ji čte synchronně, bez šifrované databáze.
 - Importy služba nespouští.
 

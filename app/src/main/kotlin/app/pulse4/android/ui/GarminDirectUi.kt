@@ -102,6 +102,22 @@ private const val GARMIN_CONNECT = "com.garmin.android.apps.connectmobile"
 @SuppressLint("MissingPermission") // jméno zařízení se čte jen po udělení BLUETOOTH_CONNECT (BlePermissions.granted)
 private fun BluetoothDevice.labelOrNull(ctx: android.content.Context): String? = if (BlePermissions.granted(ctx)) runCatchingCancellable { name }.getOrNull() else null
 
+/** Zeptá se telefonu na souhlas s tichým režimem (přidružení už spárovaných hodinek); vrací spouštěč s jejich adresou. */
+@Composable
+internal fun rememberQuietConsent(onGranted: () -> Unit, onRefused: (String) -> Unit): (String) -> Unit {
+    val ctx = LocalContext.current
+    val consent = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { res ->
+        if (res.resultCode == Activity.RESULT_OK) onGranted() else onRefused(GarminDirectTexts.QUIET_REFUSED)
+    }
+    return { address ->
+        CompanionPairing.associate(
+            ctx, CompanionPairing.requestBonded(address),
+            onChooser = { consent.launch(IntentSenderRequest.Builder(it).build()) },
+            onError = onRefused,
+        )
+    }
+}
+
 /** Karta v Nastavení → Zdroje dat: koexistenční výběr už spárovaných hodinek, samostatné párování a synchronizace. */
 @Composable
 internal fun GarminDirectCard(sl: ServiceLocator) {
@@ -133,9 +149,7 @@ internal fun GarminDirectCard(sl: ServiceLocator) {
         }
     }
 
-    val quietConsent = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { res ->
-        if (res.resultCode == Activity.RESULT_OK) setQuiet(true) else notice = GarminDirectTexts.QUIET_REFUSED
-    }
+    val askForQuiet = rememberQuietConsent(onGranted = { setQuiet(true) }, onRefused = { notice = it })
 
     fun syncNow() {
         scope.launch {
@@ -288,11 +302,7 @@ internal fun GarminDirectCard(sl: ServiceLocator) {
                     if (on && (phase == WatchListenPhase.RADIO_OFF || sl.garminDirect.companion.phase.value == WatchLinkPhase.RADIO_OFF)) {
                         notice = GarminDirectTexts.QUIET_NEEDS_RADIO
                     } else if (on) {
-                        CompanionPairing.associate(
-                            ctx, CompanionPairing.requestBonded(s.address),
-                            onChooser = { quietConsent.launch(IntentSenderRequest.Builder(it).build()) },
-                            onError = { notice = it },
-                        )
+                        askForQuiet(s.address)
                     } else {
                         setQuiet(false)
                         CompanionPairing.disassociate(ctx, s.address)

@@ -23,6 +23,24 @@ class BackgroundWorkTest {
     }
 
     @Test
+    fun `settings show live delivery first, then the quiet watch, otherwise saving`() {
+        val shown = listOf(false to false, false to true, true to false, true to true).map { (live, quiet) -> BackgroundMode.of(live, quiet) }
+        assertEquals(listOf(BackgroundMode.SAVING, BackgroundMode.QUIET, BackgroundMode.LIVE, BackgroundMode.LIVE), shown)
+    }
+
+    @Test
+    fun `live delivery stays off only after the user stopped the app themselves`() {
+        fun stopped(reason: String, description: String?, atMs: Long = 200) =
+            LiveDeliveryRevivalPolicy.stoppedByUser(listOf(ProcessExit("LOW_MEMORY", 300, null), ProcessExit(reason, atMs, description)), hostedSinceMs = 100)
+        assertTrue(stopped(ProcessExit.USER_REQUESTED, "[STOP APP] fully stop app.pulse4/0 by user request"))
+        assertTrue(stopped(ProcessExit.USER_REQUESTED, null), "unknown: the user's will comes first")
+        assertFalse(stopped(ProcessExit.USER_REQUESTED, "[STOP APP] fully stop", atMs = 99), "before the service last started")
+        assertFalse(stopped(ProcessExit.USER_REQUESTED, "[KILL BACKGROUND] kill background"))
+        assertFalse(stopped(ProcessExit.USER_REQUESTED, "[REMOVE TASK] remove task"))
+        assertFalse(stopped("OTHER_16", "stop app.pulse4 due to killDueToPackageUpdate"))
+    }
+
+    @Test
     fun `live delivery pauses in manual network mode`() {
         assertEquals(
             LiveDeliveryState.PAUSED_MANUAL_NETWORK,

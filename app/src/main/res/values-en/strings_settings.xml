@@ -30,7 +30,6 @@
     <string name="settings_places_none">No hidden place</string>
     <string name="settings_places_some">Hidden places: %1$d</string>
     <string name="settings_live_on">Live delivery on</string>
-    <string name="settings_live_off">Live delivery off</string>
     <string name="settings_version">Version %1$s</string>
     <string name="settings_show">Show</string>
     <string name="settings_hide">Hide</string>
@@ -92,7 +91,7 @@
     <string name="settings_display_find">Kilometres or miles|Kilograms or pounds|All cards on Today|Measurement dots in charts|Map under activity routes|Esri satellite map|Maps stored on the phone</string>
     <string name="settings_background_title">Background work</string>
     <string name="settings_background_body">Delivery while the app is closed, and battery</string>
-    <string name="settings_background_find">Live delivery|Battery use|Pausing of an unused app|Allow notifications</string>
+    <string name="settings_background_find">Live delivery|Quiet mode|Battery use|Pausing of an unused app|Allow notifications</string>
     <string name="settings_about_title">About the app</string>
     <string name="settings_about_body">Version, privacy and licences</string>
     <string name="settings_about_find">App version|Privacy policy|Licences|Status report for the developer|Experimental features</string>

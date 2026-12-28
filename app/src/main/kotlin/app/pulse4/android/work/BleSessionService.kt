@@ -137,6 +137,21 @@ internal object BleSessions {
         return quiet
     }
 
+    /**
+     * Zapne průběžné čtení rovnou v tichém režimu. Když to telefon nedovolí, vrátí vše, jak bylo.
+     * @return běží teď tichý režim? Volat mimo hlavní vlákno.
+     */
+    fun startQuiet(context: Context): Boolean {
+        val garmin = (context.applicationContext as Pulse4App).services.garminDirect
+        val wasListening = garmin.listening
+        garmin.listening = true
+        startListening(context)
+        listenMarker.set(context, on = true)
+        val quiet = setQuiet(context, garmin.address, on = true)
+        if (!quiet && !wasListening) stopListening(context)
+        return quiet
+    }
+
     /** Má čtení právě teď běžet v tichém režimu? Čitelné hned, bez úložiště. */
     fun quietWanted(context: Context): Boolean = quietMarker.isSet(context) && listenMarker.isSet(context)
 
@@ -155,12 +170,12 @@ internal object BleSessions {
     }
 
     /** Vypne průběžné čtení natrvalo (dokud ho uživatel znovu nezapne). */
-    fun stopListening(context: Context) {
+    fun stopListening(context: Context): Job {
         val appCtx = context.applicationContext
         listenMarker.set(appCtx, on = false)
         stopQuietService(appCtx)
         val job = synchronized(lock) { listening.also { listening = null } }
-        scope.launch {
+        return scope.launch {
             runCatchingCancellable {
                 val garmin = (appCtx as Pulse4App).services.garminDirect
                 garmin.listening = false
@@ -179,7 +194,10 @@ internal object BleSessions {
         synchronized(lock) { listening.also { listening = null } }?.cancelAndJoin()
         val garmin = (appCtx as Pulse4App).services.garminDirect
         garmin.coexistenceMode = coexistence
-        if (!coexistence) return stopListening(appCtx)
+        if (!coexistence) {
+            stopListening(appCtx)
+            return
+        }
         garmin.listening = true
         startListening(appCtx)
     }

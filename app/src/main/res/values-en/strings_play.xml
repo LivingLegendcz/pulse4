@@ -11,6 +11,9 @@
     <string name="play_live_status_unreachable">Relay server unavailable, waiting for a connection</string>
     <string name="play_live_status_running">Waiting for data from contacts</string>
     <string name="play_live_action_stop">Turn off</string>
+    <string name="play_live_action_resume">Resume</string>
+    <string name="play_live_ended_title">Live delivery was interrupted</string>
+    <string name="play_live_ended_text">The phone stopped it and does not let it resume on its own. Data from contacts now arrives with a delay.</string>
 
     <!-- Watch and chest strap connection: connectedDevice service (I-04) -->
     <string name="play_ble_channel_name">Watch and chest strap connection</string>
@@ -30,13 +33,24 @@
     <!-- Background work card in Settings -->
     <string name="play_bg_title">Background work</string>
     <string name="play_bg_body">Data from connected sources is loaded and shared with contacts in the background about every 15 minutes. While the phone sleeps, or when you have not opened the app for a while, Android postpones this work, sometimes by several hours. Opening the app catches up at once.</string>
+    <string name="play_mode_title">What runs while the app is closed</string>
+    <string name="play_mode_saving_title">Battery saving</string>
+    <string name="play_mode_saving_body">Only the regular work described above. Nothing runs all the time and it uses the least battery.</string>
+    <string name="play_mode_saving_done">Battery saving is on. Nothing runs all the time.</string>
+    <string name="play_mode_quiet_title">Quietly with a watch (experimental)</string>
+    <string name="play_mode_quiet_body">While the watch is connected to the phone, Pulse4 keeps saving its data without a permanent notification. Data from contacts does not arrive faster, it works as with Battery saving.</string>
+    <string name="play_mode_quiet_no_watch">Continuous reading of a watch without a permanent notification. First add a watch and allow nearby devices: Settings → Garmin.</string>
+    <string name="play_mode_quiet_unsupported">Continuous reading of a watch without a permanent notification. This phone does not support it, it needs Android 12 or newer.</string>
+    <string name="play_mode_quiet_done">Quiet watch reading is on. Live delivery is off.</string>
+    <string name="play_mode_quiet_note">Quiet watch reading is on. Battery saving turns it off, Live delivery keeps it running.</string>
+    <string name="play_mode_live_quiet_note">The watch is still being read, without its own notification.</string>
+    <string name="play_mode_watch_service_note">The watch is being read continuously with its own notification. Turn it off in Settings → Garmin.</string>
     <string name="play_live_switch_title">Live delivery</string>
     <string name="play_live_switch_body">Keeps the connection to your contacts open while the app is closed, so data and consent requests arrive continuously; about every 15 minutes while the phone sleeps. It runs as a service with a visible notification, where you can turn it off at any time. It uses more battery. It does not speed up loading data from sources.</string>
-    <string name="play_live_state_running">Live delivery is running. If Android stops it, it resumes the next time you open the app.</string>
+    <string name="play_live_state_running">Live delivery is running. If the phone stops it, Pulse4 tries to resume it or offers that in a notification. If you stop it in the list of active apps, it waits until you open the app.</string>
     <string name="play_live_state_manual">Paused: nothing is exchanged automatically in manual network mode.</string>
     <string name="play_live_state_no_contact">It starts when you add your first contact.</string>
     <string name="play_live_feedback_on">Live delivery turned on.</string>
-    <string name="play_live_feedback_off">Live delivery turned off.</string>
     <string name="play_live_notifications_hidden">The service notification is hidden because notifications are not allowed for Pulse4. You can then turn the service off only here.</string>
     <string name="play_live_allow_notifications">Allow notifications</string>
 

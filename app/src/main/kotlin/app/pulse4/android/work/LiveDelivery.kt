@@ -11,7 +11,9 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.os.PowerManager
 import android.os.SystemClock
+import androidx.annotation.StringRes
 import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import app.pulse4.android.Pulse4App
 import app.pulse4.android.R
@@ -42,6 +44,9 @@ internal class StartMarker(private val fileName: String) {
     private fun file(context: Context) = File(context.noBackupFilesDir, fileName)
 
     fun isSet(context: Context): Boolean = runCatchingCancellable { file(context).exists() }.getOrDefault(false)
+
+    /** Kdy stopa vznikla; 0, když není. */
+    fun setAt(context: Context): Long = runCatchingCancellable { file(context).lastModified() }.getOrDefault(0L)
 
     fun set(context: Context, on: Boolean) {
         runCatchingCancellable { if (on) file(context).createNewFile() else file(context).delete() }
@@ -136,6 +141,17 @@ internal class LiveDeliveryNotifications(private val context: Context) {
 
     fun build(text: String): Notification {
         lastText = text
+        return builder(R.string.play_live_notification_title, text)
+            .setOngoing(true)
+            .setCategory(NotificationCompat.CATEGORY_SERVICE)
+            // Oznámení má být vidět hned, ne až po odkladu, který Android 12+ dává krátkým službám.
+            .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
+            .addAction(0, context.getString(R.string.play_live_action_stop), LiveDeliveryReceiver.stopIntent(context))
+            .build()
+    }
+
+    /** Společný základ: klepnutí otevře aplikaci, která službu sama obnoví. */
+    private fun builder(@StringRes title: Int, text: String): NotificationCompat.Builder {
         val open = PendingIntent.getActivity(
             context,
             0,
@@ -146,20 +162,40 @@ internal class LiveDeliveryNotifications(private val context: Context) {
         )
         return NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_launcher_monochrome)
-            .setContentTitle(context.getString(R.string.play_live_notification_title))
+            .setContentTitle(context.getString(title))
             .setContentText(text)
             .setStyle(NotificationCompat.BigTextStyle().bigText(text))
-            .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setShowWhen(false)
             .setPriority(NotificationCompat.PRIORITY_LOW)
-            .setCategory(NotificationCompat.CATEGORY_SERVICE)
-            // Oznámení má být vidět hned, ne až po odkladu, který Android 12+ dává krátkým službám.
-            .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
             .setContentIntent(open)
+    }
+
+    /**
+     * Nabídne obnovení služby, kterou Android ukončil a z pozadí ji nedovolí spustit. Tlačítko „Obnovit“ ji spustí bez
+     * otevření aplikace: klepnutí na oznámení je akce uživatele, po které to Android povoluje.
+     * @return `false`, když oznámení nejsou povolená; nabídka se pak zkusí příště.
+     */
+    fun offerResume(): Boolean {
+        val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return false
+        ensureChannel()
+        val channelOn = nm.getNotificationChannel(CHANNEL_ID)?.importance != NotificationManager.IMPORTANCE_NONE
+        if (!channelOn || !NotificationManagerCompat.from(context).areNotificationsEnabled()) return false
+        val resume = PendingIntent.getForegroundService(
+            context,
+            0,
+            Intent(context, PulseSyncService::class.java),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        val offer = builder(R.string.play_live_ended_title, context.getString(R.string.play_live_ended_text))
+            .setAutoCancel(true)
+            .addAction(0, context.getString(R.string.play_live_action_resume), resume)
             .addAction(0, context.getString(R.string.play_live_action_stop), LiveDeliveryReceiver.stopIntent(context))
             .build()
+        return runCatchingCancellable { nm.notify(OFFER_ID, offer) }.isSuccess
     }
+
+    fun cancelOffer() = NotificationManagerCompat.from(context).cancel(OFFER_ID)
 
     /** Přepíše text běžícího oznámení; beze změny textu nedělá nic. */
     fun update(notificationId: Int, text: String) {
@@ -170,6 +206,7 @@ internal class LiveDeliveryNotifications(private val context: Context) {
 
     private companion object {
         const val CHANNEL_ID = "pulse4_live_delivery"
+        const val OFFER_ID = 4115
     }
 }
 
@@ -254,6 +291,7 @@ class LiveDeliveryReceiver : BroadcastReceiver() {
     private fun turnOff(appCtx: Context, pending: PendingResult) {
         // Stopa hned, aby se služba nevrátila po restartu telefonu, i kdyby zápis nastavení nestihl doběhnout.
         LiveDelivery.mark(appCtx, on = false)
+        LiveDeliveryRevival.forget(appCtx)
         CoroutineScope(Dispatchers.IO).launch {
             try {
                 val services = (appCtx as Pulse4App).services

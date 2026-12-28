@@ -98,7 +98,7 @@ The handover ("Předat přes Bluetooth") runs only while its screen is visible a
 - **Core purpose.** Showing the phone's notifications on the user's paired watch when Pulse4 is the watch's phone app. Off by default; the user grants the access in Android's settings and then picks the apps, none is preselected.
 - **Data handling.** The content stays in memory, goes only to the watch over the encrypted Bluetooth link, and is never stored, logged, shared or sent to the internet. Notifications of apps the user did not pick are ignored.
 - **App list.** A `<queries>` entry for launcher apps (no `QUERY_ALL_PACKAGES`), used only to show the picker. The list is not stored, only the picked package names.
-- **Before a Play release** the owner should check the current Play policy for notification access; this has not been reviewed yet.
+- **Play policy, checked 2026-12-28.** The pages read ([sensitive permissions](https://support.google.com/googleplay/android-developer/answer/16558241), [Data safety](https://support.google.com/googleplay/android-developer/answer/10787469), [tests](https://support.google.com/googleplay/android-developer/answer/9845334)) name no separate declaration for notification access. An app that is active only on the internal testing track is exempt from the Data safety form, so an internal release does not wait for it. Before the first closed, open or production release the form must be filled in from section 1 (map tiles: approximate location, shared) and the notification forwarding must be described in the listing.
 
 ### 2.5 Not requested
 

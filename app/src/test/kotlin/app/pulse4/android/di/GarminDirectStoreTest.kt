@@ -1,5 +1,6 @@
 package app.pulse4.android.di
 
+import app.pulse4.android.PlainSealer
 import app.pulse4.android.data.AppDatabase
 import app.pulse4.android.ui.DiagnosticsTexts
 import app.pulse4.android.ui.GarminDirectTexts
@@ -149,6 +150,18 @@ class GarminDirectStoreTest {
         BleSessions.quietMarker.set(context, on = true)
         assertFalse(BleSessions.setQuiet(context, "AA:BB:CC:DD:EE:FF", on = true), "bez hlídání přítomnosti hodinek by čtení nic nedrželo")
         assertFalse(BleSessions.quietMarker.isSet(context), "čtení se vrací ke službě s oznámením")
+    }
+
+    @Test
+    fun `update from 0_2_18 with a paired watch starts nothing by itself`() = withJdbcRoomDb { db ->
+        val sl = ServiceLocator(testContext(createTempDirectory("update").toFile()), dbOverride = db, sealerOverride = PlainSealer)
+        sl.settings.put("garminBle.address", "AA:BB:CC:DD:EE:FF")
+        // 0.2.18 znala jen hodinky a volbu „Spolu s Garmin Connect“; stálé spojení v ní nebylo.
+        for (withConnect in listOf("0", "1")) {
+            sl.settings.put("garminBle.coexistence", withConnect)
+            assertFalse(sl.garminDirect.listening, "stálé spojení i průběžné čtení čekají na zapnutí")
+        }
+        assertFalse(BleSessions.listenMarker.isSet(sl.context), "po aktualizaci ani po startu telefonu se nic nespustí")
     }
 
     @Test

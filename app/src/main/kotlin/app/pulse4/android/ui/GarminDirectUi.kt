@@ -245,7 +245,7 @@ internal fun GarminDirectCard(sl: ServiceLocator) {
     val s = status ?: return
     SourceCard(title = GarminDirectTexts.TITLE, active = s.address != null) {
         Text(GarminDirectTexts.INTRO, style = MaterialTheme.typography.bodySmall, color = Color(0xFFCBD5E1))
-        Text(GarminDirectTexts.WARNING, style = MaterialTheme.typography.bodySmall, color = Color(0xFFFBBF24))
+        if (s.address == null || s.coexistenceMode) Text(GarminDirectTexts.WARNING, style = MaterialTheme.typography.bodySmall, color = Color(0xFFFBBF24))
         if (s.address == null) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(onClick = {

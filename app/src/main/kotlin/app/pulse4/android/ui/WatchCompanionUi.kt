@@ -45,7 +45,7 @@ import kotlinx.coroutines.withContext
 internal object WatchCompanionTexts {
     const val INTRO = "Hodinky budou stále spojené s Pulse4 místo Garmin Connect: data přijdou sama, z hodinek najdete telefon " +
         "a můžete na ně posílat upozornění. Zkušební funkce."
-    const val BEFORE = "Než spojení zapnete: v nastavení telefonu vezměte aplikaci Garmin Connect oprávnění „Zařízení v okolí“ a pak vypněte a zapněte Bluetooth. " +
+    const val BEFORE = "Než spojení zapnete: otevřete Garmin Connect a nechte ho stáhnout data z hodinek, ať je máte i v účtu. Pak mu v nastavení telefonu vezměte oprávnění „Zařízení v okolí“ a vypněte a zapněte Bluetooth. " +
         "Hodinky z Garmin Connect neodebírejte. Až budete chtít zpět, oprávnění mu vraťte a tady spojení vypněte."
     const val NOT_WANTED = "Hodinky zatím o upozornění z Pulse4 nestojí. Když to do minuty nezmizí, drží je ještě Garmin Connect: vezměte mu oprávnění „Zařízení v okolí“ a vypněte a zapněte Bluetooth."
     const val ACCESS = "Pulse4 pošle na hodinky jen upozornění aplikací, které vyberete. Neukládá je a nikam jinam neposílá. Přístup k upozorněním povolíte v nastavení telefonu."

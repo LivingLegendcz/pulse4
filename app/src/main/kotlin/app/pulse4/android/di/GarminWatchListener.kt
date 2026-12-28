@@ -121,7 +121,7 @@ class GarminWatchListener(private val context: Context, private val sl: ServiceL
     }
 
     /** Čeká aplikace na souhlas zákonného zástupce? Pak se nic neukládá. */
-    private fun allowed(): Boolean = !runCatchingCancellable { sl.shareService.isAppGatedForGuardian() }.getOrDefault(true)
+    internal fun allowed(): Boolean = !runCatchingCancellable { sl.shareService.isAppGatedForGuardian() }.getOrDefault(true)
 
     private suspend fun listenOnce(linked: () -> Unit) = coroutineScope {
         val address = garmin.address ?: throw BleException("Hodinky nejsou vybrané")
@@ -238,7 +238,7 @@ class GarminWatchListener(private val context: Context, private val sl: ServiceL
         runCatchingCancellable {
             val report = GarminWatchFiles.importSelected(listOf(ref), { bytes }, garmin.ledger(), nowMs) { r, content ->
                 GarminWatchFiles.ingestFit(
-                    r, content, sl.settings.accountId, sl.settings.zoneId, garmin.deviceName ?: "Garmin", garmin.sink(nowMs, GarminDirectStore.HEARD_MAX_AGE_MS),
+                    r, content, sl.settings.accountId, sl.settings.zoneId, garmin.deviceName ?: "Garmin", garmin.sink(GarminDirectStore.HEARD_MAX_AGE_MS) { nowMs },
                     watchZoneId = ZoneId.systemDefault().id,
                 )
             }

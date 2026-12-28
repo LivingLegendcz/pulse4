@@ -52,6 +52,11 @@
         <package android:name="com.google.android.apps.healthdata" />
         <!-- Tlačítko „Otevřít Garmin Connect“ na kartě hodinek. -->
         <package android:name="com.garmin.android.apps.connectmobile" />
+        <!-- Výběr aplikací, jejichž upozornění mají chodit na hodinky: jen ty, které mají ikonu ve spouštěči. -->
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
     </queries>
 
     <application
@@ -131,6 +136,17 @@
             tools:targetApi="s">
             <intent-filter>
                 <action android:name="android.companion.CompanionDeviceService" />
+            </intent-filter>
+        </service>
+        <!-- Upozornění z telefonu na hodinky: připojit ji smí jen systém a až když uživatel přístup sám povolí v nastavení
+             telefonu. Obsah jde jen do hodinek, nikam se neukládá ani neposílá. -->
+        <service
+            android:name=".work.PhoneNotificationService"
+            android:exported="true"
+            android:label="@string/app_name"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
             </intent-filter>
         </service>
         <!-- Budík živého doručování ve spánku telefonu a tlačítko „Vypnout“ v jeho oznámení. -->

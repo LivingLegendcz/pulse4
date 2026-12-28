@@ -122,11 +122,8 @@ enum class HostCapabilities(val bits: List<Int>) {
      */
     SYNC_AND_TIME(listOf(0, 3, 4, 5, 71)),
 
-    /** Navíc bit 6 (GNCS): telefon posílá upozornění. Jen pro [NotificationSender]. */
-    NOTIFICATIONS(SYNC_AND_TIME.bits + 6),
-
-    /** Všechny schopnosti, jak je hlásí Gadgetbridge. Pro laboratorní srovnání, když zmenšená sada nestačí. */
-    EVERYTHING((0 until Configuration.HOST_MASK_BYTES * 8).toList()),
+    /** Trvalé spojení ([WatchCompanion]): navíc upozornění (6, GNCS), hledání telefonu (8) a hledání hodinek (9). */
+    COMPANION(SYNC_AND_TIME.bits + listOf(6, 8, 9)),
     ;
 
     companion object {
@@ -320,12 +317,13 @@ object SupportedFileTypes {
 
 /**
  * Rámec `PROTOBUF_REQUEST (5043)` / `PROTOBUF_RESPONSE (5044)`:
- * `requestId u16 | dataOffset u32 | totalLength u32 | protobufBytes`.
+ * `requestId u16 | dataOffset u32 | totalLength u32 | partLength u32 | protobufBytes`. Délku části potvrzují všechny
+ * zprávy zachycené z fenixu 7 (2026-12-26).
  */
 data class ProtobufPacket(val requestId: Int, val dataOffset: Long, val totalLength: Long, val payload: ByteArray) {
     fun toMessage(messageId: Int = GfdiId.PROTOBUF_REQUEST): GfdiMessage = GfdiMessage(
         messageId,
-        LeWriter().u16(requestId).u32(dataOffset).u32(totalLength).bytes(payload).toByteArray(),
+        LeWriter().u16(requestId).u32(dataOffset).u32(totalLength).u32(payload.size.toLong()).bytes(payload).toByteArray(),
     )
 
     /**
@@ -334,6 +332,9 @@ data class ProtobufPacket(val requestId: Int, val dataOffset: Long, val totalLen
      */
     fun refusal() = GfdiResponse.ack(GfdiId.PROTOBUF_REQUEST, LeWriter().u16(requestId).u32(dataOffset).u8(1).u8(UNKNOWN_REQUEST).toByteArray())
 
+    /** Přijato a zpracováno; stejný tvar jako [refusal], oba poslední bajty 0. */
+    fun accepted(messageId: Int) = GfdiResponse.ack(messageId, LeWriter().u16(requestId).u32(dataOffset).u16(0).toByteArray())
+
     override fun equals(other: Any?): Boolean =
         other is ProtobufPacket && other.requestId == requestId && other.dataOffset == dataOffset &&
             other.totalLength == totalLength && other.payload.contentEquals(payload)
@@ -341,13 +342,15 @@ data class ProtobufPacket(val requestId: Int, val dataOffset: Long, val totalLen
     override fun hashCode(): Int = (requestId * 31 + dataOffset.hashCode()) * 31 + payload.contentHashCode()
 
     companion object {
-        const val HEADER_BYTES = 10
+        const val HEADER_BYTES = 14
         private const val UNKNOWN_REQUEST = 100
 
         fun parseOrNull(msg: GfdiMessage): ProtobufPacket? {
             if (msg.payload.size < HEADER_BYTES) return null
             val r = msg.reader()
-            return ProtobufPacket(r.u16(), r.u32(), r.u32(), r.rest())
+            val head = ProtobufPacket(r.u16(), r.u32(), r.u32(), ByteArray(0))
+            val size = r.u32()
+            return head.copy(payload = r.rest()).takeIf { it.payload.size.toLong() == size }
         }
     }
 }

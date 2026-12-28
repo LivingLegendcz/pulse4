@@ -46,12 +46,14 @@ import app.pulse4.android.ble.BlePermissions
 import app.pulse4.android.ble.CompanionPairing
 import app.pulse4.android.di.BondedWatchCandidate
 import app.pulse4.android.di.ServiceLocator
+import app.pulse4.android.di.WatchLinkPhase
 import app.pulse4.android.di.WatchListenPhase
 import app.pulse4.android.di.WatchListenStatus
 import app.pulse4.android.work.BleSessions
 import app.pulse4.garmin.ble.GarminGatt
 import app.pulse4.ui.CzechPlural
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -69,7 +71,7 @@ internal object GarminDirectTexts {
         "až si je vezme Garmin Connect. Hned to vyvoláte tak, že ho otevřete a stáhnete obrazovku prstem dolů."
 
     const val QUIET_TITLE = "Tichý režim (zkušební)"
-    const val QUIET_OFF = "Teď čtení drží stálé oznámení. Tichý režim zkusí totéž bez něj."
+    const val QUIET_OFF = "Teď spojení drží stálé oznámení. Tichý režim zkusí totéž bez něj."
     const val QUIET_ON = "Bez stálého oznámení. Pulse4 běží, dokud jsou hodinky připojené k telefonu. " +
         "V seznamu spuštěných aplikací ho můžete zavřít: čtení má pokračovat, nebo se za chvíli samo obnovit."
     const val QUIET_NEEDS_RADIO = "Nejdřív v telefonu zapněte Bluetooth."
@@ -113,9 +115,10 @@ internal fun GarminDirectCard(sl: ServiceLocator) {
     val running by sl.garminDirect.running.collectAsState()
     val phase by sl.garminDirect.listener.phase.collectAsState()
     val heard by sl.garminDirect.listener.changes.collectAsState()
-    val status by io(listOf(refresh, running, phase, heard)) { sl.garminDirect.status() }
+    val synced by sl.garminDirect.companion.syncs.collectAsState()
+    val status by io(listOf(refresh, running, phase, heard, synced)) { sl.garminDirect.status() }
 
-    /** Zapne nebo vypne průběžné čtení vedle Garmin Connect (služba s viditelným oznámením). */
+    /** Zapne nebo vypne průběžné čtení vedle Garmin Connect, bez něj stálé spojení (služba s viditelným oznámením). */
     suspend fun setListening(on: Boolean) {
         withContext(Dispatchers.IO) { sl.garminDirect.listening = on }
         if (on) BleSessions.startListening(ctx) else BleSessions.stopListening(ctx)
@@ -242,7 +245,7 @@ internal fun GarminDirectCard(sl: ServiceLocator) {
     val s = status ?: return
     SourceCard(title = GarminDirectTexts.TITLE, active = s.address != null) {
         Text(GarminDirectTexts.INTRO, style = MaterialTheme.typography.bodySmall, color = Color(0xFFCBD5E1))
-        Text(GarminDirectTexts.WARNING, style = MaterialTheme.typography.bodySmall, color = Color(0xFFFBBF24))
+        if (s.address == null || s.coexistenceMode) Text(GarminDirectTexts.WARNING, style = MaterialTheme.typography.bodySmall, color = Color(0xFFFBBF24))
         if (s.address == null) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(onClick = {
@@ -260,29 +263,13 @@ internal fun GarminDirectCard(sl: ServiceLocator) {
                 s.coexistenceMode, enabled = !running,
             ) { on ->
                 scope.launch {
-                    withContext(Dispatchers.IO) { sl.garminDirect.coexistenceMode = on }
-                    setListening(on)
+                    withContext(Dispatchers.IO + NonCancellable) { BleSessions.switchMode(ctx, coexistence = on) }
+                    refresh++
                 }
             }
             if (s.coexistenceMode) {
                 Text(GarminDirectTexts.listenState(phase, s.listen, activeFmt::time), style = MaterialTheme.typography.bodySmall, color = Color.White)
                 GarminDirectTexts.listenFiles(s.listen, activeFmt::time)?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = Color(0xFF10B981)) }
-                if (s.listen.enabled && CompanionPairing.canObservePresence(ctx)) {
-                    SwitchRow(GarminDirectTexts.QUIET_TITLE, if (s.quiet) GarminDirectTexts.QUIET_ON else GarminDirectTexts.QUIET_OFF, s.quiet) { on ->
-                        if (on && phase == WatchListenPhase.RADIO_OFF) {
-                            notice = GarminDirectTexts.QUIET_NEEDS_RADIO
-                        } else if (on) {
-                            CompanionPairing.associate(
-                                ctx, CompanionPairing.requestBonded(s.address),
-                                onChooser = { quietConsent.launch(IntentSenderRequest.Builder(it).build()) },
-                                onError = { notice = it },
-                            )
-                        } else {
-                            setQuiet(false)
-                            CompanionPairing.disassociate(ctx, s.address)
-                        }
-                    }
-                }
                 Text(GarminDirectTexts.LISTEN_HOW, style = MaterialTheme.typography.labelSmall, color = Color(0xFF94A3B8))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(onClick = { scope.launch { setListening(!s.listen.enabled) } }, enabled = s.permissionGranted) {
@@ -293,6 +280,24 @@ internal fun GarminDirectCard(sl: ServiceLocator) {
                     }
                 }
                 if (s.listen.lastFileMs != null) TextButton(onClick = { showCaptures = true }) { Text(WatchCapturesTexts.OPEN) }
+            } else {
+                WatchCompanionSection(sl, enabled = s.listen.enabled, canTurnOn = s.permissionGranted && !running) { on -> scope.launch { setListening(on) } }
+            }
+            if (s.listen.enabled && CompanionPairing.canObservePresence(ctx)) {
+                SwitchRow(GarminDirectTexts.QUIET_TITLE, if (s.quiet) GarminDirectTexts.QUIET_ON else GarminDirectTexts.QUIET_OFF, s.quiet) { on ->
+                    if (on && (phase == WatchListenPhase.RADIO_OFF || sl.garminDirect.companion.phase.value == WatchLinkPhase.RADIO_OFF)) {
+                        notice = GarminDirectTexts.QUIET_NEEDS_RADIO
+                    } else if (on) {
+                        CompanionPairing.associate(
+                            ctx, CompanionPairing.requestBonded(s.address),
+                            onChooser = { quietConsent.launch(IntentSenderRequest.Builder(it).build()) },
+                            onError = { notice = it },
+                        )
+                    } else {
+                        setQuiet(false)
+                        CompanionPairing.disassociate(ctx, s.address)
+                    }
+                }
             }
             s.lastSyncMs?.let { Text("Naposledy synchronizováno: ${activeFmt.time(it)}", style = MaterialTheme.typography.bodySmall, color = Color(0xFF94A3B8)) }
             s.lastResult?.takeIf { it.isNotBlank() }?.let { r ->
@@ -308,7 +313,7 @@ internal fun GarminDirectCard(sl: ServiceLocator) {
                 OutlinedButton(onClick = {
                     scope.launch {
                         val addr = s.address
-                        if (s.coexistenceMode) BleSessions.stopListening(ctx)
+                        if (s.listen.enabled) BleSessions.stopListening(ctx)
                         withContext(Dispatchers.IO) { sl.garminDirect.forget() }
                         BleSessions.quietMarker.set(ctx, on = false)
                         CompanionPairing.disassociate(ctx, addr)
@@ -317,7 +322,6 @@ internal fun GarminDirectCard(sl: ServiceLocator) {
                     }
                 }, enabled = !running) { Text("Zapomenout") }
             }
-            if (s.coexistenceMode) WatchNotificationTrial(sl, enabled = !running && s.permissionGranted)
         }
         Text(GarminDirectTexts.DIAGNOSTICS_HINT, style = MaterialTheme.typography.bodySmall, color = Color(0xFF94A3B8))
         // Výsledek synchronizace už ukazuje „poslední výsledek“ výše; stejný text dvakrát neopakovat.

@@ -106,6 +106,12 @@ class MlrAndProtobufTest {
         assertEquals("b313" + "00" + "c12a" + "00000000" + "01" + "64", ProtobufPacket(10_945, 0, 4, ByteArray(4)).refusal().toMessage().payload.toHex())
     }
 
+    @Test fun `protobuf message carries the length of its part before the bytes`() {
+        val packet = ProtobufPacket(1, 0, 4, "6202a200".hexToBytes())
+        assertEquals("0100" + "00000000" + "04000000" + "04000000" + "6202a200", packet.toMessage().payload.toHex())
+        assertEquals(packet, ProtobufPacket.parseOrNull(packet.toMessage()))
+    }
+
     @Test fun `protobuf wire rejects length-delimited Long MAX_VALUE overflow as GarminProtocolException`() {
         // Tag: field 1, wireType 2 (0x0A), length: Long.MAX_VALUE (9x 0xFF + 0x7F = 0x7FFFFFFFFFFFFFFF)
         val malicious = byteArrayOf(

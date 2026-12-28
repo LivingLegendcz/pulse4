@@ -68,14 +68,8 @@ soubory vydají hodinky jen jednomu klientovi a Garmin Connect ho drží po celo
    charakteristik to zkusit; pulse4 to tam zkusí jednou znovu. Týká se to jen živých hodnot: u stahování souborů (GFDI)
    to ověřené není a mohlo by to rušit Garmin Connect, proto to pulse4 nedělá.
 
-3. **Zkušební upozornění** (`NotificationSender`, tlačítko na kartě hodinek): jedna pevná věta druhou relací GFDI na
-   volném páru. V záznamu z 2026-12-26 fenix 7 takovou relaci vedle Garmin Connect pustil (Connect na 2812, druhý klient
-   na 2811, oba dál komunikovaly). Zkouška 2026-12-27 (verze 32, třikrát): hodinky odběr poslaly vypnutý (5036 `00 00`), ohlášení
-   potvrdily a o obsah si neřekly. V relacích Garmin Connect přijde po odpovědi telefonu hned `01 00`. Na naše odmítnutí
-   protobufu bez čísla žádosti hodinky navíc nedaly a po 5 s je opakovaly. Další zkouška proto odpovídá správným tvarem,
-   a když odběr zůstane vypnutý, ohlásí v druhé relaci všechny schopnosti. Když neprojde ani ta, berou hodinky upozornění
-   nejspíš jen od Garmin Connect. Skutečná upozornění z telefonu pulse4 nečte
-   a oprávnění k nim nemá; bude o ně žádat, jen pokud tahle zkouška na hodinkách projde.
+3. **Upozornění** vedle Garmin Connect nejdou: fenix 7 druhé relaci odběr nechá vypnutý (5036 `00 00`), ohlášení potvrdí
+   a zahodí (zkoušky 2026-12-27 a 28, i s ohlášením všech schopností). Viz další oddíl.
 
 **Stav: na fenixu 7 s telefonem Samsung funguje** (první zkouška 2026-12-26, testovací verze 26): telefon notifikace
 předal, pulse4 zachytil celý FIT soubor monitoringu a uložil z něj měření. Spánek a HRV souhlasí s Garmin Connect (2026-12-27), aktivity zatím ověřené
@@ -98,10 +92,34 @@ ho započetla i novému dni, který pak celý ukazoval včerejší kroky. Ulože
 **Surová data v aplikaci.** Diagnostika i karta hodinek mají „Prohlédnout surová data“ (`CaptureReadout`): seznam
 zachycených souborů a záznamů provozu a u každého přečtené hodnoty, zprávy tak, jak je hodinky poslaly, a bajty.
 
+## Stálé spojení bez Garmin Connect
+
+Volitelné, výchozí vypnuté: na kartě hodinek vypnout „Spolu s Garmin Connect“ a zvolit „Zapnout stálé spojení“. Hodinky
+zůstávají v účtu Garmin i v Bluetooth telefonu; aplikaci Garmin Connect se jen vezme oprávnění „Zařízení v okolí“ a Bluetooth
+se vypne a zapne, jinak hodinky drží její kanál dál (zkouška 2026-12-28).
+
+Jedna relace GFDI (`GarminDirectSync.stay`, v aplikaci `WatchCompanion`) dělá všechno:
+
+- **Soubory** se stáhnou po spojení, na tlačítko a když hodinky ohlásí nová data (5037), nejvýš jednou za 5 minut.
+  Nepovedené stažení spojení neukončí. Druhé spojení se neotevírá: se stejným ID klienta by si navzájem zavřela kanály.
+- **Upozornění** (`WatchServices`): předávají se jen aplikace, které uživatel vybere, a jen když v telefonu zvoní nebo vibrují.
+  Přístup k upozorněním (`PhoneNotificationService`) zapíná uživatel v nastavení telefonu. Průběhy, přehrávače, stálá oznámení
+  a souhrny skupin se neposílají. Smazání platí oběma směry. Co přišlo bez hodinek v dosahu, dorazí po návratu, pokud to není starší
+  30 minut. Hovor se ukáže jako obyčejné upozornění, přijmout ho z hodinek nejde. Obsah je jen v paměti: do logu ani do záznamu
+  provozu se nezapisuje (`NOTIFICATION_DATA` má v záznamu jen velikost).
+- **Hledání telefonu** (5039/5040): telefon zvoní přes naléhavé oznámení hlasitostí budíku (`FindPhone`), dokud ho uživatel
+  neodklepne nebo neuplyne doba z hodinek. **Hledání hodinek**: protobuf 5043, pole 12.
+
+**Ověřeno na fenixu 7 (2026-12-28):** upozornění bez Garmin Connect dorazilo i s diakritikou; odběr hodinky zapnuly 37 ms po
+odpovědi telefonu. **Neověřeno:** trvalé spojení, mazání oběma směry, obě hledání, stažení souborů touto cestou a jestli zhasne
+vykřičník u přehledu upozornění. Ten podle fóra Garminu znamená, že hodinky nemají spojenou aplikaci v telefonu.
+
+Bez Garmin Connect nejdou Garmin Pay (přidání karty), aktualizace hodinek, satelitní data a nahrávání do účtu Garmin.
+
 ## Omezení, která je potřeba vědět
 
-- Samostatné párování: hodinky drží jen jedno spojení s telefonem. Před spárováním s pulse4 je nutné hodinky odebrat z Garmin Connect
-  a z Bluetooth nastavení telefonu. Garmin Connect pak nedostává data, hodinky nedostávají aktualizace firmwaru
+- Samostatné párování nových hodinek: hodinky drží jen jedno spojení s telefonem. Když už v telefonu spárované jsou, odebírat se nemusí
+  (viz stálé spojení výše); jinak je nutné je odebrat z Garmin Connect a z Bluetooth nastavení telefonu. Garmin Connect pak nedostává data, hodinky nedostávají aktualizace firmwaru
   ani satelitní data (pomalejší GPS fix). Cloudový konektor pulse4 přestane dostávat nová data.
 - Podporovaný je jen transport V2 (multi-link), tj. zhruba modely od roku 2018. Starší transporty aplikace pozná a
   ohlásí, ale neumí je.
@@ -139,12 +157,14 @@ zachycených souborů a záznamů provozu a u každého přečtené hodnoty, zpr
 :app   GarminDirectCard (Nastavení → Zdroje dat)
        GarminDirectService ── GarminBleSyncWorker (WorkManager, 2 h)
        GarminWatchListener (čtení vedle Garmin Connect) ── BleSessionService
+       WatchCompanion (stálé spojení bez Garmin Connect) ── BleSessionService, PhoneNotificationService, FindPhone
        BleGattClient (BluetoothGatt, serializované operace) ── GarminBleLink : GattLink
        CompanionPairing (CompanionDeviceManager)
 :garmin-ble (čistý JVM, testovaný)
        MultiLink (handle 0 = správa kanálů) → CobsFrameAssembler + Cobs → GfdiCodec (délka, ID, CRC-16)
        GfdiSession (handshake, automatické odpovědi) → FileSync (adresář, stažení, evidence)
        SharedLinkListener (cizí přenos → FIT soubory), LiveValueReader (živé hodnoty)
+       WatchServices (upozornění a hledání přes trvalou relaci)
        GarminDirectSync → FitHealthImporter (:fit-import) → GarminDirectMapper → MetricObservation
        sim/FakeGarminWatch, tools/Capture (btsnoop + .gfdilog → čitelný výpis)
 ```
@@ -198,7 +218,7 @@ a výsledek zapsat do deníku v `docs/garmin-ble-provenance.md`.
 | 2 | Výběr hodinek: hodinky inzerují 128bitové UUID služby V2 | sken v nRF Connect; hodinky se musí objevit v systémovém výběru při párování | hodinky ve výběru chybí; filtr je třeba změnit na jméno |
 | 3 | Který pár charakteristik a druh zápisu model nabízí | řádek „GATT pár“ v záznamu; vlastnosti charakteristiky 282x v nRF Connect | „Garmin služba V2 neobsahuje žádný známý pár“ nebo „Zápis selhal“ |
 | 4 | AUTH_NEGOTIATION (5101) na novějších modelech | v záznamu žádost a naše odpověď; synchronizace pokračuje | hodinky po odpovědi ukončí spojení |
-| 5 | Zmenšená sada schopností (`SYNC_AND_TIME`) stačí | hodinky po SYNC_READY pošlou SYNCHRONIZATION a adresář jde stáhnout | zkusit `HostCapabilities.EVERYTHING` a porovnat záznamy |
+| 5 | Zmenšená sada schopností (`SYNC_AND_TIME`) stačí | hodinky po SYNC_READY pošlou SYNCHRONIZATION a adresář jde stáhnout | přidat bity podle Gadgetbridge a porovnat záznamy |
 | 6 | Hodinky po TIME_UPDATED požádají o čas a nastaví ho | změnit pásmo telefonu, synchronizovat, zkontrolovat čas hodinek | hodinky čas nepřevezmou (nezbývá než GPS nebo Garmin Connect) |
 | 7 | Pořadí polí letního času v odpovědi na čas | v létě synchronizovat a po změně času zkontrolovat, že se hodinky posunuly správně | pole v `CurrentTimeRequest.response` prohodit |
 | 8 | Jedna, nebo dvě odpovědi na DEVICE_INFORMATION | Gadgetbridge posílá nejdřív holé ACK a potom ACK s údaji; pulse4 jen druhé | handshake se zastaví po DEVICE_INFORMATION |
@@ -208,3 +228,6 @@ a výsledek zapsat do deníku v `docs/garmin-ble-provenance.md`.
 | 12 | Telefon předává notifikace pro Garmin Connect i pulse4 (**ano**, fenix 7 a Samsung, 2026-12-26) | zapnout „Spolu s Garmin Connect“, otevřít Garmin Connect a stáhnout obrazovku dolů | karta zůstane na „hodinky zatím Garmin Connectu nic neposlaly“; zbývá Garmin účet nebo USB |
 | 13 | Kterým přenosem fenix 7 soubory posílá (GFDI 5004, nebo vlastní kanál) | záznam provozu z bodu 12: řádky „Odposlech: služba 0x…“ | „Nedošlo celých“ roste; tvar proudu doplnit podle záznamu |
 | 14 | Živé služby se vedle Garmin Connect zaregistrují | tlačítko „Přečíst hodnoty teď“ | „Živé hodnoty teď čte jiná aplikace“ nebo nesmyslná hodnota (rozložení opravit podle záznamu) |
+| 15 | Stálé spojení bez Garmin Connect vydrží a stahuje soubory | vzít Garmin Connect oprávnění „Zařízení v okolí“, vypnout a zapnout Bluetooth, zapnout stálé spojení | stav „spojené s jinou aplikací“, nebo opakované odpojování v záznamu |
+| 16 | Upozornění jde na hodinkách smazat a zmizí i po zavření v telefonu | vybrat aplikaci, poslat si zprávu | v záznamu chybí 5034 s příkazem 128 nebo odpověď na 5033 s druhem 2 |
+| 17 | Hledání telefonu i hodinek | ovládací prvek na hodinkách; „Najít hodinky“ na kartě | v záznamu chybí 5039, nebo odpověď na 5043 hlásí odmítnutí |

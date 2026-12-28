@@ -27,6 +27,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -44,7 +45,7 @@ import kotlinx.coroutines.withContext
  * oznámením (revize I-04). Periodická synchronizace hodinek na pozadí ([GarminBleSyncWorker]) službu nepotřebuje
  * a ani ji z pozadí spustit nesmí.
  *
- * Trvalejší je jen [Kind.WATCH_LISTEN]: průběžné čtení vedle Garmin Connect, které si uživatel zapíná na kartě
+ * Trvalejší je jen [Kind.WATCH_LISTEN]: průběžné čtení vedle Garmin Connect nebo stálé spojení bez něj, které si uživatel zapíná na kartě
  * hodinek a vypíná tam nebo tlačítkem v oznámení. Procesor nedrží, probouzí ho až data z hodinek.
  */
 internal object BleSessions {
@@ -110,7 +111,7 @@ internal object BleSessions {
                 listenMarker.set(appCtx, sl.garminDirect.listening)
                 // Přidružení mohl uživatel mezitím zrušit v nastavení telefonu: pak zpět ke službě.
                 if (quietMarker.isSet(appCtx)) PLog.i(TAG) { "quiet mode: ${setQuiet(appCtx, sl.garminDirect.address, on = true)}" }
-                sl.garminDirect.listener.run()
+                with(sl.garminDirect) { if (coexistenceMode) listener.run() else companion.run() }
             }.also {
                 listening = it
                 fresh = true
@@ -167,6 +168,20 @@ internal object BleSessions {
             }.onFailure { PLog.w(TAG, it) { "Cannot store the watch listening switch" } }
             job?.cancel()
         }
+    }
+
+    /**
+     * Přepne hodinky mezi čtením vedle Garmin Connect (zapne se hned) a samostatným režimem, kde trvalé spojení
+     * zapíná uživatel zvlášť. Čeká na konec dosavadního spojení, aby se s novým nepotkalo.
+     */
+    suspend fun switchMode(context: Context, coexistence: Boolean) {
+        val appCtx = context.applicationContext
+        synchronized(lock) { listening.also { listening = null } }?.cancelAndJoin()
+        val garmin = (appCtx as Pulse4App).services.garminDirect
+        garmin.coexistenceMode = coexistence
+        if (!coexistence) return stopListening(appCtx)
+        garmin.listening = true
+        startListening(appCtx)
     }
 
     /**

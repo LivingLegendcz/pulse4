@@ -14,11 +14,16 @@
 
     <!-- Watch and chest strap connection: connectedDevice service (I-04) -->
     <string name="play_ble_channel_name">Watch and chest strap connection</string>
-    <string name="play_ble_channel_description">Shown while a watch sync, a morning measurement or reading alongside Garmin Connect that you turned on is running.</string>
+    <string name="play_ble_channel_description">Shown while a watch sync, a morning measurement or a permanent watch connection that you turned on is running.</string>
     <string name="play_ble_session_title">Pulse4 is connected to a device</string>
     <string name="play_ble_session_watch">Syncing data from the watch</string>
     <string name="play_ble_session_hrv">Morning HRV measurement in progress</string>
-    <string name="play_ble_session_listen">Keeping a copy of the data Garmin Connect takes from the watch</string>
+    <string name="play_ble_session_listen">The watch is connected to Pulse4 and data is saved continuously</string>
+    <string name="play_watch_dismiss">Delete</string>
+    <string name="play_find_channel_name">Find phone from the watch</string>
+    <string name="play_find_channel_description">A loud ring when you start the phone search on the watch.</string>
+    <string name="play_find_title">Your watch is looking for this phone</string>
+    <string name="play_find_text">Tap to stop the ringing.</string>
     <string name="play_ble_session_action_cancel">Stop</string>
     <string name="play_ble_session_cancelled">Sync cancelled.</string>
 

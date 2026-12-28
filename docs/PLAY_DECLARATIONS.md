@@ -82,6 +82,7 @@ If the owner prefers the first production release without any Play review of a `
 
 - **What it does.** Runs only while a Bluetooth LE session the user started, or the opt-in reading below, is in progress: a manual sync with a paired Garmin watch, or the morning HRV measurement with a heart-rate strap or watch.
 - **Reading alongside Garmin Connect (opt-in).** When the user turns it on for their paired watch, the service stays connected to the watch and stores a copy of the files it sends to the phone. It resumes after a restart of the phone and stops with one tap in the notification or on the watch card.
+- **Permanent watch connection without Garmin Connect (opt-in, off by default).** The same service keeps the watch connected: files, phone notifications for the watch and find-my-phone/watch. Turned off with one tap in the notification or on the watch card.
 - **User control.** Started by a tap in the app, with a visible notification; a sync or a measurement stops by itself when the session ends. Periodic watch sync does not use it (WorkManager job).
 - **Permission.** `BLUETOOTH_CONNECT` (granted before the service starts). The device is chosen in Android's companion-device dialog.
 - **Demo video script.** Open the morning HRV test, start the measurement with a strap, show the notification, lock the screen, show that the measurement finishes and the notification disappears.
@@ -92,7 +93,14 @@ If the owner prefers the first production release without any Play review of a `
 
 The handover ("Předat přes Bluetooth") runs only while its screen is visible and stops when the user leaves the app, so it needs no foreground service. `BLUETOOTH_SCAN` is declared with `neverForLocation`: scan results are matched against the app's own service identifier and used only to connect to a paired contact. `BLUETOOTH_ADVERTISE` makes the phone findable while the screen is open. On Android 10 and 11 the app does not scan by itself (that would require location); the user picks the phone in Android's companion-device dialog.
 
-### 2.4 Not requested
+### 2.4 Notification access (`PhoneNotificationService`) and app list
+
+- **Core purpose.** Showing the phone's notifications on the user's paired watch when Pulse4 is the watch's phone app. Off by default; the user grants the access in Android's settings and then picks the apps, none is preselected.
+- **Data handling.** The content stays in memory, goes only to the watch over the encrypted Bluetooth link, and is never stored, logged, shared or sent to the internet. Notifications of apps the user did not pick are ignored.
+- **App list.** A `<queries>` entry for launcher apps (no `QUERY_ALL_PACKAGES`), used only to show the picker. The list is not stored, only the picked package names.
+- **Play policy, checked 2026-12-28.** The pages read ([sensitive permissions](https://support.google.com/googleplay/android-developer/answer/16558241), [Data safety](https://support.google.com/googleplay/android-developer/answer/10787469), [tests](https://support.google.com/googleplay/android-developer/answer/9845334)) name no separate declaration for notification access. An app that is active only on the internal testing track is exempt from the Data safety form, so an internal release does not wait for it. Before the first closed, open or production release the form must be filled in from section 1 (map tiles: approximate location, shared) and the notification forwarding must be described in the listing.
+
+### 2.5 Not requested
 
 No exemption from battery optimisation (`REQUEST_IGNORE_BATTERY_OPTIMIZATIONS` was removed), no exact alarms, no `remoteMessaging` or `dataSync` service.
 

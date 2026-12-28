@@ -53,8 +53,9 @@ class GarminBleLink private constructor(
             client: BleGattClient,
             scope: CoroutineScope,
             busy: Set<java.util.UUID> = emptySet(),
+            connect: suspend BleGattClient.() -> Unit = { connect(requireBond = true) },
         ): GarminBleLink {
-            client.connect(requireBond = true)
+            client.connect()
             val services = client.discoverServices()
             client.requireBonded()
             when (GarminGatt.transportOf(services)) {

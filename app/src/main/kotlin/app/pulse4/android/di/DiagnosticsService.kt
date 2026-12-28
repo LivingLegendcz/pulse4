@@ -9,6 +9,7 @@ import app.pulse4.android.BuildConfig
 import app.pulse4.android.ble.BlePermissions
 import app.pulse4.android.diagnostics.DiagnosticsLog
 import app.pulse4.android.diagnostics.DiagnosticsRetention
+import app.pulse4.android.work.PhoneNotificationService
 import app.pulse4.garmin.ble.tools.DiagnosticBundle
 import java.io.File
 import java.time.Instant
@@ -130,6 +131,10 @@ class DiagnosticsService(private val context: Context, private val sl: ServiceLo
             with(gd.listen) {
                 appendLine("  čtení vedle Garmin Connect: ${if (enabled) "zapnuté" else "vypnuté"} (${sl.garminDirect.listener.phase.value})")
                 appendLine("  zachycený přenos: ${lastHeardMs?.let { Instant.ofEpochMilli(it) } ?: "nikdy"}, soubory: $files, neúplné: $incomplete")
+            }
+            with(sl.garminDirect.companion) {
+                appendLine("  spojení bez Garmin Connect: ${phase.value}, hodinky chtějí upozornění: ${services.wanted.value}")
+                appendLine("  přístup k upozorněním: ${PhoneNotificationService.granted(context)}, vybraných aplikací: ${notifiedApps.size}")
             }
             appendLine("  hodinky: ${sl.garminDirect.lastDeviceInfo() ?: "zatím nepřipojeno"}")
             appendLine("  poslední synchronizace: ${gd.lastSyncMs?.let { Instant.ofEpochMilli(it) } ?: "-"}")

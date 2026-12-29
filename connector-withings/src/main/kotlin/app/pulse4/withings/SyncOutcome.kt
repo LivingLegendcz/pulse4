@@ -5,6 +5,7 @@ import app.pulse4.provider.AreaState
 import app.pulse4.provider.PARTIAL_PREFIX
 import app.pulse4.provider.ProviderError
 import app.pulse4.provider.RetryAction
+import app.pulse4.provider.lostToNetwork
 
 /**
  * Výsledek ruční synchronizace Withings tak, jak ho má vidět uživatel. Nese příčinu, ne text: text skládá UI
@@ -57,11 +58,8 @@ data class WithingsRenewalState(
 
 object WithingsSyncOutcomes {
     /** Výpadek sítě zmařil celý běh, nebo jen některou dílčí oblast (`Partial:ECG=Network`). */
-    fun lostToNetwork(result: AreaResult?, area: AreaState): Boolean = when (result) {
-        is AreaResult.NeedsUser -> result.action == RetryAction.ShowNetworkUnavailable
-        is AreaResult.Success -> area.lastError?.let { it.startsWith(PARTIAL_PREFIX) && "=Network" in it } == true
-        else -> false
-    }
+    fun lostToNetwork(result: AreaResult?, area: AreaState): Boolean =
+        result?.lostToNetwork == true || result is AreaResult.Success && lostToNetwork(area.lastError)
 
     /**
      * [result] je výsledek běhu (null = import se nespustil), [area] stav oblasti po běhu (kód poslední chyby a čas

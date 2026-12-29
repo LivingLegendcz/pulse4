@@ -183,7 +183,7 @@ private fun RowsCard(content: @Composable ColumnScope.() -> Unit) = Card(
 private fun RowDivider() = HorizontalDivider(Modifier.padding(start = 52.dp), color = Color(0xFF1E293B))
 
 @Composable
-internal fun PageRow(icon: ImageVector, title: String, line: String, lineColor: Color, inset: Dp = 16.dp, onClick: () -> Unit) {
+internal fun PageRow(icon: ImageVector, title: String, line: String, lineColor: Color, inset: Dp = 16.dp, note: String? = null, onClick: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick).heightIn(min = 60.dp).padding(horizontal = inset, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -192,6 +192,7 @@ internal fun PageRow(icon: ImageVector, title: String, line: String, lineColor: 
         Icon(icon, contentDescription = null, tint = SettingsAccent, modifier = Modifier.size(22.dp))
         Column(Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold, color = Color.White)
+            note?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = SettingsMuted) }
             Text(line, style = MaterialTheme.typography.bodySmall, color = lineColor)
         }
         Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, contentDescription = null, tint = SettingsMuted, modifier = Modifier.size(20.dp))

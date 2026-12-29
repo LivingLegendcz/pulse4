@@ -113,4 +113,21 @@ class SyncEngineBackoffTest {
         }
         assertEquals(1, policy.attemptOf(0L))
     }
+
+    @Test
+    fun `areas lost to a short network drop are tried once more in the same run`() {
+        val areas = listOf(SyncArea.SLEEP, SyncArea.HEART_RATE, SyncArea.STEPS_STRESS)
+        fun run(vararg online: Boolean): Triple<List<Boolean>, Int, Int> {
+            var asked = 0
+            var pauses = 0
+            val engine = Run { if (online.getOrElse(asked++) { true }) null else ProviderError.Network("offline") }.engine
+            val results = engine.runAreas(areas, 1L) { pauses++ }
+            return Triple(areas.map { results[it] is AreaResult.Success }, asked, pauses)
+        }
+        assertEquals(Triple(listOf(true, true, true), 5, 1), run(true, false, false), "the network came back")
+        assertEquals(Triple(listOf(true, false, true), 5, 1), run(true, false, false, false, true), "only one more attempt")
+        assertEquals(Triple(listOf(false, false, false), 3, 0), run(false, false, false), "no network at all")
+        assertEquals(Triple(listOf(true, true, true), 3, 0), run())
+        assertEquals(listOf(true, true, false, false), listOf("Network", "Partial:STEPS=Network", "Partial:STEPS=Forbidden", null).map(::lostToNetwork))
+    }
 }

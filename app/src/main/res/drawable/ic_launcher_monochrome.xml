@@ -5,31 +5,11 @@
     android:viewportWidth="108"
     android:viewportHeight="108">
 
+    <!-- Jednobarevná podoba pro motivy ikon a oznámení -->
     <path
-        android:pathData="M54,23 L83,54 L54,85 L25,54 Z"
-        android:strokeWidth="2.2"
-        android:strokeLineJoin="round"
-        android:strokeColor="#FFFFFF"
-        android:fillColor="#00000000" />
-
-    <path
-        android:pathData="M21,56 L35,56 L41,44 L48,68 L56,30 L64,63 L70,49 L76,56 L87,56"
-        android:strokeWidth="4.5"
+        android:pathData="M25,62 L30.5,62 L34,53 L38,69 L41,62 L80,62 M47,62 L67,33.5 L67,76.5"
+        android:strokeWidth="4.4"
         android:strokeLineCap="round"
         android:strokeLineJoin="round"
-        android:strokeColor="#FFFFFF"
-        android:fillColor="#00000000" />
-
-    <path
-        android:pathData="M54,23m-3.5,0a3.5,3.5 0,1 1,7 0a3.5,3.5 0,1 1,-7 0"
-        android:fillColor="#FFFFFF" />
-    <path
-        android:pathData="M83,54m-3.5,0a3.5,3.5 0,1 1,7 0a3.5,3.5 0,1 1,-7 0"
-        android:fillColor="#FFFFFF" />
-    <path
-        android:pathData="M54,85m-3.5,0a3.5,3.5 0,1 1,7 0a3.5,3.5 0,1 1,-7 0"
-        android:fillColor="#FFFFFF" />
-    <path
-        android:pathData="M25,54m-3.5,0a3.5,3.5 0,1 1,7 0a3.5,3.5 0,1 1,-7 0"
-        android:fillColor="#FFFFFF" />
+        android:strokeColor="#FFFFFF" />
 </vector>

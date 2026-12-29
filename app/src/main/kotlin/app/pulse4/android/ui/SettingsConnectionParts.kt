@@ -1,9 +1,8 @@
-@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 
 package app.pulse4.android.ui
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -71,38 +70,33 @@ internal fun RelayConnectionActions(
     onShare: () -> Unit,
     onImport: () -> Unit,
 ) {
-    FlowRow(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp)
-    ) {
-        OutlinedButton(onClick = onPick) {
-            Text(stringResource(R.string.relay_settings_pick))
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        WithNote(stringResource(R.string.note_server_pick)) {
+            OutlinedButton(onClick = onPick) { Text(stringResource(R.string.relay_settings_pick)) }
         }
-        OutlinedButton(
-            enabled = host.isNotBlank(),
-            onClick = onShare
-        ) {
-            Text(stringResource(R.string.ui_sdilet_pripojeni))
+        WithNote(stringResource(R.string.note_server_share)) {
+            OutlinedButton(onClick = onShare, enabled = host.isNotBlank()) { Text(stringResource(R.string.ui_sdilet_pripojeni)) }
         }
-        OutlinedButton(onClick = onImport) {
-            Text(stringResource(R.string.ui_nacist_qr_kod))
+        WithNote(stringResource(R.string.note_server_import)) {
+            OutlinedButton(onClick = onImport) { Text(stringResource(R.string.ui_nacist_qr_kod)) }
         }
         if (host.isNotBlank()) {
             val activePortInt = port.toIntOrNull() ?: 4242
             val key = "$host:$activePortInt"
-            OutlinedButton(
-                enabled = testingNodeKey != key,
-                onClick = {
-                    onTestingNodeKey(key)
-                    scope.launch(Dispatchers.IO) {
-                        val res = sl.bridge.testNodeConnection(host, activePortInt)
-                        testResults[key] = res
-                        onTestingNodeKey(null)
+            WithNote(stringResource(R.string.note_server_test)) {
+                OutlinedButton(
+                    enabled = testingNodeKey != key,
+                    onClick = {
+                        onTestingNodeKey(key)
+                        scope.launch(Dispatchers.IO) {
+                            val res = sl.bridge.testNodeConnection(host, activePortInt)
+                            testResults[key] = res
+                            onTestingNodeKey(null)
+                        }
                     }
+                ) {
+                    Text(if (testingNodeKey == key) "Testuji…" else "Test serveru")
                 }
-            ) {
-                Text(if (testingNodeKey == key) "Testuji…" else "Test serveru")
             }
         }
     }

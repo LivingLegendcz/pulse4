@@ -10,6 +10,8 @@ import app.pulse4.android.security.SecretRecoveryState
 import app.pulse4.android.security.SecretSealer
 import app.pulse4.android.security.SecretStore
 import app.pulse4.android.testContext
+import app.pulse4.android.ui.PulseIntroState
+import app.pulse4.android.ui.PulseIntroTimeline
 import app.pulse4.android.ui.RootContent
 import app.pulse4.android.ui.resolveRootContent
 import app.pulse4.android.ui.runActivityStartup
@@ -286,5 +288,28 @@ class PackageLStartupTest {
         assertEquals(RootContent.RECOVERY, resolveRootContent(hasRecoveryIssue = true, migrationsCompleted = true))
         assertEquals(RootContent.SPLASH, resolveRootContent(hasRecoveryIssue = false, migrationsCompleted = false))
         assertEquals(RootContent.MAIN, resolveRootContent(hasRecoveryIssue = false, migrationsCompleted = true))
+    }
+
+    @Test
+    fun `intro plays to the four only once and never holds a normal start`() {
+        var played = 0
+        val first = PulseIntroState(animated = true, playToEnd = true) { played++ }
+        assertTrue(first.holdsScreen)
+        assertEquals(0f, PulseIntroTimeline.settled(first.elapsedMs))
+        while (!first.finished) first.moveTo(PulseIntroTimeline.advance(first.elapsedMs, 900f)) // zaseknutý start nic nepřeskočí
+        assertEquals(1f, PulseIntroTimeline.settled(first.elapsedMs))
+        first.moveTo(first.elapsedMs + 500f)
+        first.skip()
+        assertFalse(first.holdsScreen)
+        assertEquals(1, played)
+
+        assertFalse(PulseIntroState(animated = true, playToEnd = false) {}.holdsScreen, "normal start does not wait")
+        val still = PulseIntroState(animated = false, playToEnd = true) {}
+        assertFalse(still.holdsScreen, "animations off: no waiting")
+        assertEquals(1f, PulseIntroTimeline.settled(still.elapsedMs), "animations off: the finished 4 at once")
+        val skipped = PulseIntroState(animated = true, playToEnd = true) { played++ }
+        skipped.skip()
+        assertFalse(skipped.holdsScreen)
+        assertEquals(2, played)
     }
 }

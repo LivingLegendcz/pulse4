@@ -26,7 +26,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.defaultMinSize
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -366,22 +365,6 @@ fun Pulse4Theme(content: @Composable () -> Unit) {
     }
 }
 
-/** Lehký splash během startovní migrace: žádný přístup k DB, nastavení ani Keystoru (R4-3). */
-@Composable
-private fun StartupSplash() {
-    Column(
-        modifier = Modifier.fillMaxSize().padding(24.dp),
-        verticalArrangement = Arrangement.Center,
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Text(stringResource(R.string.ui_pulse4), fontSize = 32.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-        Spacer(Modifier.height(12.dp))
-        androidx.compose.material3.CircularProgressIndicator(modifier = Modifier.size(28.dp))
-        Spacer(Modifier.height(12.dp))
-        Text(stringResource(R.string.ui_pripravuji_data), color = MaterialTheme.colorScheme.onSurfaceVariant)
-    }
-}
-
 private data class Dest(val route: String, val label: String, val icon: androidx.compose.ui.graphics.vector.ImageVector)
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -390,12 +373,13 @@ private fun Root(sl: app.pulse4.android.di.ServiceLocator, onCompletePlayUpdate:
     val recoveryIssue by sl.recoveryIssue.collectAsStateWithLifecycle()
     val migrationsCompleted by sl.migrationsCompleted.collectAsStateWithLifecycle()
     val issue = recoveryIssue
+    val intro = rememberPulseIntro()
     // Po dokončené obnově znovu nahřát formátování (jednotky, pásmo), které start activity bez úložiště přeskočil.
     androidx.compose.runtime.LaunchedEffect(issue == null) {
         if (issue == null) kotlinx.coroutines.withContext(Dispatchers.IO) { runActivityStartup(sl) }
     }
     if (resolveRootContent(issue != null, migrationsCompleted) == RootContent.SPLASH) {
-        StartupSplash()
+        StartupSplash(intro)
         return
     }
     if (issue != null) {
@@ -418,8 +402,8 @@ private fun Root(sl: app.pulse4.android.di.ServiceLocator, onCompletePlayUpdate:
     ReportDrawnWhen { onboardingRead != null }
     // Stav věku zatím nejde přečíst: ani úvodní volba věku, ani aplikace; čtení se opakuje samo.
     if (onboarding == null && onboardingRead?.unreadable == true) { AgeStateUnreadableScreen(); return }
+    if (onboarding == null || intro.holdsScreen) { StartupSplash(intro); return }
     when (onboarding) {
-        null -> { StartupSplash(); return }
         app.pulse4.android.di.OnboardingState.UNKNOWN -> { FirstRunAgeScreen(sl); return }
         app.pulse4.android.di.OnboardingState.MINOR_WAITING_FOR_GUARDIAN -> {
             ChildGateScreen(sl)

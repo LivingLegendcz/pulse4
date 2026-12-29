@@ -398,6 +398,7 @@ private fun OutgoingGrantsTab(
         return
     }
 
+    ButtonNote(stringResource(R.string.note_sharing_edit))
     grants.forEach { grant ->
         val recipientNames = grant.recipients.map { id ->
             contacts.firstOrNull { it.identity == id }?.displayName ?: id.take(10)
@@ -848,6 +849,7 @@ private fun PendingRequestsTab(
                 ) {
                     Text(stringResource(R.string.ui_prevzit_spravu), fontWeight = FontWeight.ExtraBold)
                 }
+                ButtonNote(stringResource(R.string.note_circle_admin_accept))
             }
         }
     }

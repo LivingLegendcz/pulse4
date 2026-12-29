@@ -84,7 +84,7 @@ class BleGattClient(private val context: Context, private val device: BluetoothD
                 onLinked()
                 connected.complete(Unit)
             } else if (newState == BluetoothProfile.STATE_DISCONNECTED || status != BluetoothGatt.GATT_SUCCESS) {
-                fail(BleException("Spojení ukončeno (stav $status)"))
+                fail(BleException(disconnectText(status)))
             }
         }
 
@@ -325,5 +325,12 @@ class BleGattClient(private val context: Context, private val device: BluetoothD
         /** Při MTU 247 je to přes 0,5 MB nezpracovaných dat; běžná synchronizace čeká na potvrzení každé části. */
         const val MAX_PENDING_NOTIFICATIONS = 2048
         private const val MS_PER_S = 1000
+
+        /** GATT_CONN_TIMEOUT, obecná chyba navázání a GATT_CONNECTION_TIMEOUT: protějšek se neozval. */
+        private val NOT_REACHED = setOf(8, 133, 147)
+
+        /** Stav zůstává v textu kvůli Diagnostice. */
+        fun disconnectText(status: Int): String =
+            if (status in NOT_REACHED) "zařízení neodpovědělo, nejspíš je mimo dosah telefonu (stav $status)." else "Spojení ukončeno (stav $status)"
     }
 }

@@ -202,6 +202,7 @@ private fun PairingRequestCard(
                     Text(stringResource(R.string.pairing_request_decline), color = Rose)
                 }
             }
+            ButtonNote(stringResource(R.string.note_pair_request))
         }
     }
 }

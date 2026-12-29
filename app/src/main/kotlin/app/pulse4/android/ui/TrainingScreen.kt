@@ -374,6 +374,7 @@ fun TrainingScreen(sl: ServiceLocator, onOpenActivity: (String) -> Unit) {
         dailyTraining?.let { training ->
             DailyTrainingCard(training, java.time.ZoneId.of(sl.settings.zoneId), today, onOpenActivity) { suggested ->
                 draft = WorkoutPreset.retarget(suggested, AthleteThresholds.NONE, thresholds)
+                dateText = today.toString()
                 scope.launch { editorPosition.bringIntoView() }
             }
             Spacer(Modifier.height(14.dp))
@@ -720,6 +721,7 @@ fun TrainingScreen(sl: ServiceLocator, onOpenActivity: (String) -> Unit) {
                         Text(stringResource(R.string.ui_intervalovy_blok), color = Color(0xFFA855F7), fontWeight = FontWeight.Bold)
                     }
                 }
+                ButtonNote(stringResource(R.string.note_training_steps))
 
                 draft.issues.forEach {
                     Spacer(Modifier.height(6.dp))
@@ -760,6 +762,7 @@ fun TrainingScreen(sl: ServiceLocator, onOpenActivity: (String) -> Unit) {
                 TextButton(enabled = draft.valid, onClick = { vm.saveTemplate(draft.workout) }) {
                     Text(stringResource(R.string.plans_template_save), color = Color(0xFF94A3B8))
                 }
+                ButtonNote(stringResource(R.string.note_training_save))
 
                 status?.let {
                     Spacer(Modifier.height(8.dp))
@@ -816,6 +819,7 @@ fun TrainingScreen(sl: ServiceLocator, onOpenActivity: (String) -> Unit) {
                 }
             }
         } else {
+            ButtonNote(stringResource(R.string.note_export_garmin))
             scheduledList.forEach { sw ->
                 val stored = exportRecords[sw.id]
                 // Trénink přesunutý v plánu: starý stav kalendáře neplatí, dokud se znovu neexportuje (ExportRecord.movedTo).
@@ -940,6 +944,7 @@ fun TrainingScreen(sl: ServiceLocator, onOpenActivity: (String) -> Unit) {
                                     fontWeight = FontWeight.Bold,
                                 )
                             }
+                            if (rec?.blocked == true) ButtonNote(stringResource(R.string.note_export_recheck))
                             OwnWorkoutActions(
                                 sw, today, busy, inGarmin = stored?.garminWorkoutId != null,
                                 onMove = { vm.moveWorkout(sw, it) }, onDelete = { vm.deleteWorkout(sw) },

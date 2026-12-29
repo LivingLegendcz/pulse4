@@ -1,7 +1,7 @@
 {
   "lines": {
-    "analytics:main": 633,
-    "analytics:test": 568,
+    "analytics:main": 912,
+    "analytics:test": 718,
     "app:main": 76604,
     "app:test": 40742,
     "backup:main": 577,
@@ -29,8 +29,8 @@
     "sync-protocol:test": 5456,
     "training:main": 1262,
     "training:test": 1548,
-    "ui-logic:main": 4788,
-    "ui-logic:test": 5361
+    "ui-logic:main": 4840,
+    "ui-logic:test": 5425
   },
   "duplicated": {
     "main": 656,
@@ -98,9 +98,12 @@
     "training/src/main/kotlin/app/pulse4/training/Plan.kt:headRevision"
   ],
   "last_raise": {
-    "reason": "karta hodinek upozorní na vypnuté čtení a nabídne tichý režim, log říká, co přišlo z účtu Garmin",
+    "reason": "karta Dnešní trénink: nová funkce s pravidly, testy a texty",
     "limits": [
-      "lines app:main"
+      "lines analytics:main",
+      "lines analytics:test",
+      "lines ui-logic:main",
+      "lines ui-logic:test"
     ]
   }
 }

@@ -679,7 +679,8 @@ private fun Root(sl: app.pulse4.android.di.ServiceLocator, onCompletePlayUpdate:
                     onOpenActivity = { id ->
                         nav.navigate("activity/${Uri.encode(id)}")
                     },
-                    onOpenMorningHrv = { nav.navigate("morning_hrv") { launchSingleTop = true } }
+                    onOpenMorningHrv = { nav.navigate("morning_hrv") { launchSingleTop = true } },
+                    onOpenTraining = { nav.navigate("training") { launchSingleTop = true } },
                 )
             }
             composable("today_metric/{type}") { backStack ->

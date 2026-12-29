@@ -136,7 +136,7 @@ fun TrainingScreen(sl: ServiceLocator) {
     val stepUndoScope = scope
     val stepSnackbar = LocalPulseSnackbar.current
     var draft by rememberSaveable(stateSaver = WorkoutDraftSaver) {
-        mutableStateOf(WorkoutPreset.THRESHOLD_RUN.build(AthleteThresholds.NONE))
+        mutableStateOf(SuggestedDraft.take() ?: WorkoutPreset.THRESHOLD_RUN.build(AthleteThresholds.NONE))
     }
     var dialog by rememberSaveable { mutableStateOf<String?>(null) }
     // „Dnes“ podle pásma z Nastavení, které se samo přepne o půlnoci; pásmo telefonu se může lišit.

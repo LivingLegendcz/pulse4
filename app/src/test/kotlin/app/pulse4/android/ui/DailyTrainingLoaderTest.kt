@@ -1,0 +1,71 @@
+package app.pulse4.android.ui
+
+import app.pulse4.analytics.DailyTraining
+import app.pulse4.analytics.NightDeviation
+import app.pulse4.analytics.Readiness
+import app.pulse4.analytics.Strain
+import app.pulse4.analytics.TrainingLevel
+import app.pulse4.android.data.ActivityRow
+import app.pulse4.android.data.AppDatabase
+import app.pulse4.android.data.RoomPlanStore
+import app.pulse4.android.data.Settings
+import app.pulse4.android.data.toRow
+import app.pulse4.android.withJdbcRoomDb
+import app.pulse4.domain.Activity
+import app.pulse4.domain.Provider
+import app.pulse4.domain.Sport
+import app.pulse4.sync.Wire
+import app.pulse4.training.PlanRevision
+import app.pulse4.training.ScheduledWorkout
+import app.pulse4.ui.AthleteThresholds
+import app.pulse4.ui.WorkoutPreset
+import java.time.Instant
+import java.time.ZoneId
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertIs
+import kotlin.test.assertNull
+
+class DailyTrainingLoaderTest {
+    private val zone = ZoneId.of("Europe/Prague")
+    private val now = Instant.parse("2026-12-29T08:00:00Z").toEpochMilli()
+    private val hour = 3_600_000L
+
+    private fun AppDatabase.save(id: String, startedH: Int, tags: Set<String> = emptySet(), change: (Activity) -> Activity = { it }) {
+        val a = change(Activity(id, Provider.GARMIN_PERSONAL, "me", id, Sport.RUNNING, now - startedH * hour, zone.id, totalTimeS = 3000.0, tags = tags))
+        activities().upsert(a.toRow(Wire.json.encodeToString(Activity.serializer(), a)))
+    }
+
+    private fun AppDatabase.load(settings: Settings, vararg dataMs: Long) =
+        DailyTrainingLoader.load(this, settings, zone, now, Readiness.Inputs.NONE, NightDeviation.Result.NoData, dataMs.toList())
+
+    @Test
+    fun `stored activities, birth date and today's plan reach the advice`() = withJdbcRoomDb { db ->
+        val settings = Settings(db)
+        assertEquals(DailyTraining.Result.NoActivities, db.load(settings))
+        (3..27 step 2).forEach { d -> db.save("easy-$d", d * 24) { it.copy(aerobicTrainingEffect = 2.0) } }
+        assertEquals(TrainingLevel.REGULAR, assertIs<DailyTraining.Result.Advice>(db.load(settings)).level) // věk neznáme
+        settings.put(KEY_BIRTH_DATE, "1985-05-05")
+        assertEquals(TrainingLevel.HARD, assertIs<DailyTraining.Result.Advice>(db.load(settings)).level)
+
+        db.save("tempo", 20) { it.copy(aerobicTrainingEffect = 4.2) }
+        db.save("tempo-s1", 19, tags = setOf("multisport-leg", "parent:tempo"))
+        db.activities().upsert(ActivityRow("broken", now - hour, "RUNNING", "{broken"))
+        val workout = WorkoutPreset.THRESHOLD_RUN.build(AthleteThresholds.NONE).workout
+        RoomPlanStore(db).saveRevision(PlanRevision("p1", "me", 1, null, "me", now, listOf(ScheduledWorkout("w1", workout, "me", "2026-12-29"))))
+        settings.put(Settings.KEY_OWN_PLAN_ID, "p1")
+        val advice = assertIs<DailyTraining.Result.Advice>(db.load(settings))
+        assertEquals(Triple("tempo", Strain.HARD, TrainingLevel.LIGHT), Triple(advice.last.id, advice.last.strain, advice.level))
+        assertEquals(DailyTraining.Planned(workout.name, intervals = true) to true, advice.planned to advice.planTooHard)
+    }
+
+    @Test
+    fun `a source that stopped a week ago is called out, one abandoned months ago is ignored`() = withJdbcRoomDb { db ->
+        val settings = Settings(db)
+        db.save("run", 12 * 24)
+        val days = { n: Int -> now - n * 24 * hour }
+        assertEquals(DailyTraining.Result.OldData(days(10)), db.load(settings, days(10), days(40)))
+        assertNull(assertIs<DailyTraining.Result.Advice>(db.load(settings, days(40))).staleSinceMs)
+        assertNull(assertIs<DailyTraining.Result.Advice>(db.load(settings, days(0), days(10))).staleSinceMs)
+    }
+}

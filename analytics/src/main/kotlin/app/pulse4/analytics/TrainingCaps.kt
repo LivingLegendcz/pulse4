@@ -1,0 +1,126 @@
+package app.pulse4.analytics
+
+import app.pulse4.analytics.DailyTraining.Reason
+import app.pulse4.domain.Sport
+import kotlin.math.roundToInt
+
+private const val WEEK_DAYS = 7
+private const val MONTH_DAYS = 28
+
+/** Strop návrhu a důvod, proč platí. */
+internal class Cap(val level: TrainingLevel, val reason: Reason)
+
+/** Všechny stropy pro dnešek; pravidla a jejich zdroje popisuje [DailyTraining]. [sessions] jsou od nejstarší. */
+internal class TrainingCaps(private val input: DailyTraining.Input, private val sessions: List<RatedSession>) {
+    private val now = input.nowMs
+    private val recovery: Cap? = recovery()
+
+    val caps: List<Cap> = listOfNotNull(recovery) + night() + listOfNotNull(streak(), pause()) + week()
+
+    val trainsRegularly: Boolean = sessions.count { it.isTraining && it.startMs >= now - MONTH_DAYS * DAY_MS } >= REGULAR_SESSIONS
+
+    /** Odkdy čas od aktivity dovolí běžný trénink; `null`, když už ho dovoluje, nebo když návrh drží i něco jiného. */
+    val regularFromMs: Long? = sessions.maxOf(::regularFrom)
+        .takeIf { it > now && caps.all { c -> c === recovery || c.level >= TrainingLevel.REGULAR } }
+
+    private fun regularFrom(s: RatedSession): Long = s.endMs + HOUR_MS * when (s.strain) {
+        Strain.LIGHT -> 0
+        Strain.MODERATE -> DailyTraining.MODERATE_RECOVERY_H
+        Strain.HARD -> DailyTraining.HARD_RECOVERY_H
+    }
+
+    private fun allowedAfter(s: RatedSession): TrainingLevel = when {
+        s.strain == Strain.LIGHT || now - s.endMs >= DailyTraining.HARD_RECOVERY_H * HOUR_MS -> TrainingLevel.HARD
+        regularFrom(s) <= now -> TrainingLevel.REGULAR
+        else -> TrainingLevel.LIGHT
+    }
+
+    private fun recovery(): Cap? = sessions.filter { allowedAfter(it) < TrainingLevel.HARD }
+        .minWithOrNull(compareBy<RatedSession> { allowedAfter(it) }.thenByDescending { regularFrom(it) })
+        ?.let { Cap(allowedAfter(it), Reason.Recovering(it, ((now - it.endMs) / HOUR_MS).coerceAtLeast(0))) }
+
+    private fun night(): List<Cap> {
+        val fresh = recovery?.reason
+            ?.takeIf { it is Reason.Recovering && it.session.strain == Strain.HARD && it.hours < DailyTraining.MODERATE_RECOVERY_H }
+        val byReadiness = input.readiness == Readiness.Verdict.BELOW
+        val below = byReadiness || input.nightBelow == true
+        return when {
+            input.readiness == Readiness.Verdict.FAR_BELOW -> listOf(Cap(TrainingLevel.REST, Reason.FarBelowUsual))
+            // Horší noc hned po náročném tréninku: volno, a vysvětlují ho oba důvody.
+            below && fresh != null -> listOf(Cap(TrainingLevel.REST, fresh), Cap(TrainingLevel.REST, Reason.BelowUsual(byReadiness)))
+            below -> listOf(Cap(TrainingLevel.LIGHT, Reason.BelowUsual(byReadiness)))
+            else -> emptyList()
+        }
+    }
+
+    private fun streak(): Cap? {
+        val days = sessions.filter { it.strain != Strain.LIGHT }.map { input.day(it.startMs) }.toSet()
+        val length = generateSequence(input.day(now).minusDays(1)) { it.minusDays(1) }.takeWhile { it in days }.count()
+        return if (length >= STREAK_DAYS) Cap(TrainingLevel.REST, Reason.NoRestDay(length)) else null
+    }
+
+    private fun pause(): Cap? {
+        val days = (now - sessions.last().endMs) / DAY_MS
+        return if (days >= PAUSE_DAYS) Cap(TrainingLevel.LIGHT, Reason.LongPause(days)) else null
+    }
+
+    private fun week(): List<Cap> {
+        val weekStart = now - WEEK_DAYS * DAY_MS
+        val week = sessions.filter { it.startMs >= weekStart }
+        val earlier = sessions.filter { it.startMs < weekStart && it.startMs >= now - MONTH_DAYS * DAY_MS }
+        val hard = week.count { it.strain == Strain.HARD }
+        val ratio = if (earlier.size >= EARLIER_SESSIONS) week.sumOf { it.load } / (earlier.sumOf { it.load } / EARLIER_WEEKS) else 0.0
+        return listOfNotNull(
+            Cap(TrainingLevel.REGULAR, Reason.EnoughHard(hard)).takeIf { hard >= DailyTraining.MAX_HARD_PER_WEEK },
+            Cap(TrainingLevel.REGULAR, Reason.BusyWeek(((ratio - 1) * PERCENT).roundToInt())).takeIf { ratio >= BUSY_RATIO },
+        )
+    }
+
+    private companion object {
+        const val EARLIER_WEEKS = 3
+        const val EARLIER_SESSIONS = 6
+        const val REGULAR_SESSIONS = 8
+        const val BUSY_RATIO = 1.5
+        const val PERCENT = 100
+        const val STREAK_DAYS = 6
+        const val PAUSE_DAYS = 14
+    }
+}
+
+/** Co konkrétně navrhnout: sport a délka podle toho, co člověk sám dělá. */
+internal class TrainingTarget(val sport: Sport, val minutes: Int?, val maxRunM: Double?) {
+    companion object {
+        private const val LONGEST_RUN_DAYS = 30
+        private const val RUN_GROWTH = 1.1
+        private const val LIGHT_SHARE = 0.7
+        private const val MIN_SUGGESTED = 20
+        private const val MAX_SUGGESTED = 120
+        private const val ROUND_MIN = 5
+
+        fun of(sessions: List<RatedSession>, level: TrainingLevel, now: Long): TrainingTarget {
+            val sport = sport(sessions, level, now)
+            val longestRun = sessions.filter { it.sport == Sport.RUNNING && it.startMs >= now - LONGEST_RUN_DAYS * DAY_MS }
+                .mapNotNull { it.distanceM }.filter { it > 0.0 }.maxOrNull()
+            return TrainingTarget(
+                sport,
+                minutes(sessions.filter { it.sport == sport }.map { it.minutes }.sorted(), level),
+                longestRun?.takeIf { sport == Sport.RUNNING && level >= TrainingLevel.REGULAR }?.let { it * RUN_GROWTH },
+            )
+        }
+
+        /** Nejčastější sport za poslední čtyři týdny. Posilování se nenavrhuje jako lehký den ani do dvou dnů po posledním. */
+        private fun sport(sessions: List<RatedSession>, level: TrainingLevel, now: Long): Sport {
+            val recent = sessions.filter { it.isTraining && it.sport != Sport.OTHER && it.startMs >= now - MONTH_DAYS * DAY_MS }
+            val strengthReady = level >= TrainingLevel.REGULAR &&
+                recent.none { it.sport == Sport.STRENGTH && now - it.endMs < DailyTraining.HARD_RECOVERY_H * HOUR_MS }
+            return recent.filter { it.sport != Sport.STRENGTH || strengthReady }.groupBy { it.sport }
+                .maxWithOrNull(compareBy({ it.value.size }, { it.value.maxOf { s -> s.endMs } }))?.key ?: Sport.WALKING
+        }
+
+        private fun minutes(own: List<Double>, level: TrainingLevel): Int? {
+            if (own.isEmpty() || level == TrainingLevel.REST || level == TrainingLevel.HARD) return null
+            val target = Baseline.percentile(own, 0.5) * (if (level == TrainingLevel.LIGHT) LIGHT_SHARE else 1.0)
+            return ((target / ROUND_MIN).roundToInt() * ROUND_MIN).coerceIn(MIN_SUGGESTED, MAX_SUGGESTED)
+        }
+    }
+}

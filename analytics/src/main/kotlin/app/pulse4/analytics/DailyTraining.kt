@@ -1,0 +1,143 @@
+package app.pulse4.analytics
+
+import app.pulse4.domain.Sport
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+
+internal const val HOUR_MS = 3_600_000L
+internal const val DAY_MS = 24 * HOUR_MS
+
+/** Co dnes dává smysl; seřazeno od nejlehčího, aby šlo stropy skládat přes `minOf`. */
+enum class TrainingLevel { REST, LIGHT, REGULAR, HARD }
+
+/**
+ * Návrh na dnešní trénink z poslední aktivity, času od ní a stavu po noci. Obecné vodítko, ne lékařská rada ani
+ * tréninkový plán.
+ *
+ * Každé pravidlo dává strop a platí nejnižší z nich:
+ * - **Čas od náročné aktivity.** Stanley, Peake & Buchheit 2013 (Sports Med 43:1259): autonomní nervový systém se
+ *   zotavuje do 24 h po lehké, 24–48 h po prahové a nejméně 48 h po velmi náročné zátěži. Proto je po náročné aktivitě
+ *   [HARD_RECOVERY_H] h jen lehký pohyb, po střední [MODERATE_RECOVERY_H] h lehký a do [HARD_RECOVERY_H] h běžný.
+ *   Rozhoduje aktivita, která strop drží nejdéle, ne nutně ta poslední.
+ * - **Stav po noci.** Den pod normálem = lehce nebo volno. Tak postupovaly studie s tréninkem podle HRV (Kiviniemi et
+ *   al. 2007; přehled Granero-Gallegos et al. 2020). Vychází z [Readiness] a karty „Váš den“, nic se nehodnotí podruhé.
+ * - **Nejvýš [MAX_HARD_PER_WEEK] náročné tréninky za 7 dní** a jen u člověka, který trénuje pravidelně (zvyklost
+ *   vytrvalostního tréninku, Seiler 2010, Int J Sports Physiol Perform 5:276).
+ * - **Neobvykle náročný týden** jen ubere náročný trénink. Poměr zátěží není předpověď zranění: u 5 205 běžců
+ *   s ním riziko nerostlo (Frandsen et al. 2025, Br J Sports Med). Rostlo po jednom běhu o víc než 10 % delším než
+ *   nejdelší za 30 dní, proto [Result.Advice.maxRunM].
+ * - Šest dní zátěže v řadě, dlouhá pauza a zastaralá data mají vlastní strop (naše pravidla, ne výsledek studie).
+ */
+object DailyTraining {
+    const val HISTORY_DAYS = 60
+    const val HARD_RECOVERY_H = 48
+    const val MODERATE_RECOVERY_H = 24
+    const val MAX_HARD_PER_WEEK = 2
+
+    private const val STALE_H = 36
+    private const val UNUSABLE_DAYS = 7
+    private const val SAME_ACTIVITY_OVERLAP = 0.5
+
+    /** Trénink, který má člověk na dnešek sám v plánu. */
+    data class Planned(val name: String, val intervals: Boolean)
+
+    data class Input(
+        val nowMs: Long,
+        val zone: ZoneId,
+        val sessions: List<RatedSession>,
+        val readiness: Readiness.Verdict? = null,
+        /** Karta „Váš den“ hlásí den pod normálem; `null` = data z noci nejsou. */
+        val nightBelow: Boolean? = null,
+        /** Poslední data ze zdroje, který se stahuje sám; `null` = takový zdroj člověk nemá. */
+        val lastDataMs: Long? = null,
+        /** Náročný trénink se nenavrhuje dětem ani tomu, u koho věk neznáme: zdroje pravidel jsou o dospělých. */
+        val adult: Boolean = true,
+        val planned: Planned? = null,
+    ) {
+        internal fun day(ms: Long): LocalDate = Instant.ofEpochMilli(ms).atZone(zone).toLocalDate()
+    }
+
+    sealed interface Reason {
+        /** Aktivita, která dnes drží strop nejvíc, a kolik celých hodin od jejího konce uplynulo. */
+        data class Recovering(val session: RatedSession, val hours: Long) : Reason
+        /** Den pod normálem: podle Připravenosti, nebo jen podle hodnot z noci. */
+        data class BelowUsual(val byReadiness: Boolean) : Reason
+        data object FarBelowUsual : Reason
+        data class NoRestDay(val days: Int) : Reason
+        data class LongPause(val days: Long) : Reason
+        data class BusyWeek(val percentMore: Int) : Reason
+        data class EnoughHard(val count: Int) : Reason
+        data object Rested : Reason
+    }
+
+    sealed interface Result {
+        /** Za [HISTORY_DAYS] dní žádná aktivita: není z čeho radit. */
+        data object NoActivities : Result
+        /** Data se přestala stahovat; doporučení by stálo na staré aktivitě. */
+        data class OldData(val lastDataMs: Long) : Result
+        data class Advice(
+            val level: TrainingLevel,
+            /** Dnes už proběhla střední nebo náročná aktivita: další se nenavrhuje. */
+            val doneToday: Boolean,
+            val last: RatedSession,
+            val reasons: List<Reason>,
+            val sport: Sport,
+            /** Délka podle vlastní obvyklé délky u [sport]; u volna a náročného tréninku `null`. */
+            val minutes: Int?,
+            /** Horní mez běhu v metrech: o desetinu víc než nejdelší běh za 30 dní. */
+            val maxRunM: Double?,
+            /** Odkdy bude dávat smysl běžný trénink; jen když ho dnes drží čas od aktivity. */
+            val regularFromMs: Long?,
+            /** Data jsou starší než den a půl, novější aktivita tu může chybět. */
+            val staleSinceMs: Long?,
+            val nightKnown: Boolean,
+            val planned: Planned?,
+        ) : Result {
+            val planTooHard: Boolean
+                get() = planned != null && !doneToday && (level == TrainingLevel.REST || planned.intervals && level < TrainingLevel.HARD)
+        }
+    }
+
+    fun evaluate(input: Input): Result {
+        val sessions = distinct(input.sessions.filter { it.startMs in input.nowMs - HISTORY_DAYS * DAY_MS..input.nowMs }).sortedBy { it.endMs }
+        val dataAgeMs = input.lastDataMs?.let { input.nowMs - maxOf(it, sessions.lastOrNull()?.endMs ?: it) } ?: 0L
+        return when {
+            input.lastDataMs != null && dataAgeMs > UNUSABLE_DAYS * DAY_MS -> Result.OldData(input.lastDataMs)
+            sessions.isEmpty() -> Result.NoActivities
+            else -> advise(input, sessions, input.lastDataMs?.takeIf { dataAgeMs > STALE_H * HOUR_MS })
+        }
+    }
+
+    private fun advise(input: Input, sessions: List<RatedSession>, staleSinceMs: Long?): Result.Advice {
+        val rules = TrainingCaps(input, sessions)
+        val allowed = if (input.adult && staleSinceMs == null && rules.trainsRegularly) TrainingLevel.HARD else TrainingLevel.REGULAR
+        val level = minOf(allowed, rules.caps.minOfOrNull { it.level } ?: TrainingLevel.HARD)
+        val today = input.day(input.nowMs)
+        val target = TrainingTarget.of(sessions, level, input.nowMs)
+        return Result.Advice(
+            level = level,
+            doneToday = sessions.any { it.strain != Strain.LIGHT && input.day(it.startMs) == today },
+            last = sessions.last(),
+            // Vysvětlují jen stropy, které návrh opravdu drží; ostatní by jen odváděly pozornost.
+            reasons = rules.caps.filter { it.level == level }.map { it.reason }.ifEmpty { listOf(Reason.Rested) },
+            sport = target.sport,
+            minutes = target.minutes,
+            maxRunM = target.maxRunM,
+            regularFromMs = rules.regularFromMs.takeIf { level < TrainingLevel.REGULAR },
+            staleSinceMs = staleSinceMs,
+            nightKnown = input.readiness != null || input.nightBelow != null,
+            planned = input.planned,
+        )
+    }
+
+    /** Stejná aktivita ze dvou zdrojů (hodinky a účet) se smí počítat jen jednou; zůstane ta s vyšší náročností. */
+    private fun distinct(sessions: List<RatedSession>): List<RatedSession> =
+        sessions.sortedWith(compareByDescending<RatedSession> { it.measured }.thenByDescending { it.strain }.thenByDescending { it.minutes })
+            .fold(emptyList()) { kept, s -> if (kept.any { same(it, s) }) kept else kept + s }
+
+    private fun same(a: RatedSession, b: RatedSession): Boolean {
+        val overlap = minOf(a.endMs, b.endMs) - maxOf(a.startMs, b.startMs)
+        return overlap > SAME_ACTIVITY_OVERLAP * minOf(a.endMs - a.startMs, b.endMs - b.startMs)
+    }
+}

@@ -8,7 +8,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.RangeSlider
+import androidx.compose.material3.Slider
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -17,6 +17,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -44,8 +45,9 @@ private const val STEP_S = 10f
 private const val SMALLEST_CUT_S = 5f
 private const val MS_PER_S = 1000L
 private const val CURVE_BUCKETS = 120
+private const val KEPT_TINT = 0.14f
 
-/** Výběr části, která z aktivity zůstane: křivka tepu (nebo rychlosti), posuvník se dvěma konci a doladění po 10 s. */
+/** Výběr části, která z aktivity zůstane: křivka tepu (nebo rychlosti), posuvník pro každý konec a doladění po 10 s. */
 @Composable
 internal fun ActivityTrimDialog(
     activity: Activity,
@@ -68,11 +70,6 @@ internal fun ActivityTrimDialog(
     )
     val result = remember(from, to) { ActivityTrim.apply(activity, track, window())?.activity }
     val changed = from + (lengthS - to) >= SMALLEST_CUT_S
-    fun set(newFrom: Float, newTo: Float) {
-        if (newTo - newFrom < shortest) return
-        from = newFrom.coerceAtLeast(0f)
-        to = newTo.coerceAtMost(lengthS)
-    }
     val trim: () -> Unit = {
         saving = true
         scope.launch {
@@ -83,17 +80,8 @@ internal fun ActivityTrimDialog(
     EditDialog(stringResource(R.string.trim_title), stringResource(R.string.trim_do), changed && result != null && !saving, onDismiss, trim) {
         Text(stringResource(R.string.trim_keep))
         TrimCurve(track, from / lengthS, to / lengthS)
-        val label = stringResource(R.string.trim_title)
-        RangeSlider(
-            value = from..to,
-            onValueChange = { set(it.start, it.endInclusive) },
-            valueRange = 0f..lengthS,
-            modifier = Modifier.semantics { contentDescription = label },
-        )
-        FitColumns(Modifier.fillMaxWidth()) {
-            Edge(stringResource(R.string.trim_start), from) { set(from + it, to) }
-            Edge(stringResource(R.string.trim_end), to) { set(from, to + it) }
-        }
+        Edge(stringResource(R.string.trim_start), from, lengthS) { from = it.coerceIn(0f, to - shortest) }
+        Edge(stringResource(R.string.trim_end), to, lengthS) { to = it.coerceIn(from + shortest, lengthS) }
         result?.let {
             val time = fmt.duration(it.totalTimeS)
             val distance = it.distanceM?.takeIf { m -> m > 0.0 }
@@ -108,18 +96,24 @@ internal fun ActivityTrimDialog(
     }
 }
 
-/** Čas jednoho konce od začátku záznamu a jemný posun. */
+/**
+ * Jeden konec výběru: čas od začátku záznamu, posuvník a doladění po 10 s. Dva posuvníky místo jednoho s dvěma konci
+ * jsou schválně, `RangeSlider` se uvnitř dialogu při měření zacyklí a okno zamrzne.
+ */
 @Composable
-private fun Edge(title: String, atS: Float, move: (Float) -> Unit) {
+private fun Edge(title: String, atS: Float, lengthS: Float, move: (Float) -> Unit) {
     Column {
-        Text(title, style = MaterialTheme.typography.labelMedium, color = EditDialogMuted)
-        Text(fmt.duration(atS.toDouble()), fontWeight = FontWeight.Bold, color = Color.White)
-        Row {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(title, style = MaterialTheme.typography.labelMedium, color = EditDialogMuted)
+                Text(fmt.duration(atS.toDouble()), fontWeight = FontWeight.Bold, color = Color.White)
+            }
             val earlier = "$title: " + stringResource(R.string.trim_earlier)
             val later = "$title: " + stringResource(R.string.trim_later)
-            TextButton(onClick = { move(-STEP_S) }, modifier = Modifier.semantics { contentDescription = earlier }) { Text("−10 s") }
-            TextButton(onClick = { move(STEP_S) }, modifier = Modifier.semantics { contentDescription = later }) { Text("+10 s") }
+            TextButton(onClick = { move(atS - STEP_S) }, modifier = Modifier.semantics { contentDescription = earlier }) { Text("−10 s") }
+            TextButton(onClick = { move(atS + STEP_S) }, modifier = Modifier.semantics { contentDescription = later }) { Text("+10 s") }
         }
+        Slider(atS, move, Modifier.semantics { contentDescription = title }, valueRange = 0f..lengthS)
     }
 }
 
@@ -142,6 +136,7 @@ private fun TrimCurve(track: List<TrackPoint>, from: Float, to: Float) {
             val y = size.height * (1f - ((v - low) / span).toFloat())
             if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
         }
+        drawRect(Curve.copy(alpha = KEPT_TINT), Offset(from * size.width, 0f), Size((to - from) * size.width, size.height))
         drawPath(path, Curve, style = Stroke(2.dp.toPx()))
         drawRect(CutAway, Offset.Zero, Size(from * size.width, size.height))
         drawRect(CutAway, Offset(to * size.width, 0f), Size((1f - to) * size.width, size.height))

@@ -86,26 +86,28 @@ internal fun ActivityEditSection(sl: ServiceLocator, activity: Activity, track: 
         }
     }
 
-    OwnRating(activity)
-    FitColumns(Modifier.fillMaxWidth(), minColumnWidth = 150.dp) {
-        WithNote(stringResource(R.string.edit_open_note)) {
-            OutlinedButton(onClick = { editing = true }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.edit_open)) }
-        }
-        if (edit?.trim == null && activity.garminType != "multi_sport" && ActivityTrim.isPossible(track)) {
-            WithNote(stringResource(R.string.edit_trim_note)) {
-                OutlinedButton(onClick = { trimming = true }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.edit_trim_open)) }
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        OwnRating(activity)
+        FitColumns(Modifier.fillMaxWidth(), minColumnWidth = 150.dp, alignTop = true) {
+            WithNote(stringResource(R.string.edit_open_note)) {
+                OutlinedButton(onClick = { editing = true }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.edit_open)) }
+            }
+            if (edit?.trim == null && activity.garminType != "multi_sport" && ActivityTrim.isPossible(track)) {
+                WithNote(stringResource(R.string.edit_trim_note)) {
+                    OutlinedButton(onClick = { trimming = true }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.edit_trim_open)) }
+                }
             }
         }
-    }
-    edit?.let { EditState(it, activity.id, canWrite == true) }
-    if (edit?.trim != null) {
-        ButtonNote(stringResource(R.string.edit_state_trimmed))
-        TextButton(onClick = {
-            scope.launch {
-                withContext(Dispatchers.IO) { sl.importService.untrimActivity(activity.id) }
-                saved()
-            }
-        }) { Text(stringResource(R.string.edit_untrim)) }
+        edit?.let { EditState(it, activity.id, canWrite == true) }
+        if (edit?.trim != null) {
+            ButtonNote(stringResource(R.string.edit_state_trimmed))
+            TextButton(onClick = {
+                scope.launch {
+                    withContext(Dispatchers.IO) { sl.importService.untrimActivity(activity.id) }
+                    saved()
+                }
+            }) { Text(stringResource(R.string.edit_untrim)) }
+        }
     }
 
     if (editing) {

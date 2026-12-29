@@ -22,6 +22,8 @@ internal fun FitColumns(
     spacing: Dp = 8.dp,
     rowSpacing: Dp = 8.dp,
     minColumnWidth: Dp = 0.dp,
+    /** Zarovná nahoru, aby tlačítka s různě dlouhým popisem byla ve stejné výšce. */
+    alignTop: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     Layout(content, modifier) { measurables, constraints ->
@@ -38,7 +40,7 @@ internal fun FitColumns(
         layout(width, heights.sum() + rowSpacing.roundToPx() * (rows.size - 1).coerceAtLeast(0)) {
             var y = 0
             rows.forEachIndexed { r, row ->
-                row.forEachIndexed { c, item -> item.placeRelative(c * (cell + gap), y + (heights[r] - item.height) / 2) }
+                row.forEachIndexed { c, item -> item.placeRelative(c * (cell + gap), if (alignTop) y else y + (heights[r] - item.height) / 2) }
                 y += heights[r] + rowSpacing.roundToPx()
             }
         }

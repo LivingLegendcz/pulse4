@@ -72,6 +72,7 @@ Zapíná se na kartě hodinek, od Androidu 12. **Na skutečném telefonu zatím 
 
 ## 4. Živé doručování
 
+- Nad volbou karta ukazuje připojené účty Garmin a Withings: nastavený odstup stahování a poslední úspěšné stažení. Klepnutí otevře stránku zdroje. Stahování na volbě nezávisí.
 - Karta „Práce na pozadí“ nabízí jednu volbu ze tří (`BackgroundMode`): Úsporně (jen WorkManager), Tiše s hodinkami (oddíl 3a) a Živé doručování. Tiše vypne živé doručování; Živé doručování tiché čtení hodinek nechá běžet; Úsporně vypne obojí. Čtení hodinek se službou a oznámením se tu nemění, karta na něj jen upozorní. Při zapnutí aplikace požádá o oprávnění k oznámením (Android 13+).
 - Běží jen ve stavu `RUNNING` podle `LiveDeliveryPolicy`: zapnuto, režim sítě není ruční a existuje aspoň jeden kontakt. Jinak služba neběží a karta říká proč.
 - Oznámení je v kanálu „Živé doručování“ (důležitost nízká, tedy viditelné), ukazuje stav spojení a má tlačítko „Vypnout“. To přepínač opravdu vypne.

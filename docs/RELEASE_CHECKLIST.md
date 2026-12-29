@@ -47,6 +47,7 @@ Dva telefony (A a B), ideálně jeden s Androidem 14 nebo novějším. Stačí i
 - [ ] „Vypnout“ v oznámení službu ukončí a přepínač v Nastavení je vypnutý.
 - [ ] Živé doručování ukončené telefonem: do příští úlohy se obnoví, nebo se jednou ukáže oznámení „Živé doručování se přerušilo“; „Obnovit“ ho spustí bez otevření aplikace.
 - [ ] „Zastavit“ v systémovém seznamu aktivních aplikací: služba se nevrátí ani nenabídne, dokud aplikaci neotevřete.
+- [ ] Karta ukazuje jen připojené účty (Garmin, Withings), u každého skutečný odstup z Nastavení a poslední stažení; po změně odstupu na stránce zdroje se text změní.
 - [ ] Přepínání Úsporně / Tiše s hodinkami / Živé doručování: bez hodinek je prostřední volba nedostupná a karta říká proč.
 - [ ] Restart telefonu se zapnutým živým doručováním: služba se obnoví. S vypnutým se nespustí.
 - [ ] Spánek telefonu (`adb shell dumpsys deviceidle force-idle`): živé doručování provede krok zhruba po 15 minutách; bez něj se sdílení provede až po probuzení (`adb shell dumpsys deviceidle unforce`). Texty na kartě tomu odpovídají.

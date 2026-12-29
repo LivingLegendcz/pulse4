@@ -2,7 +2,7 @@
   "lines": {
     "analytics:main": 633,
     "analytics:test": 568,
-    "app:main": 75838,
+    "app:main": 76624,
     "app:test": 40742,
     "backup:main": 577,
     "backup:test": 378,
@@ -98,10 +98,9 @@
     "training/src/main/kotlin/app/pulse4/training/Plan.kt:headRevision"
   ],
   "last_raise": {
-    "reason": "stálé spojení s hodinkami bez Garmin Connect: upozornění, hledání a stahování v jedné relaci",
+    "reason": "Práce na pozadí ukazuje, kdy se stahuje z Garminu a Withings (přání uživatele)",
     "limits": [
-      "lines garmin-ble:main",
-      "lines garmin-ble:test"
+      "lines app:main"
     ]
   }
 }

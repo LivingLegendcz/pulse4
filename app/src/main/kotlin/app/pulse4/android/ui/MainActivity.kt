@@ -709,7 +709,7 @@ private fun Root(sl: app.pulse4.android.di.ServiceLocator, onCompletePlayUpdate:
                 val ids = raw.split(",").filter { it.isNotBlank() }.map { Uri.decode(it) }
                 ActivityCompareScreen(sl, ids, onBack = { nav.popBackStack() })
             }
-            composable("training") { TrainingScreen(sl) }
+            composable("training") { TrainingScreen(sl, onOpenActivity = { id -> nav.navigate("activity/${Uri.encode(id)}") }) }
             composable("groups") {
                 GroupsScreen(
                     sl = sl,

@@ -590,7 +590,7 @@ fun getMetricUiConfig(type: MetricType): MetricUiConfig = when (type) {
 private const val DASHBOARD_REFRESH_DEBOUNCE_MS = 250L
 
 /** Observation types behind the Today series cards (WEIGHT and body composition come from `withings.trend`). */
-private val TODAY_SERIES_TYPES = listOf(
+internal val TODAY_SERIES_TYPES = listOf(
     MetricType.SLEEP_DURATION,
     MetricType.BODY_BATTERY,
     MetricType.HRV,
@@ -1086,7 +1086,7 @@ fun TodayScreen(
                 withingsAccount = sl.db.areaStates().get("withings.WEIGHT")?.lastSuccessMs != null,
                 latestByType = latestMap,
                 syncByArea = success,
-                readiness = loadReadinessInputs(sl, today),
+                readiness = loadReadinessInputs(sl.db, today),
                 daySummary = app.pulse4.ui.DaySummaries.of(rangeObs, today),
                 usualByType = usualByType,
             )

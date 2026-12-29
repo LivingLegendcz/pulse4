@@ -1,8 +1,8 @@
 {
   "lines": {
-    "analytics:main": 633,
-    "analytics:test": 568,
-    "app:main": 78337,
+    "analytics:main": 912,
+    "analytics:test": 718,
+    "app:main": 78664,
     "app:test": 40742,
     "backup:main": 577,
     "backup:test": 378,
@@ -29,8 +29,8 @@
     "sync-protocol:test": 5456,
     "training:main": 1298,
     "training:test": 1548,
-    "ui-logic:main": 5047,
-    "ui-logic:test": 5361
+    "ui-logic:main": 5071,
+    "ui-logic:test": 5425
   },
   "duplicated": {
     "main": 656,

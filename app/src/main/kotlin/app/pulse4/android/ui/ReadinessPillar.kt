@@ -1,8 +1,8 @@
 package app.pulse4.android.ui
 
 import app.pulse4.analytics.Readiness
+import app.pulse4.android.data.AppDatabase
 import app.pulse4.android.data.toDomain
-import app.pulse4.android.di.ServiceLocator
 import app.pulse4.domain.MetricType
 import app.pulse4.domain.tr
 import app.pulse4.ui.Fmt
@@ -14,10 +14,10 @@ import kotlin.math.roundToInt
  * Vstupy skóre „Připravenost“ z databáze za pevné okno ([ReadinessWindow]). Okno je vlastní dotaz, nezávislý na tom,
  * kolik dní si uživatel nechá kreslit v grafech.
  */
-internal fun loadReadinessInputs(sl: ServiceLocator, today: LocalDate): Readiness.Inputs {
+internal fun loadReadinessInputs(db: AppDatabase, today: LocalDate): Readiness.Inputs {
     val from = ReadinessWindow.firstDay(today).toString()
     val rows = ReadinessWindow.TYPES
-        .flatMap { t -> sl.db.observations().forTypeInRange(t.name, from, today.toString()) }
+        .flatMap { t -> db.observations().forTypeInRange(t.name, from, today.toString()) }
         .map { it.toDomain() }
     return ReadinessWindow.inputs(rows, today)
 }

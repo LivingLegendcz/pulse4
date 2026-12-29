@@ -7,30 +7,56 @@ import app.pulse4.analytics.SessionEffort
 import app.pulse4.android.data.AppDatabase
 import app.pulse4.android.data.RoomPlanStore
 import app.pulse4.android.data.Settings
+import app.pulse4.android.data.toDomain
 import app.pulse4.android.di.ImportService
 import app.pulse4.domain.Activity
-import app.pulse4.domain.MetricType
+import app.pulse4.domain.WatchWindows
 import app.pulse4.domain.runCatchingCancellable
+import app.pulse4.provider.SyncArea
 import app.pulse4.sync.Wire
 import app.pulse4.training.WorkoutNode
 import app.pulse4.ui.BirthDatePolicy
+import app.pulse4.ui.DaySummaries
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.merge
 
 private const val ADULT_AGE = 18
 private const val DAY_MS = 86_400_000L
 /** Zdroj, ze kterého nic nepřišlo měsíc, už člověk nejspíš nepoužívá; platí pro něj jen uložené aktivity. */
 private const val SOURCE_ABANDONED_DAYS = 30
 
-/**
- * Návrh na dnešní trénink z databáze. Volejte mimo hlavní vlákno. `dataMs` jsou časy, kdy naposledy přišla data ze
- * zdrojů, které se stahují samy: úspěšné stažení účtu a měření přečtená přímo z hodinek.
- */
+/** Jak často se návrh přepočítá sám: „před 20 hodinami“ i datum se mění, i když nová data nepřijdou. */
+private val REFRESH = 10.minutes
+/** Stahování zapisuje po částech; přepočet počká, aby neběžel po každém řádku. */
+private val WRITE_BURST = 1.seconds
+
+/** Návrh na dnešní trénink z databáze pro obrazovku Tréninky. */
 internal object DailyTrainingLoader {
-    fun load(
-        db: AppDatabase, settings: Settings, zone: ZoneId, nowMs: Long, readiness: Readiness.Inputs, night: NightDeviation.Result<MetricType>, dataMs: List<Long>,
-    ): DailyTraining.Result {
+    /** Návrh, který se obnoví po nových aktivitách, měřeních, stažení i změně plánu ([planChanges]). */
+    fun watch(db: AppDatabase, settings: Settings, planChanges: Flow<*>): Flow<DailyTraining.Result?> {
+        val ticks = flow { while (true) { emit(Unit); delay(REFRESH) } }
+        val measuredFrom = DaySummaries.firstDay(LocalDate.now()).toString()
+        val changes = merge(ticks, db.activities().recentSummaries(1), db.observations().observeRevisionSince(measuredFrom), db.areaStates().all(), planChanges, settings.zoneIdFlow)
+        var first = true
+        return changes.conflate().map {
+            if (first) first = false else delay(WRITE_BURST)
+            runCatchingCancellable { load(db, settings, ZoneId.of(settings.zoneId), System.currentTimeMillis()) }.getOrNull()
+        }.flowOn(Dispatchers.IO)
+    }
+
+    /** Volejte mimo hlavní vlákno. Stav po noci počítá stejně jako Připravenost a „Váš den“ na Dnes, aby si neodporovaly. */
+    fun load(db: AppDatabase, settings: Settings, zone: ZoneId, nowMs: Long): DailyTraining.Result {
         val birthDate = BirthDatePolicy.fromStored(settings.getRaw(KEY_BIRTH_DATE))
         val today = Instant.ofEpochMilli(nowMs).atZone(zone).toLocalDate()
         val sessions = db.activities().since(nowMs - DailyTraining.HISTORY_DAYS * DAY_MS).mapNotNull { row ->
@@ -42,14 +68,25 @@ internal object DailyTrainingLoader {
                 nowMs = nowMs,
                 zone = zone,
                 sessions = sessions,
-                readiness = Readiness.evaluate(readiness).verdict,
-                nightBelow = (night as? NightDeviation.Result.Day)?.below,
-                lastDataMs = dataMs.filter { it <= nowMs }.maxOrNull()?.takeIf { nowMs - it < SOURCE_ABANDONED_DAYS * DAY_MS },
+                readiness = Readiness.evaluate(loadReadinessInputs(db, today)).verdict,
+                nightBelow = nightBelow(db, today),
+                lastDataMs = dataMs(db).filter { it <= nowMs }.maxOrNull()?.takeIf { nowMs - it < SOURCE_ABANDONED_DAYS * DAY_MS },
                 adult = birthDate != null && BirthDatePolicy.ageYears(birthDate, today) >= ADULT_AGE,
                 planned = planned(db, settings, today),
             )
         )
     }
+
+    private fun nightBelow(db: AppDatabase, today: LocalDate): Boolean? {
+        val from = DaySummaries.firstDay(today).toString()
+        val rows = DaySummaries.TYPES.flatMap { db.observations().forTypeInRange(it.name, from, today.toString()) }.map { it.toDomain() }
+        return (DaySummaries.of(rows, today).night as? NightDeviation.Result.Day)?.below
+    }
+
+    /** Kdy naposledy přišla data ze zdrojů, které se stahují samy: stažení účtu a měření přečtená přímo z hodinek. */
+    private fun dataMs(db: AppDatabase): List<Long> =
+        TODAY_SERIES_TYPES.mapNotNull { t -> db.observations().latest(t.name)?.toDomain()?.let(WatchWindows::lastSample)?.let { it.endUtcMs ?: it.startUtcMs } } +
+            SyncArea.entries.filter { it != SyncArea.WEIGHT }.mapNotNull { db.areaStates().get(it.name)?.lastSuccessMs }
 
     /** Úseky multisportu (triatlon) jsou uložené i zvlášť; počítá se jen celek. */
     private fun isMultisportLeg(a: Activity) =

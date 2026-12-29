@@ -38,20 +38,13 @@ private const val HOURS_AS_HOURS = 48L
 private const val HOURS_PER_DAY = 24L
 private const val S_PER_MIN = 60
 
-/** Rozepsaný trénink z karty na Dnes; převezme si ho nově otevřená obrazovka Tréninky. */
-internal object SuggestedDraft {
-    private var pending: WorkoutDraft? = null
-    fun offer(draft: WorkoutDraft) { pending = draft }
-    fun take(): WorkoutDraft? = pending.also { pending = null }
-}
-
 /**
  * Karta „Dnešní trénink“: jeden návrh na den a proč. Pravidla a jejich zdroje jsou v [DailyTraining]; stav po noci bere
  * z Připravenosti a karty „Váš den“, takže jim nemůže odporovat.
  */
 @Suppress("FunctionNaming")
 @Composable
-internal fun DailyTrainingCard(result: Result, zone: ZoneId, today: LocalDate, onOpenActivity: (String) -> Unit, onOpenTraining: () -> Unit) {
+internal fun DailyTrainingCard(result: Result, zone: ZoneId, today: LocalDate, onOpenActivity: (String) -> Unit, onPrepare: (WorkoutDraft) -> Unit) {
     val advice = result as? Result.Advice
     val accent = when {
         advice == null -> DAY_QUIET
@@ -68,7 +61,7 @@ internal fun DailyTrainingCard(result: Result, zone: ZoneId, today: LocalDate, o
                 DayHeadline(stringResource(R.string.daily_old))
                 DayDetail(stringResource(R.string.daily_old_detail, fmt.dateOf(result.lastDataMs)))
             }
-            is Result.Advice -> AdviceBody(result, zone, today, onOpenActivity, onOpenTraining)
+            is Result.Advice -> AdviceBody(result, zone, today, onOpenActivity, onPrepare)
         }
         HowWeKnow()
     }
@@ -76,7 +69,7 @@ internal fun DailyTrainingCard(result: Result, zone: ZoneId, today: LocalDate, o
 
 @Suppress("FunctionNaming")
 @Composable
-private fun AdviceBody(advice: Result.Advice, zone: ZoneId, today: LocalDate, onOpenActivity: (String) -> Unit, onOpenTraining: () -> Unit) {
+private fun AdviceBody(advice: Result.Advice, zone: ZoneId, today: LocalDate, onOpenActivity: (String) -> Unit, onPrepare: (WorkoutDraft) -> Unit) {
     DayHeadline(stringResource(headline(advice)))
     if (!advice.doneToday) Suggestion(advice)
     val nowMs = System.currentTimeMillis()
@@ -98,7 +91,7 @@ private fun AdviceBody(advice: Result.Advice, zone: ZoneId, today: LocalDate, on
     val draft = SuggestedWorkout.of(advice, stringResource(R.string.daily_easy_workout))
     if (draft != null) {
         WithNote(stringResource(R.string.daily_prepare_note)) {
-            OutlinedButton(onClick = { SuggestedDraft.offer(draft); onOpenTraining() }) { Text(stringResource(R.string.daily_prepare)) }
+            OutlinedButton(onClick = { onPrepare(draft) }) { Text(stringResource(R.string.daily_prepare)) }
         }
     }
 }

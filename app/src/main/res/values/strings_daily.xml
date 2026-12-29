@@ -75,7 +75,7 @@
     <string name="daily_planned">V plánu máte dnes „%1$s“.</string>
     <string name="daily_planned_hard">V plánu máte dnes „%1$s“. Je to náročnější než dnešní návrh, zvažte lehčí verzi nebo jiný den.</string>
     <string name="daily_prepare">Připravit trénink</string>
-    <string name="daily_prepare_note">Otevře Tréninky s rozepsaným tréninkem, který si můžete upravit. Do plánu se uloží, až to sami potvrdíte.</string>
+    <string name="daily_prepare_note">Vyplní editor níže místo toho, co v něm teď je. Trénink si tam můžete upravit. Do plánu se uloží, až to sami potvrdíte.</string>
     <string name="daily_easy_workout">Volný trénink</string>
     <string name="daily_how_text">Podle tepu, délky a druhu odhadneme, jak vás která aktivita zatížila. Po vysoké zátěži navrhujeme 48 hodin jen lehký pohyb, po střední 24 hodin. Ubereme, když je Připravenost nebo noc horší než obvykle, když máte náročný týden nebo šest dní zátěže v řadě. Náročnější trénink navrhujeme jen dospělým, kteří trénují pravidelně, a nejvýš dvakrát za 7 dní.</string>
     <string name="daily_how_sources">Doby zotavení vycházejí z přehledu studií (Stanley a kol., 2013), mez pro běh ze sledování 5 205 běžců (Frandsen a kol., 2025). Hranice zátěže jsou náš odhad. Je to obecné vodítko, ne lékařská rada: při bolesti, nemoci nebo pokynech lékaře mají přednost ony.</string>

@@ -679,8 +679,7 @@ private fun Root(sl: app.pulse4.android.di.ServiceLocator, onCompletePlayUpdate:
                     onOpenActivity = { id ->
                         nav.navigate("activity/${Uri.encode(id)}")
                     },
-                    onOpenMorningHrv = { nav.navigate("morning_hrv") { launchSingleTop = true } },
-                    onOpenTraining = { nav.navigate("training") { launchSingleTop = true } },
+                    onOpenMorningHrv = { nav.navigate("morning_hrv") { launchSingleTop = true } }
                 )
             }
             composable("today_metric/{type}") { backStack ->
@@ -723,7 +722,7 @@ private fun Root(sl: app.pulse4.android.di.ServiceLocator, onCompletePlayUpdate:
                 val ids = raw.split(",").filter { it.isNotBlank() }.map { Uri.decode(it) }
                 ActivityCompareScreen(sl, ids, onBack = { nav.popBackStack() })
             }
-            composable("training") { TrainingScreen(sl) }
+            composable("training") { TrainingScreen(sl, onOpenActivity = { id -> nav.navigate("activity/${Uri.encode(id)}") }) }
             composable("groups") {
                 GroupsScreen(
                     sl = sl,

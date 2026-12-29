@@ -1,12 +1,11 @@
 package app.pulse4.android.ui
 
 import app.pulse4.analytics.DailyTraining
-import app.pulse4.analytics.NightDeviation
-import app.pulse4.analytics.Readiness
 import app.pulse4.analytics.Strain
 import app.pulse4.analytics.TrainingLevel
 import app.pulse4.android.data.ActivityRow
 import app.pulse4.android.data.AppDatabase
+import app.pulse4.android.data.AreaStateRow
 import app.pulse4.android.data.RoomPlanStore
 import app.pulse4.android.data.Settings
 import app.pulse4.android.data.toRow
@@ -14,6 +13,10 @@ import app.pulse4.android.withJdbcRoomDb
 import app.pulse4.domain.Activity
 import app.pulse4.domain.Provider
 import app.pulse4.domain.Sport
+import app.pulse4.provider.SyncArea
+import app.pulse4.provider.SyncArea.HRV
+import app.pulse4.provider.SyncArea.SLEEP
+import app.pulse4.provider.SyncArea.WEIGHT
 import app.pulse4.sync.Wire
 import app.pulse4.training.PlanRevision
 import app.pulse4.training.ScheduledWorkout
@@ -36,8 +39,10 @@ class DailyTrainingLoaderTest {
         activities().upsert(a.toRow(Wire.json.encodeToString(Activity.serializer(), a)))
     }
 
-    private fun AppDatabase.load(settings: Settings, vararg dataMs: Long) =
-        DailyTrainingLoader.load(this, settings, zone, now, Readiness.Inputs.NONE, NightDeviation.Result.NoData, dataMs.toList())
+    private fun AppDatabase.load(settings: Settings, vararg synced: Pair<SyncArea, Long>): DailyTraining.Result {
+        synced.forEach { (area, ms) -> areaStates().put(AreaStateRow(area.name, null, ms, ms, null, null)) }
+        return DailyTrainingLoader.load(this, settings, zone, now)
+    }
 
     @Test
     fun `stored activities, birth date and today's plan reach the advice`() = withJdbcRoomDb { db ->
@@ -64,8 +69,8 @@ class DailyTrainingLoaderTest {
         val settings = Settings(db)
         db.save("run", 12 * 24)
         val days = { n: Int -> now - n * 24 * hour }
-        assertEquals(DailyTraining.Result.OldData(days(10)), db.load(settings, days(10), days(40)))
-        assertNull(assertIs<DailyTraining.Result.Advice>(db.load(settings, days(40))).staleSinceMs)
-        assertNull(assertIs<DailyTraining.Result.Advice>(db.load(settings, days(0), days(10))).staleSinceMs)
+        assertEquals(DailyTraining.Result.OldData(days(10)), db.load(settings, SLEEP to days(10), HRV to days(40), WEIGHT to days(0)))
+        assertNull(assertIs<DailyTraining.Result.Advice>(db.load(settings, SLEEP to days(40))).staleSinceMs)
+        assertNull(assertIs<DailyTraining.Result.Advice>(db.load(settings, SLEEP to days(0), HRV to days(10))).staleSinceMs)
     }
 }

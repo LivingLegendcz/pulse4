@@ -510,7 +510,7 @@ fun getMetricUiConfig(type: MetricType): MetricUiConfig = when (type) {
 private const val DASHBOARD_REFRESH_DEBOUNCE_MS = 250L
 
 /** Observation types behind the Today series cards (WEIGHT and body composition come from `withings.trend`). */
-private val TODAY_SERIES_TYPES = listOf(
+internal val TODAY_SERIES_TYPES = listOf(
     MetricType.SLEEP_DURATION,
     MetricType.BODY_BATTERY,
     MetricType.HRV,
@@ -618,8 +618,6 @@ data class TodayDashboardBundle(
     val readiness: app.pulse4.analytics.Readiness.Inputs = app.pulse4.analytics.Readiness.Inputs.NONE,
     /** Karta „Váš den“; stejně jako [readiness] z pevného okna. */
     val daySummary: app.pulse4.ui.DaySummary? = null,
-    /** Karta „Dnešní trénink“; stav po noci má z [readiness] a [daySummary], aby si karty neodporovaly. */
-    val training: app.pulse4.analytics.DailyTraining.Result? = null,
     /** Obvyklá hodnota (medián 60 dní před posledním měřením) pro srovnání na kartách. */
     val usualByType: Map<MetricType, Double> = emptyMap(),
 )
@@ -835,7 +833,6 @@ fun TodayScreen(
     onOpenMetric: (MetricType) -> Unit = {},
     onOpenActivity: (String) -> Unit = {},
     onOpenMorningHrv: () -> Unit = {},
-    onOpenTraining: () -> Unit = {},
 ) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -994,13 +991,6 @@ fun TodayScreen(
                 app.pulse4.ui.UsualValue.of(type, rows, day)?.let { type to it }
             }.toMap()
 
-            val readiness = loadReadinessInputs(sl, today)
-            val daySummary = app.pulse4.ui.DaySummaries.of(rangeObs, today)
-            val dataMs = TODAY_SERIES_TYPES.mapNotNull { t -> latestMap[t]?.let { it.endUtcMs ?: it.startUtcMs } } + listOfNotNull(garminLastSyncMs)
-            val training = runCatchingCancellable {
-                DailyTrainingLoader.load(sl.db, sl.settings, ZoneId.of(zoneIdStr), System.currentTimeMillis(), readiness, daySummary.night, dataMs)
-            }.getOrNull()
-
             TodayDashboardBundle(
                 today = today,
                 cards = TodayCards.build(obsToday, success, fmt),
@@ -1013,9 +1003,8 @@ fun TodayScreen(
                 withingsAccount = sl.db.areaStates().get("withings.WEIGHT")?.lastSuccessMs != null,
                 latestByType = latestMap,
                 syncByArea = success,
-                readiness = readiness,
-                daySummary = daySummary,
-                training = training,
+                readiness = loadReadinessInputs(sl.db, today),
+                daySummary = app.pulse4.ui.DaySummaries.of(rangeObs, today),
                 usualByType = usualByType,
             )
         }
@@ -1364,14 +1353,6 @@ fun TodayScreen(
                     lastSyncMs = loaded.garminLastSyncMs,
                     onOpenMetric = onOpenMetric,
                 )
-                Spacer(Modifier.height(12.dp))
-            }
-        }
-
-        // 0b. „Dnešní trénink“: návrh podle poslední aktivity, času od ní a stavu po noci
-        loaded.training?.let { training ->
-            item(key = "today_training") {
-                DailyTrainingCard(training, remember(zoneIdStr) { ZoneId.of(zoneIdStr) }, today, onOpenActivity, onOpenTraining)
                 Spacer(Modifier.height(12.dp))
             }
         }

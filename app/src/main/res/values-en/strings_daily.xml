@@ -67,7 +67,7 @@
     <string name="daily_planned">Your plan for today is “%1$s”.</string>
     <string name="daily_planned_hard">Your plan for today is “%1$s”. It is harder than today\'s suggestion, consider an easier version or another day.</string>
     <string name="daily_prepare">Prepare workout</string>
-    <string name="daily_prepare_note">Opens Training with a draft workout you can edit. It is added to your plan only after you confirm it.</string>
+    <string name="daily_prepare_note">Fills the editor below, replacing what is in it now. You can edit the workout there. It is added to your plan only after you confirm it.</string>
     <string name="daily_easy_workout">Easy workout</string>
     <string name="daily_how_text">We estimate how demanding each activity was from heart rate, length and type. After a high effort we suggest only easy movement for 48 hours, after a medium one for 24 hours. We suggest less when Readiness or your night is worse than usual, after an unusually demanding week or six days of effort in a row. A harder workout is suggested only to adults who train regularly, at most twice in 7 days.</string>
     <string name="daily_how_sources">Recovery times come from a review of studies (Stanley et al., 2013), the running limit from a study of 5,205 runners (Frandsen et al., 2025). The effort thresholds are our own estimate. This is general guidance, not medical advice: pain, illness or your doctor\'s instructions come first.</string>

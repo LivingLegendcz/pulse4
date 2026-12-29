@@ -346,6 +346,10 @@ levně ověřuje a po zániku se obnoví sama.
   (`SESSION alive(age=95m)`, `dead(age=…)`, `unknown(…)`), aby šla skutečná životnost odečíst z telefonu; stavový řádek uvádí
   interval automatického importu. Řádek `SYNC WEIGHT=2,ECG=96,…,DROPPED=0` uvádí počet vážení v dávce, uložených hodnot EKG
   (až čtyři na záznam) a hodnot zahozených mimo přípustný rozsah.
+  Závěr importu: `web_ok(saved=…)` = stažené vše, `web_partial(saved=…,ECG=Network)` = uvedená část se nestáhla (dříve
+  uložená data zůstávají a příští import ji dočte), `web_offline` = bez připojení, `web_needs_user` = je potřeba přihlášení.
+- **Výpadek sítě při importu** nespotřebuje celý interval: další automatický pokus vyjde asi za 30 minut
+  (`AutoImportPolicy.attemptMark`), i když se nestáhla jen dílčí část. Rozestup přihlášení heslem se tím nemění.
 - **Uživatel dostane výzvu jen když je člověk opravdu potřeba:** Withings chce ověřovací kód (2FA / e-mail / SMS),
   odmítl heslo (změněné heslo), třikrát po sobě zamkl přihlášení, nebo není uloženo heslo a tiché SSO nestačí; navíc
   informativně po 6 selháních v řadě (aplikace přitom zkouší dál). Výzva uvádí důvod.

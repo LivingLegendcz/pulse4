@@ -239,4 +239,25 @@ class AutoSyncRunnerTest {
         AutoSyncRunner(env).runManual()
         assertEquals(listOf("import:WITHINGS", "withingsKeepalive"), env.calls)
     }
+
+    @Test
+    fun `an import lost to the network is repeated in half an hour and a good one after the whole interval`() {
+        val env = FakeEnv().apply { hasGarmin = false; hasSession = false; intervals[SyncProvider.WITHINGS] = 360 }
+        var offline = true
+        env.importResult = {
+            env.last[SyncProvider.WITHINGS] = AutoImportPolicy.attemptMark(env.now, 360, lostToNetwork = offline)
+            true
+        }
+        val runner = AutoSyncRunner(env)
+
+        assertEquals(30 * min, runner.tick(null, 0L).nextWakeMs)
+        env.now += 29 * min
+        assertTrue(runner.tick(null, 0L).ran.isEmpty(), "no tight loop")
+        env.now += min
+        offline = false
+        assertEquals(360 * min, runner.tick(null, 0L).nextWakeMs)
+        assertEquals(2, env.scopes.size)
+        // Interval kratší než půl hodiny se výpadkem neprodlouží ani nezkrátí.
+        assertEquals(env.now, AutoImportPolicy.attemptMark(env.now, 15, lostToNetwork = true))
+    }
 }

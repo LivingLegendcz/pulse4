@@ -64,6 +64,11 @@
     <string name="settings_body_values_title">Latest body values</string>
     <string name="settings_garmin_account">Garmin Connect account</string>
     <string name="settings_garmin_device">Directly from the watch</string>
+    <string name="settings_garmin_sync_note">Downloads what is new in your account right away: sleep, HRV, heart rate, steps, stress and activities. It also happens by itself at the interval you choose below.</string>
+    <string name="settings_garmin_relogin_note">Reconnect signs in to another account and asks what to do with older data. Sign out stops downloading from the account; data already downloaded stays.</string>
+    <string name="settings_garmin_login_note">Signs you in and starts downloading data from your account right away. The first time can take longer.</string>
+    <string name="settings_garmin_key_change_note">Change replaces the key with another one. Remove stops downloading with the key; data already downloaded stays.</string>
+    <string name="settings_garmin_key_save_note">Saves the key on the phone and tries to download data right away.</string>
     <string name="settings_withings_csv_title">File from the Withings app</string>
     <string name="settings_sharing_title">What I share</string>
     <string name="settings_sharing_body">Which data you send to your people</string>

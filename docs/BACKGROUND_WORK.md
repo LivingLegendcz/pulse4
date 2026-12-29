@@ -59,7 +59,7 @@ Všechno ostatní je „co nejdřív, jak Android dovolí“ a texty v Nastaven�
 
 ## 3a. Tichý režim čtení vedle Garmin Connect (zkušební)
 
-Zapíná se na kartě hodinek, od Androidu 12. **Na skutečném telefonu zatím vyzkoušený není.** Níže popsané chování je ze zdrojového kódu Androidu 16, Samsung se může lišit.
+Zapíná se na kartě hodinek, od Androidu 12. Na jednom telefonu Samsung vyzkoušený včetně noci a zavření v seznamu spuštěných aplikací (2026-12-28). Níže popsané chování je ze zdrojového kódu Androidu 16, jiné telefony se mohou lišit.
 
 - Uživatel v systémovém dialogu potvrdí přidružení hodinek (`CompanionPairing.requestBonded`). Spárování s telefonem ani s Garmin Connect se tím nemění.
 - Aplikace požádá o hlídání přítomnosti hodinek (`startObservingDevicePresence`). Když se hodinky spojí s telefonem, Android připojí `QuietWatchService`, proces drží nad úrovní běžných aplikací na pozadí a dává mu výjimku z úspory baterie (`REQUEST_COMPANION_RUN_IN_BACKGROUND`). Po odpojení hodinek obojí skončí.

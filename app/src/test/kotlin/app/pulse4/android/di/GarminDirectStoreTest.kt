@@ -180,6 +180,9 @@ class GarminDirectStoreTest {
         assertEquals(6, lines.toSet().size)
         assertTrue("teď z hodinek nechodí" in GarminDirectTexts.listenHow(on = false), "vypnuté čtení nesmí slibovat spánek a aktivity")
         assertEquals(GarminDirectTexts.LISTEN_HOW, GarminDirectTexts.listenHow(on = true))
+        val notes = listOf(true to false, true to true, false to false).map { (withConnect, on) -> GarminDirectTexts.readNote(withConnect, on) }
+        assertEquals(listOf(true, true, false), notes.map { "Spánek a aktivity ne" in it }, "vedle Garmin Connect tlačítko soubory nestahuje")
+        assertTrue("po dvou hodinách" in notes[0] && "po půl hodině" in notes[1])
         assertTrue("vypnutý Bluetooth" in lines[2])
         assertTrue("v 15" in lines.last())
         assertEquals(null, GarminDirectTexts.listenFiles(nothing, time))

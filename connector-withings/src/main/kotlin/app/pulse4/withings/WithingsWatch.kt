@@ -9,6 +9,7 @@ import app.pulse4.domain.Provider
 import app.pulse4.domain.Quality
 import app.pulse4.domain.Sport
 import app.pulse4.domain.TimeRules
+import app.pulse4.domain.tr
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -136,54 +137,54 @@ object WithingsWorkoutCategory {
     }
 
     fun czechTitle(category: Int): String = when (category) {
-        1 -> "Chůze"
-        2 -> "Běh"
-        3 -> "Turistika"
-        4 -> "Bruslení"
+        1 -> tr("Chůze", "Walking")
+        2 -> tr("Běh", "Running")
+        3 -> tr("Turistika", "Hiking")
+        4 -> tr("Bruslení", "Skating")
         5 -> "BMX"
-        6 -> "Cyklistika"
-        7 -> "Plavání"
-        8 -> "Surfování"
+        6 -> tr("Cyklistika", "Cycling")
+        7 -> tr("Plavání", "Swimming")
+        8 -> tr("Surfování", "Surfing")
         9 -> "Kitesurfing"
         10 -> "Windsurfing"
         11 -> "Bodyboarding"
-        12 -> "Tenis"
-        13 -> "Stolní tenis"
+        12 -> tr("Tenis", "Tennis")
+        13 -> tr("Stolní tenis", "Table tennis")
         14 -> "Squash"
         15 -> "Badminton"
-        16 -> "Posilování"
-        17 -> "Kalistenika"
-        18 -> "Eliptický trenažér"
+        16 -> tr("Posilování", "Strength training")
+        17 -> tr("Kalistenika", "Calisthenics")
+        18 -> tr("Eliptický trenažér", "Elliptical trainer")
         19 -> "Pilates"
-        20 -> "Basketbal"
-        21 -> "Fotbal"
-        22 -> "Americký fotbal"
-        23 -> "Ragby"
-        24 -> "Volejbal"
-        25 -> "Vodní pólo"
-        26 -> "Jízda na koni"
+        20 -> tr("Basketbal", "Basketball")
+        21 -> tr("Fotbal", "Football")
+        22 -> tr("Americký fotbal", "American football")
+        23 -> tr("Ragby", "Rugby")
+        24 -> tr("Volejbal", "Volleyball")
+        25 -> tr("Vodní pólo", "Water polo")
+        26 -> tr("Jízda na koni", "Horse riding")
         27 -> "Golf"
-        28 -> "Jóga"
-        29 -> "Tanec"
-        30 -> "Box"
-        31 -> "Šerm"
-        32 -> "Zápas"
-        33 -> "Bojová umění"
-        34 -> "Lyžování"
+        28 -> tr("Jóga", "Yoga")
+        29 -> tr("Tanec", "Dancing")
+        30 -> tr("Box", "Boxing")
+        31 -> tr("Šerm", "Fencing")
+        32 -> tr("Zápas", "Wrestling")
+        33 -> tr("Bojová umění", "Martial arts")
+        34 -> tr("Lyžování", "Skiing")
         35 -> "Snowboarding"
-        36 -> "Ostatní aktivita"
-        187 -> "Veslování"
+        36 -> tr("Ostatní aktivita", "Other activity")
+        187 -> tr("Veslování", "Rowing")
         188 -> "Zumba"
         191 -> "Baseball"
-        192 -> "Házená"
-        193 -> "Pozemní hokej"
-        194 -> "Lední hokej"
-        195 -> "Lezení"
-        196 -> "Lední bruslení"
-        272 -> "Indoor cyklistika"
-        307 -> "Chůze uvnitř"
-        308 -> "Běžecký pás"
-        else -> "Withings aktivita (#$category)"
+        192 -> tr("Házená", "Handball")
+        193 -> tr("Pozemní hokej", "Field hockey")
+        194 -> tr("Lední hokej", "Ice hockey")
+        195 -> tr("Lezení", "Climbing")
+        196 -> tr("Lední bruslení", "Ice skating")
+        272 -> tr("Indoor cyklistika", "Indoor cycling")
+        307 -> tr("Chůze uvnitř", "Indoor walking")
+        308 -> tr("Běžecký pás", "Treadmill")
+        else -> tr("Withings aktivita (#$category)", "Withings activity (#$category)")
     }
 }
 

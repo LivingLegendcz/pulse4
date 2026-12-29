@@ -2,6 +2,8 @@
 
 package app.pulse4.garmin.ble
 
+import app.pulse4.domain.tr
+
 /**
  * Hlavička spolehlivé multiplexní vrstvy MLR (Multi-Link Reliable): 2 bajty `1HHH RRRR | RRSS SSSS`:
  * - bit 7 prvního bajtu = `1` (odlišuje MLR od nespolehlivého ML s 1bajtovým handlem 0..127),
@@ -36,10 +38,10 @@ data class MlrHeader(val handle: Int, val reqNum: Int, val seqNum: Int) {
             packet.size >= HEADER_SIZE && (packet[0].toInt() and RELIABLE_FLAG) != 0
 
         fun decode(packet: ByteArray): Pair<MlrHeader, ByteArray> {
-            if (packet.size < HEADER_SIZE) throw GarminProtocolException("MLR paket kratší než 2 B")
+            if (packet.size < HEADER_SIZE) throw GarminProtocolException(tr("MLR paket kratší než 2 B", "MLR packet shorter than 2 B"))
             val b0 = packet[0].toInt() and 0xFF
             val b1 = packet[1].toInt() and 0xFF
-            if (b0 and RELIABLE_FLAG == 0) throw GarminProtocolException("Paket nemá příznak MLR")
+            if (b0 and RELIABLE_FLAG == 0) throw GarminProtocolException(tr("Paket nemá příznak MLR", "The packet has no MLR flag"))
             val handle = (b0 ushr 4) and MAX_HANDLE
             val reqNum = ((b0 and 0x0F) shl 2) or ((b1 ushr 6) and 0x03)
             val seqNum = b1 and SEQ_MASK
@@ -98,7 +100,7 @@ class MlrChannel(
     /** Rozdělí proud bajtů do MLR paketů podle `maxWrite` (ATT MTU − 3) a uloží je k případnému opakování. */
     @Synchronized
     fun prepareData(data: ByteArray, maxWrite: Int, nowMs: Long): List<ByteArray> {
-        require(maxWrite >= MlrHeader.HEADER_SIZE + 1) { "Příliš malé MTU pro MLR: $maxWrite" }
+        require(maxWrite >= MlrHeader.HEADER_SIZE + 1) { tr("Příliš malé MTU pro MLR: $maxWrite", "The MTU is too small for MLR: $maxWrite") }
         val chunkSize = maxWrite - MlrHeader.HEADER_SIZE
         val out = ArrayList<ByteArray>((data.size + chunkSize - 1) / chunkSize)
         var i = 0
@@ -124,7 +126,7 @@ class MlrChannel(
     fun onIncoming(packet: ByteArray): MlrIncoming {
         val (hdr, payload) = MlrHeader.decode(packet)
         if (hdr.handle != handle) {
-            throw GarminProtocolException("MLR paket pro jiný handle ${hdr.handle} ≠ $handle")
+            throw GarminProtocolException(tr("MLR paket pro jiný handle ${hdr.handle} ≠ $handle", "MLR packet for another handle ${hdr.handle} ≠ $handle"))
         }
         while (unacked.isNotEmpty() && MlrHeader.isAcked(unacked.first().seq, hdr.reqNum)) {
             unacked.removeFirst()
@@ -150,7 +152,10 @@ class MlrChannel(
         for (pkt in unacked) {
             if (nowMs - pkt.sentAtMs >= rtoMs) {
                 if (++pkt.retries > maxRetries) {
-                    throw GarminProtocolException("MLR přenos selhal: paket seq=${pkt.seq} nebyl potvrzen ani po $maxRetries opakováních")
+                    throw GarminProtocolException(tr(
+                        "MLR přenos selhal: paket seq=${pkt.seq} nebyl potvrzen ani po $maxRetries opakováních",
+                        "MLR transfer failed: packet seq=${pkt.seq} was not confirmed even after $maxRetries retries",
+                    ))
                 }
                 pkt.sentAtMs = nowMs
                 out += MlrHeader(handle, nextRcvSeq, pkt.seq).encode(pkt.payload)

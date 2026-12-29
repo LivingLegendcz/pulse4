@@ -21,6 +21,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.pulse4.android.data.NetworkMode
 import app.pulse4.android.data.usesLocalNetwork
 import app.pulse4.android.data.Settings
+import app.pulse4.domain.tr
 
 private const val ACCESS_LOCAL_NETWORK = "android.permission.ACCESS_LOCAL_NETWORK"
 private const val KEY_NOTIFICATIONS_ASKED = "perm.notifications.asked"
@@ -126,9 +127,12 @@ internal fun StartupPermissionPrompts(
     val (title, body) = when (prompt) {
         PermissionPrompt.NOTIFICATIONS -> stringResource(R.string.play_prompt_notifications_title) to
             stringResource(R.string.play_prompt_notifications_body)
-        PermissionPrompt.LOCAL_NETWORK -> "Povolit místní síť?" to
-            "Díky přístupu k místní síti si Pulse4 vyměňuje data přímo se zařízeními rodiny na stejné Wi-Fi, " +
-            "rychleji a bez internetu."
+        PermissionPrompt.LOCAL_NETWORK -> tr("Povolit místní síť?", "Allow the local network?") to
+            tr(
+                "Díky přístupu k místní síti si Pulse4 vyměňuje data přímo se zařízeními rodiny na stejné Wi-Fi, ",
+                "With access to the local network, Pulse4 exchanges data directly with your family's devices on the same Wi-Fi, ",
+            ) +
+            tr("rychleji a bez internetu.", "faster and without the internet.")
     }
     AlertDialog(
         onDismissRequest = { markAsked(); round++ },

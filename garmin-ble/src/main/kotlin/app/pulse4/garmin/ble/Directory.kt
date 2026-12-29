@@ -2,6 +2,8 @@
 
 package app.pulse4.garmin.ble
 
+import app.pulse4.domain.tr
+
 /**
  * Položka adresáře souborů v hodinkách (soubor s indexem 0). 16 B na položku:
  * `index u16 | datový typ u8 | podtyp u8 | číslo souboru u16 | specifické příznaky u8 | příznaky u8 | velikost u32 | datum u32`.
@@ -30,7 +32,10 @@ data class DirectoryEntry(
         const val SIZE = 16
 
         fun parseAll(bytes: ByteArray): List<DirectoryEntry> {
-            if (bytes.size % SIZE != 0) throw GarminProtocolException("Adresář nemá délku násobku $SIZE B (${bytes.size} B)")
+            if (bytes.size % SIZE != 0) throw GarminProtocolException(tr(
+                "Adresář nemá délku násobku $SIZE B (${bytes.size} B)",
+                "The directory length is not a multiple of $SIZE B (${bytes.size} B)",
+            ))
             val r = LeReader(bytes)
             return List(bytes.size / SIZE) {
                 DirectoryEntry(r.u16(), r.u8(), r.u8(), r.u16(), r.u8(), r.u8(), r.u32(), r.u32())

@@ -1,5 +1,6 @@
 package app.pulse4.android.ble
 
+import app.pulse4.domain.tr
 import app.pulse4.garmin.ble.GarminGatt
 import app.pulse4.garmin.ble.GattLink
 import kotlinx.coroutines.CoroutineScope
@@ -61,12 +62,21 @@ class GarminBleLink private constructor(
             when (GarminGatt.transportOf(services)) {
                 GarminGatt.Transport.V2_MULTILINK -> Unit
                 GarminGatt.Transport.V1_UNSUPPORTED, GarminGatt.Transport.V0_UNSUPPORTED ->
-                    throw BleException("Tyto hodinky používají starší Garmin protokol, který pulse4 zatím neumí")
-                GarminGatt.Transport.NOT_GARMIN -> throw BleException("Zařízení nenabízí Garmin službu (je spárované s Garmin Connect?)")
+                    throw BleException(tr(
+                        "Tyto hodinky používají starší Garmin protokol, který pulse4 zatím neumí",
+                        "This watch uses an older Garmin protocol that Pulse4 does not support yet",
+                    ))
+                GarminGatt.Transport.NOT_GARMIN -> throw BleException(tr(
+                    "Zařízení nenabízí Garmin službu (je spárované s Garmin Connect?)",
+                    "The device does not offer the Garmin service (is it paired with Garmin Connect?)",
+                ))
             }
             val (rxChar, txChar) = GarminGatt.V2_PAIRS.sortedBy { it.first in busy }.firstOrNull { (r, t) ->
                 client.hasCharacteristic(GarminGatt.SERVICE_V2, r) && client.hasCharacteristic(GarminGatt.SERVICE_V2, t)
-            } ?: throw BleException("Garmin služba V2 neobsahuje žádný známý pár RX/TX charakteristik")
+            } ?: throw BleException(tr(
+                "Garmin služba V2 neobsahuje žádný známý pár RX/TX charakteristik",
+                "The Garmin V2 service contains no known pair of RX/TX characteristics",
+            ))
             val label = "${rxChar.toString().substring(4, 8)}/${txChar.toString().substring(4, 8)}"
             client.requestMtu(WANTED_MTU)
             client.enableNotifications(GarminGatt.SERVICE_V2, rxChar, GarminGatt.CCCD)

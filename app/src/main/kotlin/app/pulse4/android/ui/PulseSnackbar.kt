@@ -4,6 +4,7 @@ import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.runtime.staticCompositionLocalOf
+import app.pulse4.domain.tr
 
 /**
  * Jeden společný SnackbarHostState z kořenového Scaffoldu (bod 38 analýzy): výsledky akcí
@@ -20,7 +21,7 @@ suspend fun SnackbarHostState?.toast(message: String) {
 }
 
 /** Zpráva s tlačítkem „Vrátit“; vrací true, když uživatel akci vrátil. */
-suspend fun SnackbarHostState?.offerUndo(message: String, actionLabel: String = "Vrátit"): Boolean =
+suspend fun SnackbarHostState?.offerUndo(message: String, actionLabel: String = tr("Vrátit", "Undo")): Boolean =
     this?.showSnackbar(message, actionLabel = actionLabel, duration = SnackbarDuration.Long) ==
         SnackbarResult.ActionPerformed
 

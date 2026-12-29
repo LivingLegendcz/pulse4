@@ -76,6 +76,7 @@ import app.pulse4.android.di.ConsentUiState
 import app.pulse4.android.di.ServiceLocator
 import app.pulse4.android.ui.theme.JetBrainsMonoFamily
 import app.pulse4.domain.Provider
+import app.pulse4.domain.tr
 import app.pulse4.sharing.AgeProfile
 import app.pulse4.sharing.Category
 import app.pulse4.sharing.FamilyLink
@@ -170,7 +171,7 @@ fun SharingOverviewScreen(
             contacts = contacts,
             onSaved = { updated ->
                 editingGrant = null
-                notice = "Oprávnění aktualizováno (${formatSourceLabel(updated.sources)})."
+                notice = tr("Oprávnění aktualizováno (${formatSourceLabel(updated.sources)}).", "Permission updated (${formatSourceLabel(updated.sources)}).")
             },
             onError = { msg -> notice = msg },
             onDismiss = { editingGrant = null }
@@ -204,7 +205,7 @@ fun SharingOverviewScreen(
                     ) {
                         Icon(
                             Icons.AutoMirrored.Outlined.ArrowBack,
-                            contentDescription = "Zpět",
+                            contentDescription = tr("Zpět", "Back"),
                             tint = Color(0xFF38BDF8),
                             modifier = Modifier.size(18.dp)
                         )
@@ -231,9 +232,9 @@ fun SharingOverviewScreen(
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     val tabs = listOf(
-                        Triple(0, "Sdílím (${myActiveGrants.size})", Icons.Outlined.Share),
-                        Triple(1, "Sdílejí se mnou", Icons.Outlined.Download),
-                        Triple(2, "Žádosti ($totalPendingCount)", Icons.Outlined.NotificationsActive)
+                        Triple(0, tr("Sdílím (${myActiveGrants.size})", "I share (${myActiveGrants.size})"), Icons.Outlined.Share),
+                        Triple(1, tr("Sdílejí se mnou", "Shared with me"), Icons.Outlined.Download),
+                        Triple(2, tr("Žádosti ($totalPendingCount)", "Requests ($totalPendingCount)"), Icons.Outlined.NotificationsActive)
                     )
                     tabs.forEach { (idx, label, icon) ->
                         val selected = selectedTab == idx
@@ -307,7 +308,10 @@ fun SharingOverviewScreen(
                 title = { Text(stringResource(R.string.ui_odvolat_opravneni), fontWeight = FontWeight.ExtraBold) },
                 text = {
                     DialogText(
-                        "Sdílení pro $recNames bude okamžitě zastaveno a data se u příjemce smažou, pokud je nedostává i přes jiné sdílení. Již doručené kopie v cizích zařízeních nelze technicky vynutit zpět.",
+                        tr(
+                            "Sdílení pro $recNames bude okamžitě zastaveno a data se u příjemce smažou, pokud je nedostává i přes jiné sdílení. Již doručené kopie v cizích zařízeních nelze technicky vynutit zpět.",
+                            "Sharing for $recNames stops immediately and the recipient's data is deleted unless they also get it through another sharing. Copies already delivered to other people's devices cannot technically be forced back.",
+                        ),
                         style = MaterialTheme.typography.bodySmall
                     )
                 },
@@ -325,7 +329,7 @@ fun SharingOverviewScreen(
                             if (plan != null) {
                                 revocationPlanDialog = plan
                             } else {
-                                notice = "Oprávnění se nepodařilo odvolat."
+                                notice = tr("Oprávnění se nepodařilo odvolat.", "The permission could not be revoked.")
                             }
                         }
                     }) { Text(stringResource(R.string.ui_odvolat), fontWeight = FontWeight.Bold) }
@@ -392,8 +396,8 @@ private fun OutgoingGrantsTab(
 
     if (grants.isEmpty()) {
         EmptyStateCard(
-            title = "Zatím nesdílíte žádná data",
-            subtitle = "Oprávnění můžete zapnout v detailu kteréhokoli kruhu."
+            title = tr("Zatím nesdílíte žádná data", "You are not sharing any data yet"),
+            subtitle = tr("Oprávnění můžete zapnout v detailu kteréhokoli kruhu.", "You can turn on permissions in the detail of any circle.")
         )
         return
     }
@@ -403,7 +407,7 @@ private fun OutgoingGrantsTab(
         val recipientNames = grant.recipients.map { id ->
             contacts.firstOrNull { it.identity == id }?.displayName ?: id.take(10)
         }
-        val circleName = grant.groupId?.let { groupsById[it]?.name } ?: "Přímá vazba"
+        val circleName = grant.groupId?.let { groupsById[it]?.name } ?: tr("Přímá vazba", "Direct link")
         val categories = grant.fields.map { it.category }.distinct()
         val sourceLabel = formatSourceLabel(grant.sources)
 
@@ -423,7 +427,7 @@ private fun OutgoingGrantsTab(
                 ) {
                     Column(Modifier.weight(1f)) {
                         Text(
-                            if (recipientNames.isEmpty()) "Žádní příjemci" else recipientNames.joinToString(", "),
+                            if (recipientNames.isEmpty()) tr("Žádní příjemci", "No recipients") else recipientNames.joinToString(", "),
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.ExtraBold,
                             color = Color.White,
@@ -431,7 +435,7 @@ private fun OutgoingGrantsTab(
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
-                            "$circleName · Zdroj: $sourceLabel",
+                            tr("$circleName · Zdroj: $sourceLabel", "$circleName · Source: $sourceLabel"),
                             style = MaterialTheme.typography.labelSmall,
                             color = Color(0xFF38BDF8)
                         )
@@ -443,7 +447,7 @@ private fun OutgoingGrantsTab(
                             .padding(horizontal = 8.dp, vertical = 4.dp)
                     ) {
                         Text(
-                            if (grant.active) "Aktivní" else "Odvoláno",
+                            if (grant.active) tr("Aktivní", "Active") else tr("Odvoláno", "Revoked"),
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold,
                             color = if (grant.active) Color(0xFF10B981) else Color(0xFFF43F5E)
@@ -482,7 +486,7 @@ private fun OutgoingGrantsTab(
                             TextButton(onClick = {
                                 scope.launch {
                                     val res = withContext(Dispatchers.IO) { sl.shareService.requestGuardianConsent(grant) }
-                                    onNotice(res.fold({ "Žádost o schválení byla odeslána rodiči." }, { it.message ?: "Žádost se nepodařilo odeslat." }))
+                                    onNotice(res.fold({ tr("Žádost o schválení byla odeslána rodiči.", "The approval request was sent to a parent.") }, { it.message ?: tr("Žádost se nepodařilo odeslat.", "The request could not be sent.") }))
                                 }
                             }) { Text(stringResource(R.string.ui_pozadat_rodice_o_schvaleni), color = Color(0xFF38BDF8), fontWeight = FontWeight.Bold) }
                         }
@@ -535,8 +539,11 @@ private fun IncomingSharingTab(
 
     if (authors.isEmpty()) {
         EmptyStateCard(
-            title = "Zatím nikdo nesdílí data s vámi",
-            subtitle = "Jakmile vám ověřený kontakt nasdílí své metriky nebo aktivity, zobrazí se přehled zde."
+            title = tr("Zatím nikdo nesdílí data s vámi", "Nobody shares data with you yet"),
+            subtitle = tr(
+                "Jakmile vám ověřený kontakt nasdílí své metriky nebo aktivity, zobrazí se přehled zde.",
+                "When a verified contact shares their metrics or activities with you, an overview appears here.",
+            )
         )
         return
     }
@@ -670,8 +677,11 @@ private fun PendingRequestsTab(
     val noLinksOrGrants = pendingFamilyRequests.isEmpty() && pendingHandoverGroups.isEmpty() && awaitingConsentGrants.isEmpty()
     if (noRequests && noLinksOrGrants) {
         EmptyStateCard(
-            title = "Žádné čekající žádosti",
-            subtitle = "Všechny rodinné vazby, předání správy kruhů, žádosti dětí i potvrzení nových členů jsou vyřízené."
+            title = tr("Žádné čekající žádosti", "No pending requests"),
+            subtitle = tr(
+                "Všechny rodinné vazby, předání správy kruhů, žádosti dětí i potvrzení nových členů jsou vyřízené.",
+                "All family links, circle handovers, children's requests and confirmations of new members are done.",
+            )
         )
         return
     }
@@ -688,7 +698,7 @@ private fun PendingRequestsTab(
             runCatchingCancellable { Wire.json.decodeFromString(FamilyLink.serializer(), req.json) }.getOrNull()
         }
         val senderName = contacts.firstOrNull { it.identity == req.fromId }?.displayName ?: req.fromId.take(12)
-        val profileLabel = if (link?.childAgeProfile == AgeProfile.MINOR) "Dítě / nezletilý" else "Dospělý člen"
+        val profileLabel = if (link?.childAgeProfile == AgeProfile.MINOR) tr("Dítě / nezletilý", "Child / minor") else tr("Dospělý člen", "Adult member")
         val childInitiated = link != null && req.fromId == link.childId
         // Audit 2026-12: accepting a parent-initiated MINOR link makes THIS device a locked minor under the sender.
         val receiverBecomesMinor = link != null && !childInitiated &&
@@ -700,15 +710,15 @@ private fun PendingRequestsTab(
                     sl.shareService.respondFamilyLink(req.id, accept = true)
                 }
                 onNotice(
-                    if (res != null) "Rodinné propojení s '$senderName' potvrzeno."
-                    else "Žádost se nepodařilo potvrdit."
+                    if (res != null) tr("Rodinné propojení s '$senderName' potvrzeno.", "Family link with '$senderName' confirmed.")
+                    else tr("Žádost se nepodařilo potvrdit.", "The request could not be confirmed.")
                 )
             }
         }
         if (confirmMinor.value) {
             AlertDialog(
                 onDismissRequest = { confirmMinor.value = false },
-                title = { Text("Stát se nezletilým pod dohledem?") },
+                title = { Text(tr("Stát se nezletilým pod dohledem?", "Become a supervised minor?")) },
                 text = {
                     DialogText(
                         stringResource(R.string.consent_become_minor_text, senderName)
@@ -716,10 +726,10 @@ private fun PendingRequestsTab(
                 },
                 confirmButton = {
                     TextButton(onClick = { confirmMinor.value = false; acceptLink() }) {
-                        Text("Ano, je to můj rodič", color = Color(0xFFF43F5E), fontWeight = FontWeight.Bold)
+                        Text(tr("Ano, je to můj rodič", "Yes, this is my parent"), color = Color(0xFFF43F5E), fontWeight = FontWeight.Bold)
                     }
                 },
-                dismissButton = { TextButton(onClick = { confirmMinor.value = false }) { Text("Zpět") } },
+                dismissButton = { TextButton(onClick = { confirmMinor.value = false }) { Text(tr("Zpět", "Back")) } },
             )
         }
 
@@ -736,7 +746,7 @@ private fun PendingRequestsTab(
                     Icon(Icons.Outlined.FamilyRestroom, contentDescription = null, tint = Color(0xFF2DD4BF), modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
                     Text(
-                        if (childInitiated) "Dítě vás žádá o roli rodiče" else "Žádost o rodinné propojení",
+                        if (childInitiated) tr("Dítě vás žádá o roli rodiče", "A child is asking you to be their parent") else tr("Žádost o rodinné propojení", "Family link request"),
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.ExtraBold,
                         color = Color.White
@@ -744,20 +754,32 @@ private fun PendingRequestsTab(
                 }
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    "Od: $senderName · Profil: $profileLabel",
+                    tr("Od: $senderName · Profil: $profileLabel", "From: $senderName · Profile: $profileLabel"),
                     style = MaterialTheme.typography.bodySmall,
                     color = Color(0xFFCBD5E1)
                 )
                 Text(
                     if (link == null) {
-                        "Žádost nelze přečíst, potvrdit ji proto nejde."
+                        tr("Žádost nelze přečíst, potvrdit ji proto nejde.", "The request cannot be read, so it cannot be confirmed.")
                     } else if (receiverBecomesMinor) {
-                        "Pozor: potvrzením se $senderName stane vaším rodičem a váš profil se uzamkne jako nezletilý. Zrušit to může jen $senderName."
+                        tr(
+                            "Pozor: potvrzením se $senderName stane vaším rodičem a váš profil se uzamkne jako nezletilý. Zrušit to může jen $senderName.",
+                            "Warning: by confirming, $senderName becomes your parent and your profile is locked as a minor. Only $senderName can undo this.",
+                        )
                     } else if (childInitiated) {
-                        "Potvrdíte-li, stanete se rodičem (zákonným zástupcem) tohoto dítěte: budete schvalovat jeho sdílení a kruhy. " +
-                            "Potvrzujte jen dítě, které opravdu znáte. Sami se můžete kdykoli odebrat; jiného rodiče odebrat nelze."
+                        tr(
+                            "Potvrdíte-li, stanete se rodičem (zákonným zástupcem) tohoto dítěte: budete schvalovat jeho sdílení a kruhy. ",
+                            "If you confirm, you become the parent (legal guardian) of this child: you will approve their sharing and circles. ",
+                        ) +
+                            tr(
+                                "Potvrzujte jen dítě, které opravdu znáte. Sami se můžete kdykoli odebrat; jiného rodiče odebrat nelze.",
+                                "Confirm only a child you really know. You can remove yourself at any time; another parent cannot be removed.",
+                            )
                     } else {
-                        "Potvrzením nevznikne automatické sdílení zdravotních dat — oprávnění se nastavují zvlášť."
+                        tr(
+                            "Potvrzením nevznikne automatické sdílení zdravotních dat — oprávnění se nastavují zvlášť.",
+                            "Confirming does not start any automatic sharing of health data — permissions are set separately.",
+                        )
                     },
                     style = MaterialTheme.typography.labelSmall,
                     color = Color(0xFF94A3B8)
@@ -781,8 +803,8 @@ private fun PendingRequestsTab(
                                     sl.shareService.respondFamilyLink(req.id, accept = false)
                                 }
                                 onNotice(
-                                    if (res != null) "Žádost o rodinné propojení odmítnuta."
-                                    else "Žádost se nepodařilo odmítnout."
+                                    if (res != null) tr("Žádost o rodinné propojení odmítnuta.", "The family link request was declined.")
+                                    else tr("Žádost se nepodařilo odmítnout.", "The request could not be declined.")
                                 )
                             }
                         },
@@ -817,7 +839,7 @@ private fun PendingRequestsTab(
                     Icon(Icons.Outlined.AdminPanelSettings, contentDescription = null, tint = Color(0xFFF59E0B), modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
                     Text(
-                        "Předání správy kruhu '${grp.name}'",
+                        tr("Předání správy kruhu '${grp.name}'", "Handover of the circle '${grp.name}'"),
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.ExtraBold,
                         color = Color.White
@@ -825,7 +847,7 @@ private fun PendingRequestsTab(
                 }
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    "Dosavadní správce $initiatorName vám nabízí převzetí správy kruhu.",
+                    tr("Dosavadní správce $initiatorName vám nabízí převzetí správy kruhu.", "The current admin $initiatorName offers you the management of the circle."),
                     style = MaterialTheme.typography.bodySmall,
                     color = Color(0xFFCBD5E1)
                 )
@@ -838,8 +860,8 @@ private fun PendingRequestsTab(
                             }
                             onNotice(
                                 res.fold(
-                                    onSuccess = { "Správa kruhu '${grp.name}' byla převzata." },
-                                    onFailure = { it.message ?: "Převzetí správy selhalo." }
+                                    onSuccess = { tr("Správa kruhu '${grp.name}' byla převzata.", "You have taken over the management of the circle '${grp.name}'.") },
+                                    onFailure = { it.message ?: tr("Převzetí správy selhalo.", "Taking over the management failed.") }
                                 )
                             )
                         }
@@ -874,7 +896,7 @@ private fun PendingRequestsTab(
                     Icon(Icons.Outlined.Security, contentDescription = null, tint = Color(0xFF38BDF8), modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
                     Text(
-                        "Čekající souhlas v kruhu '${grp.name}'",
+                        tr("Čekající souhlas v kruhu '${grp.name}'", "Pending consent in the circle '${grp.name}'"),
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.ExtraBold,
                         color = Color.White
@@ -882,7 +904,10 @@ private fun PendingRequestsTab(
                 }
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    "Noví členové bez přístupu k '$cats': ${awaitingNames.joinToString(", ")}",
+                    tr(
+                        "Noví členové bez přístupu k '$cats': ${awaitingNames.joinToString(", ")}",
+                        "New members without access to '$cats': ${awaitingNames.joinToString(", ")}",
+                    ),
                     style = MaterialTheme.typography.bodySmall,
                     color = Color(0xFFCBD5E1)
                 )
@@ -908,8 +933,11 @@ private fun PendingRequestsTab(
                                 }
                                 onNotice(
                                     res.fold(
-                                        onSuccess = { "Sdílení v kruhu '${grp.name}' rozšířeno pro nové členy." },
-                                        onFailure = { it.message ?: "Nepodařilo se potvrdit rozšíření sdílení." }
+                                        onSuccess = { tr(
+                                            "Sdílení v kruhu '${grp.name}' rozšířeno pro nové členy.",
+                                            "Sharing in the circle '${grp.name}' was extended to new members.",
+                                        ) },
+                                        onFailure = { it.message ?: tr("Nepodařilo se potvrdit rozšíření sdílení.", "Extending the sharing could not be confirmed.") }
                                     )
                                 )
                             }
@@ -940,7 +968,10 @@ private fun PendingRequestsTab(
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        "Tento účet má profil nezletilého. Rozšíření sdílení v kruhu '${grp.name}' pro nové členy vyžaduje schválení zákonného zástupce na jeho zařízení. Žádost se odešle a sdílení se rozšíří až po schválení.",
+                        tr(
+                            "Tento účet má profil nezletilého. Rozšíření sdílení v kruhu '${grp.name}' pro nové členy vyžaduje schválení zákonného zástupce na jeho zařízení. Žádost se odešle a sdílení se rozšíří až po schválení.",
+                            "This account has a minor's profile. Extending sharing in the circle '${grp.name}' to new members needs a legal guardian's approval on their device. The request will be sent and sharing extends only after approval.",
+                        ),
                         style = MaterialTheme.typography.bodySmall
                     )
                     app.pulse4.ui.HistoryDisclosure.revealed(grant.scope, awaitingIds, today).take(1).forEach { history ->
@@ -962,8 +993,11 @@ private fun PendingRequestsTab(
                             }
                             onNotice(
                                 res.fold(
-                                    onSuccess = { "Sdílení v kruhu '${grp.name}' rozšířeno pro nové členy." },
-                                    onFailure = { it.message ?: "Nepodařilo se potvrdit rozšíření sdílení." }
+                                    onSuccess = { tr(
+                                        "Sdílení v kruhu '${grp.name}' rozšířeno pro nové členy.",
+                                        "Sharing in the circle '${grp.name}' was extended to new members.",
+                                    ) },
+                                    onFailure = { it.message ?: tr("Nepodařilo se potvrdit rozšíření sdílení.", "Extending the sharing could not be confirmed.") }
                                 )
                             )
                         }
@@ -1006,7 +1040,10 @@ private fun RevocationPlanDialog(
                     color = Color.White
                 )
                 Text(
-                    "• Odesláno požadavků na odstranění doručených kopií: ${plan.removalRequests.size}",
+                    tr(
+                        "• Odesláno požadavků na odstranění doručených kopií: ${plan.removalRequests.size}",
+                        "• Requests sent to delete delivered copies: ${plan.removalRequests.size}",
+                    ),
                     style = MaterialTheme.typography.bodySmall,
                     color = Color(0xFF38BDF8),
                     fontFamily = JetBrainsMonoFamily
@@ -1016,7 +1053,7 @@ private fun RevocationPlanDialog(
                         contacts.firstOrNull { it.identity == rq.recipient }?.displayName ?: rq.recipient.take(10)
                     }.distinct()
                     Text(
-                        "Příjemci požadavku: ${recipients.joinToString(", ")}",
+                        tr("Příjemci požadavku: ${recipients.joinToString(", ")}", "Request recipients: ${recipients.joinToString(", ")}"),
                         style = MaterialTheme.typography.labelSmall,
                         color = Color(0xFF94A3B8)
                     )
@@ -1024,11 +1061,14 @@ private fun RevocationPlanDialog(
                 plan.limits.forEach { limit ->
                     val text = when (limit) {
                         RevocationLimit.ALREADY_DELIVERED_CANNOT_BE_RECALLED ->
-                            "Již doručené kopie v zařízeních příjemců nelze technicky vynutit zpět — aplikace příjemce obdrží požadavek na jejich smazání."
+                            tr(
+                                "Již doručené kopie v zařízeních příjemců nelze technicky vynutit zpět — aplikace příjemce obdrží požadavek na jejich smazání.",
+                                "Copies already delivered to recipients' devices cannot technically be forced back — the recipient's app gets a request to delete them.",
+                            )
                         RevocationLimit.MESSAGES_ON_FOREIGN_NODE_MAY_REMAIN ->
-                            "Zprávy již uložené v cizí schránce tam mohou dočasně zůstat."
+                            tr("Zprávy již uložené v cizí schránce tam mohou dočasně zůstat.", "Messages already stored in someone else's mailbox may stay there for a while.")
                         RevocationLimit.OFFLINE_RECIPIENT_LEARNS_LATER ->
-                            "Offline příjemce se o odvolání dozví při příštím spojení."
+                            tr("Offline příjemce se o odvolání dozví při příštím spojení.", "An offline recipient learns about the revocation the next time they connect.")
                     }
                     Text("• $text", style = MaterialTheme.typography.labelSmall, color = Color(0xFFF59E0B))
                 }
@@ -1095,7 +1135,7 @@ private fun EditGrantDialog(
         textContentColor = Color(0xFFCBD5E1),
         title = {
             Text(
-                "Upravit oprávnění (${groupName ?: "Přímá vazba"})",
+                tr("Upravit oprávnění (${groupName ?: "Přímá vazba"})", "Edit permissions (${groupName ?: "Direct link"})"),
                 fontWeight = FontWeight.ExtraBold
             )
         },
@@ -1150,9 +1190,15 @@ private fun EditGrantDialog(
                 if (isMinor) {
                     Text(
                         if (needsGuardian) {
-                            "Tato změna sdílení rozšiřuje: odešle se rodiči ke schválení a zapne se až po jeho souhlasu."
+                            tr(
+                                "Tato změna sdílení rozšiřuje: odešle se rodiči ke schválení a zapne se až po jeho souhlasu.",
+                                "This change extends the sharing: it will be sent to a parent for approval and turns on only with their consent.",
+                            )
                         } else {
-                            "Změna sdílení zužuje nebo nic nemění: uloží se hned, souhlas rodiče není potřeba."
+                            tr(
+                                "Změna sdílení zužuje nebo nic nemění: uloží se hned, souhlas rodiče není potřeba.",
+                                "The change narrows the sharing or changes nothing: it is saved right away, no parental consent is needed.",
+                            )
                         } + " " + app.pulse4.ui.Labels.DELIVERED_DATA_NOTE,
                         style = MaterialTheme.typography.labelSmall,
                         color = Color(0xFFFDE68A)
@@ -1173,12 +1219,12 @@ private fun EditGrantDialog(
                         }
                         res.fold(
                             onSuccess = { onSaved(it) },
-                            onFailure = { onError(it.message ?: "Uložení oprávnění selhalo.") }
+                            onFailure = { onError(it.message ?: tr("Uložení oprávnění selhalo.", "Saving the permission failed.")) }
                         )
                     }
                 }
             ) {
-                Text(if (needsGuardian) "Odeslat rodiči ke schválení" else "Uložit změny", fontWeight = FontWeight.Bold)
+                Text(if (needsGuardian) tr("Odeslat rodiči ke schválení", "Send to parent for approval") else tr("Uložit změny", "Save changes"), fontWeight = FontWeight.Bold)
             }
         },
         dismissButton = {
@@ -1206,17 +1252,17 @@ private fun EmptyStateCard(title: String, subtitle: String) {
 }
 
 private fun formatSourceLabel(sources: Set<Provider>?): String = when {
-    sources == null -> "Všechny zdroje"
+    sources == null -> tr("Všechny zdroje", "All sources")
     Provider.WITHINGS_API in sources && Provider.GARMIN_PERSONAL !in sources -> "Withings"
     Provider.GARMIN_PERSONAL in sources && Provider.WITHINGS_API !in sources -> "Garmin"
     else -> sources.joinToString(", ") { it.name }
 }
 
 private fun categoryLabel(cat: Category): String = when (cat) {
-    Category.SLEEP -> "Spánek"
+    Category.SLEEP -> tr("Spánek", "Sleep")
     Category.HRV -> "HRV"
     Category.BODY_BATTERY -> "Body Battery"
-    Category.HEART_RATE -> "Klidový tep"
-    Category.ACTIVITY -> "Aktivity"
-    Category.BODY_COMPOSITION -> "Váha & Tělo"
+    Category.HEART_RATE -> tr("Klidový tep", "Resting heart rate")
+    Category.ACTIVITY -> tr("Aktivity", "Activities")
+    Category.BODY_COMPOSITION -> tr("Váha & Tělo", "Weight & Body")
 }

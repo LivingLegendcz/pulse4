@@ -2,6 +2,7 @@
 
 package app.pulse4.garmin.ble
 
+import app.pulse4.domain.tr
 import java.util.UUID
 
 /**
@@ -156,7 +157,7 @@ object MultiLink {
     /** Dekóduje paket na handle 0 (včetně úvodního bajtu handle). */
     fun decodeMgmt(packet: ByteArray): MlMgmt {
         val r = LeReader(packet)
-        if (r.u8() != MGMT_HANDLE) throw GarminProtocolException("Nejde o paket správy kanálů")
+        if (r.u8() != MGMT_HANDLE) throw GarminProtocolException(tr("Nejde o paket správy kanálů", "Not a channel management packet"))
         val type = r.u8()
         val client = r.u64()
         return when (MlMgmtType.of(type)) {
@@ -178,7 +179,7 @@ object MultiLink {
 
     /** Rozdělí data služby do BLE paketů `handle | část dat` podle maximální délky zápisu (ATT MTU − 3). */
     fun split(handle: Int, data: ByteArray, maxWrite: Int): List<ByteArray> {
-        require(maxWrite >= 2) { "Příliš malé MTU" }
+        require(maxWrite >= 2) { tr("Příliš malé MTU", "The MTU is too small") }
         val chunk = maxWrite - 1
         val out = ArrayList<ByteArray>((data.size + chunk - 1) / chunk)
         var i = 0
@@ -200,11 +201,11 @@ object MlRegisterStatus {
     const val REJECTED = 4
 
     fun describe(status: Int): String = when (status) {
-        SUCCESS -> "v pořádku"
-        INVALID_SERVICE -> "neznámá služba"
-        PENDING_AUTH -> "čeká na ověření"
-        ALREADY_IN_USE -> "drží ji jiná aplikace"
-        REJECTED -> "odmítnuto"
-        else -> "neznámý stav"
+        SUCCESS -> tr("v pořádku", "fine")
+        INVALID_SERVICE -> tr("neznámá služba", "unknown service")
+        PENDING_AUTH -> tr("čeká na ověření", "waiting for verification")
+        ALREADY_IN_USE -> tr("drží ji jiná aplikace", "held by another app")
+        REJECTED -> tr("odmítnuto", "refused")
+        else -> tr("neznámý stav", "unknown status")
     }
 }

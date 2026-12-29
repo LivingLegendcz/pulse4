@@ -5,6 +5,7 @@ import app.pulse4.domain.MetricObservation
 import app.pulse4.domain.MetricType
 import app.pulse4.domain.Provider
 import app.pulse4.domain.TimeRules
+import app.pulse4.domain.tr
 import java.time.LocalDateTime
 import java.time.OffsetDateTime
 import java.time.ZoneId
@@ -40,11 +41,11 @@ object WithingsCsv {
     )
 
     fun parse(bytes: ByteArray, zoneId: String, accountId: String = "withings-csv"): CsvImportResult {
-        if (bytes.isEmpty() || bytes.size > MAX_BYTES) return CsvImportResult(emptyList(), listOf(CsvRowError(0, "Velikost souboru mimo limit")))
+        if (bytes.isEmpty() || bytes.size > MAX_BYTES) return CsvImportResult(emptyList(), listOf(CsvRowError(0, tr("Velikost souboru mimo limit", "File size over the limit"))))
         val text = bytes.toString(Charsets.UTF_8).removePrefix("\uFEFF")
         val rows = readRows(text)
-        if (rows.size < 2) return CsvImportResult(emptyList(), listOf(CsvRowError(1, "Soubor neobsahuje data")))
-        if (rows.size > MAX_ROWS) return CsvImportResult(emptyList(), listOf(CsvRowError(0, "Příliš mnoho řádků")))
+        if (rows.size < 2) return CsvImportResult(emptyList(), listOf(CsvRowError(1, tr("Soubor neobsahuje data", "The file contains no data"))))
+        if (rows.size > MAX_ROWS) return CsvImportResult(emptyList(), listOf(CsvRowError(0, tr("Příliš mnoho řádků", "Too many lines"))))
 
         val header = rows[0].map { it.trim().lowercase() }
         val dateCol = header.indexOfFirst { it == "date" || it.startsWith("date") }
@@ -56,8 +57,8 @@ object WithingsCsv {
         val boneCol = header.indexOfFirst { it.startsWith("bone") }
         val hydrationCol = header.indexOfFirst { it.startsWith("hydration") || it.startsWith("water") || it.startsWith("body water") }
 
-        if (dateCol < 0 || weightCol < 0) return CsvImportResult(emptyList(), listOf(CsvRowError(1, "Chybí sloupec Date nebo Weight")))
-        val weightToKg = unitFactor(header[weightCol]) ?: return CsvImportResult(emptyList(), listOf(CsvRowError(1, "Neznámá jednotka váhy")))
+        if (dateCol < 0 || weightCol < 0) return CsvImportResult(emptyList(), listOf(CsvRowError(1, tr("Chybí sloupec Date nebo Weight", "The Date or Weight column is missing"))))
+        val weightToKg = unitFactor(header[weightCol]) ?: return CsvImportResult(emptyList(), listOf(CsvRowError(1, tr("Neznámá jednotka váhy", "Unknown weight unit"))))
         val fatToKg = if (fatMassCol >= 0) unitFactor(header[fatMassCol]) else null
         val fatFreeToKg = if (fatFreeCol >= 0) (unitFactor(header[fatFreeCol]) ?: weightToKg) else null
         val muscleToKg = if (muscleCol >= 0) (unitFactor(header[muscleCol]) ?: weightToKg) else null
@@ -76,8 +77,8 @@ object WithingsCsv {
             val rawDate = r.getOrNull(dateCol)?.trim().orEmpty()
             val ts = parseDate(rawDate, zone)
             val w = r.getOrNull(weightCol)?.let(::num)?.times(weightToKg)
-            if (ts == null) { errors += CsvRowError(line, "Nečitelné datum"); continue }
-            if (w == null || w !in 10.0..500.0) { errors += CsvRowError(line, "Váha chybí nebo je mimo rozsah"); continue }
+            if (ts == null) { errors += CsvRowError(line, tr("Nečitelné datum", "Unreadable date")); continue }
+            if (w == null || w !in 10.0..500.0) { errors += CsvRowError(line, tr("Váha chybí nebo je mimo rozsah", "Weight is missing or out of range")); continue }
             items += obs(MetricType.WEIGHT, w, ts, zoneId, accountId, rawDate).also { superseded += legacyId(it.type, ts, accountId) }
 
             val pct = when {

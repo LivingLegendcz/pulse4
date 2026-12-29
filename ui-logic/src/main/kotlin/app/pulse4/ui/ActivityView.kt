@@ -3,6 +3,7 @@ package app.pulse4.ui
 import app.pulse4.analytics.ActivityMath
 import app.pulse4.analytics.Geo
 import app.pulse4.domain.TrackPoint
+import app.pulse4.domain.tr
 
 enum class Channel {
     HEART_RATE,
@@ -25,18 +26,18 @@ enum class Channel {
     }
 
     fun label(): String = when (this) {
-        HEART_RATE -> "Srdeční tep"
-        SPEED -> "Tempo / Rychlost"
-        ELEVATION -> "Nadmořská výška"
-        CADENCE -> "Kadence"
-        POWER -> "Výkon"
-        STRIDE_LENGTH -> "Délka kroku"
-        GROUND_CONTACT_TIME -> "Doba kontaktu se zemí"
-        GROUND_CONTACT_BALANCE -> "Vyváženost kontaktu L/P"
-        VERTICAL_OSCILLATION -> "Vertikální oscilace"
-        VERTICAL_RATIO -> "Vertikální poměr"
-        STAMINA -> "Stamina (Výdrž)"
-        PERFORMANCE_CONDITION -> "Zhodnocení kondice"
+        HEART_RATE -> tr("Srdeční tep", "Heart rate")
+        SPEED -> tr("Tempo / Rychlost", "Pace / Speed")
+        ELEVATION -> tr("Nadmořská výška", "Elevation")
+        CADENCE -> tr("Kadence", "Cadence")
+        POWER -> tr("Výkon", "Power")
+        STRIDE_LENGTH -> tr("Délka kroku", "Stride length")
+        GROUND_CONTACT_TIME -> tr("Doba kontaktu se zemí", "Ground contact time")
+        GROUND_CONTACT_BALANCE -> tr("Vyváženost kontaktu L/P", "Ground contact balance L/R")
+        VERTICAL_OSCILLATION -> tr("Vertikální oscilace", "Vertical oscillation")
+        VERTICAL_RATIO -> tr("Vertikální poměr", "Vertical ratio")
+        STAMINA -> tr("Stamina (Výdrž)", "Stamina")
+        PERFORMANCE_CONDITION -> tr("Zhodnocení kondice", "Performance condition")
     }
 }
 enum class Axis { TIME, DISTANCE }
@@ -136,20 +137,20 @@ class ActivityView(val track: List<TrackPoint>) {
     fun point(i: Int, f: Fmt = Fmt.default): List<Pair<String, String>> {
         val p = track.getOrNull(i) ?: return emptyList()
         val list = mutableListOf(
-            "Tep" to (p.heartRate?.toString() ?: "—"),
-            "Rychlost" to f.speed(p.speedMps),
-            "Výška" to f.elevation(p.elevationM),
-            "Kadence" to (p.cadence?.toString() ?: "—"),
-            "Výkon" to (p.powerW?.let { "$it W" } ?: "—"),
+            tr("Tep", "Heart rate") to (p.heartRate?.toString() ?: "—"),
+            tr("Rychlost", "Speed") to f.speed(p.speedMps),
+            tr("Výška", "Elevation") to f.elevation(p.elevationM),
+            tr("Kadence", "Cadence") to (p.cadence?.toString() ?: "—"),
+            tr("Výkon", "Power") to (p.powerW?.let { "$it W" } ?: "—"),
         )
-        p.strideLengthM?.let { list += "Délka kroku" to f.stride(it) }
-        p.groundContactTimeMs?.let { list += "Doba kontaktu" to "${f.number(it, 0)} ms" }
-        p.groundContactBalancePct?.let { list += "Vyváženost kontaktu" to "${f.number(it, 1)} % L" }
-        p.verticalOscillationCm?.let { list += "Pohyb nahoru/dolů" to "${f.number(it, 1)} cm" }
-        p.verticalRatioPct?.let { list += "Výška/délka kroku" to "${f.number(it, 1)} %" }
-        p.staminaPct?.let { list += "Výdrž (Stamina)" to "${f.number(it, 0)} %" }
-        p.performanceCondition?.let { list += "Zhodnocení kondice" to (if (it > 0) "+$it" else "$it") }
-        list += "Poloha" to if (p.hasPosition) "%.5f, %.5f".format(java.util.Locale.ROOT, p.lat, p.lon) else "bez GPS"
+        p.strideLengthM?.let { list += tr("Délka kroku", "Stride length") to f.stride(it) }
+        p.groundContactTimeMs?.let { list += tr("Doba kontaktu", "Contact time") to "${f.number(it, 0)} ms" }
+        p.groundContactBalancePct?.let { list += tr("Vyváženost kontaktu", "Contact balance") to "${f.number(it, 1)} % L" }
+        p.verticalOscillationCm?.let { list += tr("Pohyb nahoru/dolů", "Up/down movement") to "${f.number(it, 1)} cm" }
+        p.verticalRatioPct?.let { list += tr("Výška/délka kroku", "Height/stride length") to "${f.number(it, 1)} %" }
+        p.staminaPct?.let { list += tr("Výdrž (Stamina)", "Stamina") to "${f.number(it, 0)} %" }
+        p.performanceCondition?.let { list += tr("Zhodnocení kondice", "Performance condition") to (if (it > 0) "+$it" else "$it") }
+        list += tr("Poloha", "Position") to if (p.hasPosition) "%.5f, %.5f".format(java.util.Locale.ROOT, p.lat, p.lon) else tr("bez GPS", "no GPS")
         return list
     }
 }

@@ -35,6 +35,7 @@ import app.pulse4.domain.Provider
 import app.pulse4.domain.Sport
 import app.pulse4.domain.TrackPoint
 import app.pulse4.domain.czechName
+import app.pulse4.domain.tr
 import app.pulse4.fit.FitImporter
 import app.pulse4.fit.FitResult
 import app.pulse4.fit.FitSessionIndex
@@ -2012,7 +2013,7 @@ class ImportService(private val context: Context, private val sl: ServiceLocator
                         prev?.cursorMs ?: nowMs,
                         nowMs,
                         nowMs,
-                        if (key.isNullOrBlank() && !hasExt) "Garmin není připojen" else null,
+                        if (key.isNullOrBlank() && !hasExt) tr("Garmin není připojen", "Garmin is not connected") else null,
                         null
                     )
                 )
@@ -2104,7 +2105,7 @@ class ImportService(private val context: Context, private val sl: ServiceLocator
                     when (e) {
                         is app.pulse4.provider.ProviderError -> e.errorCode
                         is java.io.IOException -> app.pulse4.provider.ProviderError.NETWORK_CODE
-                        else -> e.message ?: "Chyba synchronizace aktivit"
+                        else -> e.message ?: tr("Chyba synchronizace aktivit", "Activity sync error")
                     },
                     null
                 )
@@ -3003,10 +3004,10 @@ class ShareService internal constructor(
     fun expireStaleConsents(nowMs: Long = System.currentTimeMillis()): Int = consent.expireStale(nowMs)
 
     fun promoteCircleAdmin(groupId: String, targetMemberId: String): Result<Group> {
-        val group = groups()[groupId] ?: return Result.failure(IllegalArgumentException("Kruh nenalezen."))
+        val group = groups()[groupId] ?: return Result.failure(IllegalArgumentException(tr("Kruh nenalezen.", "Circle not found.")))
         val self = selfIdProvider()
         val updated = CircleAdminPolicy.promoteAdmin(group, self, targetMemberId)
-            ?: return Result.failure(IllegalStateException("Nelze povýšit člena na správce."))
+            ?: return Result.failure(IllegalStateException(tr("Nelze povýšit člena na správce.", "The member cannot be made an admin.")))
         // Review B-01: a minor's guardian approves a new admin first; the promotion is made when the approval arrives.
         val change = OwnCircleChange(OwnCircleChange.Type.PROMOTE, groupId, targetMemberId)
         consent.circles.ownChangeBlock(self, group, updated, change, System.currentTimeMillis())?.let {
@@ -3019,10 +3020,13 @@ class ShareService internal constructor(
     }
 
     fun demoteCircleAdmin(groupId: String, targetMemberId: String): Result<Group> {
-        val group = groups()[groupId] ?: return Result.failure(IllegalArgumentException("Kruh nenalezen."))
+        val group = groups()[groupId] ?: return Result.failure(IllegalArgumentException(tr("Kruh nenalezen.", "Circle not found.")))
         val self = selfIdProvider()
         val updated = CircleAdminPolicy.demoteAdmin(group, self, targetMemberId)
-            ?: return Result.failure(IllegalStateException("Nelze odebrat roli správce (kruh musí mít alespoň jednoho správce)."))
+            ?: return Result.failure(IllegalStateException(tr(
+                "Nelze odebrat roli správce (kruh musí mít alespoň jednoho správce).",
+                "The admin role cannot be removed (a circle needs at least one admin).",
+            )))
         consent.circles.ownChangeBlock(self, group, updated, null, System.currentTimeMillis())?.let { return Result.failure(it) }
         saveGroup(updated)
         broadcastMembershipUpdate(updated, System.currentTimeMillis())
@@ -3034,13 +3038,16 @@ class ShareService internal constructor(
         targetMemberId: String,
         nowMs: Long = System.currentTimeMillis(),
     ): Result<Group> {
-        val group = groups()[groupId] ?: return Result.failure(IllegalArgumentException("Kruh nenalezen."))
+        val group = groups()[groupId] ?: return Result.failure(IllegalArgumentException(tr("Kruh nenalezen.", "Circle not found.")))
         val self = selfIdProvider()
         if (!consent.mayBroadcastGroup(self, group, nowMs)) {
-            return Result.failure(IllegalStateException("Předání správy vyžaduje platné schválení členství v kruhu."))
+            return Result.failure(IllegalStateException(tr(
+                "Předání správy vyžaduje platné schválení členství v kruhu.",
+                "Handing over the management requires a valid approval of the circle membership.",
+            )))
         }
         val updated = CircleAdminPolicy.initiateHandover(group, self, targetMemberId, nowMs)
-            ?: return Result.failure(IllegalStateException("Nelze zahájit předání správy kruhu."))
+            ?: return Result.failure(IllegalStateException(tr("Nelze zahájit předání správy kruhu.", "The handover of the circle management cannot be started.")))
         consent.circles.ownChangeBlock(self, group, updated, null, nowMs)?.let { return Result.failure(it) }
         saveGroup(updated)
         broadcastMembershipUpdate(updated, nowMs)
@@ -3071,14 +3078,17 @@ class ShareService internal constructor(
     /** Without the plan lock: a guardian's approval makes this change inside the receive transaction. */
     @Suppress("ReturnCount")
     private fun acceptHandover(groupId: String, nowMs: Long): Result<Group> {
-        val group = groups()[groupId] ?: return Result.failure(IllegalArgumentException("Kruh nenalezen."))
+        val group = groups()[groupId] ?: return Result.failure(IllegalArgumentException(tr("Kruh nenalezen.", "Circle not found.")))
         val self = selfIdProvider()
         if (!consent.mayBroadcastGroup(self, group, nowMs)) {
-            return Result.failure(IllegalStateException("Přijetí správy vyžaduje platné schválení členství v kruhu."))
+            return Result.failure(IllegalStateException(tr(
+                "Přijetí správy vyžaduje platné schválení členství v kruhu.",
+                "Taking over the management requires a valid approval of the circle membership.",
+            )))
         }
         val initiator = group.pendingAdminHandover?.initiatedBy
         val updated = CircleAdminPolicy.acceptHandover(group, self, nowMs, removeInitiator = true)
-            ?: return Result.failure(IllegalStateException("Žádost o předání správy není platná nebo vypršela."))
+            ?: return Result.failure(IllegalStateException(tr("Žádost o předání správy není platná nebo vypršela.", "The handover request is not valid or has expired.")))
         // Review B-01: for a minor the guardian approves the new set of admins first (see promoteCircleAdmin).
         val change = OwnCircleChange(OwnCircleChange.Type.ACCEPT_HANDOVER, groupId, self)
         consent.circles.ownChangeBlock(self, group, updated, change, nowMs)?.let {
@@ -3112,7 +3122,7 @@ class ShareService internal constructor(
     }
 
     fun leaveCircle(groupId: String, handOver: Boolean = false): Result<Group> {
-        val group = consent.circles.editBase(groupId) ?: return Result.failure(IllegalArgumentException("Kruh nenalezen."))
+        val group = consent.circles.editBase(groupId) ?: return Result.failure(IllegalArgumentException(tr("Kruh nenalezen.", "Circle not found.")))
         val self = selfIdProvider()
         // Review B-13: with [handOver] (erasing all data) the last admin hands the circle to a member instead.
         val successor = if (handOver) succession.successorFor(group, self) else null
@@ -3120,12 +3130,15 @@ class ShareService internal constructor(
             // Nobody who could run the circle is left (only children, or nobody): it ends, as before review B-13.
             if (handOver) return dissolveCircle(groupId)
             return Result.failure(
-                IllegalStateException("Jste poslední správce kruhu. Před odchodem musíte nejprve předat roli správce jinému členovi.")
+                IllegalStateException(tr(
+                    "Jste poslední správce kruhu. Před odchodem musíte nejprve předat roli správce jinému členovi.",
+                    "You are the last admin of the circle. Before leaving, hand the admin role over to another member.",
+                ))
             )
         }
         val prevMembers = group.members
         val updated = successor?.let { CircleAdminPolicy.leaveWithSuccessor(group, self, it) } ?: CircleAdminPolicy.leaveCircle(group, self)
-            ?: return Result.failure(IllegalStateException("Kruh nelze opustit."))
+            ?: return Result.failure(IllegalStateException(tr("Kruh nelze opustit.", "The circle cannot be left.")))
         val nowMs = System.currentTimeMillis()
         consent.circles.saveOwnExit(self, group, updated, nowMs)
         // Audit 2026-12 (2): leaving ends the user's own sharing with the circle (as leaveCircleForced and
@@ -3138,11 +3151,11 @@ class ShareService internal constructor(
     }
 
     fun dissolveCircle(groupId: String): Result<Group> {
-        val group = consent.circles.editBase(groupId) ?: return Result.failure(IllegalArgumentException("Kruh nenalezen."))
+        val group = consent.circles.editBase(groupId) ?: return Result.failure(IllegalArgumentException(tr("Kruh nenalezen.", "Circle not found.")))
         val self = selfIdProvider()
         val prevMembers = group.members
         val updated = CircleAdminPolicy.dissolveCircle(group, self)
-            ?: return Result.failure(IllegalStateException("Kruh může rozpustit pouze správce."))
+            ?: return Result.failure(IllegalStateException(tr("Kruh může rozpustit pouze správce.", "Only an admin can dissolve the circle.")))
         val nowMs = System.currentTimeMillis()
         consent.circles.saveOwnExit(self, group, updated, nowMs)
         for (g in grants().filter { it.active && it.groupId == groupId }) {
@@ -3179,7 +3192,7 @@ class ShareService internal constructor(
         val current = groups()[group.id] ?: group
         val updated = CircleAdminPolicy.removeMember(current, self, memberId)
             ?.let { CircleAdminPolicy.withoutExpiredHandover(it, System.currentTimeMillis()) }
-            ?: return Result.failure(IllegalStateException("Člena může z kruhu odebrat jen správce kruhu."))
+            ?: return Result.failure(IllegalStateException(tr("Člena může z kruhu odebrat jen správce kruhu.", "Only the circle admin can remove a member from the circle.")))
         consent.circles.ownChangeBlock(self, current, updated, null, System.currentTimeMillis())?.let { return Result.failure(it) }
         val groupGrants = grants().filter { it.groupId == group.id }
         cancelQueuedToRecipients(setOf(memberId), groupGrants.mapTo(HashSet()) { it.id })
@@ -3199,10 +3212,10 @@ class ShareService internal constructor(
     @Suppress("ReturnCount")
     fun addMemberToGroup(groupId: String, memberId: String): Result<Group> {
         val self = selfIdProvider()
-        val current = groups()[groupId] ?: return Result.failure(IllegalArgumentException("Kruh nenalezen."))
+        val current = groups()[groupId] ?: return Result.failure(IllegalArgumentException(tr("Kruh nenalezen.", "Circle not found.")))
         val updated = CircleAdminPolicy.addMember(current, self, memberId)
             ?.let { CircleAdminPolicy.withoutExpiredHandover(it, System.currentTimeMillis()) }
-            ?: return Result.failure(IllegalStateException("Člena může do kruhu přidat jen správce kruhu."))
+            ?: return Result.failure(IllegalStateException(tr("Člena může do kruhu přidat jen správce kruhu.", "Only the circle admin can add a member to the circle.")))
         consent.circles.ownChangeBlock(self, current, updated, null, System.currentTimeMillis())?.let { return Result.failure(it) }
         saveAndBroadcastGroup(updated)
         resendToReturnedMembers(current, updated)
@@ -3592,9 +3605,9 @@ class ShareService internal constructor(
      */
     fun deleteContact(identity: String, nowMs: Long = System.currentTimeMillis()): Result<ContactDeleteSummary> =
         synchronized(planLock) {
-            if (identity.isBlank()) return@synchronized Result.failure(IllegalArgumentException("Prázdná identita kontaktu."))
+            if (identity.isBlank()) return@synchronized Result.failure(IllegalArgumentException(tr("Prázdná identita kontaktu.", "The contact's identity is empty.")))
             val self = selfIdProvider()
-            if (identity == self) return@synchronized Result.failure(IllegalArgumentException("Nelze odebrat vlastní identitu."))
+            if (identity == self) return@synchronized Result.failure(IllegalArgumentException(tr("Nelze odebrat vlastní identitu.", "You cannot remove your own identity.")))
             // Druhé volání pro tentýž kontakt (dvojí klepnutí v dialogu): kontakt už odebraný je a úklid po něm běží.
             // Další průchod by jeho klíč zahodil dřív, než odejdou žádosti o odebrání dat, které na něj ještě čekají.
             if (contactCleanup.underWay(identity)) return@synchronized Result.success(ContactDeleteSummary(0, 0, 0, 0, 0))
@@ -3605,7 +3618,10 @@ class ShareService internal constructor(
             }
             if (hasVerifiedGuardianLink) {
                 return@synchronized Result.failure(
-                    IllegalStateException("Nelze odebrat ověřeného zákonného zástupce. Rodinnou vazbu může zrušit pouze rodič.")
+                    IllegalStateException(tr(
+                        "Nelze odebrat ověřeného zákonného zástupce. Rodinnou vazbu může zrušit pouze rodič.",
+                        "A verified legal guardian cannot be removed. Only the parent can cancel a family link.",
+                    ))
                 )
             }
 
@@ -5004,10 +5020,13 @@ class FabricatedActivityCleanupWorker(
         runCatchingCancellable {
             val ch = android.app.NotificationChannel(
                 CHANNEL_ID,
-                "Optimalizace dat",
+                tr("Optimalizace dat", "Data optimisation"),
                 android.app.NotificationManager.IMPORTANCE_LOW,
             ).apply {
-                description = "Jednorázová optimalizace dříve importovaných aktivit na pozadí."
+                description = tr(
+                    "Jednorázová optimalizace dříve importovaných aktivit na pozadí.",
+                    "One-time optimization of previously imported activities in the background.",
+                )
                 setShowBadge(false)
             }
             nm.createNotificationChannel(ch)
@@ -5019,8 +5038,8 @@ class FabricatedActivityCleanupWorker(
         runCatchingCancellable {
             val notif = androidx.core.app.NotificationCompat.Builder(applicationContext, CHANNEL_ID)
                 .setSmallIcon(app.pulse4.android.R.drawable.ic_launcher_monochrome)
-                .setContentTitle("Pulse4 · optimalizace aktivit")
-                .setContentText("Zpracováno $processed / $total")
+                .setContentTitle(tr("Pulse4 · optimalizace aktivit", "Pulse4 · optimising activities"))
+                .setContentText(tr("Zpracováno $processed / $total", "Processed $processed / $total"))
                 .setProgress(total, processed.coerceAtMost(total), false)
                 .setOngoing(true)
                 // Zabitý proces oznámení nezruší; samo zmizí, když dlouho nepřijde další dávka.

@@ -59,6 +59,7 @@ import app.pulse4.analytics.BestEffort
 import app.pulse4.analytics.RunningDynamicsModel
 import app.pulse4.android.R
 import app.pulse4.android.ui.theme.MutedText
+import app.pulse4.domain.tr
 import app.pulse4.physio.HrMaxReference
 import app.pulse4.ui.Channel
 
@@ -95,134 +96,278 @@ data class TelemetryInfoContent(
 
 fun getTelemetryTopicContent(topic: TelemetryTopic): TelemetryInfoContent = when (topic) {
     TelemetryTopic.TRAINING_EFFECT -> TelemetryInfoContent(
-        title = "Tréninkový přínos (Training Effect)",
-        subtitle = "Co trénink rozvíjel: vytrvalost a rychlost",
-        description = "Tréninkový efekt měří dopad tělesné zátěže na vaši kardiovaskulární kondici na stupnici 0.0 až 5.0 ve dvou nezávislých rovinách:\n\n• Aerobní efekt: Rozvoj vytrvalosti, kapacity plic a schopnosti těla spalovat tuky a šetřit glykogen.\n• Anaerobní efekt: Rozvoj schopnosti pracovat při vysokém zakyselení (laktátu), výbušné síly a maximální rychlosti.\n\nNeonový pulzující bod v 2D matici ukazuje přesné souřadnice vaší výsledné adaptace.",
-        benchmark = "• 1.0–1.9: Regenerace (aktivní odpočinek, obnova svalů)\n• 2.0–2.9: Udržení a stavba základní vytrvalosti (Zone 2)\n• 3.0–3.9: Zlepšení tempové vytrvalosti a VO2 Max\n• 4.0–4.9: Výrazný skokový stimul (závodní simulace, intervaly)\n• 5.0: Přepětí (vyžaduje delší odpočinek před dalším tréninkem)",
-        howToUse = "Většina tréninkového objemu (cca 80 %) by měla cílit na Aerobní základ (2.0–3.0) s nízkým anaerobním dopadem. Zbytek doplňte intenzivními intervaly."
+        title = tr("Tréninkový přínos (Training Effect)", "Training Effect"),
+        subtitle = tr("Co trénink rozvíjel: vytrvalost a rychlost", "What the workout developed: endurance and speed"),
+        description = tr(
+            "Tréninkový efekt měří dopad tělesné zátěže na vaši kardiovaskulární kondici na stupnici 0.0 až 5.0 ve dvou nezávislých rovinách:\n\n• Aerobní efekt: Rozvoj vytrvalosti, kapacity plic a schopnosti těla spalovat tuky a šetřit glykogen.\n• Anaerobní efekt: Rozvoj schopnosti pracovat při vysokém zakyselení (laktátu), výbušné síly a maximální rychlosti.\n\nNeonový pulzující bod v 2D matici ukazuje přesné souřadnice vaší výsledné adaptace.",
+            "Training Effect measures the impact of physical load on your cardiovascular fitness on a scale from 0.0 to 5.0 in two independent dimensions:\n\n• Aerobic effect: develops endurance, lung capacity and the body's ability to burn fat and save glycogen.\n• Anaerobic effect: develops the ability to work at high acidity (lactate), explosive strength and top speed.\n\nThe pulsing neon dot in the 2D matrix shows the exact position of your resulting adaptation.",
+        ),
+        benchmark = tr(
+            "• 1.0–1.9: Regenerace (aktivní odpočinek, obnova svalů)\n• 2.0–2.9: Udržení a stavba základní vytrvalosti (Zone 2)\n• 3.0–3.9: Zlepšení tempové vytrvalosti a VO2 Max\n• 4.0–4.9: Výrazný skokový stimul (závodní simulace, intervaly)\n• 5.0: Přepětí (vyžaduje delší odpočinek před dalším tréninkem)",
+            "• 1.0–1.9: Recovery (active rest, muscle repair)\n• 2.0–2.9: Maintaining and building base endurance (Zone 2)\n• 3.0–3.9: Improving tempo endurance and VO2 Max\n• 4.0–4.9: Strong stimulus (race simulation, intervals)\n• 5.0: Overreaching (needs a longer rest before the next workout)",
+        ),
+        howToUse = tr(
+            "Většina tréninkového objemu (cca 80 %) by měla cílit na Aerobní základ (2.0–3.0) s nízkým anaerobním dopadem. Zbytek doplňte intenzivními intervaly.",
+            "Most of your training volume (about 80 %) should target the aerobic base (2.0–3.0) with a low anaerobic impact. Fill the rest with hard intervals.",
+        )
     )
     TelemetryTopic.STAMINA -> TelemetryInfoContent(
-        title = "Garmin Stamina (Výdrž)",
-        subtitle = "Kolik energie máte právě teď a kolik celkem",
-        description = "Stamina modeluje v reálném čase vyčerpání vašich energetických zásob:\n\n1. Okamžitá výdrž (Skutečná stamina, 0–100 %):\nUdává, kolik energie máte právě teď pro zrychlení nebo sprint. Při běhu v pásmu Z4/Z5 prudce klesá. Pokud zpomalíte do chůze či klusu, okamžitá výdrž se regeneruje směrem k potenciální výdrži.\n\n2. Potenciální výdrž (Celková stamina, 0–100 %):\nUdává celkový zbývající energetický strop vašeho těla (svalový glykogen a centrální únava). Pozvolna klesá celkovou délkou aktivity a během běhu ji nelze obnovit.",
-        benchmark = "• 100 %: Plně odpočatý start\n• 50 %: Polovina celkové energetické kapacity\n• 0 % okamžité staminy: Tělo nemůže zrychlit a přechází na nouzový režim\n• 0 % potenciální staminy: Totální vyčerpání organismu",
-        howToUse = "V maratonu či půlmaratonu držte tempo tak, aby okamžitá výdrž neklesala výrazně pod potenciální výdrž dříve než v závěrečných kilometrech."
+        title = tr("Garmin Stamina (Výdrž)", "Garmin Stamina"),
+        subtitle = tr("Kolik energie máte právě teď a kolik celkem", "How much energy you have right now and in total"),
+        description = tr(
+            "Stamina modeluje v reálném čase vyčerpání vašich energetických zásob:\n\n1. Okamžitá výdrž (Skutečná stamina, 0–100 %):\nUdává, kolik energie máte právě teď pro zrychlení nebo sprint. Při běhu v pásmu Z4/Z5 prudce klesá. Pokud zpomalíte do chůze či klusu, okamžitá výdrž se regeneruje směrem k potenciální výdrži.\n\n2. Potenciální výdrž (Celková stamina, 0–100 %):\nUdává celkový zbývající energetický strop vašeho těla (svalový glykogen a centrální únava). Pozvolna klesá celkovou délkou aktivity a během běhu ji nelze obnovit.",
+            "Stamina models in real time how your energy reserves are used up:\n\n1. Current stamina (0–100 %):\nShows how much energy you have right now for a surge or a sprint. It drops quickly when running in Z4/Z5. If you slow to a walk or a jog, current stamina recovers towards potential stamina.\n\n2. Potential stamina (0–100 %):\nShows the total remaining energy ceiling of your body (muscle glycogen and central fatigue). It slowly falls with the total length of the activity and cannot be restored during the run.",
+        ),
+        benchmark = tr(
+            "• 100 %: Plně odpočatý start\n• 50 %: Polovina celkové energetické kapacity\n• 0 % okamžité staminy: Tělo nemůže zrychlit a přechází na nouzový režim\n• 0 % potenciální staminy: Totální vyčerpání organismu",
+            "• 100 %: Fully rested start\n• 50 %: Half of the total energy capacity\n• 0 % current stamina: The body cannot speed up and switches to emergency mode\n• 0 % potential stamina: Total exhaustion",
+        ),
+        howToUse = tr(
+            "V maratonu či půlmaratonu držte tempo tak, aby okamžitá výdrž neklesala výrazně pod potenciální výdrž dříve než v závěrečných kilometrech.",
+            "In a marathon or half marathon, hold a pace at which current stamina does not fall well below potential stamina before the final kilometres.",
+        )
     )
     TelemetryTopic.PERFORMANCE_CONDITION -> TelemetryInfoContent(
-        title = "Aktuální forma (Performance Condition)",
-        subtitle = "Jak se vám dnes běží proti obvyklému stavu (-5 až +5)",
-        description = "Vyhodnocuje se automaticky po prvních 6 až 10 minutách běhu po zahřátí. Algoritmus porovnává vaše aktuální tempo a kadenci vůči srdečnímu tepu a srovnává je s vaší dlouhodobou křivkou VO2 Max.",
-        benchmark = "• +4 až +5: Špičkový den (tep je podstatně nižší než obvykle při daném tempu)\n• +1 až +3: Dobrá kondice, vysoká běžecká ekonomika\n• 0: Norma, obvyklý výkon\n• -1 až -3: Lehká únava, dehydratace nebo horko\n• -4 až -5: Tep je při daném tempu výrazně vyšší než obvykle (únava, horko, nemoc)",
-        howToUse = "Hodnotu počítají hodinky Garmin pro daný běh. Jedna hodnota z jednoho běhu nevypovídá o dlouhodobém stavu ani o přetrénování."
+        title = tr("Aktuální forma (Performance Condition)", "Current form (Performance Condition)"),
+        subtitle = tr("Jak se vám dnes běží proti obvyklému stavu (-5 až +5)", "How you are running today compared with usual (-5 to +5)"),
+        description = tr(
+            "Vyhodnocuje se automaticky po prvních 6 až 10 minutách běhu po zahřátí. Algoritmus porovnává vaše aktuální tempo a kadenci vůči srdečnímu tepu a srovnává je s vaší dlouhodobou křivkou VO2 Max.",
+            "It is evaluated automatically after the first 6 to 10 minutes of running, once you are warm. The algorithm compares your current pace and cadence with your heart rate and sets them against your long-term VO2 Max curve.",
+        ),
+        benchmark = tr(
+            "• +4 až +5: Špičkový den (tep je podstatně nižší než obvykle při daném tempu)\n• +1 až +3: Dobrá kondice, vysoká běžecká ekonomika\n• 0: Norma, obvyklý výkon\n• -1 až -3: Lehká únava, dehydratace nebo horko\n• -4 až -5: Tep je při daném tempu výrazně vyšší než obvykle (únava, horko, nemoc)",
+            "• +4 to +5: Peak day (heart rate is well below usual at this pace)\n• +1 to +3: Good form, high running economy\n• 0: Normal, usual performance\n• -1 to -3: Slight fatigue, dehydration or heat\n• -4 to -5: Heart rate at this pace is well above usual (fatigue, heat, illness)",
+        ),
+        howToUse = tr(
+            "Hodnotu počítají hodinky Garmin pro daný běh. Jedna hodnota z jednoho běhu nevypovídá o dlouhodobém stavu ani o přetrénování.",
+            "The value is calculated by the Garmin watch for this run. One value from one run says nothing about your long-term condition or overtraining.",
+        )
     )
     TelemetryTopic.CADENCE -> TelemetryInfoContent(
-        title = "Kadence (Frekvence kroků)",
-        subtitle = "Počet kroků za minutu (spm)",
-        description = "Kadence udává celkový počet kroků obou nohou za minutu. Rychlejší frekvence kroků s kratším dopadem šetří klouby a snižuje brzdné síly při došlapu.",
-        benchmark = "• < 153 spm: Nízká kadence (červená, riziko overstridingu)\n• 153–163 spm: Mírná kadence (oranžová)\n• 164–173 spm: Dobrá kadence (zelená, standard hobby běžců)\n• 174–183 spm: Výborná kadence (modrá, ideál pro efektivní běh)\n• > 183 spm: Špičková kadence (fialová, tempo a sprint)",
-        howToUse = "Cílem pro většinu běžců je držet frekvenci mezi 165 až 180 spm i při pomalejším regeneračním tempu."
+        title = tr("Kadence (Frekvence kroků)", "Cadence (step rate)"),
+        subtitle = tr("Počet kroků za minutu (spm)", "Steps per minute (spm)"),
+        description = tr(
+            "Kadence udává celkový počet kroků obou nohou za minutu. Rychlejší frekvence kroků s kratším dopadem šetří klouby a snižuje brzdné síly při došlapu.",
+            "Cadence is the total number of steps of both feet per minute. A quicker step rate with a shorter landing spares the joints and reduces braking forces at footstrike.",
+        ),
+        benchmark = tr(
+            "• < 153 spm: Nízká kadence (červená, riziko overstridingu)\n• 153–163 spm: Mírná kadence (oranžová)\n• 164–173 spm: Dobrá kadence (zelená, standard hobby běžců)\n• 174–183 spm: Výborná kadence (modrá, ideál pro efektivní běh)\n• > 183 spm: Špičková kadence (fialová, tempo a sprint)",
+            "• < 153 spm: Low cadence (red, risk of overstriding)\n• 153–163 spm: Moderate cadence (orange)\n• 164–173 spm: Good cadence (green, typical for recreational runners)\n• 174–183 spm: Excellent cadence (blue, ideal for efficient running)\n• > 183 spm: Top cadence (purple, tempo and sprint)",
+        ),
+        howToUse = tr(
+            "Cílem pro většinu běžců je držet frekvenci mezi 165 až 180 spm i při pomalejším regeneračním tempu.",
+            "Most runners should aim to keep their cadence between 165 and 180 spm even at an easier recovery pace.",
+        )
     )
     TelemetryTopic.STRIDE_LENGTH -> TelemetryInfoContent(
-        title = "Délka kroku",
-        subtitle = "Vzdálenost mezi dvěma po sobě jdoucími došlapy (m / cm)",
-        description = "Délka kroku je přímo úměrná rychlosti běhu a kadenci. Vyšší délky kroku by mělo být dosaženo silným odrazem vzad, nikoliv vykopáváním nohy dopředu před těžiště.",
-        benchmark = "• Klus / jogging: 0.85 – 1.15 m\n• Vytrvalostní tempo: 1.15 – 1.45 m\n• Rychlé intervaly a závody: 1.45 – 1.85 m",
-        howToUse = "Nezvyšujte rychlost natahováním kroku dopředu (overstriding vede k bolestem holení a kolen), ale zvýšením kadence a silnějším odrazem."
+        title = tr("Délka kroku", "Stride length"),
+        subtitle = tr("Vzdálenost mezi dvěma po sobě jdoucími došlapy (m / cm)", "Distance between two consecutive footstrikes (m / cm)"),
+        description = tr(
+            "Délka kroku je přímo úměrná rychlosti běhu a kadenci. Vyšší délky kroku by mělo být dosaženo silným odrazem vzad, nikoliv vykopáváním nohy dopředu před těžiště.",
+            "Stride length is directly proportional to running speed and cadence. A longer stride should come from a strong push backwards, not from reaching the foot ahead of your centre of gravity.",
+        ),
+        benchmark = tr(
+            "• Klus / jogging: 0.85 – 1.15 m\n• Vytrvalostní tempo: 1.15 – 1.45 m\n• Rychlé intervaly a závody: 1.45 – 1.85 m",
+            "• Jogging: 0.85 – 1.15 m\n• Endurance pace: 1.15 – 1.45 m\n• Fast intervals and races: 1.45 – 1.85 m",
+        ),
+        howToUse = tr(
+            "Nezvyšujte rychlost natahováním kroku dopředu (overstriding vede k bolestem holení a kolen), ale zvýšením kadence a silnějším odrazem.",
+            "Do not gain speed by reaching forward (overstriding leads to shin and knee pain) but by a higher cadence and a stronger push-off.",
+        )
     )
     TelemetryTopic.GROUND_CONTACT_TIME -> TelemetryInfoContent(
-        title = "Doba kontaktu se zemí",
-        subtitle = "Čas v milisekundách (ms), po který noha spočívá na zemi",
-        description = "Kratší doba kontaktu se zemí znamená vyšší elasticitu šlach, lepší návratnost energie a vyšší běžeckou rychlost.",
-        benchmark = "• > 305 ms: Dlouhý kontakt (červená, typické pro chůzi či pomalý běh)\n• 273–305 ms: Průměrný kontakt (oranžová)\n• 241–272 ms: Dobrý kontakt (zelená, běžní vytrvalci)\n• 208–240 ms: Výborný kontakt (modrá, zkušení běžci)\n• < 208 ms: Elitní kontakt (fialová, špičkoví atleti a sprinteři)",
-        howToUse = "Plyometrický trénink, švihadlo a běžecká abeceda pomáhají zkrátit dobu kontaktu a zlepšit pružnost achilovek."
+        title = tr("Doba kontaktu se zemí", "Ground contact time"),
+        subtitle = tr("Čas v milisekundách (ms), po který noha spočívá na zemi", "Time in milliseconds (ms) the foot spends on the ground"),
+        description = tr(
+            "Kratší doba kontaktu se zemí znamená vyšší elasticitu šlach, lepší návratnost energie a vyšší běžeckou rychlost.",
+            "A shorter ground contact time means more elastic tendons, better energy return and a higher running speed.",
+        ),
+        benchmark = tr(
+            "• > 305 ms: Dlouhý kontakt (červená, typické pro chůzi či pomalý běh)\n• 273–305 ms: Průměrný kontakt (oranžová)\n• 241–272 ms: Dobrý kontakt (zelená, běžní vytrvalci)\n• 208–240 ms: Výborný kontakt (modrá, zkušení běžci)\n• < 208 ms: Elitní kontakt (fialová, špičkoví atleti a sprinteři)",
+            "• > 305 ms: Long contact (red, typical for walking or slow running)\n• 273–305 ms: Average contact (orange)\n• 241–272 ms: Good contact (green, regular endurance runners)\n• 208–240 ms: Excellent contact (blue, experienced runners)\n• < 208 ms: Elite contact (purple, top athletes and sprinters)",
+        ),
+        howToUse = tr(
+            "Plyometrický trénink, švihadlo a běžecká abeceda pomáhají zkrátit dobu kontaktu a zlepšit pružnost achilovek.",
+            "Plyometric training, a skipping rope and running drills help shorten contact time and make the Achilles tendons springier.",
+        )
     )
     TelemetryTopic.GROUND_CONTACT_BALANCE -> TelemetryInfoContent(
-        title = "Vyváženost kontaktu se zemí L/P",
-        subtitle = "Symetrie doby došlapu levé a pravé nohy v %",
-        description = "Měří rovnoměrnost zatížení obou dolních končetin. Výrazná asymetrie často signalizuje svalovou nerovnováhu, špatný sklon vozovky nebo počínající zranění.",
-        benchmark = "• 49.3 – 50.7 %: Symetrický došlap (zelená, ideální stav)\n• 48.0 – 49.2 % / 50.8 – 52.0 %: Mírná asymetrie (oranžová)\n• < 48.0 % / > 52.0 %: Výrazná asymetrie (červená, riziko přetížení jedné strany)",
-        howToUse = "Pokud se asymetrie soustavně odchyluje na jednu stranu, zaměřte se na posílení slabší nohy a střed těla (core)."
+        title = tr("Vyváženost kontaktu se zemí L/P", "Ground contact balance L/R"),
+        subtitle = tr("Symetrie doby došlapu levé a pravé nohy v %", "Symmetry of left and right foot contact time in %"),
+        description = tr(
+            "Měří rovnoměrnost zatížení obou dolních končetin. Výrazná asymetrie často signalizuje svalovou nerovnováhu, špatný sklon vozovky nebo počínající zranění.",
+            "Measures how evenly both legs are loaded. A marked asymmetry often points to a muscle imbalance, a sloping road or a starting injury.",
+        ),
+        benchmark = tr(
+            "• 49.3 – 50.7 %: Symetrický došlap (zelená, ideální stav)\n• 48.0 – 49.2 % / 50.8 – 52.0 %: Mírná asymetrie (oranžová)\n• < 48.0 % / > 52.0 %: Výrazná asymetrie (červená, riziko přetížení jedné strany)",
+            "• 49.3 – 50.7 %: Symmetric footstrike (green, ideal)\n• 48.0 – 49.2 % / 50.8 – 52.0 %: Slight asymmetry (orange)\n• < 48.0 % / > 52.0 %: Marked asymmetry (red, risk of overloading one side)",
+        ),
+        howToUse = tr(
+            "Pokud se asymetrie soustavně odchyluje na jednu stranu, zaměřte se na posílení slabší nohy a střed těla (core).",
+            "If the asymmetry keeps leaning to one side, focus on strengthening the weaker leg and your core.",
+        )
     )
     TelemetryTopic.VERTICAL_OSCILLATION -> TelemetryInfoContent(
-        title = "Pohyb nahoru a dolů (vertikální oscilace)",
-        subtitle = "O kolik centimetrů se při každém kroku zvednete",
-        description = "Měří, o kolik centimetrů se vaše těžiště zvedne při odrazu. Příliš vysoká oscilace znamená plýtvání energií do výšky namísto pohybu vpřed.",
-        benchmark = "Pásma Garminu pro snímač na hrudi:\n• < 6.4 cm: fialová\n• 6.4–8.1 cm: modrá\n• 8.2–9.7 cm: zelená\n• 9.8–11.5 cm: oranžová\n• > 11.5 cm: červená",
-        howToUse = "Zvýšení kadence a náklon celého těla od kotníků dopředu automaticky snižují vertikální oscilaci."
+        title = tr("Pohyb nahoru a dolů (vertikální oscilace)", "Up and down movement (vertical oscillation)"),
+        subtitle = tr("O kolik centimetrů se při každém kroku zvednete", "How many centimetres you rise with each step"),
+        description = tr(
+            "Měří, o kolik centimetrů se vaše těžiště zvedne při odrazu. Příliš vysoká oscilace znamená plýtvání energií do výšky namísto pohybu vpřed.",
+            "Measures how many centimetres your centre of gravity rises at push-off. Too much oscillation means energy wasted on going up instead of forward.",
+        ),
+        benchmark = tr(
+            "Pásma Garminu pro snímač na hrudi:\n• < 6.4 cm: fialová\n• 6.4–8.1 cm: modrá\n• 8.2–9.7 cm: zelená\n• 9.8–11.5 cm: oranžová\n• > 11.5 cm: červená",
+            "Garmin ranges for a chest sensor:\n• < 6.4 cm: purple\n• 6.4–8.1 cm: blue\n• 8.2–9.7 cm: green\n• 9.8–11.5 cm: orange\n• > 11.5 cm: red",
+        ),
+        howToUse = tr(
+            "Zvýšení kadence a náklon celého těla od kotníků dopředu automaticky snižují vertikální oscilaci.",
+            "A higher cadence and leaning the whole body forward from the ankles reduce vertical oscillation automatically.",
+        )
     )
     TelemetryTopic.VERTICAL_RATIO -> TelemetryInfoContent(
-        title = "Poměr výšky a délky kroku (vertikální poměr)",
-        subtitle = "Kolik procent délky kroku jde nahoru místo dopředu",
-        description = "Ukazuje procento energie investované do výšky vůči získané vzdálenosti. Čím nižší poměr, tím hospodárnější a ekonomičtější je váš běžecký krok.",
-        benchmark = "• < 6.1 %: Elitní běžecká ekonomika (fialová)\n• 6.1–7.4 %: Výborná hodnota (modrá)\n• 7.5–8.6 %: Dobrý průměr (zelená)\n• 8.7–10.1 %: Mírně neefektivní (oranžová)\n• > 10.1 %: Neefektivní pohyb (červená)",
-        howToUse = "Vertikální poměr pod 7 % je známkou vysoce efektivního přenosu síly dopředu."
+        title = tr("Poměr výšky a délky kroku (vertikální poměr)", "Height to stride length ratio (vertical ratio)"),
+        subtitle = tr("Kolik procent délky kroku jde nahoru místo dopředu", "What percentage of your stride goes up instead of forward"),
+        description = tr(
+            "Ukazuje procento energie investované do výšky vůči získané vzdálenosti. Čím nižší poměr, tím hospodárnější a ekonomičtější je váš běžecký krok.",
+            "Shows the percentage of energy put into height relative to the distance gained. The lower the ratio, the more economical your running stride.",
+        ),
+        benchmark = tr(
+            "• < 6.1 %: Elitní běžecká ekonomika (fialová)\n• 6.1–7.4 %: Výborná hodnota (modrá)\n• 7.5–8.6 %: Dobrý průměr (zelená)\n• 8.7–10.1 %: Mírně neefektivní (oranžová)\n• > 10.1 %: Neefektivní pohyb (červená)",
+            "• < 6.1 %: Elite running economy (purple)\n• 6.1–7.4 %: Excellent (blue)\n• 7.5–8.6 %: Good average (green)\n• 8.7–10.1 %: Slightly inefficient (orange)\n• > 10.1 %: Inefficient movement (red)",
+        ),
+        howToUse = tr(
+            "Vertikální poměr pod 7 % je známkou vysoce efektivního přenosu síly dopředu.",
+            "A vertical ratio below 7 % is a sign of highly efficient force transfer forward.",
+        )
     )
     TelemetryTopic.RELATIVE_EFFORT -> TelemetryInfoContent(
-        title = "Kardio úsilí (odhad)",
-        subtitle = "Celková zátěž srdce podle času v tepových zónách",
-        description = "Orientační číslo aplikace: minuty v tepových zónách Z1–Z5 vynásobené vahami 0,5 / 1 / 2,2 / 4,8 / 8,5. Pomáhá porovnat krátký ostrý trénink s dlouhým pomalým během.\n\nPočítá se z času v zónách, který k aktivitě dodal Garmin (shrnutí z Garmin Connect nebo zóny zapsané hodinkami v souboru FIT). Když chybí, použije aplikace vlastní odhad zón z vašeho maximálního tepu (zadaného v Nastavení, jinak odhadnutého podle věku) a karta to uvede. Bez zón z hodinek i bez maximálního tepu se nezobrazuje. Nejde o Strava Relative Effort ani o ověřené fyziologické skóre.",
-        benchmark = "• 0–30: mírné\n• 31–75: střední\n• 76–150: těžké\n• > 150: velmi vysoké\nHranice jsou orientační.",
-        howToUse = "Hodí se k porovnání vlastních aktivit mezi sebou."
+        title = tr("Kardio úsilí (odhad)", "Cardio effort (estimate)"),
+        subtitle = tr("Celková zátěž srdce podle času v tepových zónách", "Total load on the heart based on time in heart rate zones"),
+        description = tr(
+            "Orientační číslo aplikace: minuty v tepových zónách Z1–Z5 vynásobené vahami 0,5 / 1 / 2,2 / 4,8 / 8,5. Pomáhá porovnat krátký ostrý trénink s dlouhým pomalým během.\n\nPočítá se z času v zónách, který k aktivitě dodal Garmin (shrnutí z Garmin Connect nebo zóny zapsané hodinkami v souboru FIT). Když chybí, použije aplikace vlastní odhad zón z vašeho maximálního tepu (zadaného v Nastavení, jinak odhadnutého podle věku) a karta to uvede. Bez zón z hodinek i bez maximálního tepu se nezobrazuje. Nejde o Strava Relative Effort ani o ověřené fyziologické skóre.",
+            "A rough number from the app: minutes in heart rate zones Z1–Z5 multiplied by weights 0.5 / 1 / 2.2 / 4.8 / 8.5. It helps compare a short hard workout with a long slow run.\n\nIt is calculated from the time in zones Garmin supplied with the activity (the Garmin Connect summary or zones the watch wrote to the FIT file). If that is missing, the app uses its own zone estimate from your maximum heart rate (entered in Settings, otherwise estimated from age) and the card says so. Without zones from the watch and without a maximum heart rate it is not shown. It is neither Strava Relative Effort nor a validated physiological score.",
+        ),
+        benchmark = tr(
+            "• 0–30: mírné\n• 31–75: střední\n• 76–150: těžké\n• > 150: velmi vysoké\nHranice jsou orientační.",
+            "• 0–30: light\n• 31–75: moderate\n• 76–150: hard\n• > 150: very high\nThe limits are approximate.",
+        ),
+        howToUse = tr("Hodí se k porovnání vlastních aktivit mezi sebou.", "Useful for comparing your own activities with each other.")
     )
     TelemetryTopic.GAP -> TelemetryInfoContent(
-        title = "GAP (Tempo upravené o sklon)",
-        subtitle = "Jakým tempem byste se stejnou námahou běželi po rovině",
-        description = "Běh do kopce stojí více energie, běh z mírného kopce méně. GAP je tempo, jakým byste při stejné energetické náročnosti běželi po rovině.\n\nU aktivit z Garminu se zobrazuje hodnota hodinek. Jinak ji aplikace odhaduje: sklon bere z výšky vyhlazené přes 40 m trasy a náročnost z rovnice Minetti et al. 2002: C = 155,4·i⁵ − 30,4·i⁴ − 43,3·i³ + 46,3·i² + 19,5·i + 3,6 (i je sklon, platí do ±45 %). Rovnice platí pro běh, proto se GAP u jiných sportů nezobrazuje.",
-        benchmark = "• Do kopce: GAP je výrazně rychlejší než reálné tempo (např. reál 6:00/km v kopci odpovídá rovině 4:45/km)\n• Z kopce: GAP je pomalejší než reálné tempo",
-        howToUse = "V kopcovitém terénu se řiďte GAPem nebo tepem, nikoliv reálným tempem, abyste nepřepálili úvod."
+        title = tr("GAP (Tempo upravené o sklon)", "GAP (Grade Adjusted Pace)"),
+        subtitle = tr("Jakým tempem byste se stejnou námahou běželi po rovině", "What pace the same effort would give you on flat ground"),
+        description = tr(
+            "Běh do kopce stojí více energie, běh z mírného kopce méně. GAP je tempo, jakým byste při stejné energetické náročnosti běželi po rovině.\n\nU aktivit z Garminu se zobrazuje hodnota hodinek. Jinak ji aplikace odhaduje: sklon bere z výšky vyhlazené přes 40 m trasy a náročnost z rovnice Minetti et al. 2002: C = 155,4·i⁵ − 30,4·i⁴ − 43,3·i³ + 46,3·i² + 19,5·i + 3,6 (i je sklon, platí do ±45 %). Rovnice platí pro běh, proto se GAP u jiných sportů nezobrazuje.",
+            "Running uphill costs more energy, running down a gentle slope less. GAP is the pace you would run on flat ground at the same energy cost.\n\nFor Garmin activities the watch value is shown. Otherwise the app estimates it: the grade comes from elevation smoothed over 40 m of the route and the cost from the equation of Minetti et al. 2002: C = 155.4·i⁵ − 30.4·i⁴ − 43.3·i³ + 46.3·i² + 19.5·i + 3.6 (i is the grade, valid to ±45 %). The equation applies to running, so GAP is not shown for other sports.",
+        ),
+        benchmark = tr(
+            "• Do kopce: GAP je výrazně rychlejší než reálné tempo (např. reál 6:00/km v kopci odpovídá rovině 4:45/km)\n• Z kopce: GAP je pomalejší než reálné tempo",
+            "• Uphill: GAP is much faster than the actual pace (e.g. an actual 6:00/km uphill equals 4:45/km on the flat)\n• Downhill: GAP is slower than the actual pace",
+        ),
+        howToUse = tr(
+            "V kopcovitém terénu se řiďte GAPem nebo tepem, nikoliv reálným tempem, abyste nepřepálili úvod.",
+            "In hilly terrain follow GAP or heart rate, not the actual pace, so that you do not start too fast.",
+        )
     )
     TelemetryTopic.BEST_EFFORTS -> TelemetryInfoContent(
-        title = "Nejlepší úseky (Best Efforts)",
-        subtitle = "Vaše nejrychlejší úseky nalezené v trase",
-        description = "Algoritmus prochází kompletní GPS křivku a posuvným oknem hledá nejrychlejší souvislý čas na standardních atletických distancích (400 m, 1 km, 1 míle, 5 km). U každého úseku počítá i čistý profil převýšení.",
-        benchmark = "Ohodnocení nejlepších úseků: #1 400 m, #2 1 km, #3 1 míle, #4 5 km.",
-        howToUse = "Porovnávejte nejlepší úseky mezi tréninky pro sledování rychlostního progresu i v rámci dlouhých běhů."
+        title = tr("Nejlepší úseky (Best Efforts)", "Best efforts"),
+        subtitle = tr("Vaše nejrychlejší úseky nalezené v trase", "Your fastest segments found in the route"),
+        description = tr(
+            "Algoritmus prochází kompletní GPS křivku a posuvným oknem hledá nejrychlejší souvislý čas na standardních atletických distancích (400 m, 1 km, 1 míle, 5 km). U každého úseku počítá i čistý profil převýšení.",
+            "The algorithm goes through the whole GPS curve and uses a sliding window to find the fastest continuous time over standard distances (400 m, 1 km, 1 mile, 5 km). It also calculates the net elevation profile of each segment.",
+        ),
+        benchmark = tr("Ohodnocení nejlepších úseků: #1 400 m, #2 1 km, #3 1 míle, #4 5 km.", "Ranking of best efforts: #1 400 m, #2 1 km, #3 1 mile, #4 5 km."),
+        howToUse = tr(
+            "Porovnávejte nejlepší úseky mezi tréninky pro sledování rychlostního progresu i v rámci dlouhých běhů.",
+            "Compare best efforts between workouts to follow your speed progress even within long runs.",
+        )
     )
     TelemetryTopic.HEART_RATE -> TelemetryInfoContent(
-        title = "Srdeční tep",
-        subtitle = "Tepová frekvence v úderech za minutu (bpm)",
-        description = "Klíčový ukazatel intenzity tělesné zátěže. Členění do zón Z1 až Z5 odráží různé metabolické procesy od spalování tuků po anaerobní glykolýzu.",
-        benchmark = "• Z1: <60% HRmax (regenerace)\n• Z2: 60–70% HRmax (základní vytrvalost)\n• Z3: 70–80% HRmax (aerobní tempo)\n• Z4: 80–90% HRmax (laktátový práh)\n• Z5: >90% HRmax (VO2 Max a anaerobie)"
+        title = tr("Srdeční tep", "Heart rate"),
+        subtitle = tr("Tepová frekvence v úderech za minutu (bpm)", "Heart rate in beats per minute (bpm)"),
+        description = tr(
+            "Klíčový ukazatel intenzity tělesné zátěže. Členění do zón Z1 až Z5 odráží různé metabolické procesy od spalování tuků po anaerobní glykolýzu.",
+            "The key indicator of exercise intensity. The division into zones Z1 to Z5 reflects different metabolic processes, from fat burning to anaerobic glycolysis.",
+        ),
+        benchmark = tr(
+            "• Z1: <60% HRmax (regenerace)\n• Z2: 60–70% HRmax (základní vytrvalost)\n• Z3: 70–80% HRmax (aerobní tempo)\n• Z4: 80–90% HRmax (laktátový práh)\n• Z5: >90% HRmax (VO2 Max a anaerobie)",
+            "• Z1: <60% HRmax (recovery)\n• Z2: 60–70% HRmax (base endurance)\n• Z3: 70–80% HRmax (aerobic tempo)\n• Z4: 80–90% HRmax (lactate threshold)\n• Z5: >90% HRmax (VO2 Max and anaerobic)",
+        )
     )
     TelemetryTopic.SPEED -> TelemetryInfoContent(
-        title = "Tempo a Rychlost",
-        subtitle = if (fmt.isImperial) "Minuty na míli (min/mi) a mph" else "Minuty na kilometr (min/km) a km/h",
-        description = "Tempo udává čas potřebný k uběhnutí jednoho kilometru. Plynulé rovnoměrné tempo bez prudkých výkyvů šetří svalový glykogen."
+        title = tr("Tempo a Rychlost", "Pace and speed"),
+        subtitle = if (fmt.isImperial) tr("Minuty na míli (min/mi) a mph", "Minutes per mile (min/mi) and mph") else tr("Minuty na kilometr (min/km) a km/h", "Minutes per kilometre (min/km) and km/h"),
+        description = tr(
+            "Tempo udává čas potřebný k uběhnutí jednoho kilometru. Plynulé rovnoměrné tempo bez prudkých výkyvů šetří svalový glykogen.",
+            "Pace is the time needed to run one kilometre. A smooth, even pace without sharp swings saves muscle glycogen.",
+        )
     )
     TelemetryTopic.ELEVATION -> TelemetryInfoContent(
-        title = "Nadmořská výška",
-        subtitle = if (fmt.isImperial) "Výškový profil trasy ve stopách (ft)" else "Výškový profil trasy v metrech",
-        description = "Zobrazuje stoupání a klesání v průběhu trasy zaznamenané barometrem nebo GPS. Pomáhá vysvětlit výkyvy v tepu a tempu."
+        title = tr("Nadmořská výška", "Elevation"),
+        subtitle = if (fmt.isImperial) tr("Výškový profil trasy ve stopách (ft)", "Elevation profile of the route in feet (ft)") else tr("Výškový profil trasy v metrech", "Elevation profile of the route in metres"),
+        description = tr(
+            "Zobrazuje stoupání a klesání v průběhu trasy zaznamenané barometrem nebo GPS. Pomáhá vysvětlit výkyvy v tepu a tempu.",
+            "Shows ascent and descent along the route recorded by a barometer or GPS. Helps explain swings in heart rate and pace.",
+        )
     )
     TelemetryTopic.POWER -> TelemetryInfoContent(
-        title = "Běžecký výkon (Running Power)",
-        subtitle = "Mechanický výkon ve wattech (W)",
-        description = "Okamžitý výkon reflektuje jak rychlost, tak sklon terénu a protivítr bez zpoždění srdečního tepu. Ideální nástroj pro rovnoměrné dávkování tempa v kopcích."
+        title = tr("Běžecký výkon (Running Power)", "Running power"),
+        subtitle = tr("Mechanický výkon ve wattech (W)", "Mechanical power in watts (W)"),
+        description = tr(
+            "Okamžitý výkon reflektuje jak rychlost, tak sklon terénu a protivítr bez zpoždění srdečního tepu. Ideální nástroj pro rovnoměrné dávkování tempa v kopcích.",
+            "Instant power reflects speed, terrain grade and headwind without the delay of heart rate. An ideal tool for even pacing on hills.",
+        )
     )
     TelemetryTopic.HR_ZONES -> TelemetryInfoContent(
-        title = "Čas v tepových zónách (Z1–Z5)",
-        subtitle = "Zóny z Garminu, jinak odhad aplikace z maximálního tepu",
-        description = "Časy v zónách dodává Garmin podle zón nastavených ve vašem účtu nebo hodinkách. Když je k aktivitě nedodal, odhadne je aplikace z tepu aktivity a z vašeho maximálního tepu: ze zadaného v Nastavení, jinak z odhadu podle věku (208 − 0,7 × věk, skutečné maximum se běžně liší o 10 i více tepů). Taková karta má v nadpisu „odhad“ a říká, z jakého maxima vychází. Výchozí nastavení Garminu i odhad aplikace dělí zóny podle maximální tepové frekvence:\n\n• Zóna 1 (Zahřátí / Regenerace, 50–60 % HRmax): Obnova svalů a prokrvení.\n• Zóna 2 (Snadné / Vytrvalost, 60–70 % HRmax): Základní aerobní kapacita a efektivní oxidace tuků.\n• Zóna 3 (Aerobní / Tempové, 70–80 % HRmax): Zvýšení kapacity kardiovaskulárního systému.\n• Zóna 4 (Prahové, 80–90 % HRmax): Laktátový anaerobní práh, schopnost udržet vysoké tempo bez tuhnutí nohou.\n• Zóna 5 (Maximální, >90 % HRmax): VO2 Max, maximální kyslíková spotřeba a anaerobní glykolýza.",
-        benchmark = "Pro zdravou polarizaci tréninku (pravidlo 80/20) by mělo 75–80 % ročního objemu probíhat v Zóně 2 a Zóně 1.",
-        howToUse = "Pokud máte v regeneračním běhu příliš mnoho času v Z3 a Z4, zpomalte tempo pro lepší regeneraci."
+        title = tr("Čas v tepových zónách (Z1–Z5)", "Time in heart rate zones (Z1–Z5)"),
+        subtitle = tr("Zóny z Garminu, jinak odhad aplikace z maximálního tepu", "Zones from Garmin, otherwise the app's estimate from maximum heart rate"),
+        description = tr(
+            "Časy v zónách dodává Garmin podle zón nastavených ve vašem účtu nebo hodinkách. Když je k aktivitě nedodal, odhadne je aplikace z tepu aktivity a z vašeho maximálního tepu: ze zadaného v Nastavení, jinak z odhadu podle věku (208 − 0,7 × věk, skutečné maximum se běžně liší o 10 i více tepů). Taková karta má v nadpisu „odhad“ a říká, z jakého maxima vychází. Výchozí nastavení Garminu i odhad aplikace dělí zóny podle maximální tepové frekvence:\n\n• Zóna 1 (Zahřátí / Regenerace, 50–60 % HRmax): Obnova svalů a prokrvení.\n• Zóna 2 (Snadné / Vytrvalost, 60–70 % HRmax): Základní aerobní kapacita a efektivní oxidace tuků.\n• Zóna 3 (Aerobní / Tempové, 70–80 % HRmax): Zvýšení kapacity kardiovaskulárního systému.\n• Zóna 4 (Prahové, 80–90 % HRmax): Laktátový anaerobní práh, schopnost udržet vysoké tempo bez tuhnutí nohou.\n• Zóna 5 (Maximální, >90 % HRmax): VO2 Max, maximální kyslíková spotřeba a anaerobní glykolýza.",
+            "Garmin supplies the time in zones based on the zones set in your account or watch. If it did not supply them with the activity, the app estimates them from the activity's heart rate and your maximum heart rate: the one entered in Settings, otherwise an estimate from age (208 − 0.7 × age, the true maximum often differs by 10 beats or more). Such a card says “estimate” in its title and names the maximum it uses. Both Garmin's default and the app's estimate divide zones by maximum heart rate:\n\n• Zone 1 (Warm-up / Recovery, 50–60 % HRmax): Muscle repair and blood flow.\n• Zone 2 (Easy / Endurance, 60–70 % HRmax): Base aerobic capacity and efficient fat oxidation.\n• Zone 3 (Aerobic / Tempo, 70–80 % HRmax): Raises the capacity of the cardiovascular system.\n• Zone 4 (Threshold, 80–90 % HRmax): Lactate threshold, the ability to hold a high pace without heavy legs.\n• Zone 5 (Maximum, >90 % HRmax): VO2 Max, maximal oxygen uptake and anaerobic glycolysis.",
+        ),
+        benchmark = tr(
+            "Pro zdravou polarizaci tréninku (pravidlo 80/20) by mělo 75–80 % ročního objemu probíhat v Zóně 2 a Zóně 1.",
+            "For a healthy training polarization (the 80/20 rule), 75–80 % of your yearly volume should be in Zone 2 and Zone 1.",
+        ),
+        howToUse = tr(
+            "Pokud máte v regeneračním běhu příliš mnoho času v Z3 a Z4, zpomalte tempo pro lepší regeneraci.",
+            "If a recovery run has too much time in Z3 and Z4, slow down to recover better.",
+        )
     )
     TelemetryTopic.POWER_ZONES -> TelemetryInfoContent(
-        title = "Čas ve výkonových zónách (Watty Z1–Z5)",
-        subtitle = "Námaha ve wattech, která se na rozdíl od tepu nezpožďuje",
-        description = "Výkonové zóny (Garmin power model) sledují okamžitý mechanický výdej ve wattech. Na rozdíl od tepu, který reaguje se zpožděním 30–60 sekund, výkon okamžitě odhalí nástup do kopce či přepálení tempa.",
-        benchmark = "• Z1: Aktivní regenerace (<55 % FTP)\n• Z2: Vytrvalostní výkon (56–75 % FTP)\n• Z3: Tempový výkon (76–90 % FTP)\n• Z4: Prahový výkon (91–105 % FTP)\n• Z5: Anaerobní kapacita (>106 % FTP)"
+        title = tr("Čas ve výkonových zónách (Watty Z1–Z5)", "Time in power zones (Watts Z1–Z5)"),
+        subtitle = tr("Námaha ve wattech, která se na rozdíl od tepu nezpožďuje", "Effort in watts, which does not lag like heart rate"),
+        description = tr(
+            "Výkonové zóny (Garmin power model) sledují okamžitý mechanický výdej ve wattech. Na rozdíl od tepu, který reaguje se zpožděním 30–60 sekund, výkon okamžitě odhalí nástup do kopce či přepálení tempa.",
+            "Power zones (Garmin power model) follow instant mechanical output in watts. Unlike heart rate, which reacts with a 30–60 second delay, power immediately shows the start of a climb or going out too fast.",
+        ),
+        benchmark = tr(
+            "• Z1: Aktivní regenerace (<55 % FTP)\n• Z2: Vytrvalostní výkon (56–75 % FTP)\n• Z3: Tempový výkon (76–90 % FTP)\n• Z4: Prahový výkon (91–105 % FTP)\n• Z5: Anaerobní kapacita (>106 % FTP)",
+            "• Z1: Active recovery (<55 % FTP)\n• Z2: Endurance power (56–75 % FTP)\n• Z3: Tempo power (76–90 % FTP)\n• Z4: Threshold power (91–105 % FTP)\n• Z5: Anaerobic capacity (>106 % FTP)",
+        )
     )
     TelemetryTopic.RUNNING_DYNAMICS -> TelemetryInfoContent(
-        title = "Technika běhu (Garmin Running Dynamics)",
-        subtitle = "Jak běžíte: krok, dopad a úspornost",
-        description = "Měření techniky běhu získaná z hrudního pásu (HRM-Pro) nebo hodinek: Kadence, Délka kroku, Doba kontaktu se zemí (GCT), Vyváženost L/P, Vertikální oscilace a Vertikální poměr. Společně odhalují, jak hospodárně vaše tělo převádí energii do pohybu vpřed a kde hrozí riziko asymetrického zranění.",
-        benchmark = "Optimální hodnoty: Kadence 170–180 spm, GCT < 240 ms, Vertikální poměr < 7.5 %, Symetrie L/P 49.5–50.5 %."
+        title = tr("Technika běhu (Garmin Running Dynamics)", "Running form (Garmin Running Dynamics)"),
+        subtitle = tr("Jak běžíte: krok, dopad a úspornost", "How you run: stride, landing and economy"),
+        description = tr(
+            "Měření techniky běhu získaná z hrudního pásu (HRM-Pro) nebo hodinek: Kadence, Délka kroku, Doba kontaktu se zemí (GCT), Vyváženost L/P, Vertikální oscilace a Vertikální poměr. Společně odhalují, jak hospodárně vaše tělo převádí energii do pohybu vpřed a kde hrozí riziko asymetrického zranění.",
+            "Running form measurements from a chest strap (HRM-Pro) or watch: cadence, stride length, ground contact time (GCT), L/R balance, vertical oscillation and vertical ratio. Together they show how economically your body turns energy into forward movement and where there is a risk of an asymmetry injury.",
+        ),
+        benchmark = tr(
+            "Optimální hodnoty: Kadence 170–180 spm, GCT < 240 ms, Vertikální poměr < 7.5 %, Symetrie L/P 49.5–50.5 %.",
+            "Optimal values: cadence 170–180 spm, GCT < 240 ms, vertical ratio < 7.5 %, L/R symmetry 49.5–50.5 %.",
+        )
     )
     TelemetryTopic.LAPS -> TelemetryInfoContent(
-        title = "Mezičasy a kola (Laps & Splits)",
-        subtitle = "Analýza kilometrových úseků a tempové stability",
-        description = "Přehled jednotlivých kilometrů, automatických kol hodinek a splitů (fází běhu/chůze). Umožňuje zkontrolovat pacing strategii — ideálem je 'negativní split', kdy je druhá polovina aktivity mírně rychlejší než první.",
-        howToUse = "Sledujte odchylky tempa a tepu mezi jednotlivými koly pro odhalení nástupu únavy v závěru trasy."
+        title = tr("Mezičasy a kola (Laps & Splits)", "Laps and splits"),
+        subtitle = tr("Analýza kilometrových úseků a tempové stability", "Analysis of kilometre segments and pace stability"),
+        description = tr(
+            "Přehled jednotlivých kilometrů, automatických kol hodinek a splitů (fází běhu/chůze). Umožňuje zkontrolovat pacing strategii — ideálem je 'negativní split', kdy je druhá polovina aktivity mírně rychlejší než první.",
+            "Overview of individual kilometres, automatic watch laps and splits (run/walk phases). Lets you check your pacing strategy — the ideal is a 'negative split', where the second half of the activity is slightly faster than the first.",
+        ),
+        howToUse = tr(
+            "Sledujte odchylky tempa a tepu mezi jednotlivými koly pro odhalení nástupu únavy v závěru trasy.",
+            "Watch pace and heart rate differences between laps to spot fatigue setting in at the end of the route.",
+        )
     )
 }
 
@@ -249,7 +394,7 @@ fun Channel.toTelemetryTopic(): TelemetryTopic? = when (this) {
 fun InfoBadgeButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    contentDescription: String = "Informace",
+    contentDescription: String = tr("Informace", "Information"),
     touchTarget: Dp = 24.dp,
 ) {
     Box(
@@ -325,7 +470,7 @@ fun TelemetryInfoDialog(
                             modifier = Modifier.size(16.dp).padding(top = 2.dp)
                         )
                         Spacer(Modifier.width(6.dp))
-                        Text("Tréninkové doporučení:\n$htu", style = MaterialTheme.typography.bodySmall, color = Color(0xFF10B981))
+                        Text(tr("Tréninkové doporučení:\n$htu", "Training advice:\n$htu"), style = MaterialTheme.typography.bodySmall, color = Color(0xFF10B981))
                     }
                 }
             }
@@ -358,9 +503,15 @@ fun GarminGroundContactBalanceMeter(
     val right = 100.0 - left
     val diff = kotlin.math.abs(left - 50.0)
     val (statusLabel, statusColor) = when {
-        diff <= 0.7 -> "Symetrický došlap" to Color(0xFF10B981)
-        diff <= 1.8 -> "Mírná odchylka (${if (left > 50) "převažuje L" else "převažuje P"})" to Color(0xFFF59E0B)
-        else -> "Asymetrie (${if (left > 50) "přetížení L" else "přetížení P"})" to Color(0xFFEF4444)
+        diff <= 0.7 -> tr("Symetrický došlap", "Symmetric footstrike") to Color(0xFF10B981)
+        diff <= 1.8 -> tr(
+            "Mírná odchylka (${if (left > 50) "převažuje L" else "převažuje P"})",
+            "Slight deviation (${if (left > 50) "left dominates" else "right dominates"})",
+        ) to Color(0xFFF59E0B)
+        else -> tr(
+            "Asymetrie (${if (left > 50) "přetížení L" else "přetížení P"})",
+            "Asymmetry (${if (left > 50) "left overloaded" else "right overloaded"})",
+        ) to Color(0xFFEF4444)
     }
 
     Card(
@@ -424,13 +575,13 @@ fun GarminGroundContactBalanceMeter(
                 itemVerticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    "Levá ${activeFmt.number(left, 1)} %",
+                    tr("Levá ${activeFmt.number(left, 1)} %", "Left ${activeFmt.number(left, 1)} %"),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.ExtraBold,
                     color = Color(0xFF38BDF8)
                 )
                 Text(
-                    "Pravá ${activeFmt.number(right, 1)} %",
+                    tr("Pravá ${activeFmt.number(right, 1)} %", "Right ${activeFmt.number(right, 1)} %"),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.ExtraBold,
                     color = Color(0xFF34D399)
@@ -704,7 +855,7 @@ fun GarminTrainingEffectCard(
 
                 // SEKCE 2: DVA SAMOSTATNÉ HORIZONTÁLNÍ BARY (AEROBNÍ & ANAEROBNÍ) S PUNTÍKEM
                 GarminSegmentedGaugeBar(
-                    title = "Vliv na vytrvalost",
+                    title = tr("Vliv na vytrvalost", "Effect on endurance"),
                     score = aeClamped,
                     message = aerobicMsg ?: formatAerobicMessage(aeClamped),
                     primaryColor = Color(0xFF10B981)
@@ -713,7 +864,7 @@ fun GarminTrainingEffectCard(
                 Spacer(Modifier.height(12.dp))
 
                 GarminSegmentedGaugeBar(
-                    title = "Vliv na rychlost a sílu",
+                    title = tr("Vliv na rychlost a sílu", "Effect on speed and power"),
                     score = anClamped,
                     message = anaerobicMsg ?: formatAnaerobicMessage(anClamped),
                     primaryColor = Color(0xFFA855F7)
@@ -777,12 +928,12 @@ private fun GarminSegmentedGaugeBar(
     modifier: Modifier = Modifier,
 ) {
     val tierLabel = when {
-        score < 1.0 -> "Bez přínosu"
-        score < 2.0 -> "Regenerace"
-        score < 3.0 -> "Udržování"
-        score < 4.0 -> "Zlepšování"
-        score < 5.0 -> "Výrazné zlepšování"
-        else -> "Přepětí"
+        score < 1.0 -> tr("Bez přínosu", "No benefit")
+        score < 2.0 -> tr("Regenerace", "Recovery")
+        score < 3.0 -> tr("Udržování", "Maintaining")
+        score < 4.0 -> tr("Zlepšování", "Improving")
+        score < 5.0 -> tr("Výrazné zlepšování", "Highly improving")
+        else -> tr("Přepětí", "Overreaching")
     }
 
     Column(modifier.fillMaxWidth()) {
@@ -939,7 +1090,7 @@ fun GarminStaminaCard(
                         border = BorderStroke(1.dp, Color(0xFF38BDF8).copy(alpha = 0.4f))
                     ) {
                         Text(
-                            "Vyčerpáno ${(100.0 - curClamped).toInt()} %",
+                            tr("Vyčerpáno ${(100.0 - curClamped).toInt()} %", "Used up ${(100.0 - curClamped).toInt()} %"),
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold,
                             color = Color(0xFFE2E8F0),
@@ -1037,11 +1188,26 @@ fun GarminPerformanceConditionCard(
 
     val condClamped = condition.coerceIn(-5, 5)
     val (label, desc, col) = when {
-        condClamped >= 4 -> Triple("Vynikající (+${condClamped})", "Vaše srdeční frekvence je výrazně nižší než obvykle. Jste ve špičkové běžecké formě.", Color(0xFFC084FC))
-        condClamped >= 1 -> Triple("Dobrý (+${condClamped})", "Běžecká ekonomika je nad vaším standardem. Tělo pracuje efektivně a šetří glykogen.", Color(0xFF34D399))
-        condClamped == 0 -> Triple("Výchozí (0)", "Výkon a srdeční tep přesně odpovídají vaší dlouhodobé základní kondici VO2 Max.", Color(0xFF38BDF8))
-        condClamped >= -2 -> Triple("Mírná únava (${condClamped})", "Srdeční frekvence je mírně zvýšená. Může se projevovat dehydratace nebo teplé počasí.", Color(0xFFFBBF24))
-        else -> Triple("Výrazně pod obvyklou úrovní (${condClamped})", "Tep je při daném tempu výrazně vyšší než obvykle. Příčinou může být únava, horko nebo dehydratace.", Color(0xFFFB7185))
+        condClamped >= 4 -> Triple(tr("Vynikající (+${condClamped})", "Excellent (+$condClamped)"), tr(
+            "Vaše srdeční frekvence je výrazně nižší než obvykle. Jste ve špičkové běžecké formě.",
+            "Your heart rate is well below usual. You are in top running form.",
+        ), Color(0xFFC084FC))
+        condClamped >= 1 -> Triple(tr("Dobrý (+${condClamped})", "Good (+$condClamped)"), tr(
+            "Běžecká ekonomika je nad vaším standardem. Tělo pracuje efektivně a šetří glykogen.",
+            "Your running economy is above your standard. The body works efficiently and saves glycogen.",
+        ), Color(0xFF34D399))
+        condClamped == 0 -> Triple(tr("Výchozí (0)", "Baseline (0)"), tr(
+            "Výkon a srdeční tep přesně odpovídají vaší dlouhodobé základní kondici VO2 Max.",
+            "Performance and heart rate match your long-term VO2 Max fitness exactly.",
+        ), Color(0xFF38BDF8))
+        condClamped >= -2 -> Triple(tr("Mírná únava (${condClamped})", "Slight fatigue ($condClamped)"), tr(
+            "Srdeční frekvence je mírně zvýšená. Může se projevovat dehydratace nebo teplé počasí.",
+            "Heart rate is slightly raised. Dehydration or warm weather may be the cause.",
+        ), Color(0xFFFBBF24))
+        else -> Triple(tr("Výrazně pod obvyklou úrovní (${condClamped})", "Well below your usual level ($condClamped)"), tr(
+            "Tep je při daném tempu výrazně vyšší než obvykle. Příčinou může být únava, horko nebo dehydratace.",
+            "Heart rate at this pace is well above usual. Fatigue, heat or dehydration may be the cause.",
+        ), Color(0xFFFB7185))
     }
 
     Card(
@@ -1339,7 +1505,7 @@ fun BestEffortsCard(
                         border = BorderStroke(1.dp, Color(0xFFF59E0B).copy(alpha = 0.45f))
                     ) {
                         Text(
-                            "${bestEfforts.size} nejlepší úseky",
+                            tr("${bestEfforts.size} nejlepší úseky", "${bestEfforts.size} best efforts"),
                             style = MaterialTheme.typography.labelSmall,
                             color = Color(0xFFFDE68A),
                             fontWeight = FontWeight.Bold,
@@ -1397,10 +1563,13 @@ fun BestEffortsCard(
                                 Column {
                                     Text(be.label, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.ExtraBold, color = Color.White)
                                     val eleSuffix = be.elevationChangeM?.let {
-                                        " · převýšení ${if (it >= 0) "+" else ""}${activeFmt.elevation(it)}"
+                                        tr(
+                                            " · převýšení ${if (it >= 0) "+" else ""}${activeFmt.elevation(it)}",
+                                            " · elevation ${if (it >= 0) "+" else ""}${activeFmt.elevation(it)}",
+                                        )
                                     } ?: ""
                                     Text(
-                                        "na ${activeFmt.km(be.startKm * 1000.0)}$eleSuffix",
+                                        tr("na ${activeFmt.km(be.startKm * 1000.0)}$eleSuffix", "by ${activeFmt.km(be.startKm * 1000.0)}$eleSuffix"),
                                         style = MaterialTheme.typography.labelSmall,
                                         color = Color(0xFF94A3B8)
                                     )
@@ -1543,7 +1712,7 @@ fun GapCard(
                 }
 
                 Spacer(Modifier.height(8.dp))
-                val ascStr = ascentM?.let { "+${fmt.elevation(it)}" } ?: "převýšení"
+                val ascStr = ascentM?.let { "+${fmt.elevation(it)}" } ?: tr("převýšení", "elevation gain")
                 Text(
                     if (fromDevice) stringResource(R.string.physio_gap_note_device, fmtP(gapPaceSPerKm))
                     else stringResource(R.string.physio_gap_note_model, ascStr, fmtP(gapPaceSPerKm)),
@@ -1556,20 +1725,20 @@ fun GapCard(
 }
 
 private fun formatAerobicMessage(ae: Double): String = when {
-    ae < 1.0 -> "Vytrvalost tenhle trénink téměř neovlivnil."
-    ae < 2.0 -> "Lehká zátěž, pomáhá svalům se zotavit."
-    ae < 3.0 -> "Udržuje vaši vytrvalost a kondici."
-    ae < 4.0 -> "Výrazně zlepšuje základní vytrvalost."
-    ae < 5.0 -> "Náročný trénink: zvyšuje tempo, které vydržíte dlouho, i VO2 Max."
-    else -> "Velmi vysoká zátěž, dopřejte si dost odpočinku."
+    ae < 1.0 -> tr("Vytrvalost tenhle trénink téměř neovlivnil.", "This workout hardly affected your endurance.")
+    ae < 2.0 -> tr("Lehká zátěž, pomáhá svalům se zotavit.", "Light load, helps muscles recover.")
+    ae < 3.0 -> tr("Udržuje vaši vytrvalost a kondici.", "Maintains your endurance and fitness.")
+    ae < 4.0 -> tr("Výrazně zlepšuje základní vytrvalost.", "Clearly improves base endurance.")
+    ae < 5.0 -> tr("Náročný trénink: zvyšuje tempo, které vydržíte dlouho, i VO2 Max.", "Hard workout: raises both the pace you can hold for long and your VO2 Max.")
+    else -> tr("Velmi vysoká zátěž, dopřejte si dost odpočinku.", "Very high load, get enough rest.")
 }
 
 private fun formatAnaerobicMessage(an: Double): String = when {
-    an < 1.0 -> "Rovnoměrné tempo bez prudkých zrychlení, rychlost se nerozvíjela."
-    an < 2.0 -> "Mírný vliv krátkých stoupání nebo zrychlení."
-    an < 3.0 -> "Udržuje vaši rychlost a sílu."
-    an < 4.0 -> "Zlepšuje schopnost vydržet vysokou intenzitu."
-    else -> "Velmi výrazně rozvíjí rychlost a sílu (sprinty)."
+    an < 1.0 -> tr("Rovnoměrné tempo bez prudkých zrychlení, rychlost se nerozvíjela.", "Even pace without sharp surges, speed was not developed.")
+    an < 2.0 -> tr("Mírný vliv krátkých stoupání nebo zrychlení.", "A slight effect of short climbs or surges.")
+    an < 3.0 -> tr("Udržuje vaši rychlost a sílu.", "Maintains your speed and power.")
+    an < 4.0 -> tr("Zlepšuje schopnost vydržet vysokou intenzitu.", "Improves the ability to sustain high intensity.")
+    else -> tr("Velmi výrazně rozvíjí rychlost a sílu (sprinty).", "Develops speed and power very strongly (sprints).")
 }
 
 private class Rect(val left: Float, val top: Float, val right: Float, val bottom: Float) {

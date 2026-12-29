@@ -6,6 +6,7 @@ import app.pulse4.android.data.groupJsonOp
 import app.pulse4.android.data.groupRowWithAuthor
 import app.pulse4.android.data.groupRowWithOp
 import app.pulse4.domain.runCatchingCancellable
+import app.pulse4.domain.tr
 import app.pulse4.sharing.AdminClaim
 import app.pulse4.sharing.AgeState
 import app.pulse4.sharing.CharterCrypto
@@ -647,8 +648,10 @@ internal class CircleConsentGate(
         private const val ACCEPTED = "ACCEPTED"
         private const val CANCELLED = "CANCELLED"
         private const val REJECTED = "REJECTED"
-        const val MSG_CHANGE_WAITS =
-            "V tomto kruhu čeká změna na souhlas rodiče. Dokud ji rodič neschválí, nemůžete kruh upravovat."
+        val MSG_CHANGE_WAITS get() = tr(
+            "V tomto kruhu čeká změna na souhlas rodiče. Dokud ji rodič neschválí, nemůžete kruh upravovat.",
+            "A change in this circle is waiting for a parent's consent. You cannot edit the circle until the parent approves it.",
+        )
 
         fun proposalId(requestId: String) = "circle-proposal-$requestId"
     }

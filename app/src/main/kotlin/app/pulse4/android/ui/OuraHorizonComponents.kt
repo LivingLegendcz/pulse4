@@ -79,7 +79,9 @@ import app.pulse4.android.di.ServiceLocator
 import app.pulse4.domain.MetricObservation
 import app.pulse4.domain.MetricType
 import app.pulse4.domain.Sport
+import app.pulse4.domain.Tr
 import app.pulse4.domain.czechName
+import app.pulse4.domain.tr
 import app.pulse4.ui.Fmt
 import app.pulse4.ui.MetricSeries
 import java.time.LocalTime
@@ -92,8 +94,8 @@ import kotlinx.coroutines.launch
  * 4 klíčové pilíře holistického monitoringu s bohatými fotografickými a procedurálními světy.
  */
 enum class OuraPillar(
-    val title: String,
-    val shortTitle: String,
+    private val titleText: Tr,
+    private val shortTitleText: Tr,
     val primaryColor: Color,
     val secondaryColor: Color,
     val glowColor: Color,
@@ -103,8 +105,8 @@ enum class OuraPillar(
     val widgetKeys: List<String>
 ) {
     READINESS(
-        title = "Připravenost",
-        shortTitle = "Připravenost",
+        titleText = Tr("Připravenost", "Readiness"),
+        shortTitleText = Tr("Připravenost", "Readiness"),
         primaryColor = Color(0xFF2DD4BF),    // Electric Opal / Teal
         secondaryColor = Color(0xFF38BDF8),  // Glacier Cyan
         glowColor = Color(0xFF0D9488),
@@ -114,8 +116,8 @@ enum class OuraPillar(
         widgetKeys = listOf("hrv", "rhr", "bb", "stress", "spo2", "respiration")
     ),
     SLEEP(
-        title = "Spánek",
-        shortTitle = "Spánek",
+        titleText = Tr("Spánek", "Sleep"),
+        shortTitleText = Tr("Spánek", "Sleep"),
         primaryColor = Color(0xFF818CF8),    // Indigo
         secondaryColor = Color(0xFFC084FC),  // Cosmic Violet
         glowColor = Color(0xFF4F46E5),
@@ -125,8 +127,8 @@ enum class OuraPillar(
         widgetKeys = listOf("sleep", "hrv", "rhr", "spo2", "respiration")
     ),
     ACTIVITY(
-        title = "Aktivita",
-        shortTitle = "Aktivita",
+        titleText = Tr("Aktivita", "Activity"),
+        shortTitleText = Tr("Aktivita", "Activity"),
         primaryColor = Color(0xFFF59E0B),    // Solar Amber
         secondaryColor = Color(0xFFFB7185),  // Coral Ember
         glowColor = Color(0xFFD97706),
@@ -136,8 +138,8 @@ enum class OuraPillar(
         widgetKeys = listOf("steps", "distance", "calories", "active_calories", "floors", "ascent", "intensity", "altitude", "bb", "stress")
     ),
     BODY(
-        title = "Tělo a cévy",
-        shortTitle = "Tělo",
+        titleText = Tr("Tělo a cévy", "Body and arteries"),
+        shortTitleText = Tr("Tělo", "Body"),
         primaryColor = Color(0xFF38BDF8),    // Glacier Blue
         secondaryColor = Color(0xFF2DD4BF),  // Jade
         glowColor = Color(0xFF0284C7),
@@ -145,15 +147,22 @@ enum class OuraPillar(
         artworkRes = R.drawable.img_motif_body_water,
         secondaryArtworkRes = R.drawable.img_motif_body_silhouette,
         widgetKeys = listOf("weight", "body_fat", "muscle", "body_water", "bone", "visceral_fat", "pwv", "vascular_age", "bmr", "metabolic_age", "ecg")
-    )
+    ),
+    ;
+
+    val title: String get() = titleText()
+    val shortTitle: String get() = shortTitleText()
 }
 
-enum class OuraRating(val label: String, val color: Color) {
-    OPTIMAL("Optimální", Color(0xFF10B981)),
-    GOOD("Dobré", Color(0xFF2DD4BF)),
-    FAIR("Přijatelné", Color(0xFFF59E0B)),
-    ATTENTION("Odpočinek", Color(0xFFEF4444)),
-    NO_DATA("Bez dat", MutedText)
+enum class OuraRating(private val labelText: Tr, val color: Color) {
+    OPTIMAL(Tr("Optimální", "Optimal"), Color(0xFF10B981)),
+    GOOD(Tr("Dobré", "Good"), Color(0xFF2DD4BF)),
+    FAIR(Tr("Přijatelné", "Fair"), Color(0xFFF59E0B)),
+    ATTENTION(Tr("Odpočinek", "Rest"), Color(0xFFEF4444)),
+    NO_DATA(Tr("Bez dat", "No data"), MutedText),
+    ;
+
+    val label: String get() = labelText()
 }
 
 data class OuraContributor(
@@ -286,7 +295,7 @@ object OuraScoreCalculator {
 
     /** Kroky s tvarem po číslovce (H2-09): „1 krok“, „3 kroky“, „8 432 kroků“. */
     private fun stepsText(steps: Int, fmt: Fmt): String =
-        "${fmt.number(steps.toDouble(), 0)} ${app.pulse4.ui.CzechPlural.word(steps, "krok", "kroky", "kroků")}"
+        "${fmt.number(steps.toDouble(), 0)} ${app.pulse4.ui.CzechPlural.word(steps, "krok", "kroky", "kroků", "step", "steps")}"
 
     /** Před [ACTIVITY_DAY_CLOSES_HOUR]. hodinou se málo pohybu ještě nehodnotí jako špatný den (kroky teprve přibývají). */
     internal fun isActivityDayOpen(now: LocalTime): Boolean = now.hour < ACTIVITY_DAY_CLOSES_HOUR
@@ -328,26 +337,26 @@ object OuraScoreCalculator {
         }
         val sleepDeltaLabel = when {
             todaySleepS != null -> fmt.sleep(todaySleepS)
-            todaySleepScore != null -> "Skóre ze zařízení"
-            else -> "Připojte zdroj dat"
+            todaySleepScore != null -> tr("Skóre ze zařízení", "Score from the device")
+            else -> tr("Připojte zdroj dat", "Connect a data source")
         }
         val sleepNarrative = when {
-            sleepScoreVal == null -> "Zatím není k dispozici žádný záznam spánku."
+            sleepScoreVal == null -> tr("Zatím není k dispozici žádný záznam spánku.", "No sleep record is available yet.")
             todaySleepS != null && usualSleepS != null -> {
                 val diffMin = kotlin.math.round((todaySleepS - usualSleepS) / 60.0).toInt()
                 when {
-                    diffMin >= 15 -> "O ${fmt.sleep(diffMin * 60.0)} více než váš běžný spánek."
-                    diffMin <= -15 -> "O ${fmt.sleep((-diffMin) * 60.0)} méně než váš běžný spánek."
-                    else -> "V rámci vaší běžné délky spánku."
+                    diffMin >= 15 -> tr("O ${fmt.sleep(diffMin * 60.0)} více než váš běžný spánek.", "${fmt.sleep(diffMin * 60.0)} more than your usual sleep.")
+                    diffMin <= -15 -> tr("O ${fmt.sleep((-diffMin) * 60.0)} méně než váš běžný spánek.", "${fmt.sleep((-diffMin) * 60.0)} less than your usual sleep.")
+                    else -> tr("V rámci vaší běžné délky spánku.", "Within your usual sleep length.")
                 }
             }
-            todaySleepScore != null -> "Kvalita poslední zaznamenané noci."
-            else -> "Podle délky posledního spánku."
+            todaySleepScore != null -> tr("Kvalita poslední zaznamenané noci.", "Quality of the last recorded night.")
+            else -> tr("Podle délky posledního spánku.", "Based on the length of your last sleep.")
         }
         val sleepCalcHint = if (todaySleepScore != null) {
-            "Používá přímo skóre kvality spánku z vašeho zařízení."
+            tr("Používá přímo skóre kvality spánku z vašeho zařízení.", "Uses the sleep quality score directly from your device.")
         } else {
-            "Pokud zařízení neposílá skóre spánku, odhaduje se z délky spánku."
+            tr("Pokud zařízení neposílá skóre spánku, odhaduje se z délky spánku.", "If the device does not send a sleep score, it is estimated from sleep length.")
         }
 
         // 3. AKTIVITA (kroky + dnešní aktivity dle náročnosti; 0 bez umělého základu)
@@ -362,36 +371,39 @@ object OuraScoreCalculator {
         }
         val activityRatingLabel = when {
             activityScore == null -> OuraRating.NO_DATA.label
-            activityScore >= 85 -> "Skvělé"
-            activityScore >= 60 -> "Dobré"
-            activityScore >= 30 -> "Přijatelné"
-            dayStillOpen -> "Den ještě běží"
-            else -> "Nízká"
+            activityScore >= 85 -> tr("Skvělé", "Great")
+            activityScore >= 60 -> tr("Dobré", "Good")
+            activityScore >= 30 -> tr("Přijatelné", "Fair")
+            dayStillOpen -> tr("Den ještě běží", "The day is still running")
+            else -> tr("Nízká", "Low")
         }
         val activityDeltaLabel = when {
-            activityBreakdown == null -> "Připojte zdroj dat"
+            activityBreakdown == null -> tr("Připojte zdroj dat", "Connect a data source")
             activityBreakdown.activityCount > 0 -> {
-                val actTxt = app.pulse4.ui.CzechPlural.count(activityBreakdown.activityCount, "aktivita", "aktivity", "aktivit")
+                val actTxt = app.pulse4.ui.CzechPlural.count(activityBreakdown.activityCount, "aktivita", "aktivity", "aktivit", "activity", "activities")
                 val stp = activityBreakdown.stepsCount ?: 0
                 "${stepsText(stp, fmt)} · $actTxt"
             }
             activityBreakdown.stepsCount != null -> stepsText(activityBreakdown.stepsCount, fmt)
-            else -> "Dnes bez pohybu"
+            else -> tr("Dnes bez pohybu", "No movement today")
         }
         val activityNarrative = when {
-            activityBreakdown == null -> "Zatím bez záznamu kroků a aktivit."
+            activityBreakdown == null -> tr("Zatím bez záznamu kroků a aktivit.", "No steps or activities recorded yet.")
             todayActivities.isNotEmpty() -> {
                 val actSummary = todayActivities.take(2).joinToString(", ") { act ->
-                    val name = act.title?.takeIf { it.isNotBlank() } ?: runCatchingCancellable { Sport.valueOf(act.sport).czechName() }.getOrDefault("Aktivita")
+                    val name = act.title?.takeIf { it.isNotBlank() } ?: runCatchingCancellable { Sport.valueOf(act.sport).czechName() }.getOrDefault(tr("Aktivita", "Activity"))
                     val mins = ((act.effectiveMovingTimeS() ?: 0.0) / 60.0).toInt()
                     if (mins > 0) "$name ($mins min)" else name
                 }
-                "Dnes: $actSummary."
+                tr("Dnes: $actSummary.", "Today: ${actSummary}.")
             }
             else -> ""
         }
         val activityCalcHint =
-            "10 000 kroků = 60 bodů (nad 10 tis. až +10 b.). Další body přidávají dnešní aktivity podle náročnosti – dýchání a relaxace lištu téměř neposouvají."
+            tr(
+                "10 000 kroků = 60 bodů (nad 10 tis. až +10 b.). Další body přidávají dnešní aktivity podle náročnosti – dýchání a relaxace lištu téměř neposouvají.",
+                "10,000 steps = 60 points (above 10k up to +10 pts). Today's activities add more points depending on how demanding they are – breathing and relaxation hardly move the bar.",
+            )
 
         // 4. TĚLO & CÉVY
         val wKg = latestWeightObs?.value
@@ -414,37 +426,40 @@ object OuraScoreCalculator {
             else -> null
         }
         val bodyRatingLabel: String? = when {
-            afibDetected -> "EKG: proberte s lékařem"
+            afibDetected -> tr("EKG: proberte s lékařem", "ECG: discuss it with a doctor")
             else -> null
         }
         val bodyDeltaLabel = buildList {
-            if (afibDetected) add("EKG: přístroj hlásí možnou AFib")
+            if (afibDetected) add(tr("EKG: přístroj hlásí možnou AFib", "ECG: the device reports possible AFib"))
             if (wKg != null) add(fmt.weightUnit())
-            if (bodyFatVal != null) add("tuk ${fmt.number(bodyFatVal, 1)} %")
+            if (bodyFatVal != null) add(tr("tuk ${fmt.number(bodyFatVal, 1)} %", "fat ${fmt.number(bodyFatVal, 1)} %"))
             if (pwvVal != null) add("PWV ${fmt.number(pwvVal, 1)} m/s")
-        }.ifEmpty { listOf("Zatím bez měření") }.joinToString(" · ")
+        }.ifEmpty { listOf(tr("Zatím bez měření", "No measurement yet")) }.joinToString(" · ")
         // No invented score: the Body ring shows the latest real weight (number only, unit follows the unit setting).
         val bodyDisplayValue: String? = wKg?.takeIf { it.isFinite() && it > 0 }
             ?.let { fmt.weight(it, 1).substringBefore(' ') }
         val baseBodyNarrative = when {
             wKg != null -> {
-                val datePart = latestWeightObs.let { "Poslední vážení ${fmt.time(it.startUtcMs)}" }
+                val datePart = latestWeightObs.let { tr("Poslední vážení ${fmt.time(it.startUtcMs)}", "Last weigh-in ${fmt.time(it.startUtcMs)}") }
                 val diffPart = weightUsual?.let { usual ->
                     val diff = fmt.convertWeight(wKg - usual.median)
                     val sign = if (diff >= 0) "+" else ""
-                    " · $sign${fmt.number(diff, 1)} ${fmt.weightUnit()} vs běžná"
+                    tr(" · $sign${fmt.number(diff, 1)} ${fmt.weightUnit()} vs běžná", " · $sign${fmt.number(diff, 1)} ${fmt.weightUnit()} vs usual")
                 } ?: ""
                 "$datePart$diffPart."
             }
-            hasBodyData -> "Naměřená data složení těla."
-            else -> "Zatím nejsou naměřená data hmotnosti, tuku ani cév."
+            hasBodyData -> tr("Naměřená data složení těla.", "Measured body composition data.")
+            else -> tr("Zatím nejsou naměřená data hmotnosti, tuku ani cév.", "There is no measured weight, fat or artery data yet.")
         }
         val bodyNarrative = if (afibDetected) {
-            "Poslední záznam EKG přístroj označil jako možnou fibrilaci síní (AFib). Aplikace záznam nehodnotí a nejde o lékařskou diagnózu; výsledek proberte s lékařem. $baseBodyNarrative"
+            tr(
+                "Poslední záznam EKG přístroj označil jako možnou fibrilaci síní (AFib). Aplikace záznam nehodnotí a nejde o lékařskou diagnózu; výsledek proberte s lékařem. $baseBodyNarrative",
+                "The device marked the latest ECG recording as possible atrial fibrillation (AFib). The app does not evaluate the recording and this is not a medical diagnosis; discuss the result with a doctor. $baseBodyNarrative",
+            )
         } else {
             baseBodyNarrative
         }
-        val bodyCalcHint = "Zobrazuje přímo poslední naměřenou hmotnost bez dopočítaného skóre."
+        val bodyCalcHint = tr("Zobrazuje přímo poslední naměřenou hmotnost bez dopočítaného skóre.", "Shows the last measured weight directly, without a calculated score.")
 
         return mapOf(
             OuraPillar.READINESS to readinessState,
@@ -770,7 +785,7 @@ fun OuraHorizonHeroCard(
                         )
                         Spacer(Modifier.width(6.dp))
                         Text(
-                            text = if (showCircadianBar) "Skrýt průběh dne" else "Průběh dne po hodinách",
+                            text = if (showCircadianBar) tr("Skrýt průběh dne", "Hide the course of the day") else tr("Průběh dne po hodinách", "The day hour by hour"),
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.SemiBold,
                             color = Color(0xFFE2E8F0)
@@ -1126,7 +1141,7 @@ private fun ActivityProgressBar(progress: ActivityProgressBreakdown) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 Box(Modifier.size(7.dp).clip(CircleShape).background(stepsColor))
                 Text(
-                    "Kroky +${progress.stepsPoints} b.",
+                    tr("Kroky +${progress.stepsPoints} b.", "Steps +${progress.stepsPoints} pts"),
                     style = MaterialTheme.typography.labelSmall,
                     color = Color(0xFFE2E8F0),
                     fontSize = 10.sp
@@ -1135,7 +1150,7 @@ private fun ActivityProgressBar(progress: ActivityProgressBreakdown) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 Box(Modifier.size(7.dp).clip(CircleShape).background(actsColor))
                 Text(
-                    "Aktivity +${progress.activitiesPoints} b.",
+                    tr("Aktivity +${progress.activitiesPoints} b.", "Activities +${progress.activitiesPoints} pts"),
                     style = MaterialTheme.typography.labelSmall,
                     color = Color(0xFFE2E8F0),
                     fontSize = 10.sp
@@ -1524,7 +1539,7 @@ fun OuraCirclesMeshSection(
                             val bgArt = if (idx % 2 == 0) R.drawable.img_alpine_trail_hero else R.drawable.img_motif_body_water
 
                             CompactMemberAuraPill(
-                                name = contact.displayName.ifBlank { "Člen" },
+                                name = contact.displayName.ifBlank { tr("Člen", "Member") },
                                 scoreText = freshness.badge,
                                 deviceTag = freshness.text,
                                 artworkRes = bgArt,
@@ -1702,7 +1717,7 @@ fun OuraFeaturedActivityBanner(
                                 .background(atmo.primaryColor)
                         )
                         Text(
-                            "POSLEDNÍ AKTIVITA · ${atmo.disciplineTag}",
+                            tr("POSLEDNÍ AKTIVITA · ${atmo.disciplineTag}", "LATEST ACTIVITY · ${atmo.disciplineTag}"),
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.ExtraBold,
                             color = atmo.secondaryColor,
@@ -1732,7 +1747,7 @@ fun OuraFeaturedActivityBanner(
                 }
                 Icon(
                     imageVector = Icons.Outlined.ChevronRight,
-                    contentDescription = "Detail aktivity",
+                    contentDescription = tr("Detail aktivity", "Activity detail"),
                     tint = Color.White
                 )
             }

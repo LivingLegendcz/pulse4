@@ -1,5 +1,6 @@
 package app.pulse4.ui
 
+import app.pulse4.domain.Tr
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
@@ -17,28 +18,28 @@ import kotlinx.serialization.json.putJsonObject
  */
 enum class MapProvider(
     val storedName: String,
-    val title: String,
-    val shortLabel: String,
-    val subtitle: String,
+    private val titleText: Tr,
+    private val shortLabelText: Tr,
+    private val subtitleText: Tr,
     /** Text atribuce, jak ho poskytovatel požaduje. Mapa ho kreslí sama, volající ho nemůže vynechat. */
-    val attribution: String,
+    private val attributionText: Tr,
     /** Stránka s licencí poskytovatele; otevře se klepnutím na atribuci v mapě. */
     val attributionUrl: String? = null,
     val tileUrls: List<String> = emptyList(),
 ) {
     OFFLINE_CANVAS(
         storedName = "OFFLINE_CANVAS",
-        title = "Bez mapy",
-        shortLabel = "Bez mapy",
-        subtitle = "Nakreslí se jen čára trasy, nic se nestahuje",
-        attribution = "žádný",
+        titleText = Tr("Bez mapy", "No map"),
+        shortLabelText = Tr("Bez mapy", "No map"),
+        subtitleText = Tr("Nakreslí se jen čára trasy, nic se nestahuje", "Only the route line is drawn, nothing is downloaded"),
+        attributionText = Tr("žádný", "none"),
     ),
     OSM_STANDARD(
         storedName = "OSM_STANDARD",
-        title = "OpenStreetMap (Klasická)",
-        shortLabel = "OSM",
-        subtitle = "Podrobná celosvětová mapa ulic, stezek a bodů zájmu",
-        attribution = "© OpenStreetMap contributors",
+        titleText = Tr("OpenStreetMap (Klasická)", "OpenStreetMap (Classic)"),
+        shortLabelText = Tr("OSM"),
+        subtitleText = Tr("Podrobná celosvětová mapa ulic, stezek a bodů zájmu", "Detailed worldwide map of streets, trails and points of interest"),
+        attributionText = Tr("© OpenStreetMap contributors"),
         attributionUrl = "https://www.openstreetmap.org/copyright",
         tileUrls = listOf("https://tile.openstreetmap.org/{z}/{x}/{y}.png"),
     ),
@@ -46,18 +47,21 @@ enum class MapProvider(
     /** Styl skládá [OpenFreeMap]; jako jediný zdroj dovoluje uložit celou oblast do telefonu. */
     OPENFREEMAP(
         storedName = "OPENFREEMAP",
-        title = "OpenFreeMap",
-        shortLabel = "OpenFreeMap",
-        subtitle = "Otevřená mapa ulic a cest; okolí trasy jde uložit do telefonu a pak se při prohlížení nic neposílá",
-        attribution = "OpenFreeMap © OpenMapTiles Data from OpenStreetMap",
+        titleText = Tr("OpenFreeMap"),
+        shortLabelText = Tr("OpenFreeMap"),
+        subtitleText = Tr(
+            "Otevřená mapa ulic a cest; okolí trasy jde uložit do telefonu a pak se při prohlížení nic neposílá",
+            "Open map of streets and paths; the area around the route can be saved to the phone and then nothing is sent while viewing",
+        ),
+        attributionText = Tr("OpenFreeMap © OpenMapTiles Data from OpenStreetMap"),
         attributionUrl = "https://www.openstreetmap.org/copyright",
     ),
     OPENTOPOMAP(
         storedName = "OPENTOPOMAP",
-        title = "OpenTopoMap (Turistická & vrstevnice)",
-        shortLabel = "Topo",
-        subtitle = "Topografická mapa s vrstevnicemi, výškopisem a turistickými cestami",
-        attribution = "© OpenStreetMap contributors, SRTM | © OpenTopoMap (CC-BY-SA)",
+        titleText = Tr("OpenTopoMap (Turistická & vrstevnice)", "OpenTopoMap (Hiking & contour lines)"),
+        shortLabelText = Tr("Topo"),
+        subtitleText = Tr("Topografická mapa s vrstevnicemi, výškopisem a turistickými cestami", "Topographic map with contour lines, elevation and hiking trails"),
+        attributionText = Tr("© OpenStreetMap contributors, SRTM | © OpenTopoMap (CC-BY-SA)"),
         attributionUrl = "https://opentopomap.org/about",
         tileUrls = listOf(
             "https://a.tile.opentopomap.org/{z}/{x}/{y}.png",
@@ -67,10 +71,10 @@ enum class MapProvider(
     ),
     CYCLOSM(
         storedName = "CARTO_VOYAGER",
-        title = "CyclOSM (Sportovní & Cyklo/Běh)",
-        shortLabel = "CyclOSM",
-        subtitle = "Sportovní mapa se zvýrazněním stezek, cyklotras a terénu",
-        attribution = "© OpenStreetMap contributors | CyclOSM, OpenStreetMap France",
+        titleText = Tr("CyclOSM (Sportovní & Cyklo/Běh)", "CyclOSM (Sport & Cycling/Running)"),
+        shortLabelText = Tr("CyclOSM"),
+        subtitleText = Tr("Sportovní mapa se zvýrazněním stezek, cyklotras a terénu", "Sports map highlighting trails, cycle routes and terrain"),
+        attributionText = Tr("© OpenStreetMap contributors | CyclOSM, OpenStreetMap France"),
         attributionUrl = "https://www.cyclosm.org",
         tileUrls = listOf(
             "https://a.tile-cyclosm.openstreetmap.fr/cyclosm/{z}/{x}/{y}.png",
@@ -81,22 +85,31 @@ enum class MapProvider(
     /** Jen s vlastním klíčem uživatele z ArcGIS Location Platform. Klíč do adresy doplní až síťová vrstva. */
     ESRI_OWN_KEY(
         storedName = "ESRI_OWN_KEY",
-        title = "Satelitní snímky (Esri)",
-        shortLabel = "Satelit",
-        subtitle = "Letecké a satelitní snímky; stahují se na váš vlastní klíč Esri",
-        attribution = "Powered by Esri | Esri, Vantor, Earthstar Geographics, and the GIS User Community",
+        titleText = Tr("Satelitní snímky (Esri)", "Satellite images (Esri)"),
+        shortLabelText = Tr("Satelit", "Satellite"),
+        subtitleText = Tr("Letecké a satelitní snímky; stahují se na váš vlastní klíč Esri", "Aerial and satellite images; downloaded with your own Esri key"),
+        attributionText = Tr("Powered by Esri | Esri, Vantor, Earthstar Geographics, and the GIS User Community"),
         attributionUrl = "https://www.esri.com",
         tileUrls = listOf("https://$ESRI_TILE_HOST/arcgis/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"),
     ),
     CUSTOM_URL(
         storedName = "CUSTOM_URL",
-        title = "Vlastní zdroj mapy",
-        shortLabel = "Vlastní",
-        subtitle = "Vlastní styl MapLibre (style.json) nebo adresa mapových dlaždic zadaná níže; " +
-            "za dodržení podmínek poskytovatele odpovídáte vy",
-        attribution = "vlastní adresa mapy",
+        titleText = Tr("Vlastní zdroj mapy", "Custom map source"),
+        shortLabelText = Tr("Vlastní", "Custom"),
+        subtitleText = Tr(
+            "Vlastní styl MapLibre (style.json) nebo adresa mapových dlaždic zadaná níže; " +
+                "za dodržení podmínek poskytovatele odpovídáte vy",
+            "Your own MapLibre style (style.json) or the map tile address entered below; " +
+                "you are responsible for following the provider's terms",
+        ),
+        attributionText = Tr("vlastní adresa mapy", "custom map address"),
     ),
     ;
+
+    val title: String get() = titleText()
+    val shortLabel: String get() = shortLabelText()
+    val subtitle: String get() = subtitleText()
+    val attribution: String get() = attributionText()
 
     /** Stahuje podklad z internetu: poskytovatel při tom vidí IP adresu telefonu a oblast mapy. */
     val online: Boolean get() = this != OFFLINE_CANVAS

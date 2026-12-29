@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Vychozi ceske UI texty (bod 32 analyzy). Anglictina je ve values-en/. -->
 <resources>
+    <!-- Kód podle ní pozná, který jazyk Android vybral (app.pulse4.domain.tr). -->
+    <string name="app_language">cs</string>
     <string name="app_name" translatable="false">Pulse4</string>
     <string name="ui_adresa_ip_uzlu">Adresa serveru</string>
     <string name="ui_aktivita">AKTIVITA</string>

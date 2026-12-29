@@ -1,6 +1,7 @@
 package app.pulse4.android.di
 
 import app.pulse4.domain.runCatchingCancellable
+import app.pulse4.domain.tr
 import app.pulse4.sync.Wire
 import java.net.URI
 import java.time.Instant
@@ -86,12 +87,15 @@ class WithingsAuthDiagnostics(
         val safeStatus = statusLine?.takeIf { it.isNotBlank() && !it.contains('@') }
         if (list.isEmpty()) {
             return buildString {
-                appendLine("Diagnostika Withings: zatím žádný záznam.")
+                appendLine(tr("Diagnostika Withings: zatím žádný záznam.", "Withings diagnostics: no record yet."))
                 safeStatus?.let { appendLine(it) }
             }.trimEnd()
         }
         return buildString {
-            appendLine("Diagnostika Withings (${app.pulse4.ui.CzechPlural.records(list.size)}, ${zone.id} $offset, nejnovější nahoře)")
+            appendLine(tr(
+                "Diagnostika Withings (${app.pulse4.ui.CzechPlural.records(list.size)}, ${zone.id} $offset, nejnovější nahoře)",
+                "Withings diagnostics (${app.pulse4.ui.CzechPlural.records(list.size)}, ${zone.id} $offset, newest first)",
+            ))
             safeStatus?.let { appendLine(it) }
             for (e in list.asReversed()) {
                 val ts = Instant.ofEpochMilli(e.atMs).atZone(zone).format(LOCAL_TS_FMT)

@@ -17,6 +17,7 @@ import app.pulse4.domain.ImportFilter
 import app.pulse4.domain.MetricType
 import app.pulse4.domain.PLog
 import app.pulse4.domain.Provider
+import app.pulse4.domain.tr
 import app.pulse4.provider.AreaState
 import app.pulse4.provider.SyncArea
 import app.pulse4.withings.HcApplied
@@ -111,13 +112,13 @@ class HealthConnectSource(private val context: Context, private val sl: ServiceL
 
     suspend fun sync(nowMs: Long, background: Boolean): HcResult = syncMutex.withLock {
         if (!available()) {
-            recordAttemptError(nowMs, "Health Connect není dostupný")
+            recordAttemptError(nowMs, tr("Health Connect není dostupný", "Health Connect is not available"))
             return@withLock HcResult.Unavailable
         }
         val client = HealthConnectClient.getOrCreate(context)
         val granted = client.permissionController.getGrantedPermissions()
         if (!granted.containsAll(permissions)) {
-            recordAttemptError(nowMs, "Chybí oprávnění Health Connect")
+            recordAttemptError(nowMs, tr("Chybí oprávnění Health Connect", "The Health Connect permission is missing"))
             return@withLock HcResult.NoPermission
         }
         if (background && HealthPermission.PERMISSION_READ_HEALTH_DATA_IN_BACKGROUND !in granted) {

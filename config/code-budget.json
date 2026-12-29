@@ -2,7 +2,7 @@
   "lines": {
     "analytics:main": 633,
     "analytics:test": 568,
-    "app:main": 76604,
+    "app:main": 78337,
     "app:test": 40742,
     "backup:main": 577,
     "backup:test": 378,
@@ -13,9 +13,9 @@
     "connector-withings:test": 1456,
     "domain:main": 792,
     "domain:test": 589,
-    "fit-import:main": 974,
+    "fit-import:main": 995,
     "fit-import:test": 621,
-    "garmin-ble:main": 4179,
+    "garmin-ble:main": 4251,
     "garmin-ble:test": 2300,
     "physio:main": 744,
     "physio:test": 900,
@@ -27,9 +27,9 @@
     "sharing-policy:test": 4687,
     "sync-protocol:main": 2679,
     "sync-protocol:test": 5456,
-    "training:main": 1262,
+    "training:main": 1298,
     "training:test": 1548,
-    "ui-logic:main": 4788,
+    "ui-logic:main": 5047,
     "ui-logic:test": 5361
   },
   "duplicated": {
@@ -37,19 +37,19 @@
     "test": 366
   },
   "long_files": {
-    "app/src/main/kotlin/app/pulse4/android/di/GuardianConsentService.kt": 1474,
+    "app/src/main/kotlin/app/pulse4/android/di/GuardianConsentService.kt": 1496,
     "app/src/main/kotlin/app/pulse4/android/di/Services.kt": 4161,
     "app/src/main/kotlin/app/pulse4/android/di/WeightServices.kt": 1127,
     "app/src/main/kotlin/app/pulse4/android/reticulum/ExtendedGarminApi.kt": 985,
     "app/src/main/kotlin/app/pulse4/android/reticulum/ReticulumBridge.kt": 3237,
-    "app/src/main/kotlin/app/pulse4/android/ui/Body3DFigure.kt": 1495,
+    "app/src/main/kotlin/app/pulse4/android/ui/Body3DFigure.kt": 1522,
     "app/src/main/kotlin/app/pulse4/android/ui/Common.kt": 2282,
-    "app/src/main/kotlin/app/pulse4/android/ui/GarminRunningTelemetry.kt": 1470,
+    "app/src/main/kotlin/app/pulse4/android/ui/GarminRunningTelemetry.kt": 1636,
     "app/src/main/kotlin/app/pulse4/android/ui/GroupsScreen.kt": 2950,
-    "app/src/main/kotlin/app/pulse4/android/ui/GuardianUi.kt": 1134,
+    "app/src/main/kotlin/app/pulse4/android/ui/GuardianUi.kt": 1179,
     "app/src/main/kotlin/app/pulse4/android/ui/OuraHorizonComponents.kt": 1616,
-    "app/src/main/kotlin/app/pulse4/android/ui/PersonalScreens.kt": 9702,
-    "app/src/main/kotlin/app/pulse4/android/ui/SharingOverviewScreen.kt": 1173,
+    "app/src/main/kotlin/app/pulse4/android/ui/PersonalScreens.kt": 9917,
+    "app/src/main/kotlin/app/pulse4/android/ui/SharingOverviewScreen.kt": 1218,
     "app/src/main/kotlin/app/pulse4/android/ui/TrainingScreen.kt": 1012,
     "app/src/main/kotlin/app/pulse4/android/ui/WithingsWebLoginDialog.kt": 1419,
     "app/src/test/kotlin/app/pulse4/android/di/GuardianConsentHandlersTest.kt": 1147,
@@ -98,9 +98,19 @@
     "training/src/main/kotlin/app/pulse4/training/Plan.kt:headRevision"
   ],
   "last_raise": {
-    "reason": "karta hodinek upozorní na vypnuté čtení a nabídne tichý režim, log říká, co přišlo z účtu Garmin",
+    "reason": "anglické texty: každý český text v kódu má vedle sebe překlad tr(cs, en)",
     "limits": [
-      "lines app:main"
+      "lines app:main",
+      "lines fit-import:main",
+      "lines garmin-ble:main",
+      "lines training:main",
+      "lines ui-logic:main",
+      "long_files app/src/main/kotlin/app/pulse4/android/di/GuardianConsentService.kt",
+      "long_files app/src/main/kotlin/app/pulse4/android/ui/Body3DFigure.kt",
+      "long_files app/src/main/kotlin/app/pulse4/android/ui/GarminRunningTelemetry.kt",
+      "long_files app/src/main/kotlin/app/pulse4/android/ui/GuardianUi.kt",
+      "long_files app/src/main/kotlin/app/pulse4/android/ui/PersonalScreens.kt",
+      "long_files app/src/main/kotlin/app/pulse4/android/ui/SharingOverviewScreen.kt"
     ]
   }
 }

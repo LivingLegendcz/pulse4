@@ -39,6 +39,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.pulse4.android.data.Settings
 import app.pulse4.android.di.ServiceLocator
+import app.pulse4.domain.tr
 import app.pulse4.ui.WelcomeSharingStep
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.combine
@@ -74,7 +75,7 @@ internal fun WelcomeSetupScreen(settings: Settings, onFinish: (String?) -> Unit)
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Text(
-            "Krok ${step + 1} ze 2",
+            tr("Krok ${step + 1} ze 2", "Step ${step + 1} of 2"),
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )

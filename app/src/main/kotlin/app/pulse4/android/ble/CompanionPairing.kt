@@ -20,6 +20,7 @@ import android.os.ParcelUuid
 import androidx.core.content.ContextCompat
 import app.pulse4.domain.PLog
 import app.pulse4.domain.runCatchingCancellable
+import app.pulse4.domain.tr
 import java.util.UUID
 
 /** Výsledek výběru BLE zařízení ze systémového dialogu [CompanionDeviceManager]. */
@@ -74,7 +75,7 @@ object CompanionPairing {
     fun associate(ctx: Context, request: AssociationRequest, onChooser: (IntentSender) -> Unit, onError: (String) -> Unit) {
         val cdm = ctx.getSystemService(CompanionDeviceManager::class.java)
         if (cdm == null || !isSupported(ctx)) {
-            onError("Zařízení nepodporuje výběr Bluetooth zařízení (Companion Device).")
+            onError(tr("Zařízení nepodporuje výběr Bluetooth zařízení (Companion Device).", "This device does not support choosing a Bluetooth device (Companion Device)."))
             return
         }
         val callback = object : CompanionDeviceManager.Callback() {
@@ -83,7 +84,7 @@ object CompanionPairing {
             @Deprecated("Android 12L a starší")
             override fun onDeviceFound(intentSender: IntentSender) = onChooser(intentSender)
 
-            override fun onFailure(error: CharSequence?) = onError(error?.toString() ?: "Výběr zařízení selhal.")
+            override fun onFailure(error: CharSequence?) = onError(error?.toString() ?: tr("Výběr zařízení selhal.", "Choosing the device failed."))
         }
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -93,7 +94,7 @@ object CompanionPairing {
                 cdm.associate(request, callback, Handler(Looper.getMainLooper()))
             }
         } catch (e: IllegalStateException) {
-            onError(e.message ?: "Výběr zařízení selhal.")
+            onError(e.message ?: tr("Výběr zařízení selhal.", "Choosing the device failed."))
         }
     }
 

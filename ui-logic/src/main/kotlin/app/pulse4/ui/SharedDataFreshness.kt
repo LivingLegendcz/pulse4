@@ -1,5 +1,6 @@
 package app.pulse4.ui
 
+import app.pulse4.domain.tr
 import app.pulse4.sharing.ActivityProjection
 import app.pulse4.sync.Wire
 import java.time.LocalDate
@@ -33,12 +34,12 @@ object SharedDataFreshness {
     fun latestPlausibleDay(today: LocalDate): String = today.plusDays(MAX_DAYS_AHEAD).toString()
 
     fun of(newestDay: String?, today: LocalDate, fmt: Fmt): Label {
-        val day = DayWindow.parse(newestDay) ?: return Label("Zatím nic nesdílí", "—", Level.NONE)
+        val day = DayWindow.parse(newestDay) ?: return Label(tr("Zatím nic nesdílí", "Shares nothing yet"), "—", Level.NONE)
         val age = ChronoUnit.DAYS.between(day, today).coerceAtLeast(0L)
         val text = when (age) {
-            0L -> "Data z dneška"
-            1L -> "Data ze včerejška"
-            else -> "Poslední data ${fmt.date(day)}"
+            0L -> tr("Data z dneška", "Data from today")
+            1L -> tr("Data ze včerejška", "Data from yesterday")
+            else -> tr("Poslední data ${fmt.date(day)}", "Last data ${fmt.date(day)}")
         }
         val level = when {
             age <= 1L -> Level.FRESH

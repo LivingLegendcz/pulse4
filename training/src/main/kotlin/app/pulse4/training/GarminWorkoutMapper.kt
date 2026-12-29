@@ -1,6 +1,7 @@
 package app.pulse4.training
 
 import app.pulse4.domain.Sport
+import app.pulse4.domain.tr
 import app.pulse4.training.GarminWorkoutCodes.Coded
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonObjectBuilder
@@ -37,7 +38,10 @@ object GarminWorkoutMapper {
      * (`PUT /workout-service/workout/{id}`, pak je [existingId] i v těle jako `workoutId`).
      */
     fun toGarmin(w: Workout, marker: String, existingId: String? = null): JsonObject {
-        val sport = requireNotNull(GarminWorkoutCodes.SPORTS[w.sport]) { "Garmin Connect nemá typ tréninku pro sport ${w.sport}" }
+        val sport = requireNotNull(GarminWorkoutCodes.SPORTS[w.sport]) { tr(
+            "Garmin Connect nemá typ tréninku pro sport ${w.sport}",
+            "Garmin Connect has no workout type for the sport ${w.sport}",
+        ) }
         var order = 0
         var group = 0
         val steps = buildJsonArray {

@@ -2,6 +2,7 @@ package app.pulse4.android.ui
 
 import app.pulse4.domain.runCatchingCancellable
 import app.pulse4.android.R
+import app.pulse4.android.applyAppLanguage
 import androidx.compose.ui.res.stringResource
 import android.net.Uri
 import android.os.Build
@@ -91,6 +92,7 @@ import androidx.navigation.compose.rememberNavController
 import app.pulse4.android.Pulse4App
 import app.pulse4.domain.MetricType
 import app.pulse4.domain.PLog
+import app.pulse4.domain.tr
 import app.pulse4.ui.Fmt
 import java.time.ZoneId
 import kotlinx.coroutines.CoroutineScope
@@ -125,6 +127,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        applyAppLanguage()
         enableDarkEdgeToEdge()
         // Bezpečnostní audit M6: zdravotní data se neukládají do náhledu posledních aplikací (Android 13+).
         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
@@ -427,12 +430,12 @@ private fun Root(sl: app.pulse4.android.di.ServiceLocator, onCompletePlayUpdate:
 
     val nav = rememberNavController()
     val main = listOf(
-        Dest("today", "Dnes", Icons.Outlined.CalendarToday),
-        Dest("metrics", "Metriky", Icons.Outlined.QueryStats),
-        Dest("activities", "Aktivity", PulseIcons.Steps),
-        Dest("training", "Tréninky", Icons.Outlined.Timer),
-        Dest("groups", "Kruhy", Icons.Outlined.Group),
-        Dest("settings", "Nastavení", Icons.Outlined.Settings)
+        Dest("today", tr("Dnes", "Today"), Icons.Outlined.CalendarToday),
+        Dest("metrics", tr("Metriky", "Metrics"), Icons.Outlined.QueryStats),
+        Dest("activities", tr("Aktivity", "Activities"), PulseIcons.Steps),
+        Dest("training", tr("Tréninky", "Workouts"), Icons.Outlined.Timer),
+        Dest("groups", tr("Kruhy", "Circles"), Icons.Outlined.Group),
+        Dest("settings", tr("Nastavení", "Settings"), Icons.Outlined.Settings)
     )
     val entry by nav.currentBackStackEntryAsState()
     val units by sl.settings.unitSystemFlow.collectAsStateWithLifecycle()

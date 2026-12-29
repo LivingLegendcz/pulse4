@@ -27,6 +27,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.pulse4.android.R
 import app.pulse4.android.data.toRow
 import app.pulse4.android.di.ServiceLocator
+import app.pulse4.domain.tr
 import java.time.LocalDate
 import java.time.ZoneId
 import kotlinx.coroutines.Dispatchers
@@ -109,9 +110,9 @@ internal fun WeightSettings(sl: ServiceLocator) {
                                     sl.db.observations().upsert(listOf(obs.toRow()))
                                 }
                                 manualWeightKg = ""
-                                notice = "Váha ${fmt.weight(kg)} uložena."
+                                notice = tr("Váha ${fmt.weight(kg)} uložena.", "Weight ${fmt.weight(kg)} saved.")
                             }
-                        } else notice = "Zadejte platnou váhu v kg (např. 75.4)."
+                        } else notice = tr("Zadejte platnou váhu v kg (např. 75.4).", "Enter a valid weight in kg (e.g. 75.4).")
                     },
                     modifier = Modifier.weight(1f)
                 ) { Text(stringResource(R.string.ui_zapsat), maxLines = 1, softWrap = false) }
@@ -124,16 +125,16 @@ internal fun WeightSettings(sl: ServiceLocator) {
         val filterOn = config?.filterEnabled ?: true
         val curMin = config?.minKg ?: 45.0
         val curMax = config?.maxKg ?: 130.0
-        SettingsCard("Filtr cizích vážení") {
+        SettingsCard(tr("Filtr cizích vážení", "Filter for other people's weigh-ins")) {
             Row(
                 Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(Modifier.weight(1f).clickable { showFilter = !showFilter }) {
-                    Text("Jen ${curMin.toInt()}–${curMax.toInt()} kg", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                    Text(tr("Jen ${curMin.toInt()}–${curMax.toInt()} kg", "Only ${curMin.toInt()}–${curMax.toInt()} kg"), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
                     Text(
-                        if (showFilter) "Skrýt ▲" else "Upravit ▼",
+                        if (showFilter) tr("Skrýt ▲", "Hide ▲") else tr("Upravit ▼", "Edit ▼"),
                         style = MaterialTheme.typography.labelSmall,
                         color = Color(0xFF38BDF8)
                     )
@@ -174,10 +175,10 @@ internal fun WeightSettings(sl: ServiceLocator) {
                                 scope.launch(Dispatchers.IO) {
                                     sl.settings.weightFilterMinKg = mn
                                     sl.settings.weightFilterMaxKg = mx
-                                    notice = "Filtr ${mn.toInt()}–${mx.toInt()} kg uložen."
+                                    notice = tr("Filtr ${mn.toInt()}–${mx.toInt()} kg uložen.", "Filter ${mn.toInt()}–${mx.toInt()} kg saved.")
                                     tick++
                                 }
-                            } else notice = "Neplatný rozsah."
+                            } else notice = tr("Neplatný rozsah.", "Invalid range.")
                         },
                         modifier = Modifier.weight(0.8f)
                     ) { Text(stringResource(R.string.ui_ok), maxLines = 1, softWrap = false) }

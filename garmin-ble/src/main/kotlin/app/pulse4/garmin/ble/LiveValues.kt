@@ -2,6 +2,7 @@ package app.pulse4.garmin.ble
 
 import app.pulse4.domain.MetricType
 import app.pulse4.domain.runCatchingCancellable
+import app.pulse4.domain.tr
 import app.pulse4.fit.DayTotal
 import app.pulse4.fit.FitHealth
 import app.pulse4.fit.StepSample
@@ -90,7 +91,7 @@ class LiveValueReader(
     }
 
     private suspend fun next(): ByteArray {
-        val packet = link.incoming.receiveCatching().getOrNull() ?: throw GarminProtocolException("Spojení s hodinkami bylo ukončeno")
+        val packet = link.incoming.receiveCatching().getOrNull() ?: throw GarminProtocolException(tr("Spojení s hodinkami bylo ukončeno", "The connection to the watch ended"))
         // Na stejném páru může mluvit i jiná aplikace: z jejích kanálů patří do záznamu jen hlavička.
         val own = packet.firstOrNull()?.toInt()?.let { it == MultiLink.MGMT_HANDLE || it in channels } == true
         recorder.rx(if (own || packet.size <= MlrHeader.HEADER_SIZE) packet else packet.copyOf(MlrHeader.HEADER_SIZE))

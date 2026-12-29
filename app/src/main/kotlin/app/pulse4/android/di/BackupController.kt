@@ -8,6 +8,7 @@ import app.pulse4.backup.BackupException
 import app.pulse4.backup.WrittenArchive
 import app.pulse4.domain.runCatchingCancellable
 import app.pulse4.domain.runCatchingLogged
+import app.pulse4.domain.tr
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
@@ -358,7 +359,7 @@ internal class BackupTransfer(
         var opened = false
         val written = runCatchingLogged(TAG, "backup copy") {
             val expected = file.inputStream().use(BackupArchive::fingerprint)
-            val out = documents.openForWrite(document) ?: throw IOException("Poskytovatel úložiště soubor neotevřel")
+            val out = documents.openForWrite(document) ?: throw IOException(tr("Poskytovatel úložiště soubor neotevřel", "The storage provider did not open the file"))
             opened = true
             out.use { target ->
                 file.inputStream().use { it.copyTo(target, BackupArchive.CHUNK_BYTES) }
@@ -401,7 +402,7 @@ internal class BackupTransfer(
     fun preview(document: String, passphrase: CharArray, takeover: Boolean): BackupUiState {
         val copy = files.scratch()
         val read = runCatchingLogged(TAG, "backup read") {
-            val input = documents.openForRead(document) ?: throw IOException("Poskytovatel úložiště soubor neotevřel")
+            val input = documents.openForRead(document) ?: throw IOException(tr("Poskytovatel úložiště soubor neotevřel", "The storage provider did not open the file"))
             input.use { source -> copy.outputStream().use { source.copyTo(it, BackupArchive.CHUNK_BYTES) } }
         }
         val failure = read.exceptionOrNull()?.let { BackupOutcome.Failed(BackupProblem.READ_FAILED, describeFailure(it)) }
@@ -458,7 +459,10 @@ internal class BackupWorkFiles(private val dir: File, private val nowMs: () -> L
         try {
             write(unfinished)
             val ready = File(dir, PENDING_PREFIX + id + READY_SUFFIX)
-            if (!unfinished.renameTo(ready)) throw IOException("Připravenou zálohu se nepodařilo uložit do mezipaměti")
+            if (!unfinished.renameTo(ready)) throw IOException(tr(
+                "Připravenou zálohu se nepodařilo uložit do mezipaměti",
+                "The prepared backup could not be saved to the cache",
+            ))
             return PreparedBackup(ready.path, ready.length(), offered = false, identity = identity)
         } finally {
             unfinished.delete()

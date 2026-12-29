@@ -1,5 +1,6 @@
 package app.pulse4.ui
 
+import app.pulse4.domain.tr
 import java.time.Instant
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
@@ -53,7 +54,7 @@ object SupportReport {
     fun redact(raw: String?): String? {
         val text = raw?.trim().orEmpty()
         if (text.isEmpty()) return null
-        return text.replace(email, "<e-mail>").replace(url, "<url>").replace(token, "<skryto>")
+        return text.replace(email, "<e-mail>").replace(url, "<url>").replace(token, tr("<skryto>", "<hidden>"))
             .replace(Regex("""\s+"""), " ").take(MAX_TEXT)
     }
 
@@ -79,22 +80,22 @@ object SupportReport {
         crashes: List<CrashRecord>? = null,
     ): String = buildString {
         appendLine("Pulse4 $versionName (build $versionCode), Android SDK $sdk")
-        appendLine("Vytvořeno: ${stamp.format(Instant.ofEpochMilli(nowMs))}")
+        appendLine(tr("Vytvořeno: ${stamp.format(Instant.ofEpochMilli(nowMs))}", "Created: ${stamp.format(Instant.ofEpochMilli(nowMs))}"))
         appendLine("Synchronizace:")
-        if (areas.isEmpty()) appendLine("- zatím žádný záznam")
+        if (areas.isEmpty()) appendLine(tr("- zatím žádný záznam", "- no record yet"))
         areas.sortedBy { it.area }.forEach { a ->
-            val success = a.lastSuccessMs?.let { "úspěch před ${age(nowMs, it)}" } ?: "bez úspěchu"
-            val attempt = a.lastAttemptMs?.let { ", pokus před ${age(nowMs, it)}" }.orEmpty()
-            val error = redact(a.lastError)?.let { ", chyba: $it" }.orEmpty()
+            val success = a.lastSuccessMs?.let { tr("úspěch před ${age(nowMs, it)}", "success ${age(nowMs, it)} ago") } ?: tr("bez úspěchu", "no success")
+            val attempt = a.lastAttemptMs?.let { tr(", pokus před ${age(nowMs, it)}", ", attempt ${age(nowMs, it)} ago") }.orEmpty()
+            val error = redact(a.lastError)?.let { tr(", chyba: $it", ", error: $it") }.orEmpty()
             appendLine("- ${a.area}: $success$attempt$error")
         }
-        appendLine("Ukončení procesu:")
-        if (exits.isEmpty()) appendLine("- žádné v evidenci systému")
+        appendLine(tr("Ukončení procesu:", "Process exits:"))
+        if (exits.isEmpty()) appendLine(tr("- žádné v evidenci systému", "- none in the system's records"))
         exits.sortedByDescending { it.atMs }.take(MAX_EXITS).forEach { e ->
             val note = redact(e.description)?.let { " ($it)" }.orEmpty()
             appendLine("- ${stamp.format(Instant.ofEpochMilli(e.atMs))}: ${e.reason}$note")
         }
-        if (maintenance.isNotEmpty()) appendLine("Údržba dat:")
+        if (maintenance.isNotEmpty()) appendLine(tr("Údržba dat:", "Data maintenance:"))
         maintenance.forEach { m -> appendLine("- ${m.task}: ${maintenanceState(m)}") }
         protocol?.let { appendProtocol(it) }
         crashes?.let { appendCrashes(it) }
@@ -103,13 +104,19 @@ object SupportReport {
     private fun StringBuilder.appendProtocol(p: ProtocolStatus) {
         val silent = (p.contacts - p.announced - p.legacy).coerceAtLeast(0)
         appendLine("Kontakty a verze aplikace:")
-        appendLine("- kontaktů ${p.contacts}: schopnosti oznámilo ${p.announced}, starší verze ${p.legacy}, bez odpovědi $silent")
-        appendLine("- zpráv čekajících na aktualizaci aplikace příjemce: ${p.waitingForUpgrade}")
+        appendLine(tr(
+            "- kontaktů ${p.contacts}: schopnosti oznámilo ${p.announced}, starší verze ${p.legacy}, bez odpovědi $silent",
+            "- contacts ${p.contacts}: reported capabilities ${p.announced}, older versions ${p.legacy}, no answer $silent",
+        ))
+        appendLine(tr(
+            "- zpráv čekajících na aktualizaci aplikace příjemce: ${p.waitingForUpgrade}",
+            "- messages waiting for the recipient's app to be updated: ${p.waitingForUpgrade}",
+        ))
     }
 
     private fun StringBuilder.appendCrashes(crashes: List<CrashRecord>) {
-        appendLine("Pády aplikace (záznam v telefonu):")
-        if (crashes.isEmpty()) appendLine("- žádné")
+        appendLine(tr("Pády aplikace (záznam v telefonu):", "App crashes (recorded on the phone):"))
+        if (crashes.isEmpty()) appendLine(tr("- žádné", "- none"))
         crashes.sortedByDescending { it.atMs }.forEach { c ->
             val summary = c.summary.replace(Regex("""\s+"""), " ").take(MAX_CRASH_TEXT)
             appendLine("- ${stamp.format(Instant.ofEpochMilli(c.atMs))}, build ${c.versionCode}: $summary")
@@ -118,12 +125,12 @@ object SupportReport {
 
     private fun maintenanceState(m: MaintenanceStatus): String = when (m.state) {
         MaintenanceStatus.State.DONE -> "hotovo"
-        MaintenanceStatus.State.PENDING -> if (m.failures > 0) "probíhá, chyby: ${m.failures}" else "probíhá"
-        MaintenanceStatus.State.ABANDONED -> "vzdáno, chyby: ${m.failures}"
+        MaintenanceStatus.State.PENDING -> if (m.failures > 0) tr("probíhá, chyby: ${m.failures}", "running, errors: ${m.failures}") else tr("probíhá", "running")
+        MaintenanceStatus.State.ABANDONED -> tr("vzdáno, chyby: ${m.failures}", "given up, errors: ${m.failures}")
     }
 
     private fun age(nowMs: Long, thenMs: Long): String {
         val hours = ((nowMs - thenMs).coerceAtLeast(0L)) / HOUR_MS
-        return if (hours < 1) "méně než hodinou" else "$hours h"
+        return if (hours < 1) tr("méně než hodinou", "less than an hour") else "$hours h"
     }
 }

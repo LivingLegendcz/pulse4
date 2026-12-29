@@ -1,9 +1,12 @@
 package app.pulse4.ui
 
+import app.pulse4.domain.AppLanguage
+import app.pulse4.domain.Tr
 import app.pulse4.provider.AreaResult
 import app.pulse4.provider.ProviderError
 import app.pulse4.provider.RetryAction
 import app.pulse4.provider.SyncArea
+import app.pulse4.sharing.Field
 import java.time.ZoneId
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -115,4 +118,26 @@ class CzechPluralTextsTest {
         assertEquals("Staženy 2 záznamy", Labels.result(AreaResult.Success(2)))
         assertEquals("Staženo 0 záznamů", Labels.result(AreaResult.Success(0)))
     }
+
+    @Test
+    fun `English texts from code use English forms and unambiguous dates`() {
+        assertEquals("Vše", twoLanguages())
+        AppLanguage.english = true
+        try {
+            assertEquals("1 day", CzechPlural.days(1))
+            assertEquals("2 days", CzechPlural.days(2))
+            assertEquals("5 files failed", CzechPlural.filesFailed(5))
+            assertEquals("every hour", SyncSchedule.every(60))
+            assertEquals("every 3 h", SyncSchedule.every(180))
+            assertEquals("Sleep: duration", Labels.field.getValue(Field.SLEEP_DURATION))
+            assertEquals("OpenStreetMap (Classic)", MapProvider.OSM_STANDARD.title)
+            assertEquals("19 Mar 2020", Fmt(ZoneId.of("Europe/Prague")).date("2020-03-19"))
+            assertEquals("All", twoLanguages())
+        } finally {
+            AppLanguage.english = false
+        }
+    }
+
+    /** Položka enumu vzniká jen jednou, jazyk si ale vybírá při každém čtení. */
+    private val twoLanguages = Tr("Vše", "All")
 }

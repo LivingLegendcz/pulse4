@@ -1,5 +1,6 @@
 package app.pulse4.android.di
 
+import app.pulse4.domain.tr
 import app.pulse4.sharing.ConsentStatus
 import app.pulse4.sharing.ConsentSubject
 import app.pulse4.sharing.DecisionProof
@@ -75,16 +76,22 @@ data class CircleInvite(val group: app.pulse4.sharing.Group, val fromId: String)
 
 /** The grant change was NOT applied; a guardian request is (still) pending for it. */
 class ConsentPendingException(val request: GuardianConsentRequest) :
-    IllegalStateException("Žádost odeslána rodiči ke schválení. Sdílení se změní až po jeho souhlasu.")
+    IllegalStateException(tr(
+        "Žádost odeslána rodiči ke schválení. Sdílení se změní až po jeho souhlasu.",
+        "The request was sent to a parent for approval. Sharing changes only after they agree.",
+    ))
 
 /** The circle change was NOT made; the guardian was asked and it is made when the approval arrives (review B-01). */
 class CircleChangePendingException(val request: GuardianConsentRequest) :
-    IllegalStateException("Žádost odeslána rodiči ke schválení. Změna kruhu se provede až po jeho souhlasu.")
+    IllegalStateException(tr(
+        "Žádost odeslána rodiči ke schválení. Změna kruhu se provede až po jeho souhlasu.",
+        "The request was sent to a parent for approval. The circle changes only after they agree.",
+    ))
 
 /** UNKNOWN age: new or widened sharing is blocked until the age is confirmed. */
 class AgeNotConfirmedException :
-    IllegalStateException("Nejdřív potvrďte svůj věk. Do té doby nelze sdílení rozšiřovat.")
+    IllegalStateException(tr("Nejdřív potvrďte svůj věk. Do té doby nelze sdílení rozšiřovat.", "Confirm your age first. Until then sharing cannot be extended."))
 
 /** A guardian approval is needed but the child has no verified guardian. */
 class NoGuardianException :
-    IllegalStateException("Pro nezletilý účet je nutný ověřený zákonný zástupce.")
+    IllegalStateException(tr("Pro nezletilý účet je nutný ověřený zákonný zástupce.", "A minor's account needs a verified legal guardian."))

@@ -10,6 +10,7 @@ import app.pulse4.android.security.TransientKeystoreException
 import app.pulse4.backup.BackupArchive
 import app.pulse4.domain.runCatchingCancellable
 import app.pulse4.domain.runCatchingLogged
+import app.pulse4.domain.tr
 import java.io.File
 import java.io.IOException
 import kotlinx.coroutines.CoroutineScope
@@ -84,7 +85,7 @@ private fun RecoveryUiState.failed(failure: Failure) = copy(step = null, problem
 /** Zkopíruje zálohu do soukromého souboru a celou ji ověří (heslo, celistvost, verze); nic přitom nemění. */
 private fun verifyBackup(sl: ServiceLocator, documents: BackupDocuments, copy: File, document: String, passphrase: CharArray): Failure? {
     val read = runCatchingLogged(RECOVERY_TAG, "read backup document") {
-        val input = documents.openForRead(document) ?: throw IOException("Poskytovatel úložiště soubor neotevřel")
+        val input = documents.openForRead(document) ?: throw IOException(tr("Poskytovatel úložiště soubor neotevřel", "The storage provider did not open the file"))
         input.use { source -> copy.outputStream().use { source.copyTo(it, BackupArchive.CHUNK_BYTES) } }
     }
     return read.exceptionOrNull()?.let { Failure(RecoveryProblem.BACKUP_UNREADABLE, describeFailure(it)) }

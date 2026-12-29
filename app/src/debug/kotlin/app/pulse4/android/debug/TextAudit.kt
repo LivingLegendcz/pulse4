@@ -17,6 +17,7 @@ import androidx.compose.ui.text.TextLayoutResult
 import app.pulse4.android.di.ServiceLocator
 import app.pulse4.android.ui.MainActivity
 import app.pulse4.android.ui.navRequestFlow
+import app.pulse4.domain.AppLanguage
 import app.pulse4.domain.MetricType
 import app.pulse4.ui.SettingsPage
 import java.io.File
@@ -28,7 +29,7 @@ import kotlinx.coroutines.withContext
 /**
  * Projde obrazovky běžící aplikace a zapíše každý text, který je uříznutý, zkrácený třemi tečkami, rozdělený uprostřed
  * slova, data nebo hodnoty, nebo zúžený do sloupečku. Čte rozložení textů přímo z Compose, takže vidí i stránky, které
- * blokují snímky obrazovky. Velikost displeje, písma a jazyk mění `tools/text-audit/run.sh`.
+ * blokují snímky obrazovky. V anglické verzi hlásí i texty, které zůstaly česky. Velikost displeje, písma a jazyk mění `tools/text-audit/run.sh`.
  */
 @RequiresApi(Build.VERSION_CODES.Q)
 internal class TextAudit(private val context: Context, private val sl: ServiceLocator, label: String, private val deep: Boolean) {
@@ -176,6 +177,7 @@ internal class TextAudit(private val context: Context, private val sl: ServiceLo
         nodes().forEach { node ->
             val text = textOf(node) ?: return@forEach
             texts += text
+            if (AppLanguage.english && CZECH.containsMatchIn(text)) finding("CZECH", where, text)
             if (!measured.add("$where ${node.id} ${node.size} $text")) return@forEach
             val layout = ArrayList<TextLayoutResult>().also { node.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.invoke(it) }.firstOrNull()
                 ?: return@forEach
@@ -256,6 +258,7 @@ internal class TextAudit(private val context: Context, private val sl: ServiceLo
         const val MAX_EXPANDS = 12
         const val LABEL = 40
         const val CLIP_TOLERANCE_PX = 2f
+        val CZECH = Regex("[ěščřžýáíéúůťďňĚŠČŘŽÝÁÍÉÚŮŤĎŇ]")
         val LOADING = Regex("^(Načít|Loading)")
         val EXPAND = Regex("▼|\\b(Zobrazit|Show)$")
 

@@ -76,6 +76,7 @@ import app.pulse4.android.ui.theme.MineralSurfaceDark
 import app.pulse4.android.ui.theme.MineralSurfaceVariantDark
 import app.pulse4.android.ui.theme.MutedText
 import app.pulse4.android.ui.theme.SagePrimaryDark
+import app.pulse4.domain.tr
 import app.pulse4.ui.Body3DModel
 import app.pulse4.ui.VisceralFatScale
 import kotlin.math.PI
@@ -131,20 +132,20 @@ internal data class CalloutBadgeLayout(
 )
 
 private fun shortSegmentName(pos: Int): String = when (pos) {
-    Body3DModel.SEG_RIGHT_ARM -> "P. ruka"
-    Body3DModel.SEG_LEFT_ARM -> "L. ruka"
-    Body3DModel.SEG_TRUNK -> "Trup"
-    Body3DModel.SEG_RIGHT_LEG -> "P. noha"
-    Body3DModel.SEG_LEFT_LEG -> "L. noha"
-    else -> "Část"
+    Body3DModel.SEG_RIGHT_ARM -> tr("P. ruka", "R. arm")
+    Body3DModel.SEG_LEFT_ARM -> tr("L. ruka", "L. arm")
+    Body3DModel.SEG_TRUNK -> tr("Trup", "Trunk")
+    Body3DModel.SEG_RIGHT_LEG -> tr("P. noha", "R. leg")
+    Body3DModel.SEG_LEFT_LEG -> tr("L. noha", "L. leg")
+    else -> tr("Část", "Part")
 }
 
 private fun fullSegmentName(pos: Int): String = when (pos) {
-    Body3DModel.SEG_RIGHT_ARM -> "Pravá ruka"
-    Body3DModel.SEG_LEFT_ARM -> "Levá ruka"
-    Body3DModel.SEG_TRUNK -> "Trup (hrudník a břicho)"
-    Body3DModel.SEG_RIGHT_LEG -> "Pravá noha"
-    Body3DModel.SEG_LEFT_LEG -> "Levá noha"
+    Body3DModel.SEG_RIGHT_ARM -> tr("Pravá ruka", "Right arm")
+    Body3DModel.SEG_LEFT_ARM -> tr("Levá ruka", "Left arm")
+    Body3DModel.SEG_TRUNK -> tr("Trup (hrudník a břicho)", "Trunk (chest and abdomen)")
+    Body3DModel.SEG_RIGHT_LEG -> tr("Pravá noha", "Right leg")
+    Body3DModel.SEG_LEFT_LEG -> tr("Levá noha", "Left leg")
     else -> "Segment"
 }
 
@@ -329,7 +330,7 @@ private fun Body3DModeChips(viewMode: Body3DViewMode, onViewModeChange: (Body3DV
 internal fun BodyUnitChips(mode: BodyUnitMode, weightUnit: String, modifier: Modifier = Modifier, onChange: (BodyUnitMode) -> Unit) {
     FitColumns(modifier.fillMaxWidth(), rowSpacing = 0.dp) {
         listOf(
-            Triple(BodyUnitMode.KG, PulseIcons.UnitPhysical, "V kilogramech ($weightUnit)"),
+            Triple(BodyUnitMode.KG, PulseIcons.UnitPhysical, tr("V kilogramech ($weightUnit)", "In kilograms ($weightUnit)")),
             Triple(BodyUnitMode.PERCENT, PulseIcons.UnitPercent, stringResource(R.string.ui_v_procentech)),
         ).forEach { (unit, icon, label) ->
             FilterChip(
@@ -515,7 +516,7 @@ private fun Body3DAngleAndGender(camera: Body3DCamera, gender: Int, onGenderChan
                             .padding(horizontal = 7.dp, vertical = 3.dp),
                     ) {
                         Text(
-                            text = "♂ Muž",
+                            text = tr("♂ Muž", "♂ Male"),
                             style = MaterialTheme.typography.labelSmall,
                             fontSize = 10.sp,
                             fontWeight = if (maleSel) FontWeight.Bold else FontWeight.Normal,
@@ -530,7 +531,7 @@ private fun Body3DAngleAndGender(camera: Body3DCamera, gender: Int, onGenderChan
                             .padding(horizontal = 7.dp, vertical = 3.dp),
                     ) {
                         Text(
-                            text = "♀ Žena",
+                            text = tr("♀ Žena", "♀ Female"),
                             style = MaterialTheme.typography.labelSmall,
                             fontSize = 10.sp,
                             fontWeight = if (!maleSel) FontWeight.Bold else FontWeight.Normal,
@@ -551,9 +552,9 @@ private fun Body3DCameraRow(camera: Body3DCamera, accentGlow: Color) {
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        CameraPresetChip("Zepředu", active = !camera.autoRotate && camera.nearFront, modifier = Modifier.weight(1f)) { camera.turnTo(0f) }
-        CameraPresetChip("Z boku", active = !camera.autoRotate && camera.nearSide, modifier = Modifier.weight(1f)) { camera.turnTo((PI / 2.2).toFloat()) }
-        CameraPresetChip("Zezadu", active = !camera.autoRotate && camera.nearBack, modifier = Modifier.weight(1f)) { camera.turnTo(PI.toFloat()) }
+        CameraPresetChip(tr("Zepředu", "Front"), active = !camera.autoRotate && camera.nearFront, modifier = Modifier.weight(1f)) { camera.turnTo(0f) }
+        CameraPresetChip(tr("Z boku", "Side"), active = !camera.autoRotate && camera.nearSide, modifier = Modifier.weight(1f)) { camera.turnTo((PI / 2.2).toFloat()) }
+        CameraPresetChip(tr("Zezadu", "Back"), active = !camera.autoRotate && camera.nearBack, modifier = Modifier.weight(1f)) { camera.turnTo(PI.toFloat()) }
         Surface(
             shape = RoundedCornerShape(10.dp),
             color = if (camera.autoRotate) accentGlow.copy(alpha = 0.18f) else MineralSurfaceDark,
@@ -572,7 +573,7 @@ private fun Body3DCameraRow(camera: Body3DCamera, accentGlow: Color) {
             ) {
                 Icon(
                     imageVector = if (camera.autoRotate) Icons.Outlined.Pause else Icons.Outlined.Autorenew,
-                    contentDescription = "Otáčet 360°",
+                    contentDescription = tr("Otáčet 360°", "Rotate 360°"),
                     tint = if (camera.autoRotate) accentGlow else MineralOnSurfaceVariantDark,
                     modifier = Modifier.size(14.dp),
                 )
@@ -625,7 +626,7 @@ private fun Body3DTimeline(
                         Box(contentAlignment = Alignment.Center) {
                             Icon(
                                 imageVector = if (playingTimeline) Icons.Outlined.Pause else Icons.Outlined.PlayArrow,
-                                contentDescription = "Přehrát proměnu",
+                                contentDescription = tr("Přehrát proměnu", "Play the change"),
                                 tint = accentGlow,
                                 modifier = Modifier.size(16.dp),
                             )
@@ -633,7 +634,7 @@ private fun Body3DTimeline(
                     }
                     Column {
                         Text(
-                            "Proměna postavy${periodLabel?.let { " ($it)" }.orEmpty()} · $dateLabel",
+                            tr("Proměna postavy${periodLabel?.let { " ($it)" }.orEmpty()} · $dateLabel", "Body change${periodLabel?.let { " ($it)" }.orEmpty()} · $dateLabel"),
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold,
                             color = MineralOnSurfaceDark,
@@ -872,19 +873,25 @@ fun InteractiveBody3DFigure(
                 }
                 val secondaryText = when (viewMode) {
                     Body3DViewMode.MUSCLE -> if (unitMode == BodyUnitMode.KG) {
-                        "${fmt.number(seg.musclePct, 0)}% · tuk ${fmt.number(fmt.convertWeight(seg.fatKg), 1)}"
+                        tr(
+                            "${fmt.number(seg.musclePct, 0)}% · tuk ${fmt.number(fmt.convertWeight(seg.fatKg), 1)}",
+                            "${fmt.number(seg.musclePct, 0)}% · fat ${fmt.number(fmt.convertWeight(seg.fatKg), 1)}",
+                        )
                     } else {
-                        "${fmt.weight(seg.muscleKg)} · tuk ${fmt.number(seg.fatPct, 0)}%"
+                        tr("${fmt.weight(seg.muscleKg)} · tuk ${fmt.number(seg.fatPct, 0)}%", "${fmt.weight(seg.muscleKg)} · fat ${fmt.number(seg.fatPct, 0)}%")
                     }
                     Body3DViewMode.FAT -> if (unitMode == BodyUnitMode.KG) {
-                        "${fmt.number(seg.fatPct, 1)}% · sv. ${fmt.number(fmt.convertWeight(seg.muscleKg), 1)}"
+                        tr(
+                            "${fmt.number(seg.fatPct, 1)}% · sv. ${fmt.number(fmt.convertWeight(seg.muscleKg), 1)}",
+                            "${fmt.number(seg.fatPct, 1)}% · mus. ${fmt.number(fmt.convertWeight(seg.muscleKg), 1)}",
+                        )
                     } else {
-                        "${fmt.weight(seg.fatKg)} · sv. ${fmt.number(seg.musclePct, 0)}%"
+                        tr("${fmt.weight(seg.fatKg)} · sv. ${fmt.number(seg.musclePct, 0)}%", "${fmt.weight(seg.fatKg)} · mus. ${fmt.number(seg.musclePct, 0)}%")
                     }
                     Body3DViewMode.COMPOSITE -> if (unitMode == BodyUnitMode.KG) {
-                        "svaly / tuk (${fmt.weightUnit()})"
+                        tr("svaly / tuk (${fmt.weightUnit()})", "muscle / fat (${fmt.weightUnit()})")
                     } else {
-                        "svaly / tuk"
+                        tr("svaly / tuk", "muscle / fat")
                     }
                 }
 
@@ -994,21 +1001,21 @@ fun InteractiveBody3DFigure(
                         }
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                             SegmentDetailMetric(
-                                label = "Svaly",
+                                label = tr("Svaly", "Muscle"),
                                 value = "${fmt.weight(selSeg.muscleKg)} (${fmt.number(selSeg.musclePct, 1)}%)",
                                 delta = diffM?.let { d -> "${if (d >= 0) "+" else ""}${fmt.number(fmt.convertWeight(d), 2)} ${fmt.weightUnit()}" },
                                 valueColor = MetricPalette.Muscle,
                             )
                             SegmentDetailMetric(
-                                label = "Tuk",
+                                label = tr("Tuk", "Fat"),
                                 value = "${fmt.weight(selSeg.fatKg)} (${fmt.number(selSeg.fatPct, 1)}%)",
                                 delta = diffF?.let { d -> "${if (d >= 0) "+" else ""}${fmt.number(fmt.convertWeight(d), 2)} ${fmt.weightUnit()}" },
                                 valueColor = MetricPalette.Fat,
                             )
                             SegmentDetailMetric(
-                                label = "Beztuková",
+                                label = tr("Beztuková", "Fat-free"),
                                 value = fmt.weight(selSeg.ffmKg),
-                                delta = "${fmt.number(selSeg.shareOfTotalMusclePct, 1)}% svalů",
+                                delta = tr("${fmt.number(selSeg.shareOfTotalMusclePct, 1)}% svalů", "${fmt.number(selSeg.shareOfTotalMusclePct, 1)}% of muscle"),
                                 valueColor = MetricPalette.FatFreeMass,
                             )
                         }
@@ -1028,7 +1035,10 @@ fun InteractiveBody3DFigure(
 
             Body3DTimeline(
                 dateLabel = snap.dateLabel,
-                changeSummary = "Od ${firstSnap.dateLabel}: svaly ${signedKg(dMuscle)} · tuk ${signedKg(dFat)}",
+                changeSummary = tr(
+                    "Od ${firstSnap.dateLabel}: svaly ${signedKg(dMuscle)} · tuk ${signedKg(dFat)}",
+                    "Since ${firstSnap.dateLabel}: muscle ${signedKg(dMuscle)} · fat ${signedKg(dFat)}",
+                ),
                 periodLabel = periodLabel,
                 safeIdx = safeIdx,
                 count = snapshots.size,
@@ -1407,7 +1417,7 @@ internal data class WholeBodyPillData(
 
 /** Druhý řádek pilulky: hodnota převzatá z dřívějšího rozboru nese den měření místo podílu (H1-07). */
 private fun carriedOr(measuredOn: String?, snap: WholeBody3DSnapshot, detail: String?): String =
-    if (measuredOn != null && measuredOn != snap.dateLabel) "naposledy ${fmt.date(measuredOn)}" else detail.orEmpty()
+    if (measuredOn != null && measuredOn != snap.dateLabel) tr("naposledy ${fmt.date(measuredOn)}", "last ${fmt.date(measuredOn)}") else detail.orEmpty()
 
 /**
  * Pilulka složky uložené v kilogramech (svaly, kosti). Procenta se počítají z váhy dne měření; když ten den vážení
@@ -1461,27 +1471,27 @@ internal fun wholeBodyLeftPills(
     val dW = snap.weightKg - firstSnap.weightKg
     add(
         WholeBodyPillData(
-            label = "Váha",
+            label = tr("Váha", "Weight"),
             primary = fmt.weight(snap.weightKg, 1),
-            secondary = if (snapshotCount >= 2) signedKg(dW) else "celkem",
+            secondary = if (snapshotCount >= 2) signedKg(dW) else tr("celkem", "total"),
             color = MetricPalette.Weight,
         ),
     )
-    snap.muscleKg?.let { add(massPill("Svaly", it, snap.muscleOn, snap, unitMode, " těla", MetricPalette.Muscle)) }
-    snap.boneKg?.let { add(massPill("Kosti", it, snap.boneOn, snap, unitMode, "", MetricPalette.Bone)) }
+    snap.muscleKg?.let { add(massPill(tr("Svaly", "Muscle"), it, snap.muscleOn, snap, unitMode, tr(" těla", " of body"), MetricPalette.Muscle)) }
+    snap.boneKg?.let { add(massPill(tr("Kosti", "Bone"), it, snap.boneOn, snap, unitMode, "", MetricPalette.Bone)) }
 }
 
 internal fun wholeBodyRightPills(snap: WholeBody3DSnapshot, unitMode: BodyUnitMode): List<WholeBodyPillData> = buildList {
-    snap.fatPct?.let { add(sharePill("Tělesný tuk", it, snap.fatOn, snap, unitMode, " těla", MetricPalette.Fat)) }
+    snap.fatPct?.let { add(sharePill(tr("Tělesný tuk", "Body fat"), it, snap.fatOn, snap, unitMode, tr(" těla", " of body"), MetricPalette.Fat)) }
     // Withings ukládá vodu v % hmotnosti; dřív se procenta vydávala za kilogramy (55 % → „55,0 kg · 68,8 %“).
-    snap.waterPct?.let { add(sharePill("Voda", it, snap.waterOn, snap, unitMode, "", MetricPalette.Water)) }
+    snap.waterPct?.let { add(sharePill(tr("Voda", "Water"), it, snap.waterOn, snap, unitMode, "", MetricPalette.Water)) }
     snap.visceralFat?.let { vf ->
         val vfColor = if (VisceralFatScale.isNormal(vf)) SagePrimaryDark else MetricPalette.VisceralFat
         add(
             WholeBodyPillData(
-                label = "Viscerální",
+                label = tr("Viscerální", "Visceral"),
                 primary = fmt.number(vf, 1),
-                secondary = carriedOr(snap.visceralOn, snap, if (VisceralFatScale.isNormal(vf)) "normální (0–5)" else "vysoký (nad 5)"),
+                secondary = carriedOr(snap.visceralOn, snap, if (VisceralFatScale.isNormal(vf)) tr("normální (0–5)", "normal (0–5)") else tr("vysoký (nad 5)", "high (above 5)")),
                 color = vfColor,
             ),
         )
@@ -1616,11 +1626,11 @@ fun InteractiveWholeBody3DFigure(
             val dFatPct = if (snap.fatPct != null && firstSnap.fatPct != null) snap.fatPct - firstSnap.fatPct else null
             val fatSummary = dFatPct?.let { d ->
                 val s = if (d >= 0.0) "+" else ""
-                " · tuk $s${fmt.number(d, 1)} %"
+                tr(" · tuk $s${fmt.number(d, 1)} %", " · fat $s${fmt.number(d, 1)} %")
             }.orEmpty()
             Body3DTimeline(
                 dateLabel = snap.dateLabel,
-                changeSummary = "Od ${firstSnap.dateLabel}: váha ${signedKg(dWeight)}$fatSummary",
+                changeSummary = tr("Od ${firstSnap.dateLabel}: váha ${signedKg(dWeight)}$fatSummary", "Since ${firstSnap.dateLabel}: weight ${signedKg(dWeight)}$fatSummary"),
                 periodLabel = periodLabel,
                 safeIdx = safeIdx,
                 count = snapshots.size,

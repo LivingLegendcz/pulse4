@@ -8,6 +8,7 @@ import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.security.keystore.StrongBoxUnavailableException
 import app.pulse4.domain.PLog
+import app.pulse4.domain.tr
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
@@ -204,7 +205,7 @@ class KeyVault internal constructor(
             }
 
             override fun open(sealed: ByteArray): ByteArray {
-                if (sealed.size <= 12 + 16) throw DamagedSealedBlobException("Poškozený zapečetěný blok")
+                if (sealed.size <= 12 + 16) throw DamagedSealedBlobException(tr("Poškozený zapečetěný blok", "Damaged sealed block"))
                 val c = Cipher.getInstance("AES/GCM/NoPadding")
                 c.init(Cipher.DECRYPT_MODE, masterKey(), GCMParameterSpec(128, sealed, 0, 12))
                 return c.doFinal(sealed, 12, sealed.size - 12)
@@ -247,18 +248,21 @@ class KeyVault internal constructor(
                 reportCriticalFailure(CriticalSecretKind.DB_KEY, DB_KEY_NAME, e, recoverable = recoverable)
                 if (recoverable) {
                     PLog.w("KeyVault", e) { "Přechodná chyba Keystore pro $DB_KEY_NAME (lze zkusit znovu)" }
-                    throw TransientKeystoreException(DB_KEY_NAME, "Úložiště klíčů je dočasně nedostupné ($DB_KEY_NAME).", e)
+                    throw TransientKeystoreException(DB_KEY_NAME, tr(
+                        "Úložiště klíčů je dočasně nedostupné ($DB_KEY_NAME).",
+                        "The key store is temporarily unavailable ($DB_KEY_NAME).",
+                    ), e)
                 }
                 PLog.e("KeyVault", e) { "Kritické tajemství $DB_KEY_NAME selhalo při dešifrování" }
-                throw CorruptedSecretException(DB_KEY_NAME, "Klíč databáze ($DB_KEY_NAME) nelze dešifrovat.", e)
+                throw CorruptedSecretException(DB_KEY_NAME, tr("Klíč databáze ($DB_KEY_NAME) nelze dešifrovat.", "The database key ($DB_KEY_NAME) cannot be decrypted."), e)
             }
         }
         // G-11: databázi bez jejího klíče nový klíč neotevře; tiché vytvoření by jen skrylo, že data nejdou číst.
         if (dbPathProvider()?.let { it.isFile && it.length() > 0 } == true) {
-            val missing = SealedKeyFileMissingException("Soubor $DB_KEY_NAME chybí, ale databáze existuje")
+            val missing = SealedKeyFileMissingException(tr("Soubor $DB_KEY_NAME chybí, ale databáze existuje", "The file $DB_KEY_NAME is missing but the database exists"))
             reportCriticalFailure(CriticalSecretKind.DB_KEY, DB_KEY_NAME, missing, recoverable = false)
             PLog.e("KeyVault") { "$DB_KEY_NAME chybí vedle existující databáze" }
-            throw CorruptedSecretException(DB_KEY_NAME, "Klíč databáze ($DB_KEY_NAME) chybí.", missing)
+            throw CorruptedSecretException(DB_KEY_NAME, tr("Klíč databáze ($DB_KEY_NAME) chybí.", "The database key ($DB_KEY_NAME) is missing."), missing)
         }
         val pass = ByteArray(32).also { SecureRandom().nextBytes(it) }
         val sealed = seal(pass)
@@ -268,7 +272,7 @@ class KeyVault internal constructor(
             it.flush()
             it.fd.sync()
         }
-        check(tmp.renameTo(f)) { "Atomický zápis db.key selhal" }
+        check(tmp.renameTo(f)) { tr("Atomický zápis db.key selhal", "Atomic write of db.key failed") }
         return pass
     }
 
@@ -403,11 +407,11 @@ private object AndroidKeystoreAccess : KeystoreAccess<SecretKey> {
             val gen = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, PROVIDER)
             gen.init(spec(alias, strongBox = false))
             gen.generateKey()
-            val key = ks.getKey(alias, null) as? SecretKey ?: throw ProviderException("Zkušební klíč nejde přečíst")
+            val key = ks.getKey(alias, null) as? SecretKey ?: throw ProviderException(tr("Zkušební klíč nejde přečíst", "The test key cannot be read"))
             val enc = Cipher.getInstance(TRANSFORMATION).apply { init(Cipher.ENCRYPT_MODE, key) }
             val sealed = enc.doFinal(PROBE_PLAIN)
             val dec = Cipher.getInstance(TRANSFORMATION).apply { init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(TAG_BITS, enc.iv)) }
-            if (!dec.doFinal(sealed).contentEquals(PROBE_PLAIN)) throw ProviderException("Zkušební klíč vrátil jiná data")
+            if (!dec.doFinal(sealed).contentEquals(PROBE_PLAIN)) throw ProviderException(tr("Zkušební klíč vrátil jiná data", "The test key returned different data"))
         } finally {
             runCatchingCancellable { ks.deleteEntry(alias) }
         }
@@ -438,7 +442,7 @@ class SecretStore internal constructor(
     private val writeLock = Any()
 
     private fun file(name: String): File {
-        require(name != "." && name != ".." && name.matches(Regex("[a-z0-9._-]{1,64}"))) { "Neplatný název tajemství" }
+        require(name != "." && name != ".." && name.matches(Regex("[a-z0-9._-]{1,64}"))) { tr("Neplatný název tajemství", "Invalid secret name") }
         return File(dir, name)
     }
 
@@ -461,7 +465,7 @@ class SecretStore internal constructor(
             // Atomicky: pád uprostřed zápisu nesmí zničit předchozí hodnotu (např. rotující refresh token).
             if (!tmp.renameTo(target)) {
                 target.delete()
-                check(tmp.renameTo(target)) { "Zápis tajemství selhal" }
+                check(tmp.renameTo(target)) { tr("Zápis tajemství selhal", "Writing the secret failed") }
             }
         } finally {
             invalidateCache(name)
@@ -545,10 +549,10 @@ class SecretStore internal constructor(
                 vault.reportCriticalFailure(CriticalSecretKind.RETICULUM_IDENTITY, name, e, recoverable = recoverable)
                 if (recoverable) {
                     PLog.w("SecretStore", e) { "Přechodná chyba Keystore pro '$name' (lze zkusit znovu)" }
-                    throw TransientKeystoreException(name, "Úložiště klíčů je pro '$name' dočasně nedostupné.", e)
+                    throw TransientKeystoreException(name, tr("Úložiště klíčů je pro '$name' dočasně nedostupné.", "The key store is temporarily unavailable for '$name'."), e)
                 }
                 PLog.e("SecretStore", e) { "Kritické tajemství '$name' selhalo při dešifrování" }
-                throw CorruptedSecretException(name, "Kritické tajemství '$name' nelze dešifrovat.", e)
+                throw CorruptedSecretException(name, tr("Kritické tajemství '$name' nelze dešifrovat.", "The critical secret '$name' cannot be decrypted."), e)
             }
         }
         return try {
@@ -576,7 +580,10 @@ class SecretStore internal constructor(
         in OPERATIONAL_FAILURE_COUNT_KEYS -> "3"
         OPERATIONAL_PAUSE_REASON_KEY -> "RATE_LIMITED"
         OPERATIONAL_PAUSE_MESSAGE_KEY ->
-            "Ochrana proti opakovanému přihlášení byla aktivována po chybě úložiště — přihlaste se prosím ručně."
+            tr(
+                "Ochrana proti opakovanému přihlášení byla aktivována po chybě úložiště — přihlaste se prosím ručně.",
+                "Protection against repeated sign-in was activated after a storage error — please sign in manually.",
+            )
         else -> null
     }
 

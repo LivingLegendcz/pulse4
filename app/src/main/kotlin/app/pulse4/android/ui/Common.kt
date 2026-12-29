@@ -71,6 +71,7 @@ import app.pulse4.android.ui.theme.MineralSurfaceDark
 import app.pulse4.android.ui.theme.drawMetricMotifIllustration
 import app.pulse4.domain.PLog
 import app.pulse4.domain.Reading
+import app.pulse4.domain.tr
 import app.pulse4.sync.DeliveryState
 import app.pulse4.ui.Channel
 import app.pulse4.ui.ChartInfo
@@ -407,8 +408,8 @@ fun SinglestatCard(
 
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 6.dp)) {
                         val badgeText = statusLabel ?: when (reading) {
-                            is Reading.Value -> "Aktuální"
-                            Reading.NotSyncedYet -> "Čeká"
+                            is Reading.Value -> tr("Aktuální", "Current")
+                            Reading.NotSyncedYet -> tr("Čeká", "Waiting")
                             else -> null
                         }
                         if (badgeText != null) {
@@ -495,7 +496,7 @@ fun SinglestatCard(
                         val syncMs = reading.fetchedAtUtcMs.takeIf { it > 0L } ?: lastSyncMs?.takeIf { it > 0L }
                         FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                             Text(
-                                measuredLabel ?: "Měřeno ${fmt.time(reading.measuredAtUtcMs)}",
+                                measuredLabel ?: tr("Měřeno ${fmt.time(reading.measuredAtUtcMs)}", "Measured ${fmt.time(reading.measuredAtUtcMs)}"),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = Color(0xFFCBD5E1),
                                 modifier = Modifier.padding(end = 12.dp)
@@ -529,7 +530,10 @@ fun SinglestatCard(
                             color = MutedText
                         )
                         Text(
-                            if (syncMs != null) "Zatím bez měření · Sync ${fmt.time(syncMs)}" else "Dnes bez měření · klikněte pro historii",
+                            if (syncMs != null) tr(
+                                "Zatím bez měření · Sync ${fmt.time(syncMs)}",
+                                "No measurement yet · Sync ${fmt.time(syncMs)}",
+                            ) else tr("Dnes bez měření · klikněte pro historii", "No measurement today · tap for history"),
                             style = MaterialTheme.typography.labelSmall,
                             color = Color(0xFF94A3B8)
                         )
@@ -603,12 +607,12 @@ private fun inferChartArtworkRes(unit: String, title: String = ""): Int {
         t.contains("spánek") || t.contains("sleep") || u == "h" || u == "hod" -> app.pulse4.android.R.drawable.img_motif_sleep_night
         t.contains("hrv") || u == "ms" -> app.pulse4.android.R.drawable.img_motif_hrv_autonomic
         t.contains("ecg") || t.contains("ekg") -> app.pulse4.android.R.drawable.img_motif_ecg_signal
-        t.contains("tep") || u == "bpm" -> app.pulse4.android.R.drawable.img_motif_heart_real
-        t.contains("voda") || t.contains("hydr") -> app.pulse4.android.R.drawable.img_motif_body_water
+        (t.contains("tep") && !t.contains("step")) || t.contains("heart") || u == "bpm" -> app.pulse4.android.R.drawable.img_motif_heart_real
+        t.contains("voda") || t.contains("water") || t.contains("hydr") -> app.pulse4.android.R.drawable.img_motif_body_water
         t.contains("tuk") || t.contains("fat") -> app.pulse4.android.R.drawable.img_motif_body_fat
         t.contains("kost") || t.contains("bone") -> app.pulse4.android.R.drawable.img_motif_bone_mass
-        t.contains("váh") || t.contains("sval") || u == "kg" || u == "lb" -> app.pulse4.android.R.drawable.img_motif_body_silhouette
-        t.contains("krok") || t.contains("běh") || t.contains("tempo") -> app.pulse4.android.R.drawable.img_alpine_trail_hero
+        t.contains("váh") || t.contains("sval") || t.contains("weight") || t.contains("musc") || u == "kg" || u == "lb" -> app.pulse4.android.R.drawable.img_motif_body_silhouette
+        t.contains("krok") || t.contains("běh") || t.contains("step") || t.contains("run") || t.contains("tempo") || t.contains("pace") -> app.pulse4.android.R.drawable.img_alpine_trail_hero
         t.contains("stres") -> app.pulse4.android.R.drawable.img_motif_brain_stress
         t.contains("battery") || t.contains("energ") -> app.pulse4.android.R.drawable.img_motif_body_battery
         else -> app.pulse4.android.R.drawable.img_nordic_wellness_hero
@@ -622,12 +626,12 @@ private fun inferChartMotifKind(unit: String, title: String = ""): MetricMotifKi
         t.contains("spánek") || t.contains("sleep") || u == "h" || u == "hod" -> MetricMotifKind.SLEEP_NOCTURNAL
         t.contains("hrv") || u == "ms" -> MetricMotifKind.HRV_AUTONOMIC
         t.contains("ecg") || t.contains("ekg") -> MetricMotifKind.ECG_SIGNAL
-        t.contains("tep") || u == "bpm" -> MetricMotifKind.HEART_PULSE
-        t.contains("voda") || t.contains("hydr") -> MetricMotifKind.BODY_WATER
+        (t.contains("tep") && !t.contains("step")) || t.contains("heart") || u == "bpm" -> MetricMotifKind.HEART_PULSE
+        t.contains("voda") || t.contains("water") || t.contains("hydr") -> MetricMotifKind.BODY_WATER
         t.contains("tuk") || t.contains("fat") -> MetricMotifKind.BODY_FAT
         t.contains("kost") || t.contains("bone") -> MetricMotifKind.BONE_MASS
-        t.contains("váh") || t.contains("sval") || u == "kg" || u == "lb" -> MetricMotifKind.BODY_COMPOSITION
-        t.contains("krok") || t.contains("běh") -> MetricMotifKind.STEPS_TRAIL
+        t.contains("váh") || t.contains("sval") || t.contains("weight") || t.contains("musc") || u == "kg" || u == "lb" -> MetricMotifKind.BODY_COMPOSITION
+        t.contains("krok") || t.contains("běh") || t.contains("step") || t.contains("run") -> MetricMotifKind.STEPS_TRAIL
         t.contains("stres") -> MetricMotifKind.AUTONOMIC_STRESS
         else -> MetricMotifKind.RECOVERY_SUNRISE
     }
@@ -929,7 +933,7 @@ fun MultiSeriesLineChart(
     series: List<SeriesItem>,
     modifier: Modifier = Modifier,
     xLabels: List<String> = emptyList(),
-    title: String = "Srovnávací graf",
+    title: String = tr("Srovnávací graf", "Comparison chart"),
     artworkRes: Int? = null,
     motifKind: MetricMotifKind? = null,
     infoKey: ChartKey = ChartKey.METRICS_CORRELATION,
@@ -1021,9 +1025,9 @@ fun MultiSeriesLineChart(
                                 overflow = TextOverflow.Ellipsis
                             )
                             selectedIdx?.let { idx ->
-                                val dateText = xLabels.getOrNull(idx) ?: "Bod #${idx + 1}"
+                                val dateText = xLabels.getOrNull(idx) ?: tr("Bod #${idx + 1}", "Point #${idx + 1}")
                                 Text(
-                                    "Odečet: $dateText (klepnutím zrušíte)",
+                                    tr("Odečet: $dateText (klepnutím zrušíte)", "Reading: $dateText (tap to clear)"),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = Color(0xFF38BDF8),
                                     fontWeight = FontWeight.SemiBold
@@ -1047,7 +1051,7 @@ fun MultiSeriesLineChart(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            if (independentScale) "Jen tvar změn" else "Společná osa",
+                            if (independentScale) tr("Jen tvar změn", "Shape of changes only") else tr("Společná osa", "Shared axis"),
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold,
                             color = if (independentScale) Color(0xFF2DD4BF) else Color(0xFF94A3B8)
@@ -1404,7 +1408,7 @@ fun LineChart(
                             }
                             if (!activeDate.isNullOrBlank()) {
                                 Text(
-                                    "Datum / Poloha: $activeDate",
+                                    tr("Datum / Poloha: $activeDate", "Date / Position: $activeDate"),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = Color(0xFFCBD5E1)
                                 )
@@ -1418,13 +1422,16 @@ fun LineChart(
                         } ?: ""
                         Column(Modifier.weight(1f)) {
                             Text(
-                                "Rozpětí: ${fmt.number(dataLo, effectiveDecimals)} – ${fmt.number(dataHi, effectiveDecimals)}$unitSuffix$netStr",
+                                tr(
+                                    "Rozpětí: ${fmt.number(dataLo, effectiveDecimals)} – ${fmt.number(dataHi, effectiveDecimals)}$unitSuffix$netStr",
+                                    "Range: ${fmt.number(dataLo, effectiveDecimals)} – ${fmt.number(dataHi, effectiveDecimals)}$unitSuffix$netStr",
+                                ),
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = FontWeight.SemiBold,
                                 color = Color.White
                             )
                             Text(
-                                "Počet měření v grafu: ${finite.size}" + (if (isScatter) " (bodový rozptyl XY bez spojnic)" else " · klepnutím nebo tažením odečtete bod"),
+                                tr("Počet měření v grafu: ${finite.size}", "Measurements in the chart: ${finite.size}") + (if (isScatter) tr(" (bodový rozptyl XY bez spojnic)", " (XY scatter without lines)") else tr(" · klepnutím nebo tažením odečtete bod", " · tap or drag to read a point")),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = Color(0xFF94A3B8)
                             )
@@ -1786,11 +1793,11 @@ fun GarminZoneLegend(channel: Channel, modifier: Modifier = Modifier) {
             "> 305 ms" to Color(0xFFEF4444),
         )
         Channel.VERTICAL_OSCILLATION -> listOf(
-            "< 6,4 cm" to Color(0xFFA855F7),
+            tr("< 6,4 cm", "< 6.4 cm") to Color(0xFFA855F7),
             "6,4–8,1" to Color(0xFF38BDF8),
             "8,2–9,7" to Color(0xFF10B981),
             "9,8–11,5" to Color(0xFFF59E0B),
-            "> 11,5 cm" to Color(0xFFEF4444),
+            tr("> 11,5 cm", "> 11.5 cm") to Color(0xFFEF4444),
         )
         Channel.VERTICAL_RATIO -> listOf(
             "< 6,1 %" to Color(0xFFA855F7),
@@ -1800,10 +1807,10 @@ fun GarminZoneLegend(channel: Channel, modifier: Modifier = Modifier) {
             "> 10,1 %" to Color(0xFFEF4444),
         )
         Channel.PERFORMANCE_CONDITION -> listOf(
-            "Pod obvyklou (-5..-1)" to Color(0xFFEF4444),
-            "Výchozí (0)" to Color(0xFF38BDF8),
-            "Dobrý (+1..+3)" to Color(0xFF10B981),
-            "Výborný (+4..+5)" to Color(0xFFA855F7),
+            tr("Pod obvyklou (-5..-1)", "Below usual (-5..-1)") to Color(0xFFEF4444),
+            tr("Výchozí (0)", "Baseline (0)") to Color(0xFF38BDF8),
+            tr("Dobrý (+1..+3)", "Good (+1..+3)") to Color(0xFF10B981),
+            tr("Výborný (+4..+5)", "Excellent (+4..+5)") to Color(0xFFA855F7),
         )
         else -> return
     }
@@ -1892,7 +1899,10 @@ fun WeightCompositionStackedAreaChart(
     val curM = curMc?.value
     val curF = curFc?.value
     fun carriedNote(c: app.pulse4.ui.BodyCompositionDays.Carried?): String =
-        if (c != null && activeIdx != null && c.carriedFor(activeIdx)) " · naposledy ${xLabels.getOrNull(c.measuredIdx) ?: "dříve"}" else ""
+        if (c != null && activeIdx != null && c.carriedFor(activeIdx)) tr(
+            " · naposledy ${xLabels.getOrNull(c.measuredIdx) ?: "dříve"}",
+            " · last ${xLabels.getOrNull(c.measuredIdx) ?: "earlier"}",
+        ) else ""
     val curDate = activeIdx?.let { xLabels.getOrNull(it) }
 
     val prevIdx = activeIdx?.let { cur ->
@@ -1922,7 +1932,7 @@ fun WeightCompositionStackedAreaChart(
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        text = if (curDate != null) "Z ČEHO SE SKLÁDÁ VÁHA ($curDate)" else "Z ČEHO SE SKLÁDÁ VÁHA",
+                        text = if (curDate != null) tr("Z ČEHO SE SKLÁDÁ VÁHA ($curDate)", "WHAT YOUR WEIGHT IS MADE OF ($curDate)") else tr("Z ČEHO SE SKLÁDÁ VÁHA", "WHAT YOUR WEIGHT IS MADE OF"),
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Bold,
                         color = Color(0xFF94A3B8),
@@ -1943,7 +1953,7 @@ fun WeightCompositionStackedAreaChart(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = if (absoluteZeroScale) "Od nuly (0–${fmtVal(maxY)} $unit)" else "Detail změn",
+                        text = if (absoluteZeroScale) tr("Od nuly (0–${fmtVal(maxY)} $unit)", "From zero (0–${fmtVal(maxY)} $unit)") else tr("Detail změn", "Detail of changes"),
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.SemiBold,
                         color = weightColor,
@@ -1964,7 +1974,7 @@ fun WeightCompositionStackedAreaChart(
                 if (curW != null) {
                     val dStr = diffW?.let { " (${formatDeltaMetric(it, unit)})" } ?: ""
                     Text(
-                        "● Váha ${fmtDetail(curW)} $unit$dStr",
+                        tr("● Váha ${fmtDetail(curW)} $unit$dStr", "● Weight ${fmtDetail(curW)} $unit$dStr"),
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.ExtraBold,
                         color = weightColor,
@@ -1975,7 +1985,7 @@ fun WeightCompositionStackedAreaChart(
                 if (curM != null) {
                     val dStr = diffM?.let { " (${formatDeltaMetric(it, unit)})" } ?: ""
                     Text(
-                        "■ Svaly ${fmtDetail(curM)} $unit$dStr${carriedNote(curMc)}",
+                        tr("■ Svaly ${fmtDetail(curM)} $unit$dStr${carriedNote(curMc)}", "■ Muscle ${fmtDetail(curM)} $unit$dStr${carriedNote(curMc)}"),
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Bold,
                         color = muscleColor,
@@ -1986,7 +1996,7 @@ fun WeightCompositionStackedAreaChart(
                 if (curF != null) {
                     val dStr = diffF?.let { " (${formatDeltaMetric(it, unit)})" } ?: ""
                     Text(
-                        "■ Tuk ${fmtDetail(curF)} $unit$dStr${carriedNote(curFc)}",
+                        tr("■ Tuk ${fmtDetail(curF)} $unit$dStr${carriedNote(curFc)}", "■ Fat ${fmtDetail(curF)} $unit$dStr${carriedNote(curFc)}"),
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Bold,
                         color = fatColor,

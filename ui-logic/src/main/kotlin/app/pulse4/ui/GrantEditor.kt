@@ -2,6 +2,7 @@ package app.pulse4.ui
 
 import app.pulse4.domain.runCatchingCancellable
 import app.pulse4.domain.Provider
+import app.pulse4.domain.Tr
 import app.pulse4.sharing.Category
 import app.pulse4.sharing.Field
 import app.pulse4.sharing.PlanRight
@@ -23,14 +24,17 @@ object GrantEditor {
         Field.ACT_EXACT_TIME,
     )
 
-    enum class SourceChoice(val label: String, val providers: Set<Provider>?) {
-        ALL("Všechny zdroje", null),
-        WITHINGS_ONLY("Pouze Withings", setOf(Provider.WITHINGS_API)),
-        GARMIN_ONLY("Pouze Garmin", setOf(Provider.GARMIN_PERSONAL, Provider.GARMIN_EXTENDED, Provider.GARMIN_DIRECT)),
+    enum class SourceChoice(private val labelText: Tr, val providers: Set<Provider>?) {
+        ALL(Tr("Všechny zdroje", "All sources"), null),
+        WITHINGS_ONLY(Tr("Pouze Withings", "Withings only"), setOf(Provider.WITHINGS_API)),
+        GARMIN_ONLY(Tr("Pouze Garmin", "Garmin only"), setOf(Provider.GARMIN_PERSONAL, Provider.GARMIN_EXTENDED, Provider.GARMIN_DIRECT)),
         WITHINGS_AND_GARMIN(
-            "Withings + Garmin",
+            Tr("Withings + Garmin"),
             setOf(Provider.WITHINGS_API, Provider.GARMIN_PERSONAL, Provider.GARMIN_EXTENDED, Provider.GARMIN_DIRECT),
         ),
+        ;
+
+        val label: String get() = labelText()
     }
 
     fun fieldsOf(category: Category): Set<Field> =

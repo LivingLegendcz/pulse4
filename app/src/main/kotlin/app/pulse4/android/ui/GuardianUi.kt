@@ -63,6 +63,7 @@ import app.pulse4.android.di.ConsentItem
 import app.pulse4.android.di.ConsentRole
 import app.pulse4.android.di.ConsentUiState
 import app.pulse4.android.di.ServiceLocator
+import app.pulse4.domain.tr
 import app.pulse4.sharing.AgeProfile
 import app.pulse4.sharing.AgeState
 import app.pulse4.sharing.ConsentStatus
@@ -104,8 +105,8 @@ internal fun resolveGuardianDisplayName(
 ): String {
     contactsById[id]?.displayName?.takeIf { it.isNotBlank() }?.let { return it }
     val hint = fallbackNames[id]?.trim()?.takeIf { it.isNotBlank() }
-    return if (hint != null) "$hint (kontakt dítěte · …${id.takeLast(4)})"
-    else "Neznámý kontakt …${id.takeLast(4)}"
+    return if (hint != null) tr("$hint (kontakt dítěte · …${id.takeLast(4)})", "$hint (child's contact · …${id.takeLast(4)})")
+    else tr("Neznámý kontakt …${id.takeLast(4)}", "Unknown contact …${id.takeLast(4)}")
 }
 
 private fun nameResolver(
@@ -154,9 +155,9 @@ internal fun coGuardianLabel(guardianId: String?, item: ConsentItem, contacts: L
     // same as everywhere else a guardian is named from the child's hint.
     val local = contacts.firstOrNull { it.identity == guardianId }?.displayName?.takeIf { it.isNotBlank() }
     return when {
-        guardianId == null -> "druhý rodič"
+        guardianId == null -> tr("druhý rodič", "the other parent")
         local != null -> local
-        item.request.displayNames[guardianId].isNullOrBlank() -> "druhý rodič …${guardianId.takeLast(4)}"
+        item.request.displayNames[guardianId].isNullOrBlank() -> tr("druhý rodič …${guardianId.takeLast(4)}", "the other parent …${guardianId.takeLast(4)}")
         else -> resolveGuardianDisplayName(guardianId, emptyMap(), item.request.displayNames)
     }
 }
@@ -191,7 +192,7 @@ private fun ReportedRowsPanel(
                 nameResolver(contacts, item.request.displayNames)
             }
             val d = remember(item.requestId, item.request.displayNames, contacts) {
-                ConsentDiff.describe(item.request, itemNameOf, planNameOf = { "tréninkový plán" })
+                ConsentDiff.describe(item.request, itemNameOf, planNameOf = { tr("tréninkový plán", "training plan") })
             }
             Spacer(Modifier.height(8.dp))
             Text("${nameOf(item.request.childId)}: ${d.title}", fontWeight = FontWeight.Bold, color = Color.White)
@@ -250,13 +251,13 @@ internal fun rememberOnboardingState(sl: ServiceLocator): State<OnboardingRead?>
 
 internal fun consentUiLabel(s: ConsentUiState): String? = when (s) {
     ConsentUiState.NOT_REQUIRED -> null
-    ConsentUiState.GRANDFATHERED -> "Dosavadní sdílení"
-    ConsentUiState.NEEDS_APPROVAL -> "Vyžaduje schválení"
-    ConsentUiState.WAITING -> "Čeká na rodiče"
-    ConsentUiState.APPROVED -> "Schváleno rodičem"
-    ConsentUiState.REJECTED -> "Zamítnuto"
-    ConsentUiState.EXPIRED -> "Vypršelo"
-    ConsentUiState.REVOKED -> "Odvoláno"
+    ConsentUiState.GRANDFATHERED -> tr("Dosavadní sdílení", "Sharing so far")
+    ConsentUiState.NEEDS_APPROVAL -> tr("Vyžaduje schválení", "Needs approval")
+    ConsentUiState.WAITING -> tr("Čeká na rodiče", "Waiting for a parent")
+    ConsentUiState.APPROVED -> tr("Schváleno rodičem", "Approved by a parent")
+    ConsentUiState.REJECTED -> tr("Zamítnuto", "Rejected")
+    ConsentUiState.EXPIRED -> tr("Vypršelo", "Expired")
+    ConsentUiState.REVOKED -> tr("Odvoláno", "Revoked")
 }
 
 private fun consentUiColor(s: ConsentUiState): Color = when (s) {
@@ -406,9 +407,18 @@ internal fun ChildGateScreen(sl: ServiceLocator) {
         }
         Spacer(Modifier.height(10.dp))
         Text(
-            "Aplikace je zamčená, protože je určena pro dítě do 18 let. Dokud rodič nebo zákonný zástupce nepotvrdí propojení, " +
-                "nelze připojit zdroje dat, zobrazit metriky ani vytvářet kruhy a sdílení. " +
-                "Spárujte zařízení rodiče, pošlete mu žádost a počkejte na jeho potvrzení.",
+            tr(
+                "Aplikace je zamčená, protože je určena pro dítě do 18 let. Dokud rodič nebo zákonný zástupce nepotvrdí propojení, ",
+                "The app is locked because it is meant for a child under 18. Until a parent or legal guardian confirms the link, ",
+            ) +
+                tr(
+                    "nelze připojit zdroje dat, zobrazit metriky ani vytvářet kruhy a sdílení. ",
+                    "you cannot connect data sources, view metrics or create circles and sharing. ",
+                ) +
+                tr(
+                    "Spárujte zařízení rodiče, pošlete mu žádost a počkejte na jeho potvrzení.",
+                    "Pair the parent's device, send them a request and wait for their confirmation.",
+                ),
             style = MaterialTheme.typography.bodyMedium,
             color = Soft,
         )
@@ -456,15 +466,18 @@ internal fun ParentLinksPanel(sl: ServiceLocator, gated: Boolean, onNotice: ((St
 
     cancelTarget?.let { link ->
         ConfirmDialog(
-            title = "Zrušit žádost?",
-            text = "Žádost pro ${nameOf(link.parentId)} se zruší. Rodiči se pošle upozornění o zrušení.",
-            confirmLabel = "Zrušit žádost",
+            title = tr("Zrušit žádost?", "Cancel the request?"),
+            text = tr(
+                "Žádost pro ${nameOf(link.parentId)} se zruší. Rodiči se pošle upozornění o zrušení.",
+                "The request for ${nameOf(link.parentId)} will be cancelled. The parent gets a notice about the cancellation.",
+            ),
+            confirmLabel = tr("Zrušit žádost", "Cancel request"),
             danger = true,
             onConfirm = {
                 cancelTarget = null
                 scope.launch {
                     val res = withContext(Dispatchers.IO) { sl.shareService.revokeFamilyLink(link.id) }
-                    say(res.fold({ "Žádost byla zrušena." }, { it.message ?: "Žádost se nepodařilo zrušit." }))
+                    say(res.fold({ tr("Žádost byla zrušena.", "The request was cancelled.") }, { it.message ?: tr("Žádost se nepodařilo zrušit.", "The request could not be cancelled.") }))
                 }
             },
             onDismiss = { cancelTarget = null },
@@ -508,7 +521,7 @@ internal fun ParentLinksPanel(sl: ServiceLocator, gated: Boolean, onNotice: ((St
                         OutlinedButton(onClick = {
                             scope.launch {
                                 val ok = withContext(Dispatchers.IO) { sl.shareService.resendFamilyLinkRequest(link.id) }
-                                say(if (ok) "Žádost byla odeslána znovu." else "Žádost se nepodařilo odeslat.")
+                                say(if (ok) tr("Žádost byla odeslána znovu.", "The request was sent again.") else tr("Žádost se nepodařilo odeslat.", "The request could not be sent."))
                             }
                         }) { Text(stringResource(R.string.ui_odeslat_znovu)) }
                         TextButton(onClick = { cancelTarget = link }) { Text(stringResource(R.string.ui_zrusit_zadost), color = Rose) }
@@ -523,7 +536,7 @@ internal fun ParentLinksPanel(sl: ServiceLocator, gated: Boolean, onNotice: ((St
                                 val res = withContext(Dispatchers.IO) {
                                     contacts.firstOrNull { it.identity == link.parentId }?.let { sl.shareService.requestGuardianAdd(it) }
                                 }
-                                say(res?.fold({ "Žádost byla odeslána znovu." }, { it.message ?: "Žádost se nepodařilo odeslat." }) ?: "Kontakt nenalezen.")
+                                say(res?.fold({ tr("Žádost byla odeslána znovu.", "The request was sent again.") }, { it.message ?: tr("Žádost se nepodařilo odeslat.", "The request could not be sent.") }) ?: tr("Kontakt nenalezen.", "Contact not found."))
                             }
                         }) { Text(stringResource(R.string.consent_ask_guardian_again)) }
                         TextButton(onClick = { cancelTarget = link }) { Text(stringResource(R.string.ui_zrusit_zadost), color = Rose) }
@@ -534,7 +547,7 @@ internal fun ParentLinksPanel(sl: ServiceLocator, gated: Boolean, onNotice: ((St
                             onClick = {
                                 scope.launch {
                                     val res = withContext(Dispatchers.IO) { sl.shareService.respondFamilyLink(link.id, accept = true) }
-                                    say(if (res != null) "Rodič byl potvrzen." else "Žádost se nepodařilo potvrdit.")
+                                    say(if (res != null) tr("Rodič byl potvrzen.", "The parent was confirmed.") else tr("Žádost se nepodařilo potvrdit.", "The request could not be confirmed."))
                                 }
                             },
                             colors = ButtonDefaults.buttonColors(containerColor = Green),
@@ -542,7 +555,7 @@ internal fun ParentLinksPanel(sl: ServiceLocator, gated: Boolean, onNotice: ((St
                         OutlinedButton(onClick = {
                             scope.launch {
                                 val res = withContext(Dispatchers.IO) { sl.shareService.respondFamilyLink(link.id, accept = false) }
-                                say(if (res != null) "Žádost byla odmítnuta." else "Žádost se nepodařilo odmítnout.")
+                                say(if (res != null) tr("Žádost byla odmítnuta.", "The request was declined.") else tr("Žádost se nepodařilo odmítnout.", "The request could not be declined."))
                             }
                         }) { Text(stringResource(R.string.ui_odmitnout), color = Rose) }
                     }
@@ -564,7 +577,7 @@ internal fun ParentLinksPanel(sl: ServiceLocator, gated: Boolean, onNotice: ((St
         val candidates = contacts.filter { it.identity !in takenIds && it.identity != me }
         Spacer(Modifier.height(14.dp))
         Text(
-            if (verified.isEmpty()) "Přidat rodiče" else "Přidat dalšího rodiče",
+            if (verified.isEmpty()) tr("Přidat rodiče", "Add parent") else tr("Přidat dalšího rodiče", "Add another parent"),
             style = MaterialTheme.typography.labelLarge,
             fontWeight = FontWeight.Bold,
             color = Color.White,
@@ -603,8 +616,11 @@ internal fun ParentLinksPanel(sl: ServiceLocator, gated: Boolean, onNotice: ((St
                         selectedContact = null
                         say(
                             res.fold(
-                                { "Žádost odeslána (${contact.displayName}). Čeká na potvrzení rodiče." },
-                                { it.message ?: "Žádost se nepodařilo odeslat." },
+                                { tr(
+                                    "Žádost odeslána (${contact.displayName}). Čeká na potvrzení rodiče.",
+                                    "Request sent (${contact.displayName}). Waiting for the parent to confirm.",
+                                ) },
+                                { it.message ?: tr("Žádost se nepodařilo odeslat.", "The request could not be sent.") },
                             ),
                         )
                     }
@@ -693,14 +709,14 @@ internal fun ChildRequestsSection(sl: ServiceLocator, groupId: String? = null, o
                     TextButton(onClick = {
                         scope.launch {
                             val ok = withContext(Dispatchers.IO) { sl.shareService.withdrawConsentRequest(item.requestId) }
-                            onNotice(if (ok) "Žádost byla stažena." else "Žádost už nelze stáhnout.")
+                            onNotice(if (ok) tr("Žádost byla stažena.", "The request was withdrawn.") else tr("Žádost už nelze stáhnout.", "The request can no longer be withdrawn."))
                         }
                     }) { Text(stringResource(R.string.ui_stahnout_zadost), color = Rose) }
                 } else if (item.subject == ConsentSubject.SHARE_GRANT && item.proposedGrant != null) {
                     TextButton(onClick = {
                         scope.launch {
                             val res = withContext(Dispatchers.IO) { sl.shareService.requestGuardianConsent(item.proposedGrant) }
-                            onNotice(res.fold({ "Žádost byla odeslána znovu." }, { it.message ?: "Žádost se nepodařilo odeslat." }))
+                            onNotice(res.fold({ tr("Žádost byla odeslána znovu.", "The request was sent again.") }, { it.message ?: tr("Žádost se nepodařilo odeslat.", "The request could not be sent.") }))
                         }
                     }) { Text(stringResource(R.string.ui_pozadat_znovu), color = Sky) }
                 }
@@ -852,7 +868,7 @@ internal fun GuardianInboxSection(sl: ServiceLocator, onNotice: (String) -> Unit
                 approvedBaseline = ownApprovedTerms(allItems, item, selfId),
                 ownKeyDigest = ownContactKeyDigest(contacts, item),
                 nameOf = itemNameOf,
-                planNameOf = { "tréninkový plán" },
+                planNameOf = { tr("tréninkový plán", "training plan") },
                 ownCircleAdmins = ownApprovedCircleAdmins(allItems, item, selfId),
             )
         }
@@ -878,11 +894,14 @@ internal fun GuardianInboxSection(sl: ServiceLocator, onNotice: (String) -> Unit
                 Text(stringResource(R.string.ui_zadne_zmeny_oproti_schvalenemu_sdileni), style = MaterialTheme.typography.bodySmall, color = Muted)
             }
             TextButton(onClick = { details = !details }) {
-                Text(if (details) "Skrýt podrobnosti" else "Podrobnosti", color = Muted, fontSize = 12.sp)
+                Text(if (details) tr("Skrýt podrobnosti", "Hide details") else tr("Podrobnosti", "Details"), color = Muted, fontSize = 12.sp)
             }
             if (details) {
                 Text(
-                    "Žádost platí do ${formatDateTime(item.expiresAtMs)}. Podepíšete ji svým klíčem a dítě její platnost samo ověří. " +
+                    tr(
+                        "Žádost platí do ${formatDateTime(item.expiresAtMs)}. Podepíšete ji svým klíčem a dítě její platnost samo ověří. ",
+                        "The request is valid until ${formatDateTime(item.expiresAtMs)}. You sign it with your key and the child checks its validity by itself. ",
+                    ) +
                         Labels.DELIVERED_DATA_NOTE,
                     style = MaterialTheme.typography.labelSmall,
                     color = Muted,
@@ -894,7 +913,7 @@ internal fun GuardianInboxSection(sl: ServiceLocator, onNotice: (String) -> Unit
                     onClick = {
                         scope.launch {
                             val res = withContext(Dispatchers.IO) { sl.shareService.decideConsent(item.requestId, approve = true) }
-                            onNotice(res.fold({ "Žádost byla schválena." }, { it.message ?: "Schválení se nepodařilo." }))
+                            onNotice(res.fold({ tr("Žádost byla schválena.", "The request was approved.") }, { it.message ?: tr("Schválení se nepodařilo.", "Approval failed.") }))
                         }
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = Green),
@@ -908,7 +927,7 @@ internal fun GuardianInboxSection(sl: ServiceLocator, onNotice: (String) -> Unit
                     onClick = {
                         scope.launch {
                             val res = withContext(Dispatchers.IO) { sl.shareService.decideConsent(item.requestId, approve = false) }
-                            onNotice(res.fold({ "Žádost byla zamítnuta." }, { it.message ?: "Zamítnutí se nepodařilo." }))
+                            onNotice(res.fold({ tr("Žádost byla zamítnuta.", "The request was rejected.") }, { it.message ?: tr("Zamítnutí se nepodařilo.", "Rejection failed.") }))
                         }
                     },
                     border = BorderStroke(1.dp, Rose.copy(alpha = 0.5f)),
@@ -939,7 +958,7 @@ internal fun GuardianInboxSection(sl: ServiceLocator, onNotice: (String) -> Unit
                     nameResolver(contacts, item.request.displayNames)
                 }
                 val d = remember(item.requestId, item.request.displayNames, contacts) {
-                    ConsentDiff.describe(item.request, itemNameOf, planNameOf = { "tréninkový plán" })
+                    ConsentDiff.describe(item.request, itemNameOf, planNameOf = { tr("tréninkový plán", "training plan") })
                 }
                 val decider = remember(item.requestId, item.decision, contacts) {
                     coGuardianDeciderLabel(item, contacts)
@@ -955,13 +974,13 @@ internal fun GuardianInboxSection(sl: ServiceLocator, onNotice: (String) -> Unit
                         )
                         val whenText = (item.decidedAtMs ?: item.decision?.decidedAtMs)?.let { " · ${formatDateTime(it)}" }.orEmpty()
                         Text(
-                            "Už rozhodl(a) $decider$whenText",
+                            tr("Už rozhodl(a) $decider$whenText", "Already decided by $decider$whenText"),
                             style = MaterialTheme.typography.labelSmall,
                             color = Soft,
                         )
                     }
                     StatusChip(
-                        text = if (approved) "Schváleno" else "Zamítnuto",
+                        text = if (approved) tr("Schváleno", "Approved") else tr("Zamítnuto", "Rejected"),
                         color = if (approved) Green else Rose,
                     )
                 }
@@ -1009,9 +1028,12 @@ internal fun MyChildrenSection(sl: ServiceLocator, onNotice: (String) -> Unit = 
         val itemNameOf = nameResolver(contacts, item.request.displayNames)
         val d = ConsentDiff.describe(item.request.copy(baseline = null), itemNameOf)
         ConfirmDialog(
-            title = "Odvolat souhlas?",
-            text = "${d.title}: dítě přestane sdílet podle tohoto souhlasu a bude muset požádat znovu. ${Labels.DELIVERED_DATA_NOTE}",
-            confirmLabel = "Odvolat",
+            title = tr("Odvolat souhlas?", "Withdraw consent?"),
+            text = tr(
+                "${d.title}: dítě přestane sdílet podle tohoto souhlasu a bude muset požádat znovu. ${Labels.DELIVERED_DATA_NOTE}",
+                "${d.title}: the child stops sharing under this consent and will have to ask again. ${Labels.DELIVERED_DATA_NOTE}",
+            ),
+            confirmLabel = tr("Odvolat", "Withdraw"),
             danger = true,
             onConfirm = {
                 revokeTarget = null
@@ -1019,7 +1041,7 @@ internal fun MyChildrenSection(sl: ServiceLocator, onNotice: (String) -> Unit = 
                     val res = withContext(Dispatchers.IO) {
                         sl.shareService.revokeConsent(item.request.childId, item.permissionId)
                     }
-                    onNotice(res.fold({ "Souhlas byl odvolán." }, { it.message ?: "Odvolání se nepodařilo." }))
+                    onNotice(res.fold({ tr("Souhlas byl odvolán.", "The consent was revoked.") }, { it.message ?: tr("Odvolání se nepodařilo.", "Revoking failed.") }))
                 }
             },
             onDismiss = { revokeTarget = null },
@@ -1027,15 +1049,18 @@ internal fun MyChildrenSection(sl: ServiceLocator, onNotice: (String) -> Unit = 
     }
     releaseTarget?.let { link ->
         ConfirmDialog(
-            title = "Uvolnit ${nameOf(link.childId)} na dospělého?",
-            text = "Dítě bude mít plnou kontrolu nad svým sdílením a váš dohled skončí. Tento krok nelze vrátit zpět.",
-            confirmLabel = "Uvolnit",
+            title = tr("Uvolnit ${nameOf(link.childId)} na dospělého?", "Release ${nameOf(link.childId)} as an adult?"),
+            text = tr(
+                "Dítě bude mít plnou kontrolu nad svým sdílením a váš dohled skončí. Tento krok nelze vrátit zpět.",
+                "The child will have full control of their sharing and your supervision ends. This step cannot be undone.",
+            ),
+            confirmLabel = tr("Uvolnit", "Release"),
             danger = true,
             onConfirm = {
                 releaseTarget = null
                 scope.launch {
                     val res = withContext(Dispatchers.IO) { sl.shareService.releaseAge(link.childId) }
-                    onNotice(res.fold({ "Uvolnění bylo odesláno dítěti." }, { it.message ?: "Uvolnění se nepodařilo." }))
+                    onNotice(res.fold({ tr("Uvolnění bylo odesláno dítěti.", "The release was sent to the child.") }, { it.message ?: tr("Uvolnění se nepodařilo.", "The release failed.") }))
                 }
             },
             onDismiss = { releaseTarget = null },
@@ -1043,16 +1068,22 @@ internal fun MyChildrenSection(sl: ServiceLocator, onNotice: (String) -> Unit = 
     }
     removeTarget?.let { link ->
         ConfirmDialog(
-            title = "Zrušit vaši vazbu s ${nameOf(link.childId)}?",
-            text = "Odebere se jen vaše vazba. Druhý rodič zůstává a schválená sdílení zůstanou platná, dokud je neodvolá. " +
-                "Pokud jste poslední rodič, dítěti se aplikace zamkne. Jiného rodiče odebrat nelze.",
-            confirmLabel = "Zrušit vazbu",
+            title = tr("Zrušit vaši vazbu s ${nameOf(link.childId)}?", "Cancel your link with ${nameOf(link.childId)}?"),
+            text = tr(
+                "Odebere se jen vaše vazba. Druhý rodič zůstává a schválená sdílení zůstanou platná, dokud je neodvolá. ",
+                "Only your link is removed. The other parent stays and approved sharing stays valid until they withdraw it. ",
+            ) +
+                tr(
+                    "Pokud jste poslední rodič, dítěti se aplikace zamkne. Jiného rodiče odebrat nelze.",
+                    "If you are the last parent, the child's app will be locked. You cannot remove another parent.",
+                ),
+            confirmLabel = tr("Zrušit vazbu", "Cancel link"),
             danger = true,
             onConfirm = {
                 removeTarget = null
                 scope.launch {
                     val res = withContext(Dispatchers.IO) { sl.shareService.revokeFamilyLink(link.id) }
-                    onNotice(res.fold({ "Vaše vazba byla zrušena." }, { it.message ?: "Vazbu se nepodařilo zrušit." }))
+                    onNotice(res.fold({ tr("Vaše vazba byla zrušena.", "Your link was removed.") }, { it.message ?: tr("Vazbu se nepodařilo zrušit.", "The link could not be removed.") }))
                 }
             },
             onDismiss = { removeTarget = null },
@@ -1081,7 +1112,7 @@ internal fun MyChildrenSection(sl: ServiceLocator, onNotice: (String) -> Unit = 
                 val itemNameOf = remember(item.requestId, item.request.displayNames, contacts) {
                     nameResolver(contacts, item.request.displayNames)
                 }
-                val d = ConsentDiff.describe(item.request.copy(baseline = null), itemNameOf, planNameOf = { "tréninkový plán" })
+                val d = ConsentDiff.describe(item.request.copy(baseline = null), itemNameOf, planNameOf = { tr("tréninkový plán", "training plan") })
                 val addsGuardian = item.subject == ConsentSubject.GUARDIAN_ADD
                 Spacer(Modifier.height(6.dp))
                 Row(verticalAlignment = Alignment.Top) {
@@ -1090,7 +1121,10 @@ internal fun MyChildrenSection(sl: ServiceLocator, onNotice: (String) -> Unit = 
                         when (approval.proof) {
                             DecisionProof.OWN -> Unit
                             DecisionProof.VERIFIED -> Text(
-                                "Schválil(a): ${coGuardianLabel(approval.approverId, item, contacts)}",
+                                tr(
+                                    "Schválil(a): ${coGuardianLabel(approval.approverId, item, contacts)}",
+                                    "Approved by: ${coGuardianLabel(approval.approverId, item, contacts)}",
+                                ),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = Sky,
                             )
@@ -1123,7 +1157,7 @@ internal fun MyChildrenSection(sl: ServiceLocator, onNotice: (String) -> Unit = 
                         !addsGuardian -> TextButton(onClick = { revokeTarget = item }) { Text(stringResource(R.string.ui_odvolat), color = Rose) }
                         // Nobody is shown as a parent on the word of the child's phone alone.
                         approval.proof == DecisionProof.UNVERIFIED -> StatusChip(stringResource(R.string.consent_guardian_unverified_chip), Amber)
-                        else -> StatusChip("Rodič", Teal)
+                        else -> StatusChip(tr("Rodič", "Parent"), Teal)
                     }
                 }
             }
@@ -1170,9 +1204,12 @@ internal fun FamilySettingsSection(sl: ServiceLocator) {
             Spacer(Modifier.height(4.dp))
             Text(
                 when (ageState) {
-                    AgeState.ADULT -> "Dospělý (18+). Sdílení nepotřebuje schválení rodiče."
-                    AgeState.MINOR -> "Dítě do 18 let. Každé sdílení a každý kruh schvaluje rodič. Na dospělého vás může uvolnit jen rodič."
-                    AgeState.UNKNOWN -> "Zatím nezvoleno."
+                    AgeState.ADULT -> tr("Dospělý (18+). Sdílení nepotřebuje schválení rodiče.", "Adult (18+). Sharing does not need a parent's approval.")
+                    AgeState.MINOR -> tr(
+                        "Dítě do 18 let. Každé sdílení a každý kruh schvaluje rodič. Na dospělého vás může uvolnit jen rodič.",
+                        "Child under 18. A parent approves every sharing and every circle. Only a parent can release you to adult.",
+                    )
+                    AgeState.UNKNOWN -> tr("Zatím nezvoleno.", "Not chosen yet.")
                 },
                 style = MaterialTheme.typography.bodySmall,
                 color = Soft,
@@ -1200,8 +1237,11 @@ internal fun FamilySettingsSection(sl: ServiceLocator) {
             PanelCard {
                 Text(stringResource(R.string.ui_chcete_byt_rodicem_ditete), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.ExtraBold, color = Color.White)
                 Text(
-                    "Dítě si vás přidá samo (Nastavení → Rodina a souhlasy → Moji rodiče) a vy žádost potvrdíte v Kruhy → Sdílení a oprávnění → Žádosti. " +
-                        "Případně dítě přidejte v Kruhy → Přidat dítě.",
+                    tr(
+                        "Dítě si vás přidá samo (Nastavení → Rodina a souhlasy → Moji rodiče) a vy žádost potvrdíte v Kruhy → Sdílení a oprávnění → Žádosti. ",
+                        "The child adds you themselves (Settings → Family and consents → My parents) and you confirm the request in Circles → Sharing and permissions → Requests. ",
+                    ) +
+                        tr("Případně dítě přidejte v Kruhy → Přidat dítě.", "Or add the child in Circles → Add child."),
                     style = MaterialTheme.typography.bodySmall,
                     color = Soft,
                 )

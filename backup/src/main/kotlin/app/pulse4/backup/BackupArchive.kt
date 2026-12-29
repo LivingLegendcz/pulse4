@@ -1,5 +1,6 @@
 package app.pulse4.backup
 
+import app.pulse4.domain.tr
 import java.io.BufferedInputStream
 import java.io.BufferedOutputStream
 import java.io.ByteArrayInputStream
@@ -71,9 +72,9 @@ object BackupArchive {
         random: SecureRandom = SecureRandom(),
     ): ArchiveKey {
         require(passphrase.size >= BackupCodec.MIN_PASSPHRASE_CHARS) {
-            "Heslo zálohy musí mít aspoň ${BackupCodec.MIN_PASSPHRASE_CHARS} znaků"
+            tr("Heslo zálohy musí mít aspoň ${BackupCodec.MIN_PASSPHRASE_CHARS} znaků", "The backup password must have at least ${BackupCodec.MIN_PASSPHRASE_CHARS} characters")
         }
-        require(iterations in BackupCodec.MIN_ITERATIONS..BackupCodec.MAX_ITERATIONS) { "Neplatný počet iterací" }
+        require(iterations in BackupCodec.MIN_ITERATIONS..BackupCodec.MAX_ITERATIONS) { tr("Neplatný počet iterací", "Invalid number of iterations") }
         val salt = ByteArray(BackupCodec.SALT).also(random::nextBytes)
         return ArchiveKey(BackupCodec.deriveKey(passphrase, salt, iterations), salt, iterations)
     }
@@ -127,7 +128,7 @@ object BackupArchive {
             count
         }
         val readBack = FileInputStream(file).use { read(BufferedInputStream(it, CHUNK_BYTES), key) { _, _ -> } }
-        archiveCheck(readBack.entries == written) { "Zapsaná záloha neprošla kontrolou (počet položek)" }
+        archiveCheck(readBack.entries == written) { tr("Zapsaná záloha neprošla kontrolou (počet položek)", "The written backup did not pass the check (number of items)") }
         return WrittenArchive(written, ArchiveFingerprint(file.length(), digest.digest()))
     }
 
@@ -156,7 +157,7 @@ object BackupArchive {
     /** Přečte archiv verze 2 klíčem, kterým byl právě zapsán (bez dalšího odvozování z hesla). */
     fun read(input: InputStream, key: ArchiveKey, onEntry: (name: String, data: InputStream) -> Unit): ArchiveSummary =
         ArchiveReader.open(input, null, { salt, iterations ->
-            archiveCheck(salt.contentEquals(key.salt) && iterations == key.iterations) { "Archiv nepatří k tomuto klíči" }
+            archiveCheck(salt.contentEquals(key.salt) && iterations == key.iterations) { tr("Archiv nepatří k tomuto klíči", "The archive does not belong to this key") }
             key.key
         }, onEntry)
 }
@@ -172,19 +173,19 @@ internal object ArchiveReader {
         val data = DataInputStream(input)
         val prefix = ByteArray(BackupCodec.PREFIX)
         data.readFully(prefix)
-        archiveCheck(prefix.copyOf(BackupCodec.MAGIC.size).contentEquals(BackupCodec.MAGIC)) { "Nejde o zálohu Pulse4" }
+        archiveCheck(prefix.copyOf(BackupCodec.MAGIC.size).contentEquals(BackupCodec.MAGIC)) { tr("Nejde o zálohu Pulse4", "This is not a Pulse4 backup") }
         when (val version = prefix[BackupCodec.MAGIC.size].toInt()) {
             BackupArchive.VERSION -> readV2(prefix, data, keyFor, onEntry)
             BackupCodec.VERSION -> readV1(prefix, data, legacyPassphrase, onEntry)
             else -> unsupportedVersion(version)
         }
     } catch (e: EOFException) {
-        throw BackupException("Archiv je zkrácený", e)
+        throw BackupException(tr("Archiv je zkrácený", "The archive is cut short"), e)
     } catch (e: ZipException) {
-        throw BackupException("Archiv je poškozený", e)
+        throw BackupException(tr("Archiv je poškozený", "The archive is damaged"), e)
     }
 
-    private fun unsupportedVersion(version: Int): Nothing = throw BackupException("Nepodporovaná verze zálohy: $version")
+    private fun unsupportedVersion(version: Int): Nothing = throw BackupException(tr("Nepodporovaná verze zálohy: $version", "Unsupported backup version: $version"))
 
     private fun readV1(
         prefix: ByteArray,
@@ -228,15 +229,15 @@ internal object ArchiveReader {
         while (marker == ArchiveFormat.ENTRY_MARKER) {
             val name = data.readUTF()
             BackupCodec.checkEntryName(name)
-            archiveCheck(seen.add(name)) { "Duplicitní položka: $name" }
-            archiveCheck(seen.size <= BackupCodec.MAX_ENTRIES) { "Neplatný počet položek" }
+            archiveCheck(seen.add(name)) { tr("Duplicitní položka: $name", "Duplicate item: $name") }
+            archiveCheck(seen.size <= BackupCodec.MAX_ENTRIES) { tr("Neplatný počet položek", "Invalid number of items") }
             val entry = EntryInputStream(data)
             onEntry(name, entry)
             entry.finish(name)
             marker = data.readUnsignedByte()
         }
-        archiveCheck(marker == ArchiveFormat.END_MARKER && data.readInt() == seen.size) { "Archiv je poškozený (neplatný konec)" }
-        archiveCheck(data.read() < 0) { "Nadbytečná data za koncem archivu" }
+        archiveCheck(marker == ArchiveFormat.END_MARKER && data.readInt() == seen.size) { tr("Archiv je poškozený (neplatný konec)", "The archive is damaged (invalid end)") }
+        archiveCheck(data.read() < 0) { tr("Nadbytečná data za koncem archivu", "Extra data after the end of the archive") }
         return seen.size
     }
 }
@@ -252,8 +253,8 @@ class ArchiveWriter internal constructor(private val out: DataOutputStream) {
     /** Položka psaná proudově; [write] může zapsat libovolné množství dat bez znalosti délky předem. */
     fun entry(name: String, write: (OutputStream) -> Unit) {
         BackupCodec.checkEntryName(name)
-        archiveCheck(names.add(name)) { "Duplicitní položka: $name" }
-        archiveCheck(names.size <= BackupCodec.MAX_ENTRIES) { "Archiv má příliš mnoho položek" }
+        archiveCheck(names.add(name)) { tr("Duplicitní položka: $name", "Duplicate item: $name") }
+        archiveCheck(names.size <= BackupCodec.MAX_ENTRIES) { tr("Archiv má příliš mnoho položek", "The archive has too many items") }
         out.writeByte(ArchiveFormat.ENTRY_MARKER)
         out.writeUTF(name)
         val blocks = EntryOutputStream(out)
@@ -357,7 +358,7 @@ private class EntryInputStream(private val src: DataInputStream) : InputStream()
 
     private fun nextBlock() {
         val size = src.readInt()
-        archiveCheck(size in 0..ArchiveFormat.MAX_ENTRY_BLOCK_BYTES) { "Archiv je poškozený (neplatná velikost bloku)" }
+        archiveCheck(size in 0..ArchiveFormat.MAX_ENTRY_BLOCK_BYTES) { tr("Archiv je poškozený (neplatná velikost bloku)", "The archive is damaged (invalid block size)") }
         leftInBlock = size
         ended = size == 0
     }
@@ -369,6 +370,6 @@ private class EntryInputStream(private val src: DataInputStream) : InputStream()
         while (n >= 0) n = read(skip, 0, skip.size)
         val expected = ByteArray(ArchiveFormat.SHA_256_BYTES)
         src.readFully(expected)
-        archiveCheck(MessageDigest.isEqual(expected, digest.digest())) { "Kontrolní součet nesedí: $name" }
+        archiveCheck(MessageDigest.isEqual(expected, digest.digest())) { tr("Kontrolní součet nesedí: $name", "The checksum does not match: $name") }
     }
 }

@@ -1,5 +1,6 @@
 package app.pulse4.garmin.ble
 
+import app.pulse4.domain.tr
 import java.io.ByteArrayOutputStream
 
 /** Evidence už stažených souborů (v aplikaci v DB, v testech v paměti). */
@@ -175,15 +176,21 @@ private class FileReceiver(private val session: GfdiSession) {
         session.send(request.toMessage())
         val resp = DownloadResponse.parse(session.expectResponse(GfdiId.DOWNLOAD_REQUEST))
         if (!resp.ok) {
-            val why = "stav ${resp.status}/${resp.downloadStatus}"
-            throw if (resume != null) ResumeRefused(why) else GarminProtocolException("Hodinky odmítly stažení souboru ${a.fileIndex} ($why)")
+            val why = tr("stav ${resp.status}/${resp.downloadStatus}", "status ${resp.status}/${resp.downloadStatus}")
+            throw if (resume != null) ResumeRefused(why) else GarminProtocolException(tr(
+                "Hodinky odmítly stažení souboru ${a.fileIndex} ($why)",
+                "The watch refused the download of file ${a.fileIndex} ($why)",
+            ))
         }
         val total = if (resume == null) resp.fileSize else resumedTotal(resume, resp.fileSize)
         if (total == null) {
             session.send(FileTransferData.ack(resume?.bytes?.size?.toLong() ?: 0L, FileTransferData.TRANSFER_ABORT))
-            throw ResumeRefused("velikost ${resp.fileSize} B")
+            throw ResumeRefused(tr("velikost ${resp.fileSize} B", "size ${resp.fileSize} B"))
         }
-        if (total > a.maxBytes) throw GarminProtocolException("Soubor ${a.fileIndex} je větší než limit ($total B)")
+        if (total > a.maxBytes) throw GarminProtocolException(tr(
+            "Soubor ${a.fileIndex} je větší než limit ($total B)",
+            "File ${a.fileIndex} is larger than the limit ($total B)",
+        ))
         return Received(total, resume)
     }
 
@@ -223,8 +230,11 @@ private class FileReceiver(private val session: GfdiSession) {
             return
         }
         session.send(FileTransferData.ack(expectedOffset, FileTransferData.TRANSFER_ABORT))
-        if (resumedWithoutProgress) throw ResumeRefused("data od posunu $expectedOffset nesouhlasí")
-        throw GarminProtocolException("Přenos souboru ${a.fileIndex} selhal na posunu $expectedOffset")
+        if (resumedWithoutProgress) throw ResumeRefused(tr("data od posunu $expectedOffset nesouhlasí", "data from offset $expectedOffset does not match"))
+        throw GarminProtocolException(tr(
+            "Přenos souboru ${a.fileIndex} selhal na posunu $expectedOffset",
+            "The transfer of file ${a.fileIndex} failed at offset $expectedOffset",
+        ))
     }
 }
 
@@ -325,7 +335,7 @@ class FileSync(
                     session.expectResponse(GfdiId.SET_FILE_FLAG)
                 }
             } catch (ex: GarminProtocolException) {
-                failed += e to (ex.message ?: "chyba protokolu")
+                failed += e to (ex.message ?: tr("chyba protokolu", "protocol error"))
             }
         }
         session.send(if (failed.isEmpty()) SystemEvent.SYNC_COMPLETE.toMessage() else SystemEvent.SYNC_FAIL.toMessage())

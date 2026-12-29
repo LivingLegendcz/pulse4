@@ -24,8 +24,14 @@ class Pulse4App : Application() {
     val services: ServiceLocator by lazy { ServiceLocator(this) }
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
+    override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
+        super.onConfigurationChanged(newConfig)
+        applyAppLanguage()
+    }
+
     override fun onCreate() {
         super.onCreate()
+        applyAppLanguage()
         // I-09: pád se zapíše do telefonu (třídy výjimek a místa v kódu, bez textu); uvede ho zpráva o stavu.
         app.pulse4.android.diagnostics.CrashRecorder.install({ java.io.File(noBackupFilesDir, "diagnostics") }, BuildConfig.VERSION_CODE)
         app.pulse4.android.work.AppProcess.markStarted()
@@ -235,4 +241,9 @@ class Pulse4App : Application() {
         const val FOREGROUND_RENEW_DEBOUNCE_MS = 5L * 60_000L
         const val UI_HOST_LINGER_MS = 3_000L
     }
+}
+
+/** Texty z kódu ([app.pulse4.domain.tr]) jdou stejným jazykem, jaký Android vybral pro `R.string`. */
+internal fun android.content.Context.applyAppLanguage() {
+    app.pulse4.domain.AppLanguage.english = getString(R.string.app_language) == "en"
 }

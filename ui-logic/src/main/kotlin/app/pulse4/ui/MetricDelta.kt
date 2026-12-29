@@ -1,6 +1,7 @@
 package app.pulse4.ui
 
 import app.pulse4.domain.MetricType
+import app.pulse4.domain.tr
 import kotlin.math.abs
 import kotlin.math.floor
 import kotlin.math.roundToLong
@@ -35,11 +36,14 @@ object MetricDelta {
 
     /** [unit] = jednotka metriky v UI; u hmotností se použije jednotka formátovače (kg / lb). */
     fun vsMedian(type: MetricType, diff: Double, unit: String, fmt: Fmt): String {
-        if (type == MetricType.SLEEP_DURATION) return "${signed(diff / SECONDS_PER_MINUTE, 0, fmt, truncate = true)} min vs medián"
+        if (type == MetricType.SLEEP_DURATION) return tr(
+            "${signed(diff / SECONDS_PER_MINUTE, 0, fmt, truncate = true)} min vs medián",
+            "${signed(diff / SECONDS_PER_MINUTE, 0, fmt, truncate = true)} min vs median",
+        )
         val shown = if (type in WEIGHT_TYPES) fmt.convertWeight(diff) else diff * fmt.lengthScale(type)
         val shownUnit = if (type in WEIGHT_TYPES) fmt.weightUnit() else unit
         val suffix = if (shownUnit.isNotBlank()) " $shownUnit" else ""
-        return "${signed(shown, decimals(type), fmt)}$suffix vs medián"
+        return tr("${signed(shown, decimals(type), fmt)}$suffix vs medián", "${signed(shown, decimals(type), fmt)}$suffix vs median")
     }
 
     /**
@@ -83,8 +87,11 @@ object MetricDelta {
         return when {
             ref == null -> vsMedian(type, diff, unit, fmt)
             type == MetricType.BODY_FAT && !mode.asShare ->
-                "${signed(fmt.convertWeight(ref * (diff / PERCENT)), 1, fmt)} ${fmt.weightUnit()} vs medián"
-            type in MASS_SHARE_TYPES && mode.asShare -> "${signed(diff / ref * PERCENT, 1, fmt)} % vs medián"
+                tr(
+                    "${signed(fmt.convertWeight(ref * (diff / PERCENT)), 1, fmt)} ${fmt.weightUnit()} vs medián",
+                    "${signed(fmt.convertWeight(ref * (diff / PERCENT)), 1, fmt)} ${fmt.weightUnit()} vs median",
+                )
+            type in MASS_SHARE_TYPES && mode.asShare -> tr("${signed(diff / ref * PERCENT, 1, fmt)} % vs medián", "${signed(diff / ref * PERCENT, 1, fmt)} % vs median")
             else -> vsMedian(type, diff, unit, fmt)
         }
     }

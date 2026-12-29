@@ -59,11 +59,11 @@ class SensitiveClipboardWiringTest {
     fun secretsAreCopiedOnlyThroughTheHelperAndTheUserIsTold() {
         val groups = source("ui/GroupsScreen.kt")
         assertTrue(
-            """sensitiveCopyMessage(ctx, R.string.ui2_pairing_code_copied, copySensitiveToClipboard(ctx, "Pulse4 párovací kód", text))""" in groups,
+            """sensitiveCopyMessage(ctx, R.string.ui2_pairing_code_copied, copySensitiveToClipboard(ctx, tr("Pulse4 párovací kód", "Pulse4 pairing code"), text))""" in groups,
             "the pairing code goes through the sensitive helper and the message says it will disappear",
         )
         val withings = source("ui/WithingsWebLoginDialog.kt")
-        assertTrue("""copySensitiveToClipboard(ctx, "Diagnostika Withings", text)""" in withings)
+        assertTrue("""copySensitiveToClipboard(ctx, tr("Diagnostika Withings", "Withings diagnostics"), text)""" in withings)
         assertTrue("if (copied) {\n                    Text(sensitiveClipLifetimeNote(ctx)" in withings)
         // The raw system clipboard is used by two helpers only: the sensitive one, and the one for text that is not a
         // secret and therefore gets no deadline (app version, own address, address of a public node).

@@ -4,6 +4,7 @@ import app.pulse4.analytics.Readiness
 import app.pulse4.android.data.toDomain
 import app.pulse4.android.di.ServiceLocator
 import app.pulse4.domain.MetricType
+import app.pulse4.domain.tr
 import app.pulse4.ui.Fmt
 import app.pulse4.ui.ReadinessWindow
 import java.time.LocalDate
@@ -51,11 +52,14 @@ internal object ReadinessPillar {
 
     /** Stupeň popisuje připravenost vůči vlastnímu běžnému stavu („Odpočinek“ by byla rada, ne popis). */
     private fun ratingLabel(result: Readiness.Result): String? = when (result.verdict) {
-        Readiness.Verdict.ABOVE -> "Zvýšená"
-        Readiness.Verdict.USUAL -> "Běžná"
-        Readiness.Verdict.BELOW -> "Snížená"
-        Readiness.Verdict.FAR_BELOW -> "Nízká"
-        null -> if (result.collectingBaseline) "Základna ${result.coreBaselineDays}/${Readiness.MIN_BASELINE}" else null
+        Readiness.Verdict.ABOVE -> tr("Zvýšená", "Raised")
+        Readiness.Verdict.USUAL -> tr("Běžná", "Usual")
+        Readiness.Verdict.BELOW -> tr("Snížená", "Lowered")
+        Readiness.Verdict.FAR_BELOW -> tr("Nízká", "Low")
+        null -> if (result.collectingBaseline) tr(
+            "Základna ${result.coreBaselineDays}/${Readiness.MIN_BASELINE}",
+            "Baseline ${result.coreBaselineDays}/${Readiness.MIN_BASELINE}",
+        ) else null
     }
 
     private fun today(inputs: Readiness.Inputs, signal: Readiness.Signal): Double? =
@@ -69,10 +73,10 @@ internal object ReadinessPillar {
         return when {
             hrv != null && rhr != null -> "HRV ${fmt.number(hrv, 0)} ms · ${fmt.number(rhr, 0)} bpm"
             hrv != null -> "HRV ${fmt.number(hrv, 0)} ms"
-            rhr != null -> "Tep ${fmt.number(rhr, 0)} bpm"
+            rhr != null -> tr("Tep ${fmt.number(rhr, 0)} bpm", "HR ${fmt.number(rhr, 0)} bpm")
             bb != null -> "Body Battery ${fmt.number(bb, 0)}"
-            anyData -> "Čeká na dnešní data"
-            else -> "Připojte zdroj dat"
+            anyData -> tr("Čeká na dnešní data", "Waiting for today's data")
+            else -> tr("Připojte zdroj dat", "Connect a data source")
         }
     }
 
@@ -80,23 +84,29 @@ internal object ReadinessPillar {
         val verdict = result.verdict
         if (verdict == null) {
             return if (result.collectingBaseline) {
-                "Sbírá se osobní základna: ${result.coreBaselineDays} z ${Readiness.MIN_BASELINE} dní. " +
-                    "Skóre se ukáže, až bude dnešek s čím srovnat."
+                tr(
+                    "Sbírá se osobní základna: ${result.coreBaselineDays} z ${Readiness.MIN_BASELINE} dní. ",
+                    "Collecting your personal baseline: ${result.coreBaselineDays} of ${Readiness.MIN_BASELINE} days. ",
+                ) +
+                    tr("Skóre se ukáže, až bude dnešek s čím srovnat.", "The score appears once there is something to compare today with.")
             } else {
-                "Zatím chybí dnešní data HRV nebo klidového tepu."
+                tr("Zatím chybí dnešní data HRV nebo klidového tepu.", "Today's HRV or resting heart rate data is still missing.")
             }
         }
         val summary = when (verdict) {
-            Readiness.Verdict.ABOVE -> "Připravenost je vyšší než obvykle."
-            Readiness.Verdict.USUAL -> "Připravenost je jako obvykle."
-            Readiness.Verdict.BELOW -> "Připravenost je nižší než obvykle."
-            Readiness.Verdict.FAR_BELOW -> "Připravenost je výrazně nižší než obvykle."
+            Readiness.Verdict.ABOVE -> tr("Připravenost je vyšší než obvykle.", "Readiness is higher than usual.")
+            Readiness.Verdict.USUAL -> tr("Připravenost je jako obvykle.", "Readiness is as usual.")
+            Readiness.Verdict.BELOW -> tr("Připravenost je nižší než obvykle.", "Readiness is lower than usual.")
+            Readiness.Verdict.FAR_BELOW -> tr("Připravenost je výrazně nižší než obvykle.", "Readiness is well below usual.")
         }
         // U horšího dne se pojmenuje vstup, který se odchýlil nejvíc, aby bylo vidět, proč skóre kleslo.
         val worst = result.terms.minByOrNull { it.points }?.takeIf { it.verdict == Readiness.Verdict.BELOW || it.verdict == Readiness.Verdict.FAR_BELOW }
         val lowered = verdict == Readiness.Verdict.BELOW || verdict == Readiness.Verdict.FAR_BELOW
         return if (lowered && worst != null) {
-            "$summary Nejvíc se liší ${name(worst.signal).lowercaseFirst()}: ${value(worst.signal, worst.today, fmt)}, obvykle ${value(worst.signal, worst.usual, fmt)}."
+            tr(
+                "$summary Nejvíc se liší ${name(worst.signal).lowercaseFirst()}: ${value(worst.signal, worst.today, fmt)}, obvykle ${value(worst.signal, worst.usual, fmt)}.",
+                "$summary The biggest difference is in ${name(worst.signal).lowercaseFirst()}: ${value(worst.signal, worst.today, fmt)}, usually ${value(worst.signal, worst.usual, fmt)}.",
+            )
         } else {
             summary
         }
@@ -104,14 +114,29 @@ internal object ReadinessPillar {
 
     private fun calculationHint(result: Readiness.Result, fmt: Fmt): String {
         if (result.score == null) {
-            return "Orientační odhad: noční HRV, klidový tep, skóre spánku a denní maximum Body Battery se srovnávají s vaším " +
-                "průměrem za posledních ${Readiness.BASELINE_DAYS} dní. Potřebuje aspoň ${Readiness.MIN_BASELINE} dní HRV nebo klidového tepu."
+            return tr(
+                "Orientační odhad: noční HRV, klidový tep, skóre spánku a denní maximum Body Battery se srovnávají s vaším ",
+                "A rough estimate: nightly HRV, resting heart rate, sleep score and the daily maximum of Body Battery are compared with your ",
+            ) +
+                tr(
+                    "průměrem za posledních ${Readiness.BASELINE_DAYS} dní. Potřebuje aspoň ${Readiness.MIN_BASELINE} dní HRV nebo klidového tepu.",
+                    "average over the last ${Readiness.BASELINE_DAYS} days. It needs at least ${Readiness.MIN_BASELINE} days of HRV or resting heart rate.",
+                )
         }
         val parts = result.terms.joinToString(", ") { t ->
-            "${name(t.signal).lowercaseFirst()} ${value(t.signal, t.today, fmt)} (obvykle ${value(t.signal, t.usual, fmt)}, ${points(t.points)} b.)"
+            tr(
+                "${name(t.signal).lowercaseFirst()} ${value(t.signal, t.today, fmt)} (obvykle ${value(t.signal, t.usual, fmt)}, ${points(t.points)} b.)",
+                "${name(t.signal).lowercaseFirst()} ${value(t.signal, t.today, fmt)} (usually ${value(t.signal, t.usual, fmt)}, ${points(t.points)} pts)",
+            )
         }
-        return "Orientační odhad, ne lékařské ani tréninkové doporučení. Dnešek proti vašemu průměru za posledních " +
-            "${Readiness.BASELINE_DAYS} dní, základ ${Readiness.NEUTRAL_SCORE} bodů: $parts."
+        return tr(
+            "Orientační odhad, ne lékařské ani tréninkové doporučení. Dnešek proti vašemu průměru za posledních ",
+            "A rough estimate, not medical or training advice. Today against your average over the last ",
+        ) +
+            tr(
+                "${Readiness.BASELINE_DAYS} dní, základ ${Readiness.NEUTRAL_SCORE} bodů: $parts.",
+                "${Readiness.BASELINE_DAYS} days, base ${Readiness.NEUTRAL_SCORE} points: ${parts}.",
+            )
     }
 
     private fun contributor(term: Readiness.Term, fmt: Fmt): OuraContributor = OuraContributor(
@@ -130,13 +155,13 @@ internal object ReadinessPillar {
             Readiness.Signal.SLEEP_SCORE -> MetricType.SLEEP_SCORE
             Readiness.Signal.BODY_BATTERY_PEAK -> MetricType.BODY_BATTERY
         },
-        note = "Obvykle ${value(term.signal, term.usual, fmt)} · ${points(term.points)} b.",
+        note = tr("Obvykle ${value(term.signal, term.usual, fmt)} · ${points(term.points)} b.", "Usually ${value(term.signal, term.usual, fmt)} · ${points(term.points)} pts"),
     )
 
     private fun name(signal: Readiness.Signal): String = when (signal) {
-        Readiness.Signal.HRV -> "Noční HRV"
-        Readiness.Signal.RESTING_HR -> "Klidový tep"
-        Readiness.Signal.SLEEP_SCORE -> "Skóre spánku"
+        Readiness.Signal.HRV -> tr("Noční HRV", "Nightly HRV")
+        Readiness.Signal.RESTING_HR -> tr("Klidový tep", "Resting heart rate")
+        Readiness.Signal.SLEEP_SCORE -> tr("Skóre spánku", "Sleep score")
         Readiness.Signal.BODY_BATTERY_PEAK -> "Body Battery"
     }
 

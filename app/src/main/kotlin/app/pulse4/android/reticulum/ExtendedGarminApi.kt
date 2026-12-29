@@ -6,6 +6,7 @@ import app.pulse4.android.net.readBytesBounded
 import app.pulse4.android.net.readStringBounded
 import app.pulse4.android.security.SecretStore
 import app.pulse4.domain.PLog
+import app.pulse4.domain.tr
 import app.pulse4.provider.ProviderError
 import app.pulse4.training.GarminWorkoutApi
 import app.pulse4.training.GarminWorkoutMapper
@@ -388,7 +389,7 @@ class ExtendedGarminApi internal constructor(
         val csrf = extractCsrfToken(signinGetHtml).orEmpty()
         if (csrf.isBlank()) {
             PLog.w(TAG) { "Failed to extract CSRF token from signin page" }
-            throw ProviderError.Network("Garmin SSO nevrátil CSRF token (zkuste znovu)")
+            throw ProviderError.Network(tr("Garmin SSO nevrátil CSRF token (zkuste znovu)", "Garmin SSO did not return a CSRF token (try again)"))
         }
 
         // Anti-WAF pause
@@ -1102,7 +1103,7 @@ class ExtendedGarminApi internal constructor(
     }
 
     override fun requestDeviceSync() {
-        throw UnsupportedOperationException("Synchronizaci hodinek spusťte v aplikaci Garmin Connect")
+        throw UnsupportedOperationException(tr("Synchronizaci hodinek spusťte v aplikaci Garmin Connect", "Start the watch sync in the Garmin Connect app"))
     }
 
     private fun <T> call(mutating: Boolean, block: () -> T): T = try {

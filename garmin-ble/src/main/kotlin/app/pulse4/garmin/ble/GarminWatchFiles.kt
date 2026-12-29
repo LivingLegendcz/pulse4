@@ -1,5 +1,6 @@
 package app.pulse4.garmin.ble
 
+import app.pulse4.domain.tr
 import app.pulse4.fit.FitHealthImporter
 import app.pulse4.fit.FitHealthResult
 import app.pulse4.fit.SleepContent
@@ -141,7 +142,7 @@ object GarminWatchFiles {
         }
     }
 
-    private const val UNREADABLE = "soubor se nepodařilo přečíst"
+    private val UNREADABLE get() = tr("soubor se nepodařilo přečíst", "the file could not be read")
 
     data class IngestOutcome(
         val observations: Int,

@@ -16,6 +16,17 @@ object AutoImportPolicy {
     /** No automatic import earlier than this after the process started (service path only). */
     const val STARTUP_GRACE_MS: Long = 5L * 60_000L
 
+    /** Po výpadku sítě se import zopakuje za tuto dobu (nebo za interval, je-li kratší). */
+    const val NETWORK_RETRY_MS: Long = 30L * 60_000L
+
+    /**
+     * Čas, který se po importu zapíše jako poslední pokus. Výpadek sítě nesmí spotřebovat celý interval (až 24 h):
+     * zapíše se dřívější čas, takže další pokus vyjde za [NETWORK_RETRY_MS] a ne hned (žádná smyčka).
+     */
+    fun attemptMark(finishedAtMs: Long, intervalMin: Int, lostToNetwork: Boolean): Long =
+        if (!lostToNetwork) finishedAtMs
+        else finishedAtMs - (intervalMin * 60_000L - NETWORK_RETRY_MS).coerceAtLeast(0L)
+
     data class Decision(val runNow: Boolean, val waitMs: Long)
 
     fun decide(

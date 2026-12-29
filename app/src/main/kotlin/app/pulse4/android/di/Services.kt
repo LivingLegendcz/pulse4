@@ -1695,6 +1695,9 @@ class ImportService(private val context: Context, private val sl: ServiceLocator
         }
     }
 
+    /** Poslední import Withings zmařila síť (zapisuje a čte jen běh, který drží [runAllGate]). */
+    @Volatile private var withingsLostToNetwork = false
+
     /**
      * Spustí import všech oblastí; druhé souběžné volání se nefrontuje, ale hned vrátí `null`
      * („synchronizace již probíhá“). Vrací výsledek po oblastech.
@@ -1712,7 +1715,13 @@ class ImportService(private val context: Context, private val sl: ServiceLocator
                 val finishedAt = System.currentTimeMillis()
                 runCatchingCancellable { sl.settings.lastImportAtMs = finishedAt }
                 if (scope.garmin && garminConfigured) runCatchingCancellable { sl.settings.markSynced(SyncProvider.GARMIN, finishedAt) }
-                if (scope.withings) runCatchingCancellable { sl.settings.markSynced(SyncProvider.WITHINGS, finishedAt) }
+                if (scope.withings) runCatchingCancellable {
+                    val interval = sl.settings.syncIntervalMinutes(SyncProvider.WITHINGS)
+                    sl.settings.markSynced(
+                        SyncProvider.WITHINGS,
+                        app.pulse4.android.work.AutoImportPolicy.attemptMark(finishedAt, interval, withingsLostToNetwork),
+                    )
+                }
             }
         }
 
@@ -1724,7 +1733,8 @@ class ImportService(private val context: Context, private val sl: ServiceLocator
         } finally {
             // I po neočekávané chybě Garminu: jinak by se Withings tiše přeskočil a jeho interval by se přesto spotřeboval.
             if (scope.withings) {
-                runCatchingCancellable { sl.withings.runImport(nowMs) }
+                withingsLostToNetwork = false
+                runCatchingCancellable { withingsLostToNetwork = sl.withings.lostToNetwork(sl.withings.runImport(nowMs)) }
                 runCatchingCancellable { sl.withings.syncAndForwardChildWeights(nowMs) }
             }
         }

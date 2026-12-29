@@ -373,6 +373,7 @@ internal fun IdentityStateGate(sl: ServiceLocator): Boolean {
                 Button(onClick = { awayGate = false }, modifier = Modifier.fillMaxWidth()) {
                     Text(stringResource(R.string.identity_away_continue), fontWeight = FontWeight.Bold)
                 }
+                ButtonNote(stringResource(R.string.note_identity_view_only))
                 ResumeIdentityButton(sl) { awayGate = false }
             }
             true

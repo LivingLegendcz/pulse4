@@ -3430,6 +3430,7 @@ fun DedicatedMetricDetailScreen(
                                 style = MaterialTheme.typography.bodySmall,
                                 color = Color(0xFFFDE68A)
                             )
+                            ButtonNote(stringResource(R.string.note_weighing_verdict))
                             b.suspectWeights.forEach { sObs ->
                                 Row(
                                     Modifier.fillMaxWidth().padding(vertical = 2.dp),
@@ -6636,6 +6637,7 @@ fun ActivitiesScreen(
                     )
                 }
             }
+            if (unifiedList.isNotEmpty()) ButtonNote(stringResource(R.string.note_activities_load))
         }
 
         msg?.let { m ->

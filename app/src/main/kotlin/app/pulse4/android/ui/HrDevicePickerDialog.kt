@@ -26,9 +26,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.pulse4.android.R
 import app.pulse4.android.ble.HeartRateScanner
 import app.pulse4.android.ble.HrCandidate
 import app.pulse4.android.ble.HrDeviceSearch
@@ -75,6 +77,7 @@ fun HrDevicePickerDialog(
             Column(Modifier.heightIn(max = 440.dp).verticalScroll(rememberScrollState())) {
                 if (!finished) LinearProgressIndicator(Modifier.fillMaxWidth().padding(bottom = 8.dp))
                 FilterChip(selected = anyDevice, onClick = { onAnyDeviceChange(!anyDevice) }, label = { Text("Hledat všechna BLE zařízení") })
+                ButtonNote(stringResource(R.string.note_hrv_all_devices))
                 candidates.forEach { c -> CandidateRow(c) { onPicked(PickedHrDevice(c.address, c.name, scanner.deviceFor(c.address), null)) } }
                 if (candidates.isEmpty() && !finished) Text("Hledám…", color = Color(0xFF94A3B8), modifier = Modifier.padding(top = 8.dp))
                 if (tips.isNotEmpty()) {

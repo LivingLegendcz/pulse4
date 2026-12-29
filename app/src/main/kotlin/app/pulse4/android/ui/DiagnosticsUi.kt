@@ -172,6 +172,7 @@ internal fun DiagnosticsSection(sl: ServiceLocator) {
             }
 
             OutlinedButton(onClick = { showCaptures = true }, enabled = inv.rawFits + inv.trafficLogs > 0) { Text(WatchCapturesTexts.OPEN) }
+            ButtonNote(WatchCapturesTexts.INTRO)
 
             Text("Co přiložit do balíčku:", style = MaterialTheme.typography.bodySmall, color = Color.White)
             CheckRow("Záznamy Bluetooth provozu (${inv.trafficLogs})", selection.bleTraffic) { select(selection.copy(bleTraffic = it)) }
@@ -183,6 +184,7 @@ internal fun DiagnosticsSection(sl: ServiceLocator) {
                 Button(onClick = { pendingAction = DiagnosticsAction.SHARE }, enabled = !busy) { Text(if (busy) "Připravuji…" else "Sdílet ZIP") }
                 OutlinedButton(onClick = { pendingAction = DiagnosticsAction.SAVE }, enabled = !busy) { Text("Uložit ZIP") }
             }
+            ButtonNote(stringResource(R.string.note_diag_zip))
             PrivacyPolicyLink()
             OutlinedButton(onClick = {
                 scope.launch {
@@ -192,6 +194,7 @@ internal fun DiagnosticsSection(sl: ServiceLocator) {
                     refresh++
                 }
             }, enabled = !busy) { Text("Smazat diagnostické záznamy") }
+            ButtonNote(stringResource(R.string.note_diag_clear))
             notice?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = Color.White) }
         }
     }

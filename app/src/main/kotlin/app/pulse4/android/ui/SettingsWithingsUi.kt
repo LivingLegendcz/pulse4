@@ -183,6 +183,7 @@ internal fun WithingsSettings(sl: ServiceLocator) {
                             Text(stringResource(R.string.ui_odpojit))
                         }
                     }
+                    ButtonNote(stringResource(R.string.note_withings_reconnect))
                 }
             }
         }
@@ -285,6 +286,7 @@ internal fun WithingsSettings(sl: ServiceLocator) {
                             modifier = Modifier.weight(1f)
                         ) { Text(stringResource(R.string.ui_zmenit_profil), maxLines = 1, softWrap = false) }
                     }
+                    ButtonNote(stringResource(R.string.note_withings_sync))
 
                     FlowRow(
                         Modifier.fillMaxWidth().padding(top = 4.dp),
@@ -307,6 +309,7 @@ internal fun WithingsSettings(sl: ServiceLocator) {
                             Text(stringResource(R.string.ui_odpojit_withings), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
                         }
                     }
+                    ButtonNote(stringResource(R.string.note_withings_disconnect))
                 }
             }
         } else {
@@ -336,6 +339,7 @@ internal fun WithingsSettings(sl: ServiceLocator) {
                 onClick = { csvLauncher.launch(arrayOf("text/*", "application/*")) },
                 modifier = Modifier.fillMaxWidth()
             ) { Text(stringResource(R.string.ui_import_csv_z_aplikace_withings), maxLines = 1, softWrap = false) }
+            ButtonNote(stringResource(R.string.note_withings_csv))
         }
 
         WithingsDiagnosticsCard(sl = sl, refreshKey = tick)

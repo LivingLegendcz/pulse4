@@ -102,6 +102,7 @@ internal fun PlanSharingSection(
         OutlinedButton(enabled = !busy, onClick = { dialogOpen = true }, shape = RoundedCornerShape(12.dp)) {
             Text(stringResource(R.string.plans_sharing_add), color = PlanAccent, fontWeight = FontWeight.Bold)
         }
+        ButtonNote(stringResource(R.string.note_plan_share))
     }
     ConfirmActionHost(confirm)
     if (dialogOpen) {

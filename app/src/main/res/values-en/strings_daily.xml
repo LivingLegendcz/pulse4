@@ -83,7 +83,7 @@
     <string name="daily_sent">The workout is in your Garmin Connect calendar. If you do not see it on the watch, sync the watch.</string>
     <string name="daily_tempo">Tempo run: 10 min easy, %1$d min at %2$s to %3$s, 10 min easy.</string>
     <string name="daily_tempo_feel">Tempo run: 10 min easy, %1$d min brisk but still able to say a few words, and 10 min easy.</string>
-    <string name="daily_tempo_estimate">The pace is estimated from your runs in the last 90 days. You can enter your own value below the quick templates.</string>
+    <string name="daily_tempo_estimate">The pace is estimated from your runs in the last 90 days. You can enter your own value below the ready-made workouts.</string>
     <string name="daily_tempo_manual">The pace is based on the threshold pace you entered.</string>
     <string name="daily_easy_workout">Easy workout</string>
     <string name="daily_how_text">We calculate the effort of each activity from heart rate zones, from the value given by your watch, or from length and average heart rate, and compare it with your activities in the last 60 days. It is high when the activity was intense or clearly more than you usually do. After a high effort we suggest only easy movement for 48 hours, after a medium one for 24 hours. We compare sleep, HRV, resting heart rate, Body Battery, breathing and yesterday\'s stress with your previous weeks and suggest less when they get worse. We also suggest less after a demanding week or six days of effort in a row. A harder workout is suggested only to adults who train regularly, at most twice in 7 days. A tempo run has 15 or 20 brisk minutes, no faster than a pace you could hold for about an hour in a race.</string>

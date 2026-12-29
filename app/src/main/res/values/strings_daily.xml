@@ -91,7 +91,7 @@
     <string name="daily_sent">Trénink je v kalendáři Garmin Connect. Když ho v hodinkách nevidíte, synchronizujte je.</string>
     <string name="daily_tempo">Běh v tempu: 10 min volně, %1$d min tempem %2$s až %3$s, 10 min volně.</string>
     <string name="daily_tempo_feel">Běh v tempu: 10 min volně, %1$d min svižně, ale tak, abyste zvládli říct pár slov, a 10 min volně.</string>
-    <string name="daily_tempo_estimate">Tempo je odhad z vašich běhů za posledních 90 dní. Vlastní hodnotu zadáte pod rychlými šablonami.</string>
+    <string name="daily_tempo_estimate">Tempo je odhad z vašich běhů za posledních 90 dní. Vlastní hodnotu zadáte níže pod hotovými tréninky.</string>
     <string name="daily_tempo_manual">Tempo vychází z prahového tempa, které jste zadali.</string>
     <string name="daily_easy_workout">Volný trénink</string>
     <string name="daily_how_text">Zátěž každé aktivity počítáme z tepových zón, z údaje hodinek nebo z délky a průměrného tepu a srovnáváme ji s vašimi aktivitami za posledních 60 dní. Vysoká je, když byla ostrá, nebo když výrazně přesáhla to, co obvykle děláte. Po vysoké zátěži navrhujeme 48 hodin jen lehký pohyb, po střední 24 hodin. Spánek, HRV, klidový tep, Body Battery, dech a včerejší stres srovnáváme s vašimi předchozími týdny a při zhoršení ubereme. Ubereme i po náročném týdnu nebo po šesti dnech zátěže v řadě. Náročnější trénink navrhujeme jen dospělým, kteří trénují pravidelně, a nejvýš dvakrát za 7 dní. Běh v tempu má 15 nebo 20 svižných minut, nanejvýš v tempu, které byste při závodě vydrželi asi hodinu.</string>

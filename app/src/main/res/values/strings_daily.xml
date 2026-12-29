@@ -1,0 +1,82 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="daily_title">Dnešní trénink</string>
+    <string name="daily_rest">Dnes raději volno</string>
+    <string name="daily_light">Dnes jen zlehka</string>
+    <string name="daily_regular">Dnes běžný trénink</string>
+    <string name="daily_hard">Dnes klidně i náročnější trénink</string>
+    <string name="daily_done">Dnešní trénink už máte za sebou</string>
+    <string name="daily_none">Zatím není z čeho radit</string>
+    <string name="daily_none_detail">Za posledních %1$d dní tu není žádná aktivita. Jakmile nějaká přibude, karta navrhne, co dnes.</string>
+    <string name="daily_old">Chybí čerstvá data</string>
+    <string name="daily_old_detail">Poslední data jsou z %1$s. Návrh se ukáže, až se stáhnou nová.</string>
+    <string name="daily_do_rest">Stačí krátká procházka nebo protažení.</string>
+    <string name="daily_do_light">%1$s volným tempem, při kterém zvládnete mluvit v celých větách.</string>
+    <string name="daily_do_light_min">%1$s volným tempem, asi %2$d min. Měli byste při tom zvládnout mluvit v celých větách.</string>
+    <string name="daily_do_regular">%1$s v obvyklé délce.</string>
+    <string name="daily_do_regular_min">%1$s v obvyklé délce, asi %2$d min.</string>
+    <string name="daily_do_hard">%1$s s několika svižnými úseky.</string>
+    <string name="daily_do_hard_strength">Posilování s těžšími sériemi.</string>
+    <string name="daily_max_run">Nejvýš asi %1$s, je to o desetinu víc než váš nejdelší běh za posledních 30 dní.</string>
+    <string name="daily_sport_run">Běh</string>
+    <string name="daily_sport_ride">Kolo</string>
+    <string name="daily_sport_walk">Chůze</string>
+    <string name="daily_sport_hike">Turistika</string>
+    <string name="daily_sport_swim">Plavání</string>
+    <string name="daily_sport_strength">Posilování</string>
+    <string name="daily_sport_other">Jiná aktivita</string>
+    <string name="daily_strain_light">lehká zátěž</string>
+    <string name="daily_strain_moderate">střední zátěž</string>
+    <string name="daily_strain_hard">vysoká zátěž</string>
+    <string name="daily_session">%1$s, %2$s, %3$s</string>
+    <string name="daily_last">Poslední aktivita %1$s</string>
+    <string name="daily_deciding">Rozhoduje aktivita %1$s</string>
+    <string name="daily_ago_now">před chvílí</string>
+    <plurals name="daily_ago_hours">
+        <item quantity="one">před %1$d hodinou</item>
+        <item quantity="few">před %1$d hodinami</item>
+        <item quantity="many">před %1$d hodiny</item>
+        <item quantity="other">před %1$d hodinami</item>
+    </plurals>
+    <plurals name="daily_ago_days">
+        <item quantity="one">před %1$d dnem</item>
+        <item quantity="few">před %1$d dny</item>
+        <item quantity="many">před %1$d dne</item>
+        <item quantity="other">před %1$d dny</item>
+    </plurals>
+    <string name="daily_why_hard">Po takové zátěži se tělo zotavuje zhruba dva dny.</string>
+    <string name="daily_why_moderate">Po takové zátěži se tělo zotavuje zhruba den až dva.</string>
+    <string name="daily_why_wait_hard">Na náročnější trénink je lepší počkat aspoň dva dny od poslední větší zátěže.</string>
+    <string name="daily_why_readiness">Připravenost je dnes nižší než obvykle.</string>
+    <string name="daily_why_readiness_far">Připravenost je dnes výrazně nižší než obvykle.</string>
+    <string name="daily_why_night">Hodnoty z dnešní noci jsou horší než obvykle.</string>
+    <plurals name="daily_why_streak">
+        <item quantity="one">Máte za sebou %1$d den se střední nebo vysokou zátěží.</item>
+        <item quantity="few">Máte za sebou %1$d dny v řadě se střední nebo vysokou zátěží.</item>
+        <item quantity="many">Máte za sebou %1$d dne v řadě se střední nebo vysokou zátěží.</item>
+        <item quantity="other">Máte za sebou %1$d dní v řadě se střední nebo vysokou zátěží.</item>
+    </plurals>
+    <string name="daily_why_pause">Po delší pauze je lepší začít zvolna.</string>
+    <string name="daily_why_busy">Posledních 7 dní bylo o %1$d %% náročnějších než vaše obvyklé týdny.</string>
+    <plurals name="daily_why_enough">
+        <item quantity="one">Za posledních 7 dní máte %1$d náročný trénink, další zatím nepřidávejte.</item>
+        <item quantity="few">Za posledních 7 dní máte %1$d náročné tréninky, další zatím nepřidávejte.</item>
+        <item quantity="many">Za posledních 7 dní máte %1$d náročného tréninku, další zatím nepřidávejte.</item>
+        <item quantity="other">Za posledních 7 dní máte %1$d náročných tréninků, další zatím nepřidávejte.</item>
+    </plurals>
+    <string name="daily_why_rested">Od poslední větší zátěže uplynulo dost času.</string>
+    <string name="daily_from">Běžný trénink bude dávat smysl %1$s po %2$s.</string>
+    <string name="daily_today">dnes</string>
+    <string name="daily_tomorrow">zítra</string>
+    <string name="daily_after_tomorrow">pozítří</string>
+    <string name="daily_estimated">Zátěž je jen odhad podle druhu a délky, chybí tep.</string>
+    <string name="daily_stale">Poslední data jsou z %1$s. Novější aktivita tu může chybět.</string>
+    <string name="daily_no_night">Data z dnešní noci nemáme, řiďte se i tím, jak se cítíte.</string>
+    <string name="daily_planned">V plánu máte dnes „%1$s“.</string>
+    <string name="daily_planned_hard">V plánu máte dnes „%1$s“. Je to náročnější než dnešní návrh, zvažte lehčí verzi nebo jiný den.</string>
+    <string name="daily_prepare">Připravit trénink</string>
+    <string name="daily_prepare_note">Vyplní editor níže místo toho, co v něm teď je. Trénink si tam můžete upravit. Do plánu se uloží, až to sami potvrdíte.</string>
+    <string name="daily_easy_workout">Volný trénink</string>
+    <string name="daily_how_text">Podle tepu, délky a druhu odhadneme, jak vás která aktivita zatížila. Po vysoké zátěži navrhujeme 48 hodin jen lehký pohyb, po střední 24 hodin. Ubereme, když je Připravenost nebo noc horší než obvykle, když máte náročný týden nebo šest dní zátěže v řadě. Náročnější trénink navrhujeme jen dospělým, kteří trénují pravidelně, a nejvýš dvakrát za 7 dní.</string>
+    <string name="daily_how_sources">Doby zotavení vycházejí z přehledu studií (Stanley a kol., 2013), mez pro běh ze sledování 5 205 běžců (Frandsen a kol., 2025). Hranice zátěže jsou náš odhad. Je to obecné vodítko, ne lékařská rada: při bolesti, nemoci nebo pokynech lékaře mají přednost ony.</string>
+</resources>

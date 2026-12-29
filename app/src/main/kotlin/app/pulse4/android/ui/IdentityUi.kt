@@ -211,6 +211,7 @@ private fun StartRotationButton(sl: ServiceLocator, refresh: (String?) -> Unit) 
     var checking by rememberSaveable { mutableStateOf(false) }
     val failed = stringResource(R.string.identity_action_failed, "%s")
     OutlinedButton(onClick = { asking = true }) { Text(stringResource(R.string.identity_rotate)) }
+    ButtonNote(stringResource(R.string.note_key_change))
     // Every contact follows the new key: the phone's screen lock is asked before anything starts.
     OwnerCheck(checking, R.string.identity_owner_check_rotation) { confirmed ->
         checking = false
@@ -286,6 +287,7 @@ private fun RotationProgressView(sl: ServiceLocator, progress: RotationProgress,
             }) { Text(stringResource(R.string.identity_rotation_cancel), color = CardMuted) }
         }
     }
+    if (waitingToSend == null) ButtonNote(stringResource(R.string.note_key_switch))
     if (forcing) {
         IdentityDialog(
             title = R.string.identity_rotation_force_title,

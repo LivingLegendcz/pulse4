@@ -1,0 +1,66 @@
+package app.pulse4.android.ui
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import app.pulse4.android.R
+
+private val CARD_BG = Color(0xFF0E1A28)
+internal val DAY_CALM = Color(0xFF2DD4BF)
+internal val DAY_BELOW = Color(0xFFF59E0B)
+internal val DAY_QUIET = Color(0xFF94A3B8)
+private val BODY = Color(0xFFE2E8F0)
+
+/** Rám karet s jednou zprávou na den („Váš den“, „Dnešní trénink“). */
+@Suppress("FunctionNaming")
+@Composable
+internal fun DayCard(title: String, accent: Color, content: @Composable ColumnScope.() -> Unit) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(20.dp),
+        border = BorderStroke(1.dp, accent.copy(alpha = 0.55f)),
+        colors = CardDefaults.cardColors(containerColor = CARD_BG),
+    ) {
+        Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 6.dp)) {
+            Text(title, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = accent)
+            Spacer(Modifier.height(4.dp))
+            content()
+        }
+    }
+}
+
+@Suppress("FunctionNaming")
+@Composable
+internal fun DayHeadline(text: String) =
+    Text(text, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = Color.White)
+
+@Suppress("FunctionNaming")
+@Composable
+internal fun DayDetail(text: String) =
+    Text(text, Modifier.padding(vertical = 2.dp), style = MaterialTheme.typography.bodyMedium, color = BODY)
+
+@Suppress("FunctionNaming")
+@Composable
+internal fun ExplanationToggle(open: Boolean, onToggle: () -> Unit) {
+    TextButton(onClick = onToggle, contentPadding = PaddingValues(0.dp)) {
+        Text(stringResource(if (open) R.string.day_hide else R.string.day_how), color = DAY_CALM, fontWeight = FontWeight.SemiBold)
+    }
+}

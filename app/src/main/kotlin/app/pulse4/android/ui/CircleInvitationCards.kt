@@ -114,6 +114,7 @@ private fun InvitationCard(invitation: CircleInvitation, inviter: String, onAcce
                 Button(onClick = onAccept) { Text(stringResource(R.string.circles_invitation_accept), fontWeight = FontWeight.Bold) }
                 TextButton(onClick = onDecline) { Text(stringResource(R.string.circles_invitation_decline), color = InvitationAccent) }
             }
+            ButtonNote(stringResource(R.string.note_circle_invitation))
         }
     }
 }

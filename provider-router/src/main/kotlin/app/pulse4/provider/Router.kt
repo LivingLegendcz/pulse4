@@ -10,7 +10,7 @@ sealed class ProviderError(message: String, val errorCode: String) : Exception(m
     class Unauthorized : ProviderError("401", "Unauthorized")
     class Forbidden : ProviderError("403", "Forbidden")
     class RateLimited(val retryAfterS: Long?) : ProviderError("429", RATE_LIMITED_CODE)
-    class Network(cause: String) : ProviderError(cause, "Network")
+    class Network(cause: String) : ProviderError(cause, NETWORK_CODE)
     class MfaRequired : ProviderError("MFA", "MfaRequired")
     /** Endpoint nebo přihlášení není nakonfigurováno/ověřeno podle oficiální specifikace; nic se nevolá. */
     class NotConfigured(val what: String) : ProviderError("not configured: $what", "NotConfigured")
@@ -21,6 +21,7 @@ sealed class ProviderError(message: String, val errorCode: String) : Exception(m
     companion object {
         /** [errorCode] limitu služby; ukládá se do stavu oblasti a podle něj se pozná řada limitů po sobě. */
         const val RATE_LIMITED_CODE = "RateLimited"
+        const val NETWORK_CODE = "Network"
     }
 }
 

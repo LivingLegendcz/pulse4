@@ -119,6 +119,7 @@ internal fun BackupCard(sl: ServiceLocator) {
                 )
                 Spacer(Modifier.height(8.dp))
                 IdentityTakeoverButton(sl, pass, explain = true, modifier = Modifier.fillMaxWidth())
+                ButtonNote(stringResource(R.string.note_backup_takeover))
             }
         }
         state.outcome?.let { BackupOutcomeText(it) }
@@ -229,6 +230,7 @@ private fun BackupForm(
             modifier = Modifier.fillMaxWidth(),
         ) { Text(stringResource(R.string.ui_obnovit_ze_souboru)) }
     }
+    ButtonNote(stringResource(R.string.note_backup_form))
 }
 
 @Composable
@@ -258,6 +260,7 @@ private fun PreparedBackupActions(prepared: PreparedBackup, onChoose: () -> Unit
             Text(stringResource(R.string.backup_discard))
         }
     }
+    ButtonNote(stringResource(R.string.note_backup_discard))
 }
 
 @Composable

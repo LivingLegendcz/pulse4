@@ -24,6 +24,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -131,7 +133,7 @@ private val WorkoutDraftSaver: Saver<WorkoutDraft, String> = Saver(
 )
 
 @Composable
-fun TrainingScreen(sl: ServiceLocator) {
+fun TrainingScreen(sl: ServiceLocator, onOpenActivity: (String) -> Unit) {
     val scope = rememberCoroutineScope()
     val stepUndoScope = scope
     val stepSnackbar = LocalPulseSnackbar.current
@@ -165,6 +167,9 @@ fun TrainingScreen(sl: ServiceLocator) {
         draft = WorkoutPreset.retarget(draft, appliedThresholds, thresholds)
         appliedThresholds = thresholds
     }
+
+    val dailyTraining by vm.dailyTraining.collectAsStateWithLifecycle()
+    val editorPosition = remember { BringIntoViewRequester() }
 
     val activeHeroArt = if (draft.workout.sport == Sport.CYCLING) {
         R.drawable.img_sport_cycling_hero
@@ -365,6 +370,16 @@ fun TrainingScreen(sl: ServiceLocator) {
 
         Spacer(Modifier.height(14.dp))
 
+        // „Dnešní trénink“: návrh podle poslední aktivity, času od ní a stavu po noci
+        dailyTraining?.let { training ->
+            DailyTrainingCard(training, java.time.ZoneId.of(sl.settings.zoneId), today, onOpenActivity) { suggested ->
+                draft = WorkoutPreset.retarget(suggested, AthleteThresholds.NONE, thresholds)
+                dateText = today.toString()
+                scope.launch { editorPosition.bringIntoView() }
+            }
+            Spacer(Modifier.height(14.dp))
+        }
+
         // 2. Fotografické rychlé šablony (1-Tap Presets)
         Row(
             Modifier.fillMaxWidth(),
@@ -516,7 +531,7 @@ fun TrainingScreen(sl: ServiceLocator) {
                     )
                 )
             ),
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier.fillMaxWidth().bringIntoViewRequester(editorPosition)
         ) {
             Column(Modifier.padding(16.dp)) {
                 Row(
@@ -706,6 +721,7 @@ fun TrainingScreen(sl: ServiceLocator) {
                         Text(stringResource(R.string.ui_intervalovy_blok), color = Color(0xFFA855F7), fontWeight = FontWeight.Bold)
                     }
                 }
+                ButtonNote(stringResource(R.string.note_training_steps))
 
                 draft.issues.forEach {
                     Spacer(Modifier.height(6.dp))
@@ -746,6 +762,7 @@ fun TrainingScreen(sl: ServiceLocator) {
                 TextButton(enabled = draft.valid, onClick = { vm.saveTemplate(draft.workout) }) {
                     Text(stringResource(R.string.plans_template_save), color = Color(0xFF94A3B8))
                 }
+                ButtonNote(stringResource(R.string.note_training_save))
 
                 status?.let {
                     Spacer(Modifier.height(8.dp))
@@ -802,6 +819,7 @@ fun TrainingScreen(sl: ServiceLocator) {
                 }
             }
         } else {
+            ButtonNote(stringResource(R.string.note_export_garmin))
             scheduledList.forEach { sw ->
                 val stored = exportRecords[sw.id]
                 // Trénink přesunutý v plánu: starý stav kalendáře neplatí, dokud se znovu neexportuje (ExportRecord.movedTo).
@@ -926,6 +944,7 @@ fun TrainingScreen(sl: ServiceLocator) {
                                     fontWeight = FontWeight.Bold,
                                 )
                             }
+                            if (rec?.blocked == true) ButtonNote(stringResource(R.string.note_export_recheck))
                             OwnWorkoutActions(
                                 sw, today, busy, inGarmin = stored?.garminWorkoutId != null,
                                 onMove = { vm.moveWorkout(sw, it) }, onDelete = { vm.deleteWorkout(sw) },

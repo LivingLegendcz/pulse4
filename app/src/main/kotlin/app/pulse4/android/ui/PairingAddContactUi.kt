@@ -167,6 +167,7 @@ private fun PendingContactCard(
                 Spacer(Modifier.width(6.dp))
                 Text(stringResource(R.string.ui_ulozit_kontakt), fontWeight = FontWeight.Bold)
             }
+            ButtonNote(stringResource(R.string.note_pair_only))
         }
     }
 }

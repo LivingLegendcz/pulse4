@@ -170,6 +170,7 @@ internal fun GlobalSharingSection(
                     modifier = Modifier.fillMaxWidth()
                 ) { Text(stringResource(R.string.ui_vypnout_vse)) }
             }
+            ButtonNote(stringResource(R.string.note_share_all))
 
             sectionDefs.forEach { (cat, title, bgRes) ->
                 val subtitle = app.pulse4.ui.SharingCategoryText.forDirect(directGrants, cat, extraActivityFields)
@@ -280,6 +281,7 @@ internal fun GlobalSharingSection(
                     )
                 }
             }
+            ButtonNote(stringResource(R.string.note_share_source))
 
             Text(stringResource(R.string.ui_prijemci_globalniho_sdileni), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
             if (contacts.isEmpty()) {
@@ -341,6 +343,7 @@ internal fun GlobalSharingSection(
             ) {
                 Text(stringResource(R.string.ui_ulozit_globalni_profil_sdileni))
             }
+            ButtonNote(stringResource(R.string.note_share_save))
 
             if (showConfirmSaveDialog && grantRows != null) {
                 val diff = currentDiff
@@ -527,6 +530,7 @@ internal fun GlobalSharingSection(
                 ) {
                     Text(stringResource(R.string.ui_otevrit_sdileni_a_opravneni))
                 }
+                ButtonNote(stringResource(R.string.note_share_overview))
             }
         }
 

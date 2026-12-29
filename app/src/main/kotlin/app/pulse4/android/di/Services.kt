@@ -1721,6 +1721,10 @@ class ImportService(private val context: Context, private val sl: ServiceLocator
         }
     }
 
+    /** Některou oblast Garminu nestáhl při posledním pokusu výpadek sítě. */
+    internal fun garminLostToNetwork(): Boolean =
+        SyncArea.entries.any { it != SyncArea.WEIGHT && app.pulse4.provider.lostToNetwork(sl.db.areaStates().get(it.name)?.lastError) }
+
     /** Poslední import Withings zmařila síť (zapisuje a čte jen běh, který drží [runAllGate]). */
     @Volatile private var withingsLostToNetwork = false
 
@@ -1740,14 +1744,11 @@ class ImportService(private val context: Context, private val sl: ServiceLocator
                 // Perzistentní čas posledního importu: automatický plán po restartu procesu nezačíná od nuly.
                 val finishedAt = System.currentTimeMillis()
                 runCatchingCancellable { sl.settings.lastImportAtMs = finishedAt }
-                if (scope.garmin && garminConfigured) runCatchingCancellable { sl.settings.markSynced(SyncProvider.GARMIN, finishedAt) }
-                if (scope.withings) runCatchingCancellable {
-                    val interval = sl.settings.syncIntervalMinutes(SyncProvider.WITHINGS)
-                    sl.settings.markSynced(
-                        SyncProvider.WITHINGS,
-                        app.pulse4.android.work.AutoImportPolicy.attemptMark(finishedAt, interval, withingsLostToNetwork),
-                    )
-                }
+                fun mark(provider: SyncProvider, lost: Boolean) = sl.settings.markSynced(
+                    provider, app.pulse4.android.work.AutoImportPolicy.attemptMark(finishedAt, sl.settings.syncIntervalMinutes(provider), lost),
+                )
+                if (scope.garmin && garminConfigured) runCatchingCancellable { mark(SyncProvider.GARMIN, garminLostToNetwork()) }
+                if (scope.withings) runCatchingCancellable { mark(SyncProvider.WITHINGS, withingsLostToNetwork) }
             }
         }
 
@@ -1885,13 +1886,8 @@ class ImportService(private val context: Context, private val sl: ServiceLocator
             }
         }, garminStates)
         val res = engine.singleFlight(settings.accountId) {
-            SyncArea.entries.filter { a -> cfg.endpoints.any { it.area == a } }.associateWith { area ->
-                val r = engine.runArea(area, nowMs)
-                if (r is AreaResult.Success) {
-                    settings.put("garmin.backfillDone.${area.name}", "true")
-                }
-                r
-            }
+            SyncArea.entries.filter { a -> cfg.endpoints.any { it.area == a } }.let { engine.runAreas(it, nowMs) }
+                .onEach { (area, r) -> if (r is AreaResult.Success) settings.put("garmin.backfillDone.${area.name}", "true") }
         }
         val actRes = runCatchingCancellable {
             val count = syncGarminActivities(nowMs)
@@ -2134,7 +2130,11 @@ class ImportService(private val context: Context, private val sl: ServiceLocator
                     prev?.cursorMs,
                     prev?.lastSuccessMs,
                     nowMs,
-                    e.message ?: "Chyba synchronizace aktivit",
+                    when (e) {
+                        is app.pulse4.provider.ProviderError -> e.errorCode
+                        is java.io.IOException -> app.pulse4.provider.ProviderError.NETWORK_CODE
+                        else -> e.message ?: "Chyba synchronizace aktivit"
+                    },
                     null
                 )
             )

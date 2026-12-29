@@ -111,6 +111,7 @@ internal fun SilentRecipientsCard(sl: ServiceLocator, nameOf: (String) -> String
                     }
                 }) { Text(stringResource(R.string.sharing_silent_wait)) }
             }
+            ButtonNote(stringResource(R.string.note_silent))
         }
     }
 }

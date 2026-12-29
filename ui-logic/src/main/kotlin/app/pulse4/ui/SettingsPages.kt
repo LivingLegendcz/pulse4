@@ -1,5 +1,7 @@
 package app.pulse4.ui
 
+import app.pulse4.provider.PARTIAL_PREFIX
+import app.pulse4.provider.ProviderError
 import java.text.Normalizer
 import java.util.Locale
 
@@ -78,17 +80,23 @@ object SettingsSearch {
 
 /** Stav zdroje dat na jeden řádek v přehledu i na stránce zdroje. */
 enum class SourceHealth {
-    OFF, SIGN_IN_AGAIN, FAILED, WAITING, OK;
+    OFF, SIGN_IN_AGAIN, FAILED, WAITING, OFFLINE, OK;
 
     val needsAttention: Boolean get() = this == SIGN_IN_AGAIN || this == FAILED
 
     companion object {
-        fun of(connected: Boolean, signInExpired: Boolean, failed: Boolean, lastSuccessMs: Long?): SourceHealth = when {
+        /** [errors] jsou kódy chyb oblastí; samotný výpadek sítě po dřívějším úspěchu není závada, doplní se příště. */
+        fun of(connected: Boolean, signInExpired: Boolean, errors: List<String>, lastSuccessMs: Long?): SourceHealth = when {
             signInExpired -> SIGN_IN_AGAIN
             !connected -> OFF
-            failed -> FAILED
+            errors.isNotEmpty() && lastSuccessMs != null && errors.all(::onlyNetwork) -> OFFLINE
+            errors.isNotEmpty() -> FAILED
             lastSuccessMs == null -> WAITING
             else -> OK
         }
+
+        /** Chybu způsobila jen síť; u částečného stažení to musí platit pro všechny chybějící metriky. */
+        fun onlyNetwork(errorCode: String): Boolean =
+            errorCode.removePrefix(PARTIAL_PREFIX).split(',').all { it.substringAfter('=') == ProviderError.NETWORK_CODE }
     }
 }

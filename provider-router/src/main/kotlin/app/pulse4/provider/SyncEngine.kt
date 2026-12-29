@@ -72,7 +72,14 @@ sealed interface AreaResult {
     data class NeedsUser(val action: RetryAction) : AreaResult
     data class Failed(val error: ProviderError) : AreaResult
     data object Skipped : AreaResult
+
+    /** Oblast nestáhl výpadek sítě, ne odmítnutí služby. */
+    val lostToNetwork: Boolean get() = this is NeedsUser && action == RetryAction.ShowNetworkUnavailable
 }
+
+/** Kód chyby oblasti (i částečné, `Partial:STEPS=Network`), za kterou aspoň zčásti může výpadek sítě. */
+fun lostToNetwork(errorCode: String?): Boolean =
+    errorCode == ProviderError.NETWORK_CODE || errorCode?.startsWith(PARTIAL_PREFIX) == true && "=${ProviderError.NETWORK_CODE}" in errorCode
 
 class SyncEngine(
     private val fetcher: AreaFetcher,
@@ -88,6 +95,18 @@ class SyncEngine(
         val flag = running.computeIfAbsent(accountId) { AtomicBoolean(false) }
         if (!flag.compareAndSet(false, true)) return null
         try { return block() } finally { flag.set(false) }
+    }
+
+    /**
+     * Oblasti po sobě. Když síť vypadne uprostřed (přechod z Wi-Fi na mobilní data), zmařené oblasti se po [pause] zkusí
+     * ještě jednou; když neprošla žádná, síť není a opakování by jen zdržovalo.
+     */
+    fun runAreas(areas: List<SyncArea>, nowMs: Long, pause: () -> Unit = { Thread.sleep(NETWORK_PAUSE_MS) }): Map<SyncArea, AreaResult> {
+        val results = areas.associateWith { runArea(it, nowMs) }
+        val lost = results.filterValues { it.lostToNetwork }.keys
+        if (lost.isEmpty() || results.values.none { it is AreaResult.Success }) return results
+        pause()
+        return results + lost.associateWith { runArea(it, nowMs) }
     }
 
     fun runArea(area: SyncArea, nowMs: Long): AreaResult {
@@ -146,5 +165,9 @@ class SyncEngine(
             RetryAction.NeedNewApiKey, RetryAction.PauseForMfa, RetryAction.ShowForbidden, RetryAction.ShowNetworkUnavailable, RetryAction.ShowNotConfigured -> AreaResult.NeedsUser(a)
             RetryAction.RefreshTokenOnce -> AreaResult.Failed(e)
         }
+    }
+
+    private companion object {
+        const val NETWORK_PAUSE_MS = 5_000L
     }
 }

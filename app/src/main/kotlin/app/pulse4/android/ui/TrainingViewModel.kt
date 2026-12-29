@@ -2,6 +2,7 @@ package app.pulse4.android.ui
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import app.pulse4.analytics.DailyTraining
 import app.pulse4.analytics.ThresholdEstimate
 import app.pulse4.android.R
 import app.pulse4.android.data.ActivitySummaryRow
@@ -70,6 +71,10 @@ class TrainingViewModel(private val sl: ServiceLocator) : ViewModel() {
     /** Vlastní šablony tréninků (tabulka workout_template), řazené podle názvu. */
     val templates: StateFlow<List<TemplateRow>> =
         sl.db.plans().templates().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    /** Karta „Dnešní trénink“; `null`, dokud se nespočítá. */
+    val dailyTraining: StateFlow<DailyTraining.Result?> =
+        DailyTrainingLoader.watch(sl.db, sl.settings, _head).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     private val manualThresholds = MutableStateFlow<Pair<Int?, Int?>>(null to null)
 

@@ -11,7 +11,7 @@
     "connector-garmin-personal:test": 849,
     "connector-withings:main": 1688,
     "connector-withings:test": 1456,
-    "domain:main": 792,
+    "domain:main": 815,
     "domain:test": 589,
     "fit-import:main": 995,
     "fit-import:test": 621,
@@ -98,19 +98,9 @@
     "training/src/main/kotlin/app/pulse4/training/Plan.kt:headRevision"
   ],
   "last_raise": {
-    "reason": "anglické texty: každý český text v kódu má vedle sebe překlad tr(cs, en)",
+    "reason": "anglické texty: jazyk, čísla a datumy podle jazyka aplikace",
     "limits": [
-      "lines app:main",
-      "lines fit-import:main",
-      "lines garmin-ble:main",
-      "lines training:main",
-      "lines ui-logic:main",
-      "long_files app/src/main/kotlin/app/pulse4/android/di/GuardianConsentService.kt",
-      "long_files app/src/main/kotlin/app/pulse4/android/ui/Body3DFigure.kt",
-      "long_files app/src/main/kotlin/app/pulse4/android/ui/GarminRunningTelemetry.kt",
-      "long_files app/src/main/kotlin/app/pulse4/android/ui/GuardianUi.kt",
-      "long_files app/src/main/kotlin/app/pulse4/android/ui/PersonalScreens.kt",
-      "long_files app/src/main/kotlin/app/pulse4/android/ui/SharingOverviewScreen.kt"
+      "lines domain:main"
     ]
   }
 }

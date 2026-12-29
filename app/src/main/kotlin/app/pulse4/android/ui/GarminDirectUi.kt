@@ -74,8 +74,8 @@ internal object GarminDirectTexts {
         "Co si Garmin Connect vzal dřív, už se zpětně nedočte."
 
     // Pod každým tlačítkem: co se po klepnutí stane. Způsoby čtení popisuje stejně i Práce na pozadí (play_mode_quiet_body).
-    const val QUIET_START_NOTE = "Bez stálého oznámení, telefon se jen jednou zeptá na souhlas. Čte, dokud jsou hodinky připojené k telefonu. " +
-        "Když telefon Pulse4 ukončí, čtení se má samo obnovit, část dat ale může chybět. Baterii zatěžuje podobně jako čtení s oznámením. Zkušební."
+    const val QUIET_START_NOTE = "Zkušební. Bez stálého oznámení, telefon se jen jednou zeptá na souhlas. Když Pulse4 ukončí, čtení se má samo " +
+        "obnovit, část dat ale může chybět. Baterii zatěžuje podobně jako s oznámením."
     const val NOTICE_START_NOTE = "Po celou dobu zůstává v liště oznámení. Je to spolehlivější, telefon takové čtení hned tak neukončí."
     const val STOP_NOTE = "Spánek, HRV, aktivity a podrobný průběh dne pak z hodinek přestanou chodit."
     const val LIVE_NOTE = "Jednou načte, co hodinky ukazují teď: tep, kroky, kalorie a Body Battery. Spánek a aktivity ne. "

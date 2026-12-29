@@ -1876,7 +1876,10 @@ class ImportService(private val context: Context, private val sl: ServiceLocator
                 AreaResult.Failed(app.pulse4.provider.ProviderError.Server(500))
             }
         }.getOrElse { AreaResult.Failed(app.pulse4.provider.ProviderError.Server(500)) }
-        return res?.plus(SyncArea.ACTIVITIES to actRes)
+        return res?.plus(SyncArea.ACTIVITIES to actRes)?.also { all ->
+            // Jen oblast a výsledek, bez hodnot: z Diagnostiky pak jde poznat, co přišlo z účtu a co z hodinek.
+            PLog.i("ImportService") { "Účet Garmin: " + all.entries.joinToString { (area, r) -> "$area=${(r as? AreaResult.Success)?.let { "uloženo ${it.saved}" } ?: r::class.simpleName}" } }
+        }
     }
 
     internal fun deduplicateBodyBatteryRows(db: AppDatabase) = Companion.deduplicateBodyBatteryRows(db)

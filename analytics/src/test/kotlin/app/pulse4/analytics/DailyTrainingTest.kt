@@ -173,4 +173,52 @@ class DailyTrainingTest {
         assertEquals(Strain.HARD, strain(Sport.CYCLING, 100))
         assertNull(SessionEffort.rate(activity(Sport.RUNNING, 5), null))
     }
+
+    private fun loaded(endedH: Int, zones: Double, strain: Strain = Strain.LIGHT, minutes: Double = 50.0, own: Boolean = false) =
+        session(endedH, strain, minutes = minutes).copy(ownRating = own, loads = mapOf(LoadUnit.ZONES to zones, LoadUnit.TIME to minutes))
+
+    /** Obden běh se zátěží 90 až 110, běžná je 100. */
+    private val usualLoads = (3..27 step 2).map { loaded(it * 24, 90.0 + it % 5 * 5) }
+
+    private fun last(s: RatedSession, others: List<RatedSession> = usualLoads) = advice(*(others + s).toTypedArray()).last
+
+    @Test
+    fun `effort depends on what the person usually does`() {
+        val run = loaded(20, 300.0, minutes = 100.0)
+        assertEquals(Strain.HARD, last(run).strain)
+        assertEquals(3.0, last(run).shareOfUsual!!, 0.1)
+        // Stejný běh u někoho, kdo takhle běhá pořád, je běžný den.
+        assertEquals(Strain.LIGHT, last(run, usualLoads.map { it.copy(loads = mapOf(LoadUnit.ZONES to 300.0)) }).strain)
+        assertEquals(Strain.MODERATE, last(loaded(20, 150.0, minutes = 70.0)).strain)
+        assertEquals(Strain.HARD, last(loaded(20, 150.0, Strain.MODERATE, minutes = 70.0)).strain)
+        assertEquals(Strain.LIGHT, last(loaded(20, 40.0, Strain.MODERATE, minutes = 20.0)).strain)
+        assertEquals(Strain.HARD, last(loaded(20, 50.0, Strain.HARD, minutes = 25.0)).strain) // krátké, ale ostré
+        assertEquals(Strain.LIGHT, last(loaded(20, 300.0, minutes = 100.0, own = true)).strain) // vlastní hodnocení platí
+    }
+
+    @Test
+    fun `without enough comparable activities the general limits stay`() {
+        val alone = last(loaded(20, 300.0, Strain.MODERATE), usualLoads.take(7))
+        assertEquals(Strain.MODERATE to null, alone.strain to alone.shareOfUsual)
+        // Délka se srovnává jen ve stejném sportu, zátěž z jiného výpočtu vůbec.
+        val ride = session(20, Strain.MODERATE, Sport.CYCLING, minutes = 200.0).copy(loads = mapOf(LoadUnit.DEVICE to 300.0, LoadUnit.TIME to 200.0))
+        assertNull(last(ride).shareOfUsual)
+        val loads = SessionEffort.rate(activity(Sport.RUNNING, 60) { it.copy(avgHeartRate = 150, hrZoneTimesS = listOf(0.0, 1800.0, 1800.0, 0.0, 0.0)) }, 190, 50)!!.loads
+        assertEquals(setOf(LoadUnit.ZONES, LoadUnit.HEART_RATE, LoadUnit.TIME), loads.keys)
+        assertEquals(150.0, loads.getValue(LoadUnit.ZONES), 0.01)
+    }
+
+    @Test
+    fun `one clearly worse recovery value takes away only the hard session`() {
+        fun level(kind: RecoveryKind, value: Double, sd: Double) =
+            regularPlus(change = { it.copy(recovery = listOf(RecoveryReading(kind, value, 8 * 3600.0, sd))) }).let { it.level to it.reasons.single() }
+        val lowered = TrainingLevel.REGULAR to Reason.WorseReadings
+        val fine = TrainingLevel.HARD to Reason.Rested
+        assertEquals(lowered, level(RecoveryKind.SLEEP, 6.5 * 3600, -1.6))
+        assertEquals(fine, level(RecoveryKind.SLEEP, 6.5 * 3600, -1.2))
+        assertEquals(lowered, level(RecoveryKind.SLEEP, 5.5 * 3600, -1.2))
+        assertEquals(lowered, level(RecoveryKind.SLEEP_THREE_NIGHTS, 6.5 * 3600, -1.0))
+        assertEquals(fine, level(RecoveryKind.HRV, 40.0, -1.6))
+        assertEquals(lowered, level(RecoveryKind.STRESS_YESTERDAY, 60.0, -2.1))
+    }
 }

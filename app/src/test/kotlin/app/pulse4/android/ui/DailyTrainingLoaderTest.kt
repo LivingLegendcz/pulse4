@@ -1,6 +1,7 @@
 package app.pulse4.android.ui
 
 import app.pulse4.analytics.DailyTraining
+import app.pulse4.analytics.RecoveryKind
 import app.pulse4.analytics.Strain
 import app.pulse4.analytics.TrainingLevel
 import app.pulse4.android.data.ActivityRow
@@ -11,6 +12,8 @@ import app.pulse4.android.data.Settings
 import app.pulse4.android.data.toRow
 import app.pulse4.android.withJdbcRoomDb
 import app.pulse4.domain.Activity
+import app.pulse4.domain.MetricObservation
+import app.pulse4.domain.MetricType
 import app.pulse4.domain.Provider
 import app.pulse4.domain.Sport
 import app.pulse4.provider.SyncArea
@@ -24,6 +27,7 @@ import app.pulse4.ui.AthleteThresholds
 import app.pulse4.ui.WorkoutPreset
 import java.time.Instant
 import java.time.ZoneId
+import kotlin.math.roundToInt
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -72,5 +76,21 @@ class DailyTrainingLoaderTest {
         assertEquals(DailyTraining.Result.OldData(days(10)), db.load(settings, SLEEP to days(10), HRV to days(40), WEIGHT to days(0)))
         assertNull(assertIs<DailyTraining.Result.Advice>(db.load(settings, SLEEP to days(40))).staleSinceMs)
         assertNull(assertIs<DailyTraining.Result.Advice>(db.load(settings, SLEEP to days(0), HRV to days(10))).staleSinceMs)
+    }
+
+    @Test
+    fun `own activities and own sleep decide`() = withJdbcRoomDb { db ->
+        val settings = Settings(db).also { it.put(KEY_BIRTH_DATE, "1985-05-05") }
+        val today = Instant.ofEpochMilli(now).atZone(zone).toLocalDate()
+        (3..27 step 2).forEach { d -> db.save("easy-$d", d * 24) { it.copy(trainingLoad = 60.0 + d % 3, aerobicTrainingEffect = 2.0) } }
+        db.save("long", 20) { it.copy(trainingLoad = 180.0, aerobicTrainingEffect = 2.0) }
+        db.observations().upsert((0L..40L).map { back ->
+            val day = today.minusDays(back)
+            val hours = if (back == 0L) 5.0 else 7.5 + back % 3 * 0.2
+            MetricObservation("s$back", Provider.GARMIN_PERSONAL, "me", null, MetricType.SLEEP_DURATION, day.toEpochDay() * 24 * hour, value = hours * 3600, zoneId = zone.id, localDate = day.toString()).toRow()
+        })
+        val advice = assertIs<DailyTraining.Result.Advice>(db.load(settings))
+        assertEquals(Strain.HARD to 3, advice.last.strain to advice.last.shareOfUsual?.roundToInt())
+        assertEquals(listOf(RecoveryKind.SLEEP), advice.recovery.filter { it.worse && it.kind == RecoveryKind.SLEEP }.map { it.kind })
     }
 }

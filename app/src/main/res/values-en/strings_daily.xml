@@ -61,6 +61,14 @@
     <string name="daily_today">today</string>
     <string name="daily_tomorrow">tomorrow</string>
     <string name="daily_after_tomorrow">the day after tomorrow</string>
+    <string name="daily_share_more">%1$d%% more effort than your usual activity.</string>
+    <string name="daily_share_less">%1$d%% less effort than your usual activity.</string>
+    <string name="daily_share_same">About the same effort as your usual activity.</string>
+    <string name="daily_share_none">For now we judge effort by general limits. We will compare it with your own activities once there are at least %1$d.</string>
+    <string name="daily_why_recovery">You are not as rested as usual, better leave a harder workout for later.</string>
+    <string name="daily_recovery_fine">In your usual range or better: %1$s.</string>
+    <string name="daily_sleep_three">Sleep, average of the last 3 nights</string>
+    <string name="daily_stress_yesterday">Yesterday\'s stress</string>
     <string name="daily_estimated">The effort is only estimated from the type and length, heart rate is missing.</string>
     <string name="daily_stale">The latest data is from %1$s. A newer activity may be missing here.</string>
     <string name="daily_no_night">We have no data from last night, so also go by how you feel.</string>
@@ -69,6 +77,6 @@
     <string name="daily_prepare">Prepare workout</string>
     <string name="daily_prepare_note">Fills the editor below, replacing what is in it now. You can edit the workout there. It is added to your plan only after you confirm it.</string>
     <string name="daily_easy_workout">Easy workout</string>
-    <string name="daily_how_text">We estimate how demanding each activity was from heart rate, length and type. After a high effort we suggest only easy movement for 48 hours, after a medium one for 24 hours. We suggest less when Readiness or your night is worse than usual, after an unusually demanding week or six days of effort in a row. A harder workout is suggested only to adults who train regularly, at most twice in 7 days.</string>
-    <string name="daily_how_sources">Recovery times come from a review of studies (Stanley et al., 2013), the running limit from a study of 5,205 runners (Frandsen et al., 2025). The effort thresholds are our own estimate. This is general guidance, not medical advice: pain, illness or your doctor\'s instructions come first.</string>
+    <string name="daily_how_text">We calculate the effort of each activity from heart rate zones, from the value given by your watch, or from length and average heart rate, and compare it with your activities in the last 60 days. It is high when the activity was intense or clearly more than you usually do. After a high effort we suggest only easy movement for 48 hours, after a medium one for 24 hours. We compare sleep, HRV, resting heart rate, Body Battery, breathing and yesterday\'s stress with your previous weeks and suggest less when they get worse. We also suggest less after a demanding week or six days of effort in a row. A harder workout is suggested only to adults who train regularly, at most twice in 7 days.</string>
+    <string name="daily_how_sources">Recovery times come from a review of studies (Stanley et al., 2013), the running limit from a study of 5,205 runners (Frandsen et al., 2025). The effect of short sleep comes from a 2022 review of studies. How far above your usual effort counts as high is our own choice. This is general guidance, not medical advice: pain, illness or your doctor\'s instructions come first.</string>
 </resources>

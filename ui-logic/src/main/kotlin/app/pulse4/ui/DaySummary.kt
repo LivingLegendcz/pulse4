@@ -3,6 +3,8 @@ package app.pulse4.ui
 import app.pulse4.analytics.Baseline
 import app.pulse4.analytics.NightDeviation
 import app.pulse4.analytics.PersonalBand
+import app.pulse4.analytics.RecoveryKind
+import app.pulse4.analytics.RecoveryReading
 import app.pulse4.domain.MetricObservation
 import app.pulse4.domain.MetricType
 import java.time.LocalDate
@@ -28,6 +30,15 @@ object DaySummaries {
         Spec(MetricType.RESPIRATION, minSpread = 0.5),
     )
 
+    private const val SLEEP_NIGHTS = 3
+    private val recoveryKinds = mapOf(
+        MetricType.SLEEP_DURATION to RecoveryKind.SLEEP,
+        MetricType.HRV to RecoveryKind.HRV,
+        MetricType.RESTING_HEART_RATE to RecoveryKind.RESTING_HR,
+        MetricType.BODY_BATTERY to RecoveryKind.BODY_BATTERY,
+        MetricType.RESPIRATION to RecoveryKind.RESPIRATION,
+    )
+
     /** Typy měření, které je potřeba načíst za dny [firstDay]..dnes. */
     val TYPES: List<MetricType> = specs.map { it.type } + MetricType.STEPS
 
@@ -36,18 +47,27 @@ object DaySummaries {
 
     fun of(rows: List<MetricObservation>, today: LocalDate): DaySummary {
         val byType = rows.filter { !it.deleted }.groupBy { it.type }
-        val inputs = specs.map { s ->
-            val daily = daily(s.type, byType[s.type].orEmpty())
-            NightDeviation.Input(
-                key = s.type,
-                today = daily[today],
-                history = before(daily, today),
-                higherIsBetter = MetricStatuses.direction(s.type) == MetricDirection.HIGHER_BETTER,
-                minSpread = s.minSpread,
-                logScale = s.logScale,
-            )
-        }
+        val inputs = specs.map { s -> input(s, byType, today) }
         return DaySummary(NightDeviation.evaluate(inputs), busyYesterday(daily(MetricType.STEPS, byType[MetricType.STEPS].orEmpty()), today))
+    }
+
+    private fun input(s: Spec, byType: Map<MetricType, List<MetricObservation>>, day: LocalDate): NightDeviation.Input<MetricType> {
+        val daily = daily(s.type, byType[s.type].orEmpty())
+        val better = MetricStatuses.direction(s.type) == MetricDirection.HIGHER_BETTER
+        return NightDeviation.Input(s.type, daily[day], before(daily, day), better, s.minSpread, s.logScale)
+    }
+
+    /** Čísla regenerace pro návrh tréninku. Stres je včerejší, protože dnešní ještě není hotový. */
+    fun recovery(rows: List<MetricObservation>, today: LocalDate): List<RecoveryReading> {
+        val byType = rows.filter { !it.deleted }.groupBy { it.type }
+        val inputs = specs.map { recoveryKinds.getValue(it.type) to input(it, byType, today) }
+        val sleep = inputs.first { it.first == RecoveryKind.SLEEP }.second
+        val nights = daily(MetricType.SLEEP_DURATION, byType[MetricType.SLEEP_DURATION].orEmpty())
+        val lastNights = (0L until SLEEP_NIGHTS).mapNotNull { nights[today.minusDays(it)] }
+        val average = lastNights.takeIf { it.size == SLEEP_NIGHTS }?.average()
+        val stress = input(Spec(MetricType.STRESS, minSpread = 3.0), byType, today.minusDays(1))
+        return (inputs + (RecoveryKind.SLEEP_THREE_NIGHTS to sleep.copy(today = average)) + (RecoveryKind.STRESS_YESTERDAY to stress))
+            .mapNotNull { (kind, i) -> NightDeviation.compare(i)?.let { RecoveryReading(kind, it.today, it.usual, it.towardBetter) } }
     }
 
     private fun busyYesterday(steps: Map<LocalDate, Double>, today: LocalDate): BusyYesterday? {

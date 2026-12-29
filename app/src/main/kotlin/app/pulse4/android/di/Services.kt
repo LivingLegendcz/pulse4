@@ -5018,7 +5018,7 @@ class FabricatedActivityCleanupWorker(
         if (nm == null || total <= 0) return
         runCatchingCancellable {
             val notif = androidx.core.app.NotificationCompat.Builder(applicationContext, CHANNEL_ID)
-                .setSmallIcon(app.pulse4.android.R.mipmap.ic_launcher)
+                .setSmallIcon(app.pulse4.android.R.drawable.ic_launcher_monochrome)
                 .setContentTitle("Pulse4 · optimalizace aktivit")
                 .setContentText("Zpracováno $processed / $total")
                 .setProgress(total, processed.coerceAtMost(total), false)

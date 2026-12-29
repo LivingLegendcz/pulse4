@@ -26,13 +26,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.lerp
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathMeasure
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
-import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.graphicsLayer
@@ -44,12 +44,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.pulse4.android.BuildConfig
 import app.pulse4.android.R
+import app.pulse4.android.ui.theme.MineralBackgroundDark
+import app.pulse4.android.ui.theme.SagePrimaryDark
 import kotlin.math.PI
 import kotlin.math.sin
 
-private const val DRAW_MS = 1_150f
-private const val SETTLE_MS = 350f
-private const val BEAT_MS = 700f
+private const val DRAW_MS = 1_200f
+private const val SETTLE_MS = 450f
+private const val BEAT_MS = 750f
 
 /** Delší mezera mezi snímky (zatížený start) animaci pozdrží, místo aby z ní kus přeskočila. */
 private const val MAX_FRAME_MS = 34f
@@ -130,15 +132,17 @@ internal fun rememberPulseIntro(): PulseIntroState {
 internal fun StartupSplash(intro: PulseIntroState) {
     LaunchedEffect(intro) { intro.run() }
     Column(
-        modifier = Modifier.fillMaxSize().pointerInput(intro) { detectTapGestures { intro.skip() } },
+        modifier = Modifier.fillMaxSize().nordicMorning { intro.elapsedMs }
+            .pointerInput(intro) { detectTapGestures { intro.skip() } },
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Spacer(Modifier.fillMaxWidth().height(220.dp).pulseToFour { intro.elapsedMs })
         Text(
             stringResource(R.string.ui_pulse4),
-            fontSize = 32.sp,
-            fontWeight = FontWeight.Bold,
+            fontSize = 26.sp,
+            fontWeight = FontWeight.Medium,
+            letterSpacing = 1.sp,
             color = MaterialTheme.colorScheme.onBackground,
             modifier = Modifier.graphicsLayer { alpha = PulseIntroTimeline.settled(intro.elapsedMs) },
         )
@@ -151,33 +155,75 @@ internal fun StartupSplash(intro: PulseIntroState) {
     }
 }
 
-private val IntroCyan = Color(0xFF38BDF8)
-private val IntroEmerald = Color(0xFF10B981)
-private val IntroAmber = Color(0xFFF59E0B)
-private val IntroRose = Color(0xFFF43F5E)
+private val Ice = Color(0xFFE6F5F3)
+private val PaleSage = Color(0xFF7DD3C8)
+
+/** Hřebeny hor zdálky dopředu: barva, výška základny a body hřebene (x, zdvih) v podílech obrazovky. */
+private val Ridges = listOf(
+    Triple(Color(0xFF17363D), 0.82f, listOf(-0.05f to 0.03f, 0.14f to 0.09f, 0.27f to 0.05f, 0.45f to 0.12f, 0.6f to 0.06f, 0.79f to 0.105f, 1.05f to 0.03f)),
+    Triple(Color(0xFF12303A), 0.90f, listOf(-0.05f to 0.05f, 0.24f to 0.095f, 0.47f to 0.03f, 0.66f to 0.075f, 0.8f to 0.045f, 1.05f to 0.09f)),
+    Triple(Color(0xFF0E2530), 0.98f, listOf(-0.05f to 0.09f, 0.3f to 0.02f, 0.58f to 0.07f, 0.78f to 0.035f, 1.05f to 0.06f)),
+)
+
+/** Klidné pozadí ve stylu aplikace: slabá polární záře za čtyřkou, která s tepem zesílí, a hory v mlze dole. */
+private fun Modifier.nordicMorning(elapsedMs: () -> Float): Modifier = drawWithCache {
+    val middle = Offset(size.width / 2, size.height * 0.44f)
+    val reach = minOf(size.width, size.height) * 0.75f
+    val aurora = Brush.radialGradient(listOf(SagePrimaryDark.copy(alpha = 0.2f), Color.Transparent), middle, reach)
+    val ridges = Ridges.map { (color, base, points) ->
+        val top = size.height * (base - points.maxOf { it.second })
+        val path = Path().apply {
+            val spots = points.map { (x, rise) -> Offset(x * size.width, (base - rise) * size.height) }
+            moveTo(spots.first().x, spots.first().y)
+            // Rovné svahy se zaoblenými vrcholy a sedly, stejně jako na ikoně.
+            for ((from, peak, to) in spots.windowed(3)) {
+                val before = lerp(peak, from, 0.22f)
+                val after = lerp(peak, to, 0.22f)
+                lineTo(before.x, before.y)
+                quadraticTo(peak.x, peak.y, after.x, after.y)
+            }
+            lineTo(spots.last().x, spots.last().y)
+            lineTo(size.width, size.height)
+            lineTo(0f, size.height)
+            close()
+        }
+        path to Brush.verticalGradient(listOf(color, MineralBackgroundDark), top, top + size.height * 0.24f)
+    }
+    onDrawBehind {
+        val ms = elapsedMs()
+        val dawn = FastOutSlowInEasing.transform(PulseIntroTimeline.drawn(ms))
+        drawCircle(aurora, reach, middle, dawn * (0.6f + 0.4f * swell(ms)))
+        for ((path, brush) in ridges) drawPath(path, brush, dawn)
+    }
+}
+
+private fun swell(ms: Float): Float = sin(PulseIntroTimeline.beat(ms) * PI).toFloat()
 
 /**
- * Čtyřka je sama kmitem EKG: základna křivky je její příčka, šikmý tah kmit nahoru a dřík kmit dolů. Barvy jsou
- * z ikony aplikace. Čas se čte až při kreslení, takže animace nic neskládá znovu.
+ * Čtyřka je sama kmitem EKG: základna křivky je její příčka, šikmý tah kmit nahoru a dřík kmit dolů. Stejnou linku
+ * má ikona aplikace. Čas se čte až při kreslení, takže animace nic neskládá znovu.
  */
 private fun Modifier.pulseToFour(elapsedMs: () -> Float): Modifier = drawWithCache {
     val four = 140.dp.toPx()
-    val baseY = size.height / 2 + four * 0.16f
-    val left = size.width / 2 - four * 0.38f
-    val stem = size.width / 2 + four * 0.14f
-    val right = size.width / 2 + four * 0.38f
+    val center = Offset(size.width / 2, size.height / 2)
+    val baseY = center.y + four * 0.16f
+    val left = center.x - four * 0.36f
+    val stem = center.x + four * 0.14f
+    val right = center.x + four * 0.38f
     val lead = Path().apply {
         moveTo(0f, baseY)
-        // Dva menší tepy cestou, každý: vlnka, kmit nahoru, kmit dolů, návrat na základnu.
-        for ((at, high) in listOf(0.24f to 0.26f, 0.64f to 0.4f)) {
+        // Dva klidné tepy cestou, každý: oblá vlnka, úzký kmit nahoru a dolů, oblý návrat na základnu.
+        for ((at, high) in listOf(0.22f to 0.2f, 0.66f to 0.3f)) {
             val x = left * at
-            val w = left * 0.045f
-            lineTo(x - 2.6f * w, baseY)
-            lineTo(x - 1.8f * w, baseY - four * 0.06f)
+            val w = left * 0.035f
+            lineTo(x - 4f * w, baseY)
+            quadraticTo(x - 2.8f * w, baseY - four * 0.09f, x - 1.6f * w, baseY)
             lineTo(x - w, baseY)
             lineTo(x, baseY - four * high)
-            lineTo(x + w, baseY + four * high * 0.45f)
-            lineTo(x + 1.8f * w, baseY)
+            lineTo(x + w, baseY + four * high * 0.4f)
+            lineTo(x + 1.7f * w, baseY)
+            lineTo(x + 2.4f * w, baseY)
+            quadraticTo(x + 4f * w, baseY - four * 0.13f, x + 5.6f * w, baseY)
         }
         lineTo(left, baseY)
     }
@@ -187,40 +233,28 @@ private fun Modifier.pulseToFour(elapsedMs: () -> Float): Modifier = drawWithCac
     lead.lineTo(stem, baseY - four * 0.66f)
     lead.lineTo(stem, baseY + four * 0.34f)
     measure.setPath(lead, false)
-    val brush = Brush.horizontalGradient(
-        0f to IntroCyan, 0.45f to IntroEmerald, 0.8f to IntroAmber, 1f to IntroRose,
-        startX = size.width / 2 - four * 0.5f, endX = right,
-    )
+    val brush = Brush.horizontalGradient(0f to SagePrimaryDark.copy(alpha = 0.5f), 0.45f to PaleSage, 1f to Ice, endX = right)
     val line = Path()
     onDrawBehind {
         val ms = elapsedMs()
         val drawn = PulseIntroTimeline.drawn(ms)
         val settled = FastOutSlowInEasing.transform(PulseIntroTimeline.settled(ms))
-        val beat = PulseIntroTimeline.beat(ms)
-        val swell = sin(beat * PI).toFloat()
-        val center = Offset(size.width / 2, baseY - four * 0.16f)
-        if (beat > 0f) {
-            drawCircle(IntroEmerald.copy(alpha = 0.35f * (1f - beat)), four * (0.7f + 0.5f * beat), center, style = Stroke(2.dp.toPx()))
-        }
         line.rewind()
         measure.getSegment(leadLength * settled, measure.length * drawn, line, true)
         if (settled > 0f) {
             line.moveTo(left, baseY)
             line.lineTo(left + (right - left) * settled, baseY)
         }
-        scale(1f + 0.07f * swell, center) { drawPulseLine(line, brush, glow = 0.16f + 0.16f * swell) }
-        if (drawn > 0f && settled < 1f) drawPulseHead(measure.getPosition(measure.length * drawn), 1f - settled)
+        scale(1f + 0.04f * swell(ms), center) {
+            for ((width, alpha) in listOf(16.dp to 0.07f, 5.dp to 1f)) {
+                drawPath(line, brush, alpha, Stroke(width.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+            }
+        }
+        if (drawn > 0f && settled < 1f) {
+            val at = measure.getPosition(measure.length * drawn)
+            val halo = 16.dp.toPx()
+            drawCircle(Brush.radialGradient(listOf(Ice.copy(alpha = 0.35f), Color.Transparent), at, halo), halo, at, 1f - settled)
+            drawCircle(Ice, 4.dp.toPx(), at, 1f - settled)
+        }
     }
-}
-
-private fun DrawScope.drawPulseLine(line: Path, brush: Brush, glow: Float) {
-    for ((width, alpha) in listOf(26.dp to glow * 0.5f, 16.dp to glow, 7.dp to 1f)) {
-        drawPath(line, brush, alpha, Stroke(width.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
-    }
-}
-
-private fun DrawScope.drawPulseHead(at: Offset, alpha: Float) {
-    val halo = 22.dp.toPx()
-    drawCircle(Brush.radialGradient(listOf(Color.White.copy(alpha = 0.55f), Color.Transparent), at, halo), halo, at, alpha)
-    drawCircle(Color.White, 5.dp.toPx(), at, alpha)
 }

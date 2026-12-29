@@ -53,14 +53,14 @@ object PersonalLoad {
         val longEnough = s.minutes >= if (s.sport == Sport.WALKING) MIN_RAISED_WALK_MIN else MIN_RAISED_MIN
         val more = longEnough && share >= CLEARLY_MORE && own > Baseline.percentile(usual, HIGH_PART)
         val less = share <= CLEARLY_LESS && own < Baseline.percentile(usual, LOW_PART)
-        val strain = when {
-            s.ownRating -> s.intensity
-            more && (share >= FAR_MORE || s.intensity != Strain.LIGHT) -> Strain.HARD
-            more || s.minutes >= VERY_LONG_MIN -> maxOf(s.intensity, Strain.MODERATE)
-            // Krátká, ale ostrá aktivita zůstává náročná a síla potřebuje pauzu i po krátkém tréninku.
-            less && s.intensity == Strain.MODERATE && s.sport != Sport.STRENGTH -> Strain.LIGHT
-            else -> s.intensity
-        }
-        return s.copy(strain = strain, shareOfUsual = share)
+        return s.copy(strain = if (s.ownRating) s.intensity else strain(s, more, less, share), shareOfUsual = share)
+    }
+
+    private fun strain(s: RatedSession, more: Boolean, less: Boolean, share: Double): Strain = when {
+        more && (share >= FAR_MORE || s.intensity != Strain.LIGHT) -> Strain.HARD
+        more || s.minutes >= VERY_LONG_MIN -> maxOf(s.intensity, Strain.MODERATE)
+        // Krátká, ale ostrá aktivita zůstává náročná a síla potřebuje pauzu i po krátkém tréninku.
+        less && s.intensity == Strain.MODERATE && s.sport != Sport.STRENGTH -> Strain.LIGHT
+        else -> s.intensity
     }
 }

@@ -14,26 +14,20 @@ import app.pulse4.analytics.DailyTraining.Reason
 import app.pulse4.analytics.DailyTraining.Result
 import app.pulse4.analytics.PersonalLoad
 import app.pulse4.analytics.RatedSession
-import app.pulse4.analytics.RecoveryKind
-import app.pulse4.analytics.RecoveryReading
 import app.pulse4.analytics.Strain
 import app.pulse4.analytics.TrainingLevel
 import app.pulse4.android.R
-import app.pulse4.domain.MetricType
 import app.pulse4.domain.Sport
 import app.pulse4.ui.SuggestedWorkout
 import app.pulse4.ui.WorkoutDraft
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
-import kotlin.math.roundToInt
 
 private const val HOUR_MS = 3_600_000L
 private const val HOURS_AS_HOURS = 48L
 private const val HOURS_PER_DAY = 24L
 private const val S_PER_MIN = 60
-private const val PERCENT = 100
-private const val SIMILAR_PERCENT = 15
 
 /**
  * Karta „Dnešní trénink“: jeden návrh na den a proč. Pravidla a jejich zdroje jsou v [DailyTraining]; stav po noci bere
@@ -75,7 +69,7 @@ private fun AdviceBody(advice: Result.Advice, zone: ZoneId, today: LocalDate, on
     deciding?.let { SessionRow(R.string.daily_deciding, it, nowMs, onOpenActivity) }
     val shown = advice.reasons.filterNot { advice.doneToday && it == Reason.Rested }
     shown.forEach { DayDetail(reasonText(it, advice.level)) }
-    if (!advice.doneToday) Recovery(advice.recovery)
+    if (!advice.doneToday) RecoveryRows(advice.recovery)
     advice.regularFromMs?.let { ms ->
         val at = Instant.ofEpochMilli(ms).atZone(zone)
         val day = when (at.toLocalDate()) {
@@ -150,48 +144,6 @@ private fun SessionRow(@StringRes label: Int, session: RatedSession, nowMs: Long
         stringResource(R.string.daily_session, stringResource(sportName(session.sport)), length, stringResource(strainName(session.strain))),
     ) { onOpenActivity(session.id) }
     session.shareOfUsual?.let { DayDetail(shareText(it)) }
-}
-
-/** Zátěž proti střední vlastní aktivitě za posledních 60 dní. */
-@Composable
-private fun shareText(share: Double): String {
-    val percent = ((share - 1) * PERCENT).roundToInt()
-    return when {
-        percent >= SIMILAR_PERCENT -> stringResource(R.string.daily_share_more, percent)
-        percent <= -SIMILAR_PERCENT -> stringResource(R.string.daily_share_less, -percent)
-        else -> stringResource(R.string.daily_share_same)
-    }
-}
-
-/** Spánek a další hodnoty regenerace: zhoršené s čísly, ostatní jen jmenovitě. */
-@Suppress("FunctionNaming")
-@Composable
-private fun Recovery(readings: List<RecoveryReading>) {
-    val (worse, usual) = readings.partition { it.worse }
-    worse.forEach { DayRow(recoveryName(it.kind), stringResource(R.string.day_row, recoveryValue(it.kind, it.value), recoveryValue(it.kind, it.usual))) }
-    val names = usual.filter { it.kind != RecoveryKind.SLEEP_THREE_NIGHTS }.map { r ->
-        recoveryName(r.kind).let { if (r.kind == RecoveryKind.BODY_BATTERY) it else it.replaceFirstChar(Char::lowercaseChar) }
-    }
-    if (names.isNotEmpty()) DayDetail(stringResource(R.string.daily_recovery_fine, names.joinToString(", ")))
-}
-
-private val METRIC_OF = mapOf(
-    RecoveryKind.SLEEP to MetricType.SLEEP_DURATION,
-    RecoveryKind.SLEEP_THREE_NIGHTS to MetricType.SLEEP_DURATION,
-    RecoveryKind.HRV to MetricType.HRV,
-    RecoveryKind.RESTING_HR to MetricType.RESTING_HEART_RATE,
-    RecoveryKind.BODY_BATTERY to MetricType.BODY_BATTERY,
-    RecoveryKind.RESPIRATION to MetricType.RESPIRATION,
-    RecoveryKind.STRESS_YESTERDAY to MetricType.STRESS,
-)
-
-private fun recoveryValue(kind: RecoveryKind, value: Double): String = dayMetricValue(METRIC_OF.getValue(kind), value)
-
-@Composable
-private fun recoveryName(kind: RecoveryKind): String = when (kind) {
-    RecoveryKind.SLEEP_THREE_NIGHTS -> stringResource(R.string.daily_sleep_three)
-    RecoveryKind.STRESS_YESTERDAY -> stringResource(R.string.daily_stress_yesterday)
-    else -> dayMetricName(METRIC_OF.getValue(kind))
 }
 
 @Composable

@@ -210,6 +210,8 @@ internal fun HealthConnectCard(sl: ServiceLocator) {
                             runCatchingCancellable { ctx.startActivity(Intent(HealthConnectClient.ACTION_HEALTH_CONNECT_SETTINGS)) }
                         }) { Text("Oprávnění") }
                     }
+                    if (enabled && status.granted) ButtonNote(stringResource(R.string.note_hc_sync))
+                    ButtonNote(stringResource(R.string.note_hc_permissions))
                 }
             }
             notice?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = Color.White) }

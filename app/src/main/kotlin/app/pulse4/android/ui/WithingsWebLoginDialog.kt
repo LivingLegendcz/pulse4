@@ -1392,6 +1392,7 @@ fun WithingsWebLoginDialog(
                                     Text(stringResource(R.string.ui_ulozit_profily_a_synchronizovat_data), fontWeight = FontWeight.Bold)
                                 }
                             }
+                            ButtonNote(stringResource(R.string.note_withings_profiles))
                         }
 
                         is NativeDialogStage.Error -> {

@@ -137,6 +137,7 @@ internal fun HiddenPlacesSettings(sl: ServiceLocator) {
             ) {
                 Text(stringResource(R.string.ui_nastavit_automaticky_podle_startu_posledni_aktivity))
             }
+            ButtonNote(stringResource(R.string.note_hide_auto))
 
             TextButton(
                 onClick = { showManualZoneCoords = !showManualZoneCoords },

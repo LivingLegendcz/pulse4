@@ -332,6 +332,7 @@ private fun DeviceCard(
         Button(onClick = onPick, enabled = enabled) { Text(if (device == null) "Vybrat zařízení" else "Změnit") }
         if (device != null) OutlinedButton(onClick = onForget, enabled = enabled) { Text("Zapomenout") }
     }
+    if (device != null) ButtonNote(stringResource(R.string.note_hrv_forget))
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)) {
         FilterChip(
             selected = anyDevice,
@@ -340,10 +341,12 @@ private fun DeviceCard(
             label = { Text("Hledat všechna BLE zařízení") },
         )
     }
+    ButtonNote(stringResource(R.string.note_hrv_all_devices))
     Text(
         "Nejpřesnější je hrudní pás. U hodinek zapněte vysílání tepu (na Garminu „Vysílat tep“); " +
             "některé modely posílají jen tep bez RR intervalů a HRV z nich spočítat nejde. " +
             "Hodinky už spárované s telefonem najdete v seznamu jako připojené k telefonu.",
+        modifier = Modifier.padding(top = 8.dp),
         style = MaterialTheme.typography.bodySmall,
         color = Muted,
     )
@@ -375,6 +378,7 @@ private fun SetupCard(durationMs: Long, canStart: Boolean, onDuration: (Long) ->
             FilterChip(selected = durationMs == ms, onClick = { onDuration(ms) }, label = { Text("${ms / 60_000} min") })
         }
     }
+    ButtonNote(stringResource(R.string.note_hrv_length))
     Spacer(Modifier.height(8.dp))
     Button(onClick = onStart, enabled = canStart, modifier = Modifier.fillMaxWidth()) { Text("Začít měření") }
 }
@@ -412,6 +416,7 @@ private fun LiveCard(snap: MorningHrvSnapshot, connection: HrConnectionState, on
         if (snap.phase == MorningHrvPhase.MEASURING) Button(onClick = onFinish) { Text("Ukončit a vyhodnotit") }
         OutlinedButton(onClick = onCancel) { Text("Zrušit") }
     }
+    if (snap.phase == MorningHrvPhase.MEASURING) ButtonNote(stringResource(R.string.note_hrv_finish))
 }
 
 @Composable
@@ -629,6 +634,7 @@ private fun ResultSaveRow(status: MorningHrvResultKeeper.Status, onSave: () -> U
         }
         Button(onClick = onDone, enabled = status != MorningHrvResultKeeper.Status.SAVING) { Text(stringResource(R.string.ui2_hrv_done)) }
     }
+    if (status == MorningHrvResultKeeper.Status.SAVED) ButtonNote(stringResource(R.string.note_hrv_delete))
 }
 
 /**

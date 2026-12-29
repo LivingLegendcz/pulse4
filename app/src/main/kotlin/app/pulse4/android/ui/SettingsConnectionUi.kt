@@ -202,6 +202,7 @@ internal fun ConnectionSettings(sl: ServiceLocator) {
             ) {
                 Text(if (syncingCircle) "Synchronizuji s kruhem…" else "Synchronizovat s kruhem hned teď")
             }
+            ButtonNote(stringResource(R.string.note_sync_now))
             if (advancedMode) {
                 Spacer(Modifier.height(6.dp))
                 OutlinedButton(
@@ -225,6 +226,7 @@ internal fun ConnectionSettings(sl: ServiceLocator) {
                 ) {
                     Text(if (resendingAllCircle) "Znovu odesílám do kruhu…" else "Znovu odeslat vše do kruhu")
                 }
+                ButtonNote(stringResource(R.string.note_resend_all))
             }
         }
 
@@ -335,6 +337,7 @@ internal fun ConnectionSettings(sl: ServiceLocator) {
                         }
                     }
                 }
+                if (deliveredCount > 0) ButtonNote(stringResource(R.string.note_clear_delivered))
 
                 Spacer(Modifier.height(4.dp))
                 Text(stringResource(R.string.ui_moje_sitova_identita),
@@ -597,6 +600,7 @@ internal fun ConnectionSettings(sl: ServiceLocator) {
                                 }
                             }
                         }
+                        if (ackedRows.isNotEmpty()) ButtonNote(stringResource(R.string.note_clear_delivered))
                         if (localPendingRows.isEmpty() && storedOnNodeRows.isEmpty()) {
                             Text(stringResource(R.string.ui_zadne_zpravy_necekaji_na_odeslani_ani), style = MaterialTheme.typography.bodySmall, color = Color(0xFF94A3B8))
                         }

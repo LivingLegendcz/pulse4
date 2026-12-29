@@ -161,6 +161,7 @@ internal fun ChildWeightCard(
                     }
                 }
             }
+            ButtonNote(stringResource(if (childUid == null) R.string.note_child_profile else R.string.note_child_disconnect))
 
             Text(stringResource(R.string.ui_t_2_telefon_ditete_jen_overene_deti),
                 style = MaterialTheme.typography.labelMedium,
@@ -320,6 +321,7 @@ internal fun ChildWeightCard(
                         Text(stringResource(R.string.ui_odeslat_mereni_ditete), maxLines = 1, softWrap = false)
                     }
                 }
+                ButtonNote(stringResource(R.string.note_child_send))
 
                 Row(
                     Modifier.fillMaxWidth(),

@@ -507,6 +507,7 @@ private fun GroupsTreeRootView(
                             Text(stringResource(R.string.ui_novy_kruh), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, maxLines = 2)
                         }
                     }
+                    ButtonNote(stringResource(R.string.note_circles_pair_new))
 
                     Spacer(Modifier.height(8.dp))
 
@@ -536,6 +537,7 @@ private fun GroupsTreeRootView(
                             Text(stringResource(R.string.ui_pridat_dite), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = Color(0xFFA855F7), textAlign = TextAlign.Center, maxLines = 2)
                         }
                     }
+                    ButtonNote(stringResource(R.string.note_circles_sharing_child))
                 }
             }
         }
@@ -2103,6 +2105,7 @@ private fun GroupBranchMembersAndSharingSection(
                     ) {
                         Text(stringResource(R.string.ui_prevzit_spravu_kruhu), fontWeight = FontWeight.ExtraBold)
                     }
+                    ButtonNote(stringResource(R.string.note_circle_admin_accept))
                 }
             }
         }
@@ -2205,6 +2208,7 @@ private fun GroupBranchMembersAndSharingSection(
                         )
                     }
                 }
+                ButtonNote(stringResource(R.string.note_share_source_new))
 
                 var pendingGroupEnableCat by rememberSaveable { mutableStateOf<Pair<Category, String>?>(null) }
                 var pendingGroupDisableCat by rememberSaveable { mutableStateOf<Pair<Category, String>?>(null) }
@@ -2624,6 +2628,7 @@ private fun GroupBranchMembersAndSharingSection(
                     }
                 }
 
+                if (isSelfAdmin && participantIds.size > 1) ButtonNote(stringResource(R.string.note_circle_roles))
                 // Pokud jde o uživatelský kruh a máme kontakty, které ještě nejsou v kruhu, nabídneme jejich přidání
                 if (currentGroup != null && isSelfAdmin) {
                     val nonMembers = contacts.filter { it.identity !in currentGroup.members }
@@ -2656,6 +2661,7 @@ private fun GroupBranchMembersAndSharingSection(
                                 }
                             }
                         }
+                        ButtonNote(stringResource(R.string.note_circle_add_member))
                     }
                 }
 
@@ -2694,6 +2700,7 @@ private fun GroupBranchMembersAndSharingSection(
                     ) {
                         Text(stringResource(R.string.ui_opustit_kruh), fontWeight = FontWeight.Bold)
                     }
+                    ButtonNote(stringResource(R.string.note_circle_leave))
 
                     if (isSelfAdmin) {
                         Spacer(Modifier.height(8.dp))
@@ -2705,6 +2712,7 @@ private fun GroupBranchMembersAndSharingSection(
                         ) {
                             Text("Zrušit kruh '${currentGroup.name}'", fontWeight = FontWeight.Bold)
                         }
+                        ButtonNote(stringResource(R.string.note_circle_end))
                     }
                 }
             }
@@ -2835,6 +2843,7 @@ internal fun PairingModalDialog(
                                 Spacer(Modifier.width(6.dp))
                                 Text(stringResource(R.string.ui_kopirovat_muj_parovaci_kod), fontWeight = FontWeight.Bold)
                             }
+                            ButtonNote(stringResource(R.string.note_pair_copy))
                             OutlinedButton(
                                 onClick = { mode = 1; savedName = null; msg = null },
                                 modifier = Modifier.fillMaxWidth()
@@ -3034,6 +3043,7 @@ private fun AgeProfileChips(selected: AgeProfile, locked: Boolean, onSelect: (Ag
             label = { Text(stringResource(R.string.ui_dospely_clen)) }
         )
     }
+    ButtonNote(stringResource(R.string.note_age_profile))
 }
 
 /**

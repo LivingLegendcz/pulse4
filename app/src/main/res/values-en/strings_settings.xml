@@ -14,6 +14,8 @@
     <string name="settings_source_sign_in">Sign in again</string>
     <string name="settings_source_failed">Download failed, open for details</string>
     <string name="settings_source_waiting">Connected, nothing downloaded yet</string>
+    <string name="settings_source_offline">Last %1$s. Some data was missed because of the network and will follow next time.</string>
+    <string name="settings_area_offline">The network dropped, it will download next time.</string>
     <string name="settings_source_ok">Connected, last %1$s</string>
     <string name="settings_watch_on">Watch %1$s, reading is on</string>
     <string name="settings_watch_idle">Watch %1$s, reading is off</string>

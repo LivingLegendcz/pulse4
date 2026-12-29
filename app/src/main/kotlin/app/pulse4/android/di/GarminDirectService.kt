@@ -127,7 +127,7 @@ class GarminDirectService(private val context: Context, private val sl: ServiceL
     fun status() = GarminDirectStatus(
         address = address,
         name = deviceName,
-        lastSyncMs = sl.settings.getRaw(K_LAST_SYNC)?.toLongOrNull(),
+        lastSyncMs = lastSyncMs,
         lastResult = sl.settings.getRaw(K_LAST_RESULT),
         recordTraffic = recordTraffic,
         coexistenceMode = coexistenceMode,
@@ -139,6 +139,7 @@ class GarminDirectService(private val context: Context, private val sl: ServiceL
     )
 
     internal val lastAttemptMs: Long? get() = sl.settings.getRaw(K_LAST_ATTEMPT)?.toLongOrNull()
+    internal val lastSyncMs: Long? get() = sl.settings.getRaw(K_LAST_SYNC)?.toLongOrNull()
 
     /** Seznam už spárovaných BT zařízení v systému (nevyžaduje sken ani odpárování od Garmin Connect). */
     @SuppressLint("MissingPermission")

@@ -168,13 +168,13 @@ internal fun SettingsSwitch(title: String, body: String, checked: Boolean, enabl
 
 /** Název vlevo, hodnota vpravo a případná chyba pod nimi. */
 @Composable
-internal fun SettingsValueRow(label: String, value: String, valueColor: Color, error: String? = null) {
+internal fun SettingsValueRow(label: String, value: String, valueColor: Color, error: String? = null, errorColor: Color = SettingsBad) {
     Column(Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = Color.White)
             Text(value, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold, color = valueColor)
         }
-        error?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = SettingsBad) }
+        error?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = errorColor) }
     }
 }
 
@@ -195,7 +195,7 @@ internal fun ExperimentalToolsSwitch(sl: ServiceLocator) {
 internal fun SourceHealth.color(): Color = when {
     needsAttention -> SettingsBad
     this == SourceHealth.OK -> SettingsGood
-    this == SourceHealth.WAITING -> SettingsWarn
+    this == SourceHealth.WAITING || this == SourceHealth.OFFLINE -> SettingsWarn
     else -> SettingsMuted
 }
 
@@ -205,6 +205,7 @@ internal fun SourceHealth.text(lastSuccessMs: Long?): String = when (this) {
     SourceHealth.SIGN_IN_AGAIN -> stringResource(R.string.settings_source_sign_in)
     SourceHealth.FAILED -> stringResource(R.string.settings_source_failed)
     SourceHealth.WAITING -> stringResource(R.string.settings_source_waiting)
+    SourceHealth.OFFLINE -> stringResource(R.string.settings_source_offline, activeFmt.time(lastSuccessMs ?: 0L))
     SourceHealth.OK -> stringResource(R.string.settings_source_ok, activeFmt.time(lastSuccessMs ?: 0L))
 }
 

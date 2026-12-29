@@ -53,10 +53,13 @@ class SettingsIntegrityTest {
 
     @Test
     fun `the source status puts what needs the user first`() {
-        fun of(connected: Boolean = true, expired: Boolean = false, failed: Boolean = false, last: Long? = 1L) = SourceHealth.of(connected, expired, failed, last)
+        fun of(connected: Boolean = true, expired: Boolean = false, errors: List<String> = emptyList(), last: Long? = 1L) = SourceHealth.of(connected, expired, errors, last)
         assertEquals(SourceHealth.OFF, of(connected = false, last = null))
-        assertEquals(SourceHealth.SIGN_IN_AGAIN, of(expired = true, failed = true))
-        assertEquals(SourceHealth.FAILED, of(failed = true))
+        assertEquals(SourceHealth.SIGN_IN_AGAIN, of(expired = true, errors = listOf("Network")))
+        assertEquals(SourceHealth.FAILED, of(errors = listOf("Network", "Forbidden")))
+        assertEquals(SourceHealth.FAILED, of(errors = listOf("Partial:STEPS=Network,STRESS=Forbidden")))
+        assertEquals(SourceHealth.FAILED, of(errors = listOf("Network"), last = null), "bez jediného úspěchu nejde o krátký výpadek")
+        assertEquals(SourceHealth.OFFLINE, of(errors = listOf("Network", "Partial:STEPS=Network")))
         assertEquals(SourceHealth.WAITING, of(last = null))
         assertEquals(SourceHealth.OK, of())
         assertEquals(setOf(SourceHealth.SIGN_IN_AGAIN, SourceHealth.FAILED), SourceHealth.entries.filter { it.needsAttention }.toSet())

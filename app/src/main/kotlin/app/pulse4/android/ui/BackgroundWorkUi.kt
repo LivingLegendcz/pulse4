@@ -139,7 +139,7 @@ private fun WebDownloadSection(sl: ServiceLocator, onOpen: (SettingsPage) -> Uni
     sources.forEach { source ->
         val texts = source.page.texts() ?: return@forEach
         val every = if (source.minutes == SyncSchedule.OFF) stringResource(R.string.play_web_off) else stringResource(R.string.play_web_every, SyncSchedule.label(source.minutes))
-        PageRow(texts.icon, stringResource(texts.title), every + "\n" + source.health.text(source.lastSuccessMs), source.health.color(), inset = 0.dp) { onOpen(source.page) }
+        PageRow(texts.icon, stringResource(texts.title), source.health.text(source.lastSuccessMs), source.health.color(), inset = 0.dp, note = every) { onOpen(source.page) }
     }
 }
 

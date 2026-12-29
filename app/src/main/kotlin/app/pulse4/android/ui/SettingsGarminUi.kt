@@ -515,12 +515,15 @@ private fun GarminSyncStatusCard(states: List<AreaStateRow>) {
             SettingsValueRow(
                 label,
                 st?.lastSuccessMs?.let { fmt.time(it) } ?: if (error != null) "Selhalo" else "Zatím nestaženo",
-                valueColor = if (error != null) SettingsBad else if (st?.lastSuccessMs != null) SettingsGood else SettingsMuted,
-                error = error?.let { "Chyba: ${Labels.syncError(it)}" },
+                valueColor = if (error != null) errorColor(error) else if (st?.lastSuccessMs != null) SettingsGood else SettingsMuted,
+                error = error?.let { if (SourceHealth.onlyNetwork(it)) stringResource(R.string.settings_area_offline) else "Chyba: ${Labels.syncError(it)}" },
+                errorColor = errorColor(error.orEmpty()),
             )
         }
     }
 }
+
+private fun errorColor(code: String) = if (SourceHealth.onlyNetwork(code)) SettingsWarn else SettingsBad
 
 private fun garminRows(states: List<AreaStateRow>) = states.filter { row -> garminAreas.any { it.first.name == row.area } }
 
@@ -528,7 +531,7 @@ internal fun garminLastSuccess(states: List<AreaStateRow>): Long? = garminRows(s
 
 /** Stav účtu Garmin pro přehled i stránku; chyba kterékoli oblasti znamená, že něco chybí. */
 internal fun garminHealth(connected: Boolean, states: List<AreaStateRow>): SourceHealth = SourceHealth.of(
-    connected, signInExpired = false, failed = garminRows(states).any { !it.lastError.isNullOrBlank() }, garminLastSuccess(states),
+    connected, signInExpired = false, errors = garminRows(states).mapNotNull { row -> row.lastError?.takeIf { it.isNotBlank() } }, garminLastSuccess(states),
 )
 
 /** Hodinky Garmin napřímo: Bluetooth (experimentální nebo už spárované) a USB kabel. */

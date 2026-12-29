@@ -73,6 +73,6 @@ private fun withingsValue(obs: MetricObservation): String {
 internal fun withingsHealth(state: WithingsUiState, sessionConnected: Boolean, row: AreaStateRow?): SourceHealth = SourceHealth.of(
     connected = state is WithingsUiState.Connected || sessionConnected,
     signInExpired = state is WithingsUiState.Failed,
-    failed = !row?.lastError.isNullOrBlank(),
+    errors = listOfNotNull(row?.lastError?.takeIf { it.isNotBlank() }),
     lastSuccessMs = row?.lastSuccessMs,
 )

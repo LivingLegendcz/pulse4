@@ -1,5 +1,6 @@
 package app.pulse4.android.di
 
+import app.pulse4.android.data.ActivityEditRow
 import app.pulse4.android.data.ActivityRow
 import app.pulse4.android.data.ActivitySummaryRow
 import app.pulse4.android.data.TrackRow
@@ -8,6 +9,9 @@ import app.pulse4.domain.Activity
 import app.pulse4.domain.Provider
 import app.pulse4.domain.Sport
 import app.pulse4.domain.TrackPoint
+import app.pulse4.domain.TrimWindow
+import app.pulse4.android.reticulum.GarminActivityEditApi
+import app.pulse4.provider.ProviderError
 import app.pulse4.fit.FitResult
 import app.pulse4.fit.ParsedFit
 import app.pulse4.sync.Wire
@@ -19,6 +23,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
+import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
 /** D-05 a D-09: jedna aktivita z více zdrojů Garminu, úpravy a smazání v Garmin Connect. */
@@ -35,7 +40,16 @@ class GarminActivityReconcileTest {
         override fun delete(id: String) {
             activities.remove(id)
             tracks.remove(id)
+            edits.remove(id)
         }
+
+        val edits = LinkedHashMap<String, ActivityEditRow>()
+        override fun edit(id: String): ActivityEditRow? = edits[id]
+        override fun saveEdit(row: ActivityEditRow) { edits[row.activityId] = row }
+        override fun deleteEdit(id: String) { edits.remove(id) }
+        override fun waitingEditIds(): List<String> = edits.values.filter { it.waiting }.map { it.activityId }
+        override fun trimmedStartingBetween(fromMs: Long, toMs: Long): List<String> =
+            edits.values.filter { it.originalStartUtcMs != null && it.originalStartUtcMs in fromMs..toMs }.map { it.activityId }
     }
 
     private val day = 86_400_000L
@@ -60,10 +74,10 @@ class GarminActivityReconcileTest {
             """.trimIndent(),
         ).jsonObject
 
-    private fun sync(store: InMemoryActivityStore, items: List<JsonObject>, initial: Boolean = false, completeFromMs: Long? = null, now: Long = nowMs) =
+    private fun sync(store: InMemoryActivityStore, items: List<JsonObject>, initial: Boolean = false, completeFromMs: Long? = null, now: Long = nowMs, cut: TrimWindow? = null) =
         ImportService.syncGarminActivityElements(
             allActivityElements = items, isInitialSync = initial, nowMs = now, store = store, accountId = "acc-1",
-            zoneId = "Europe/Prague", downloadFit = { null }, fetchDetailsJson = { "" }, completeWindowFromMs = completeFromMs,
+            zoneId = "Europe/Prague", downloadFit = { null }, fetchDetailsJson = { "" }, completeWindowFromMs = completeFromMs, cloudTrim = { cut },
         )
 
     private fun watchRun(start: Long = startMs) = ParsedFit(
@@ -189,8 +203,8 @@ class GarminActivityReconcileTest {
         val store = InMemoryActivityStore()
         sync(store, listOf(cloud(777001)), initial = true)
         val before = store.activities.getValue("garmin-777001")
-        val fresh = act(store, "garmin-777001")
-        assertNull(GarminActivityReconcile.refreshed(before, fresh))
+        sync(store, listOf(cloud(777001)))
+        assertSame(before, store.activities.getValue("garmin-777001"))
     }
 
     @Test
@@ -283,5 +297,197 @@ class GarminActivityReconcileTest {
 
         assertEquals(Sport.OTHER, act(store, "garmin-5").sport)
         assertEquals(Sport.OTHER.name, store.activities.getValue("garmin-5").sport)
+    }
+
+    // ---------- úpravy uživatele ----------
+
+    private class FakeGarmin(var failWith: (JsonObject) -> ProviderError? = { null }) : GarminActivityEditApi {
+        val sent = mutableListOf<Pair<String, JsonObject>>()
+        override fun updateActivity(activityId: String, fields: JsonObject) {
+            failWith(fields)?.let { throw it }
+            sent += activityId to fields
+        }
+        val trims = mutableListOf<Pair<String, TrimWindow?>>()
+        override fun trimActivity(activityId: String, window: TrimWindow?) { trims += activityId to window }
+        override fun activityTypes() = listOf(
+            Json.parseToJsonElement("""{"typeId": 6, "typeKey": "trail_running", "parentTypeId": 1, "isHidden": false}""").jsonObject,
+        )
+        override fun activitySummary(activityId: String): JsonObject? = null
+    }
+
+    private val rename = ActivityChange(title = "Závod v lese", garminType = "trail_running", notes = "Bahno", effort = 7, feel = 75)
+
+    private fun longRun(start: Long = startMs) = watchRun(start).copy(
+        points = (0..300).map { TrackPoint(tMs = start + it * 10_000L, heartRate = if (it < 60) 100 else 160, speedMps = 3.3, distanceM = it * 33.3) },
+    )
+
+    private fun trimmed(store: InMemoryActivityStore, id: String) =
+        assertTrue(ActivityEditing.trim(store, id, TrimWindow(startMs + 600_000, startMs + 3_000_000)))
+
+    @Test
+    fun an_edit_reaches_the_same_garmin_activity_and_a_stale_list_does_not_undo_it() {
+        val store = InMemoryActivityStore()
+        sync(store, listOf(cloud(777001)), initial = true)
+        assertTrue(ActivityEditing.save(store, "garmin-777001", rename))
+        sync(store, listOf(cloud(777001)))
+        assertEquals("Závod v lese", act(store, "garmin-777001").title, "the list read before sending still has the old name")
+
+        val garmin = FakeGarmin()
+        ActivityEditUpload(store, garmin).run(nowMs)
+
+        val (number, fields) = garmin.sent.single()
+        assertEquals("777001", number)
+        assertEquals(
+            Json.parseToJsonElement(
+                """{"activityName": "Závod v lese", "activityTypeDTO": {"typeId": 6, "typeKey": "trail_running", "parentTypeId": 1},
+                    "description": "Bahno", "summaryDTO": {"directWorkoutRpe": 70, "directWorkoutFeel": 75}}""",
+            ),
+            fields,
+        )
+        sync(store, listOf(cloud(777001)), now = nowMs + 5_000)
+        assertEquals("Závod v lese", act(store, "garmin-777001").title, "Garmin shows a change a few seconds late")
+        sync(store, listOf(cloud(777001, name = "Závod v lese", typeKey = "trail_running")), now = nowMs + 60_000)
+        sync(store, listOf(cloud(777001, name = "Jinak", typeKey = "trail_running")), now = nowMs + 120_000)
+        assertEquals("Jinak", act(store, "garmin-777001").title, "once confirmed, a later rename in Garmin Connect wins again")
+        assertEquals(setOf("garmin-777001"), store.activities.keys)
+    }
+
+    @Test
+    fun an_edit_made_before_the_activity_reached_the_account_moves_to_it_and_is_sent_once() {
+        val store = InMemoryActivityStore()
+        importFromWatch(store, longRun())
+        ActivityEditing.save(store, "fit-0a1b2c", ActivityChange(title = "Závod"))
+        val garmin = FakeGarmin()
+        ActivityEditUpload(store, garmin).run(nowMs)
+        assertTrue(garmin.sent.isEmpty())
+
+        sync(store, listOf(cloud(777001)))
+        repeat(2) { ActivityEditUpload(store, garmin).run(nowMs) }
+
+        assertEquals(setOf("garmin-777001"), store.activities.keys)
+        assertEquals("Závod", act(store, "garmin-777001").title)
+        assertEquals(listOf("777001"), garmin.sent.map { it.first })
+    }
+
+    @Test
+    fun one_refused_field_does_not_take_the_others_with_it_and_an_outage_keeps_everything_waiting() {
+        val store = InMemoryActivityStore()
+        sync(store, listOf(cloud(777001)), initial = true)
+        ActivityEditing.save(store, "garmin-777001", ActivityChange(title = "Závod", notes = "Bahno"))
+        val garmin = FakeGarmin { ProviderError.Timeout() }
+        assertTrue(runCatching { ActivityEditUpload(store, garmin).run(nowMs) }.isFailure)
+        assertEquals(setOf(EditField.TITLE, EditField.NOTES), ActivityEditing.decode(store.edits.getValue("garmin-777001")).waiting)
+
+        garmin.failWith = { if ("description" in it) ProviderError.Server(400) else null }
+        ActivityEditUpload(store, garmin).run(nowMs)
+
+        val edit = ActivityEditing.decode(store.edits.getValue("garmin-777001"))
+        assertEquals(setOf(EditField.NOTES), edit.rejected)
+        assertEquals(setOf(EditField.TITLE), edit.sent.keys)
+        assertTrue(edit.waiting.isEmpty())
+        assertEquals("Bahno", act(store, "garmin-777001").notes)
+    }
+
+    @Test
+    fun a_trimmed_activity_stays_trimmed_and_the_same_workout_never_comes_back_as_a_second_one() {
+        val store = InMemoryActivityStore()
+        importFromWatch(store, longRun())
+        val before = act(store, "fit-0a1b2c")
+        trimmed(store, "fit-0a1b2c")
+        assertEquals(8_000.0, act(store, "fit-0a1b2c").distanceM!!, 50.0)
+
+        sync(store, listOf(cloud(777001)))
+        sync(store, listOf(cloud(777001, name = "Nový název")))
+        importFromWatch(store, longRun(), hash = "ffff01")
+
+        assertEquals(setOf("garmin-777001"), store.activities.keys)
+        val cut = act(store, "garmin-777001")
+        assertEquals("Nový název", cut.title)
+        assertEquals(startMs + 600_000, cut.startUtcMs)
+        assertEquals(8_000.0, cut.distanceM!!, 50.0)
+        assertEquals(241, ActivityEditing.track(store.tracks.getValue("garmin-777001").json).size)
+
+        ActivityEditing.untrim(store, "garmin-777001")
+        assertEquals(before.distanceM, act(store, "garmin-777001").distanceM)
+        assertEquals(301, ActivityEditing.track(store.tracks.getValue("garmin-777001").json).size)
+        assertTrue(store.edits.isEmpty())
+    }
+
+    @Test
+    fun a_trim_done_in_garmin_connect_cuts_the_local_track_too_and_its_undo_brings_it_back() {
+        for (watchFirst in listOf(true, false)) {
+            val store = InMemoryActivityStore()
+            if (watchFirst) importFromWatch(store, longRun()) else sync(store, listOf(cloud(777001)), initial = true)
+            if (!watchFirst) importFromWatch(store, longRun())
+            repeat(2) { sync(store, listOf(short), cut = window) }
+
+            assertEquals(setOf("garmin-777001"), store.activities.keys)
+            assertEquals(8_100.0, act(store, "garmin-777001").distanceM, "the numbers are Garmin's")
+            assertEquals(241, ActivityEditing.track(store.tracks.getValue("garmin-777001").json).size)
+
+            sync(store, listOf(cloud(777001)))
+            assertEquals(10_000.0, act(store, "garmin-777001").distanceM)
+            assertEquals(301, ActivityEditing.track(store.tracks.getValue("garmin-777001").json).size)
+        }
+    }
+
+    private val window = TrimWindow(startMs + 600_000, startMs + 3_000_000)
+    private val short = JsonObject(cloud(777001, distanceM = 8_100.0, start = window.fromMs) + ("duration" to Json.parseToJsonElement("2400.0")))
+    private fun points(store: InMemoryActivityStore) = ActivityEditing.track(store.tracks.getValue("garmin-777001").json).size
+    private fun trimmedRun(garmin: FakeGarmin) = InMemoryActivityStore().also { store ->
+        sync(store, listOf(cloud(777001)), initial = true)
+        importFromWatch(store, longRun())
+        trimmed(store, "garmin-777001")
+        ActivityEditUpload(store, garmin).run(nowMs)
+    }
+
+    @Test
+    fun a_trim_and_its_undo_reach_the_same_garmin_activity_and_late_lists_change_nothing() {
+        val garmin = FakeGarmin()
+        val store = trimmedRun(garmin)
+        sync(store, listOf(cloud(777001)), now = nowMs + 5_000)
+        assertEquals(241, points(store), "the list still has the old length")
+        repeat(2) { sync(store, listOf(short), now = nowMs + 60_000, cut = window) }
+        assertEquals(8_100.0, act(store, "garmin-777001").distanceM, "confirmed: the numbers are Garmin's")
+
+        ActivityEditing.untrim(store, "garmin-777001")
+        ActivityEditUpload(store, garmin).run(nowMs + 120_000)
+        assertEquals(listOf("777001" to window, "777001" to null), garmin.trims)
+        sync(store, listOf(short), now = nowMs + 125_000, cut = window)
+        assertEquals(301, points(store), "the old short form in a late list does not trim it again")
+        sync(store, listOf(cloud(777001)), now = nowMs + 180_000)
+
+        assertEquals(301, points(store))
+        assertEquals(10_000.0, act(store, "garmin-777001").distanceM)
+        assertEquals(setOf("garmin-777001"), store.activities.keys)
+        assertTrue(store.edits.isEmpty())
+    }
+
+    @Test
+    fun a_new_selection_starts_from_the_full_length_in_garmin_too() {
+        val garmin = FakeGarmin()
+        val store = trimmedRun(garmin)
+        ActivityEditing.untrim(store, "garmin-777001")
+        ActivityEditing.trim(store, "garmin-777001", TrimWindow(startMs, startMs + 1_204_000))
+        ActivityEditUpload(store, garmin).run(nowMs + 1_000)
+        assertEquals(listOf(window, null, TrimWindow(startMs, startMs + 1_200_000)), garmin.trims.map { it.second }, "times of real points")
+        sync(store, listOf(short), now = nowMs + 5_000, cut = window)
+        assertEquals(121, points(store))
+    }
+
+    @Test
+    fun a_trim_garmin_never_shows_is_reported_and_still_applies_here() {
+        val store = trimmedRun(FakeGarmin())
+        repeat(2) { sync(store, listOf(cloud(777001)), now = nowMs + ActivityEditing.SENT_GRACE_MS + 1) }
+        assertEquals(setOf(EditField.TRIM), ActivityEditing.decode(store.edits.getValue("garmin-777001")).rejected)
+        assertEquals(241, points(store))
+    }
+
+    @Test
+    fun a_ride_recorded_by_two_devices_at_once_stays_two_activities() {
+        val store = InMemoryActivityStore()
+        importFromWatch(store, longRun())
+        sync(store, listOf(cloud(777001, start = startMs + 60_000)))
+        assertEquals(setOf("fit-0a1b2c", "garmin-777001"), store.activities.keys)
     }
 }

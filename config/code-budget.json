@@ -1,8 +1,8 @@
 {
   "lines": {
-    "analytics:main": 633,
-    "analytics:test": 568,
-    "app:main": 76604,
+    "analytics:main": 745,
+    "analytics:test": 618,
+    "app:main": 77905,
     "app:test": 40742,
     "backup:main": 577,
     "backup:test": 378,
@@ -40,7 +40,7 @@
     "app/src/main/kotlin/app/pulse4/android/di/GuardianConsentService.kt": 1474,
     "app/src/main/kotlin/app/pulse4/android/di/Services.kt": 4161,
     "app/src/main/kotlin/app/pulse4/android/di/WeightServices.kt": 1127,
-    "app/src/main/kotlin/app/pulse4/android/reticulum/ExtendedGarminApi.kt": 985,
+    "app/src/main/kotlin/app/pulse4/android/reticulum/ExtendedGarminApi.kt": 1041,
     "app/src/main/kotlin/app/pulse4/android/reticulum/ReticulumBridge.kt": 3237,
     "app/src/main/kotlin/app/pulse4/android/ui/Body3DFigure.kt": 1495,
     "app/src/main/kotlin/app/pulse4/android/ui/Common.kt": 2282,
@@ -98,9 +98,12 @@
     "training/src/main/kotlin/app/pulse4/training/Plan.kt:headRevision"
   ],
   "last_raise": {
-    "reason": "karta hodinek upozorní na vypnuté čtení a nabídne tichý režim, log říká, co přišlo z účtu Garmin",
+    "reason": "úpravy aktivit (název, typ, poznámka, hodnocení, ořez) s odesláním do Garminu",
     "limits": [
-      "lines app:main"
+      "lines analytics:main",
+      "lines analytics:test",
+      "lines app:main",
+      "long_files app/src/main/kotlin/app/pulse4/android/reticulum/ExtendedGarminApi.kt"
     ]
   }
 }

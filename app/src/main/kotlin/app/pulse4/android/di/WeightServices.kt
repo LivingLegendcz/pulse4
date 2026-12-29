@@ -808,9 +808,10 @@ class WithingsService internal constructor(
                     tags = (existing.tags + w.tags),
                     equipmentId = existing.equipmentId ?: w.equipmentId,
                     perceivedEffort = existing.perceivedEffort ?: w.perceivedEffort,
+                    feel = existing.feel ?: w.feel,
                 )
             } else w
-            db.activities().upsert(merged.toRow(Wire.json.encodeToString(app.pulse4.domain.Activity.serializer(), merged)))
+            ActivityEditing.put(RoomActivityStore(db), merged)
         }
     }
 

@@ -115,6 +115,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -7814,7 +7815,8 @@ fun ActivityDetailScreen(sl: ServiceLocator, id: String, onBack: () -> Unit = {}
     val mapProvider by sl.settings.mapProviderFlow.collectAsStateWithLifecycle()
     val customStyleUrl by io(mapProvider) { sl.settings.mapStyleUrl }
 
-    val loaded by io(id to units) {
+    var edited by remember { mutableIntStateOf(0) }
+    val loaded by io(Triple(id, units, edited)) {
         try {
             val res = loadUnifiedActivity(sl, id)
             PLog.i("Pulse4") { "ActivityDetailScreen: loaded $id, pts=${res?.track?.size}" }
@@ -7824,7 +7826,7 @@ fun ActivityDetailScreen(sl: ServiceLocator, id: String, onBack: () -> Unit = {}
             null
         }
     }
-    val childLegs by io(id) {
+    val childLegs by io(id to edited) {
         if (id.startsWith("shared:") || ImportService.isMultisportLegId(id)) emptyList()
         else sl.db.activities().allSummariesNow()
             .filter { ImportService.parentIdFromLegId(it.id) == id }
@@ -8217,6 +8219,12 @@ fun ActivityDetailScreen(sl: ServiceLocator, id: String, onBack: () -> Unit = {}
                     }
                 }
             }
+        }
+
+        if (dom != null) {
+            Spacer(Modifier.height(10.dp))
+            // Vybraný úsek patří k předchozí podobě trasy.
+            ActivityEditSection(sl, dom, track) { cursor = null; range = null; edited++ }
         }
 
         Spacer(Modifier.height(12.dp))

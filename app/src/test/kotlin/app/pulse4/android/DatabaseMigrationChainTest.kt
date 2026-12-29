@@ -89,7 +89,7 @@ class DatabaseMigrationChainTest {
 
     @Test
     fun `every historical version migrates to the current schema and keeps data`() {
-        for (from in 1..4) {
+        for (from in 1..5) {
             val file = createLegacyDb(from)
             try {
                 val db = open(file)
@@ -104,6 +104,8 @@ class DatabaseMigrationChainTest {
                     val store = RoomReceiverStore(db)
                     store.removeObject("josef", "daily", "2026-12-01", 7)
                     assertEquals(7L, store.objectVersion("josef", "daily", "2026-12-01"), "v$from: tombstone")
+                    // Tabulka úprav z v6 je prázdná a použitelná.
+                    assertTrue(db.activityEdits().waitingIds().isEmpty(), "v$from: úpravy")
                 } finally {
                     db.close()
                 }

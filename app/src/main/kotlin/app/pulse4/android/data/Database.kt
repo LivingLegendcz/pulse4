@@ -14,14 +14,16 @@ import net.zetetic.database.sqlcipher.SupportOpenHelperFactory
         ContactRow::class, GrantRow::class, GroupRow::class, OutboxRow::class, ReceiptRow::class, ReceivedRow::class,
         SentRow::class, PlanRevisionRow::class, ProposalRow::class, ExportRow::class, TemplateRow::class, SettingRow::class, ExcludedRow::class,
         FamilyLinkRow::class, PendingRequestRow::class, GuardianConsentRow::class, ReceivedTombstoneRow::class, DeliveredKeyRow::class,
+        ActivityEditRow::class,
     ],
-    version = 5,
+    version = 6,
     exportSchema = true,
 )
 abstract class AppDatabase : RoomDatabase() {
     abstract fun observations(): ObservationDao
     abstract fun sources(): SourceDao
     abstract fun activities(): ActivityDao
+    abstract fun activityEdits(): ActivityEditDao
     abstract fun areaStates(): AreaStateDao
     abstract fun contacts(): ContactDao
     abstract fun grants(): GrantDao
@@ -108,7 +110,13 @@ abstract class AppDatabase : RoomDatabase() {
             "CREATE TABLE IF NOT EXISTS `delivered_key` (`grantId` TEXT NOT NULL, `recipient` TEXT NOT NULL, `objectKey` TEXT NOT NULL, PRIMARY KEY(`grantId`, `recipient`, `objectKey`))",
         )
 
-        val ALL_MIGRATIONS = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+        /** v6: úpravy aktivit (název, typ, poznámka, hodnocení, ořez) a původní podoba oříznutých. Data se nemění. */
+        val MIGRATION_5_6 = sqlMigration(
+            5, 6,
+            "CREATE TABLE IF NOT EXISTS `activity_edit` (`activityId` TEXT NOT NULL, `json` TEXT NOT NULL, `waiting` INTEGER NOT NULL, `originalStartUtcMs` INTEGER, `originalJson` TEXT, `originalTrack` TEXT, PRIMARY KEY(`activityId`))",
+        )
+
+        val ALL_MIGRATIONS = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
 
         /**
          * Settings key written by [FRESH_INSTALL_CALLBACK] when the database file is created from scratch. A database

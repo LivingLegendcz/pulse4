@@ -123,7 +123,7 @@ class DataErasure internal constructor(
          * data po smazání mohla do telefonu vrátit.
          */
         private val HEALTH_TABLES = listOf(
-            "observation", "source_record", "activity", "track", "area_state", "excluded_measurement",
+            "observation", "source_record", "activity", "track", "activity_edit", "area_state", "excluded_measurement",
             "received_object", "sent_projection", "delivered_key", "outbox",
             "plan_revision", "proposal", "export_record", "workout_template",
         )

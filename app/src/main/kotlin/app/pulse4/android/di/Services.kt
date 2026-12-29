@@ -760,11 +760,19 @@ internal interface ActivityImportStore {
 
     /** Smaže aktivitu i její stopu (D-09: aktivita smazaná v Garmin Connect, D-05: sloučená kopie). */
     fun delete(id: String) {}
+
+    /** Úpravy uživatele (viz [ActivityEditing]). */
+    fun edit(id: String): ActivityEditRow? = null
+    fun saveEdit(row: ActivityEditRow) {}
+    fun deleteEdit(id: String) {}
+    fun waitingEditIds(): List<String> = emptyList()
+    fun trimmedStartingBetween(fromMs: Long, toMs: Long): List<String> = emptyList()
 }
 
 class ImportService(private val context: Context, private val sl: ServiceLocator) {
     private val json = Wire.json
     private val syncLock = Any()
+    private val editUploadLock = Any()
     private val runAllGate = ImportGate()
 
     /** Jeden klient pro všechna stahování z Garminu, aby se spojení, vlákna a TLS nezakládaly při každém importu znovu. */
@@ -1096,6 +1104,10 @@ class ImportService(private val context: Context, private val sl: ServiceLocator
                 avgHeartRate = avgHr,
                 maxHeartRate = maxHr,
                 title = str("activityName"),
+                notes = str("description"),
+                perceivedEffort = int("directWorkoutRpe")?.let { it / ActivityEditing.EFFORT_SCALE }?.takeIf { it > 0 },
+                feel = int("directWorkoutFeel"),
+                garminType = typeKey,
                 locationName = str("locationName"),
                 descentM = descent,
                 minElevationM = minEle,
@@ -1176,7 +1188,7 @@ class ImportService(private val context: Context, private val sl: ServiceLocator
                     val existing = store.get(baseId)
                     if (existing != null && targetId != null) {
                         if (session.points.isNotEmpty()) {
-                            store.upsertTrack(TrackRow(baseId, json.encodeToString(trackSerializer, session.points)))
+                            ActivityEditing.putTrack(store, baseId, json.encodeToString(trackSerializer, session.points))
                         }
                         return@inTransaction
                     }
@@ -1190,10 +1202,7 @@ class ImportService(private val context: Context, private val sl: ServiceLocator
                         accountId = accountId,
                         zoneId = zoneId,
                     )
-                    store.upsert(a.toRow(json.encodeToString(Activity.serializer(), a)))
-                    if (session.points.isNotEmpty()) {
-                        store.upsertTrack(TrackRow(baseId, json.encodeToString(trackSerializer, session.points)))
-                    }
+                    ActivityEditing.put(store, a, session.points.takeIf { it.isNotEmpty() }?.let { json.encodeToString(trackSerializer, it) })
                 } else {
                     // Multisport: zachováme rodiče `baseId` se souhrnem Garminu (nebo součtem ručního FIT)
                     // a jednotlivé úseky uložíme jako podřízené záznamy `-s1..-sN` (RE-4).
@@ -1324,7 +1333,9 @@ class ImportService(private val context: Context, private val sl: ServiceLocator
         private fun storeTrackFromDetails(actKey: String, detailsJson: String, store: ActivityImportStore): Boolean {
             val gpsPoints = if (detailsJson.isBlank()) emptyList() else parseGarminDetailsGpsPoints(detailsJson)
             if (gpsPoints.isEmpty()) return false
-            store.upsertTrack(TrackRow(actKey, json.encodeToString(kotlinx.serialization.builtins.ListSerializer(TrackPoint.serializer()), gpsPoints)))
+            store.inTransaction {
+                ActivityEditing.putTrack(store, actKey, json.encodeToString(kotlinx.serialization.builtins.ListSerializer(TrackPoint.serializer()), gpsPoints))
+            }
             return true
         }
 
@@ -1573,7 +1584,13 @@ class ImportService(private val context: Context, private val sl: ServiceLocator
             sealFit: (String, ByteArray) -> Unit = { _, _ -> },
             throttleMs: Long = 0L,
             completeWindowFromMs: Long? = null,
+            cloudTrim: (String) -> app.pulse4.domain.TrimWindow? = { null },
         ): Pair<Int, Long?> {
+            // Tentýž trénink oříznutý v Garmin Connect začíná později než soubor z hodinek; rozhodne až detail aktivity.
+            fun trimmedCopy(startMs: Long?, actId: String): Pair<ActivityRow, app.pulse4.domain.TrimWindow>? {
+                val copy = startMs?.let { GarminActivityReconcile.fileCopiesContaining(store, it).firstOrNull() } ?: return null
+                return runCatchingCancellable { cloudTrim(actId) }.getOrNull()?.let { copy to it }
+            }
             var imported = 0
             var latestTimestampMs: Long? = null
             val activitiesToSave = mutableListOf<ActivityRow>()
@@ -1604,8 +1621,13 @@ class ImportService(private val context: Context, private val sl: ServiceLocator
                     // D-05: trénink už přišel jako soubor z hodinek – záznam přejde pod cloudové id, nevznikne druhý.
                     val fileCopy = GarminActivityReconcile.cloudStartMs(obj)
                         ?.let { GarminActivityReconcile.twin(store, it, excludeId = actKey, onlyFileCopies = true) }
+                    val cut = if (fileCopy == null) trimmedCopy(GarminActivityReconcile.cloudStartMs(obj), actId) else null
                     if (fileCopy != null) {
                         GarminActivityReconcile.adoptFileCopy(store, fileCopy, act)
+                        alreadyExistedIds += actKey
+                        imported++
+                    } else if (cut != null) {
+                        GarminActivityReconcile.adoptTrimmedCopy(store, cut.first, act, cut.second)
                         alreadyExistedIds += actKey
                         imported++
                     } else {
@@ -1618,7 +1640,11 @@ class ImportService(private val context: Context, private val sl: ServiceLocator
                     alreadyExistedIds += actKey
                     // D-09: úprava v Garmin Connect (název, typ, vzdálenost) se promítne do uloženého záznamu.
                     val fresh = buildActivityFromGarminAndFit(actKey, Provider.GARMIN_PERSONAL, actId, obj, null, nowMs, accountId, zoneId)
-                    GarminActivityReconcile.refreshed(existingGarmin, fresh, GarminActivityTypes.isKnown(obj))?.let(store::upsert)
+                    ActivityEditing.absorbCloud(store, actKey, fresh, GarminActivityTypes.isKnown(obj), nowMs) { cloudTrim(actId) }
+                    // Soubor z hodinek přišel až po aktivitě, kterou mezitím někdo v Garmin Connect ořízl.
+                    trimmedCopy(GarminActivityReconcile.cloudStartMs(obj), actId)?.let { (copy, window) ->
+                        GarminActivityReconcile.adoptTrimmedCopy(store, copy, fresh, window)
+                    }
                     imported++
                 }
             }
@@ -1893,6 +1919,7 @@ class ImportService(private val context: Context, private val sl: ServiceLocator
         sl.db.runInTransaction {
             sl.db.activities().deleteAll()
             sl.db.activities().deleteAllTracks()
+            sl.db.activityEdits().deleteAll()
             sl.db.grants().deleteAllGroups()
             sl.db.grants().deleteAllGrants()
             sl.db.contacts().deleteAll()
@@ -1917,6 +1944,7 @@ class ImportService(private val context: Context, private val sl: ServiceLocator
         if (key.isNullOrBlank() && !hasExt) {
             return@synchronized 0
         }
+        sendActivityEdits(nowMs)
         runCatchingCancellable {
             val cfg = config()
             val client = garminHttp
@@ -2059,6 +2087,7 @@ class ImportService(private val context: Context, private val sl: ServiceLocator
                     File(dir, "$hash.fit.enc").writeBytes(sl.sealedFiles.seal(fit))
                 },
                 throttleMs = 80L,
+                cloudTrim = { actId -> if (hasExt) ActivityEditing.cloudTrim(sl.garminExt.activitySummary(actId)) else null },
             )
 
             runOnceWithFlag(sl.settings::getRaw, sl.settings::put, MULTISPORT_NET_REPAIR_FLAG) {
@@ -2134,19 +2163,30 @@ class ImportService(private val context: Context, private val sl: ServiceLocator
         return null
     }
 
-    private fun roomActivityImportStore(): ActivityImportStore = object : ActivityImportStore {
-        override fun allIds(): List<String> = sl.db.activities().allIds()
-        override fun get(id: String): ActivityRow? = sl.db.activities().get(id)
-        override fun track(id: String): TrackRow? = sl.db.activities().track(id)
-        override fun hasTrack(id: String): Boolean = sl.db.activities().hasTrack(id)
-        override fun upsert(row: ActivityRow) = sl.db.activities().upsert(row)
-        override fun upsertTrack(row: TrackRow) = sl.db.activities().upsertTrack(row)
-        override fun inTransaction(block: () -> Unit) = sl.db.runInTransaction(block)
-        override fun between(fromMs: Long, toMs: Long): List<ActivityRow> = sl.db.activities().between(fromMs, toMs)
-        override fun delete(id: String) {
-            sl.db.activities().delete(id)
-            sl.db.activities().deleteTrack(id)
-        }
+    private fun roomActivityImportStore(): ActivityImportStore = RoomActivityStore(sl.db)
+
+    /** Uložené úpravy aktivity pro editor a její detail; `null`, když žádné nejsou. */
+    fun activityEdit(id: String): ActivityEdit? = sl.db.activityEdits().get(id)?.let(ActivityEditing::decode)
+
+    fun saveActivityChange(id: String, change: ActivityChange): Boolean = ActivityEditing.save(roomActivityImportStore(), id, change)
+
+    fun trimActivity(id: String, window: app.pulse4.domain.TrimWindow): Boolean = ActivityEditing.trim(roomActivityImportStore(), id, window)
+
+    fun untrimActivity(id: String) = ActivityEditing.untrim(roomActivityImportStore(), id)
+
+    /** Zápis do účtu Garmin umí jen přihlášení ke Garmin Connect; osobní API klíč je jen pro čtení. */
+    val canWriteToGarmin: Boolean get() = sl.secrets.getString(SecretStore.GARMIN_EXT_TOKENS) != null
+
+    /**
+     * Odešle čekající úpravy aktivit do účtu Garmin. Volá se hned po uložení v editoru a na začátku každého stažení
+     * aktivit, takže se úprava uložená bez signálu dožene sama. `false` = něco se nepodařilo odeslat.
+     */
+    fun sendActivityEdits(nowMs: Long): Boolean = synchronized(editUploadLock) {
+        // Po přepojení na jiný účet se nejdřív rozhodne, co s daty toho předchozího.
+        if (!canWriteToGarmin || GarminAccountGuard.of(sl).pending) return@synchronized false
+        runCatchingCancellable { ActivityEditUpload(roomActivityImportStore(), sl.garminExt).run(nowMs) }
+            .onFailure { PLog.w("ImportService") { "Activity edits stay queued: ${it.javaClass.simpleName}" } }
+            .isSuccess
     }
 
     /** Na vyžádání (lazy) dotáhne FIT nebo GPS křivku pro zadanou aktivitu, pokud ji ještě nemá v lokální DB. */

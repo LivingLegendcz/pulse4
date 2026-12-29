@@ -6,6 +6,7 @@ import app.pulse4.android.net.readBytesBounded
 import app.pulse4.android.net.readStringBounded
 import app.pulse4.android.security.SecretStore
 import app.pulse4.domain.PLog
+import app.pulse4.domain.TrimWindow
 import app.pulse4.provider.ProviderError
 import app.pulse4.training.GarminWorkoutApi
 import app.pulse4.training.GarminWorkoutMapper
@@ -39,6 +40,7 @@ import okhttp3.CookieJar
 import okhttp3.FormBody
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -144,12 +146,31 @@ internal interface GarminSecretStorage {
     fun delete(key: String)
 }
 
+/** Změny uložené aktivity v účtu Garmin Connect. */
+interface GarminActivityEditApi {
+    /**
+     * Změní jen vyjmenovaná pole téže aktivity (`PUT /activity-service/activity/{id}`, stejné volání jako editor na
+     * webu Garminu). Číslo aktivity zůstává, takže nemůže vzniknout druhá, a opakování téhož volání nic nepřidá.
+     */
+    fun updateActivity(activityId: String, fields: JsonObject)
+
+    /** Typy aktivit, které účet zná (`typeId`, `typeKey`, `parentTypeId`). */
+    fun activityTypes(): List<JsonObject>
+    fun activitySummary(activityId: String): JsonObject?
+
+    /**
+     * Ořízne tutéž aktivitu na [window], `null` = vrátí původní délku. Stejné volání jako „Oříznout“ a „Obnovit
+     * původní“ na webu Garminu (`PUT /activity-service/activity/{id}/reconstruct`); číslo aktivity zůstává.
+     */
+    fun trimActivity(activityId: String, window: TrimWindow?)
+}
+
 class ExtendedGarminApi internal constructor(
     private val secretStorage: GarminSecretStorage,
     private val ssoBaseUrl: String = SSO_BASE_URL,
     private val diTokenUrl: String = DI_TOKEN_URL,
     private val connectApiBaseUrl: String = "https://connectapi.garmin.com",
-) : GarminWorkoutApi {
+) : GarminWorkoutApi, GarminActivityEditApi {
     constructor(context: Context, secrets: SecretStore) : this(
         secretStorage = object : GarminSecretStorage {
             override fun getString(key: String): String? = secrets.getString(key)
@@ -167,6 +188,11 @@ class ExtendedGarminApi internal constructor(
         private const val HTTP_UNAUTHORIZED = 401
         private const val HTTP_NOT_FOUND = 404
         private const val HTTP_TOO_MANY_REQUESTS = 429
+        private const val HTTP_ACCEPTED = 202
+        private const val HTTP_JOB_TIMEOUT = 408
+        private const val JOB_MIN_DELAY_MS = 100L
+        private const val JOB_DELAY_MS = 2_000L
+        private const val JOB_LIMIT_MS = 20_000L
         private const val MAX_FIT_BODY_BYTES = 50 * 1024 * 1024
         private const val SSO_BASE_URL = "https://sso.garmin.com/sso"
         private const val DI_TOKEN_URL = "https://diauth.garmin.com/di-oauth2-service/oauth/token"
@@ -967,6 +993,56 @@ class ExtendedGarminApi internal constructor(
         connectApiJson("/activity-service/activity/$safeId/details")
     }
 
+    override fun updateActivity(activityId: String, fields: JsonObject) {
+        val safeId = requireSafeId(activityId, "activityId")
+        val body = JsonObject(fields + ("activityId" to JsonPrimitive(safeId.toLong())))
+        call(true) { sendJson("PUT", "/activity-service/activity/$safeId", body.toString()) }
+    }
+
+    override fun trimActivity(activityId: String, window: TrimWindow?) = call(true) {
+        val path = "/activity-service/activity/${requireSafeId(activityId, "activityId")}/reconstruct"
+        val range = window?.let { JsonObject(mapOf("startTime" to JsonPrimitive(it.fromMs), "endTime" to JsonPrimitive(it.toMs))) }
+        val body = JsonObject(if (range == null) emptyMap() else mapOf("timeRanges" to JsonArray(listOf(range))))
+        val job = send("PUT", path, body.toString(), ::jobOf)
+        if (job != null) awaitJob(job)
+    }
+
+    /** Přepočet, který Garmin ještě dělá: kde se na něj ptát a za jak dlouho. `null` = hotovo. */
+    private fun jobOf(res: Response): Pair<String, Long>? {
+        if (res.code != HTTP_ACCEPTED) return null
+        // Z adresy se bere jen cesta: token nesmí odejít na jiný server, ani kdyby ho odpověď jmenovala.
+        val path = res.header("location")?.let { if ("proxy/" in it) "/" + it.substringAfter("proxy/") else (it.toHttpUrlOrNull()?.encodedPath ?: it) }
+        return path?.takeIf { it.startsWith("/activity-service/") }?.let { it to (res.header("location-in-milliseconds")?.toLongOrNull() ?: JOB_DELAY_MS) }
+    }
+
+    /** Počká na výsledek. Když se nedozví nic, změna je přijatá a potvrdí ji až příští stažení seznamu. */
+    private fun awaitJob(first: Pair<String, Long>) {
+        var job = first
+        val untilMs = System.currentTimeMillis() + JOB_LIMIT_MS
+        while (System.currentTimeMillis() < untilMs) {
+            Thread.sleep(job.second.coerceIn(JOB_MIN_DELAY_MS, JOB_DELAY_MS))
+            job = try {
+                send("GET", job.first, null) { res -> if (res.code == HTTP_ACCEPTED) jobOf(res) ?: job else null } ?: return
+            } catch (e: ProviderError.Server) {
+                if (e.code == HTTP_JOB_TIMEOUT) return
+                throw e
+            } catch (e: IOException) {
+                PLog.w(TAG) { "Trim result unknown: ${e.javaClass.simpleName}" }
+                return
+            }
+        }
+    }
+
+    override fun activityTypes(): List<JsonObject> = call(false) {
+        val body = connectApiJson("/activity-service/activity/activityTypes")
+        (json.parseToJsonElement(body.ifBlank { "[]" }) as? JsonArray).orEmpty().filterIsInstance<JsonObject>()
+    }
+
+    override fun activitySummary(activityId: String): JsonObject? = call(false) {
+        val safeId = requireSafeId(activityId, "activityId")
+        json.parseToJsonElement(connectApiJson("/activity-service/activity/$safeId").ifBlank { "null" }) as? JsonObject
+    }
+
     /**
      * Audit 2026-12 (8): a refresh writes its tokens only over the tokens it started from. A logout (tokens gone) or a
      * new login (other tokens) that happened during the network call wins, and the refresh result is dropped.
@@ -1078,18 +1154,21 @@ class ExtendedGarminApi internal constructor(
      * Zápis JSON do Garmin Connect s jedním opakováním po 401 (odmítnutý požadavek nic nezměnil, opakování je bezpečné).
      * Vrací tělo odpovědi; může být prázdné.
      */
-    private fun sendJson(method: String, path: String, body: String): String {
+    private fun sendJson(method: String, path: String, body: String): String =
+        send(method, path, body) { it.body.readStringBounded(MAX_API_BODY_BYTES) }
+
+    private fun <T> send(method: String, path: String, body: String?, answer: (Response) -> T): T {
         val url = "${connectApiBaseUrl.trimEnd('/')}$path"
         fun request(token: String) = Request.Builder()
             .url(url)
-            .method(method, body.toRequestBody("application/json".toMediaType()))
+            .method(method, body?.toRequestBody("application/json".toMediaType()))
             .header("Authorization", "Bearer $token")
             .header("User-Agent", CONNECT_MOBILE_USER_AGENT)
             .build()
-        fun read(res: Response): String {
+        fun read(res: Response): T {
             if (res.code == HTTP_TOO_MANY_REQUESTS) throw ProviderError.RateLimited(null)
             if (!res.isSuccessful) throw ProviderError.Server(res.code)
-            return res.body.readStringBounded(MAX_API_BODY_BYTES)
+            return answer(res)
         }
         http.newCall(request(getValidAccessToken())).execute().use { res ->
             if (res.code != HTTP_UNAUTHORIZED) return read(res)

@@ -40,6 +40,10 @@ data class TrackPoint(
     val hasPosition: Boolean get() = lat != null && lon != null
 }
 
+/** Ponechaná část oříznuté aktivity (UTC, včetně krajů). */
+@Serializable
+data class TrimWindow(val fromMs: Long, val toMs: Long)
+
 @Serializable
 data class ActivityLap(
     val index: Int,
@@ -113,6 +117,10 @@ data class Activity(
     val equipmentId: String? = null,
     /** Subjektivní náročnost 1–10, ruční zápis. */
     val perceivedEffort: Int? = null,
+    /** „Jak jste se cítili“: 0, 25, 50, 75 nebo 100 (velmi slabě až velmi silně), stejná stupnice jako v Garmin Connect. */
+    val feel: Int? = null,
+    /** Přesný typ podle Garminu (`trail_running`); [sport] je jeho zařazení do přehledů. */
+    val garminType: String? = null,
     // --- Rozšířená telemetrie Garmin Connect & FIT ---
     val locationName: String? = null,
     val descentM: Double? = null,

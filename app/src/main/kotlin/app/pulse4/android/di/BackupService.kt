@@ -303,6 +303,11 @@ internal class BackupExporter(
                 db.activities().trackStored(id)?.let { out.line(TrackLine.serializer(), TrackLine(it.activityId, it.json)) }
             }
         }
+        archive.entry(BackupContent.ACTIVITY_EDITS) { out ->
+            pages(ROWS, { db.activityEdits().idsAfter(it, ROWS) }, { it }) { id ->
+                db.activityEdits().get(id)?.let { out.line(ActivityEditLine.serializer(), it.toLine()) }
+            }
+        }
         archive.entry(BackupContent.PLANS, ::writePlans)
         archive.entry(BackupContent.TEMPLATES) { out ->
             pages(ROWS, { dao.templatesAfter(it, ROWS) }, { it.id }) { out.line(TemplateLine.serializer(), it.toLine()) }

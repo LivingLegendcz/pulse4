@@ -24,6 +24,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.pulse4.android.BuildConfig
 import app.pulse4.android.R
+import app.pulse4.android.work.recentProcessExits
 import app.pulse4.android.di.MaintenanceReport
 import app.pulse4.android.di.ServiceLocator
 import app.pulse4.android.diagnostics.CrashRecorder
@@ -32,7 +33,6 @@ import app.pulse4.domain.runCatchingCancellable
 import app.pulse4.ui.AreaSyncStatus
 import app.pulse4.ui.CrashRecord
 import app.pulse4.ui.MaintenanceStatus
-import app.pulse4.ui.ProcessExit
 import app.pulse4.ui.SupportReport
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -116,7 +116,7 @@ internal fun SupportReportRow(sl: ServiceLocator, onFeedback: (String) -> Unit) 
         TextButton(
             onClick = {
                 scope.launch {
-                    val exits = withContext(Dispatchers.IO) { ctx.recentProcessExits() }
+                    val exits = withContext(Dispatchers.IO) { ctx.recentProcessExits(MAX_EXITS) }
                     val protocol = withContext(Dispatchers.IO) { runCatchingCancellable { PeerCapabilityExchange.status(sl.db, sl.settings) }.getOrNull() }
                     val report = SupportReport.build(
                         BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE, android.os.Build.VERSION.SDK_INT,
@@ -130,25 +130,6 @@ internal fun SupportReportRow(sl: ServiceLocator, onFeedback: (String) -> Unit) 
         ) { Text(stringResource(R.string.play_support_report_copy), fontWeight = FontWeight.SemiBold) }
         Text(stringResource(R.string.play_support_report_note), style = MaterialTheme.typography.labelSmall, color = LegalMuted)
     }
-}
-
-/** Poslední ukončení procesu z evidence Androidu (API 30+): jen důvod, čas a krátký popis. */
-private fun android.content.Context.recentProcessExits(): List<ProcessExit> {
-    val manager = getSystemService(android.app.ActivityManager::class.java)
-    if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.R || manager == null) return emptyList()
-    return runCatchingCancellable { manager.getHistoricalProcessExitReasons(packageName, 0, MAX_EXITS) }.getOrDefault(emptyList())
-        .map { ProcessExit(exitReasonName(it.reason), it.timestamp, it.description) }
-}
-
-private fun exitReasonName(reason: Int): String = when (reason) {
-    android.app.ApplicationExitInfo.REASON_ANR -> "ANR"
-    android.app.ApplicationExitInfo.REASON_CRASH -> "CRASH"
-    android.app.ApplicationExitInfo.REASON_CRASH_NATIVE -> "CRASH_NATIVE"
-    android.app.ApplicationExitInfo.REASON_LOW_MEMORY -> "LOW_MEMORY"
-    android.app.ApplicationExitInfo.REASON_EXCESSIVE_RESOURCE_USAGE -> "EXCESSIVE_RESOURCE_USAGE"
-    android.app.ApplicationExitInfo.REASON_USER_REQUESTED -> "USER_REQUESTED"
-    android.app.ApplicationExitInfo.REASON_INITIALIZATION_FAILURE -> "INITIALIZATION_FAILURE"
-    else -> "OTHER_$reason"
 }
 
 private const val MAX_EXITS = 5

@@ -49,6 +49,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.pulse4.android.BuildConfig
@@ -56,15 +57,16 @@ import app.pulse4.android.R
 import app.pulse4.android.data.MapProvider
 import app.pulse4.android.data.NetworkMode
 import app.pulse4.android.di.ServiceLocator
-import app.pulse4.android.security.SecretStore
 import app.pulse4.sharing.AgeState
 import app.pulse4.sharing.ShareGrant
 import app.pulse4.sync.Wire
 import app.pulse4.domain.runCatchingCancellable
+import app.pulse4.ui.BackgroundMode
 import app.pulse4.ui.SettingsGroup
 import app.pulse4.ui.SettingsPage
 import app.pulse4.ui.SettingsSearch
 import app.pulse4.ui.SourceHealth
+import app.pulse4.ui.SyncProvider
 import app.pulse4.ui.UnitSystem
 
 /** Texty a ikona stránky; [find] jsou názvy jejích voleb pro hledání, oddělené svislou čarou. */
@@ -181,9 +183,9 @@ private fun RowsCard(content: @Composable ColumnScope.() -> Unit) = Card(
 private fun RowDivider() = HorizontalDivider(Modifier.padding(start = 52.dp), color = Color(0xFF1E293B))
 
 @Composable
-private fun PageRow(icon: ImageVector, title: String, line: String, lineColor: Color, onClick: () -> Unit) {
+internal fun PageRow(icon: ImageVector, title: String, line: String, lineColor: Color, inset: Dp = 16.dp, onClick: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick).heightIn(min = 60.dp).padding(horizontal = 16.dp, vertical = 10.dp),
+        Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick).heightIn(min = 60.dp).padding(horizontal = inset, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
@@ -198,12 +200,31 @@ private fun PageRow(icon: ImageVector, title: String, line: String, lineColor: C
 
 private class PageStatus(val text: String, val color: Color = SettingsMuted)
 
+/** Účet u výrobce, ze kterého se data stahují z internetu: jeho stav a nastavený odstup stahování v minutách. */
+internal class WebSource(val page: SettingsPage, val health: SourceHealth, val lastSuccessMs: Long?, val minutes: Int)
+
+/** Garmin a Withings, i nepřipojené ([SourceHealth.OFF]); prázdné, než se jejich stav přečte. */
+@Composable
+internal fun webSources(sl: ServiceLocator): List<WebSource> {
+    val areas by remember(sl) { sl.db.areaStates().all() }.collectAsStateWithLifecycle(null)
+    val withings by sl.withings.state.collectAsStateWithLifecycle()
+    val sources by io(listOf(areas, withings)) {
+        val rows = areas ?: return@io emptyList()
+        val scale = rows.firstOrNull { it.area == WITHINGS_AREA }
+        val session = sl.withings.loadWebSession()?.isConnected() == true
+        listOf(
+            WebSource(SettingsPage.GARMIN, garminHealth(sl.importService.hasGarminCredentials(), rows), garminLastSuccess(rows), sl.settings.syncIntervalMinutes(SyncProvider.GARMIN)),
+            WebSource(SettingsPage.WITHINGS, withingsHealth(withings, session, scale), scale?.lastSuccessMs, sl.settings.syncIntervalMinutes(SyncProvider.WITHINGS)),
+        )
+    }
+    return sources.orEmpty()
+}
+
 /** Hodnoty přehledu, které se čtou z databáze a úložiště mimo hlavní vlákno. */
 private class OverviewFacts(
-    val garminConnected: Boolean,
-    val withingsSession: Boolean,
     val watch: String?,
     val watchListening: Boolean,
+    val watchQuiet: Boolean,
     val healthConnect: Boolean,
     val hiddenPlaces: Int,
     val name: String,
@@ -213,22 +234,20 @@ private class OverviewFacts(
 /** Co která stránka v přehledu ukáže místo popisu; stránka bez záznamu ukáže svůj popis. */
 @Composable
 private fun pageStatuses(sl: ServiceLocator): Map<SettingsPage, PageStatus> {
-    val areas by remember(sl) { sl.db.areaStates().all() }.collectAsStateWithLifecycle(emptyList())
+    val sources = webSources(sl)
     val grants by remember(sl) { sl.db.grants().all() }.collectAsStateWithLifecycle(null)
-    val withings by sl.withings.state.collectAsStateWithLifecycle()
     val network by sl.settings.networkModeFlow.collectAsStateWithLifecycle()
     val live by sl.settings.liveDeliveryEnabledFlow.collectAsStateWithLifecycle()
     val units by sl.settings.unitSystemFlow.collectAsStateWithLifecycle()
     val map by sl.settings.mapProviderFlow.collectAsStateWithLifecycle()
     val age by sl.settings.ageStateFlow.collectAsStateWithLifecycle()
     val requests = rememberGuardianInboxCount(sl)
-    val facts by io(listOf(areas.size, withings)) {
+    val facts by io(sources) {
         val watch = sl.garminDirect.status()
         OverviewFacts(
-            garminConnected = !sl.secrets.getString(SecretStore.GARMIN_API_KEY).isNullOrBlank() || sl.secrets.getString(SecretStore.GARMIN_EXT_TOKENS) != null,
-            withingsSession = sl.withings.loadWebSession()?.isConnected() == true,
             watch = watch.name ?: watch.address,
-            watchListening = watch.listen.enabled,
+            watchListening = watch.listen.enabled || !watch.coexistenceMode, // bez Connectu se soubory stahují samy
+            watchQuiet = watch.quiet && watch.listen.enabled,
             healthConnect = sl.settings.healthConnectEnabled,
             hiddenPlaces = sl.settings.privacyZones.size,
             name = sl.settings.displayName,
@@ -240,12 +259,11 @@ private fun pageStatuses(sl: ServiceLocator): Map<SettingsPage, PageStatus> {
     }
     return buildMap {
         facts?.let { f ->
-            val garmin = garminHealth(f.garminConnected, areas)
-            val account = PageStatus(garmin.text(garminLastSuccess(areas)), garmin.color())
-            put(SettingsPage.GARMIN, garminStatus(account, garmin != SourceHealth.OFF, f.watch, f.watchListening))
-            val row = areas.firstOrNull { it.area == WITHINGS_AREA }
-            val scale = withingsHealth(withings, f.withingsSession, row)
-            put(SettingsPage.WITHINGS, PageStatus(scale.text(row?.lastSuccessMs), scale.color()))
+            sources.forEach { source ->
+                val account = PageStatus(source.health.text(source.lastSuccessMs), source.health.color())
+                val garmin = source.page == SettingsPage.GARMIN
+                put(source.page, if (garmin) garminStatus(account, source.health != SourceHealth.OFF, f.watch, f.watchListening) else account)
+            }
             put(SettingsPage.HEALTH_CONNECT, if (f.healthConnect) PageStatus(stringResource(R.string.settings_on), SettingsGood) else PageStatus(stringResource(R.string.settings_off)))
             put(SettingsPage.HIDDEN_PLACES, PageStatus(if (f.hiddenPlaces == 0) stringResource(R.string.settings_places_none) else stringResource(R.string.settings_places_some, f.hiddenPlaces)))
             if (f.name.isNotBlank()) put(SettingsPage.PROFILE, PageStatus(f.name))
@@ -256,7 +274,7 @@ private fun pageStatuses(sl: ServiceLocator): Map<SettingsPage, PageStatus> {
         }
         familyStatus(requests, age)?.let { put(SettingsPage.FAMILY, it) }
         put(SettingsPage.DISPLAY, PageStatus(displayLine(units, map)))
-        put(SettingsPage.BACKGROUND, PageStatus(stringResource(if (live) R.string.settings_live_on else R.string.settings_live_off)))
+        facts?.let { put(SettingsPage.BACKGROUND, PageStatus(stringResource(backgroundLine(BackgroundMode.of(live, it.watchQuiet))))) }
         put(SettingsPage.ABOUT, PageStatus(stringResource(R.string.settings_version, BuildConfig.VERSION_NAME)))
     }
 }
@@ -266,7 +284,7 @@ private fun pageStatuses(sl: ServiceLocator): Map<SettingsPage, PageStatus> {
 private fun garminStatus(account: PageStatus, hasAccount: Boolean, watch: String?, listening: Boolean): PageStatus {
     if (watch == null) return account
     val line = stringResource(if (listening) R.string.settings_watch_on else R.string.settings_watch_idle, watch)
-    return if (hasAccount) PageStatus("${account.text}\n$line", account.color) else PageStatus(line, if (listening) SettingsGood else SettingsMuted)
+    return if (hasAccount) PageStatus("${account.text}\n$line", if (listening || account.color != SettingsGood) account.color else SettingsWarn) else PageStatus(line, if (listening) SettingsGood else SettingsWarn)
 }
 
 @Composable
@@ -283,6 +301,12 @@ private fun connectionLine(mode: NetworkMode, server: String): String = when {
     server.isNotBlank() -> stringResource(R.string.settings_connection_server, server)
     mode == NetworkMode.OWN_NODE -> stringResource(R.string.ui_net_zadny_uzel_neni_vybran)
     else -> stringResource(R.string.settings_connection_no_server)
+}
+
+private fun backgroundLine(mode: BackgroundMode): Int = when (mode) {
+    BackgroundMode.SAVING -> R.string.play_mode_saving_title
+    BackgroundMode.QUIET -> R.string.play_mode_quiet_title
+    BackgroundMode.LIVE -> R.string.settings_live_on
 }
 
 @Composable

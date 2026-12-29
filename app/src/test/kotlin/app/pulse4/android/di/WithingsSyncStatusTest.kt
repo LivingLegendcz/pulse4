@@ -110,6 +110,27 @@ class WithingsSyncStatusTest {
         assertEquals(R.string.withings_sync_offline, withingsSyncNotice(outcome) { "" }.textRes)
         assertNull(env.sl.secrets.getString(WithingsSessionCoordinator.KEY_NET_FAILURES), "no keepalive was attempted while offline")
         assertTrue(!env.withings.isAutoReloginPaused())
+        val text = env.withings.authDiagnosticsText()
+        assertTrue("SYNC web_offline" in text && "web_needs_user" !in text, text)
+    }
+
+    @Test
+    fun `a connection lost during the ECG part is logged as partial and is worth an early retry`() {
+        val env = newEnv()
+        val now = System.currentTimeMillis()
+        env.oneWeighing(now)
+        env.http.offlineActions = setOf("list")
+
+        val lost = env.withings.runWebImport(now)
+
+        assertIs<AreaResult.Success>(lost)
+        assertTrue("web_partial(saved=${lost.saved},ECG=Network)" in env.withings.authDiagnosticsText(), env.withings.authDiagnosticsText())
+        assertTrue(env.withings.lostToNetwork(lost))
+
+        env.http.offlineActions = emptySet()
+        val whole = env.withings.runWebImport(now + 60_000L)
+        assertTrue("web_ok(saved=" in env.withings.authDiagnosticsText())
+        assertTrue(!env.withings.lostToNetwork(whole))
     }
 
     @Test

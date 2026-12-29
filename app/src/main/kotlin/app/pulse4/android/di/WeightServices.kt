@@ -216,6 +216,10 @@ class WithingsService internal constructor(
             nowMs = nowMs,
         )
 
+    /** Import celý nebo zčásti neproběhl kvůli síti; plán ho má zopakovat dřív než za celý interval. */
+    fun lostToNetwork(result: AreaResult?): Boolean =
+        app.pulse4.withings.WithingsSyncOutcomes.lostToNetwork(result, RoomAreaStateStore(sl.db, "withings.").get(SyncArea.WEIGHT))
+
     /**
      * Spustí ruční (uživatelskou) operaci přihlášení s předností před obnovou na pozadí.
      * Čeká nejvýše [WithingsAuthGate.MANUAL_WAIT_TIMEOUT_MS]; při čekání zavolá [onWaiting].
@@ -702,9 +706,11 @@ class WithingsService internal constructor(
         PLog.i("Withings") { "runWebImport result: $result" }
         when (result) {
             is AreaResult.Success -> {
+                val missing = stateStore.get(SyncArea.WEIGHT).lastError?.takeIf { it.startsWith(app.pulse4.provider.PARTIAL_PREFIX) }
                 authDiagnostics.mark(
                     WithingsAuthDiagnostics.Flow.SYNC,
-                    "web_ok(saved=${result.saved})",
+                    if (missing == null) "web_ok(saved=${result.saved})"
+                    else "web_partial(saved=${result.saved},${missing.removePrefix(app.pulse4.provider.PARTIAL_PREFIX)})",
                 )
                 // Audit 2026-12 (8): a disconnect or new login during the import wins: the sync time is saved only
                 // into the same session generation, a deleted session is never written back, and nothing is forwarded.
@@ -757,10 +763,11 @@ class WithingsService internal constructor(
                 }
             }
             is AreaResult.NeedsUser -> if (authGate.generation() == startGen) {
-                authDiagnostics.mark(WithingsAuthDiagnostics.Flow.SYNC, "web_needs_user")
+                val offline = result.action == app.pulse4.provider.RetryAction.ShowNetworkUnavailable
+                authDiagnostics.mark(WithingsAuthDiagnostics.Flow.SYNC, if (offline) "web_offline" else "web_needs_user")
                 // Bez připojení se relace neobnovuje: obnova by jen selhala, počítala se jako nečitelná odpověď
                 // keepalive a uživatel by byl posílán k přihlášení, přestože relace platí.
-                if (result.action != app.pulse4.provider.RetryAction.ShowNetworkUnavailable) {
+                if (!offline) {
                     if (allowRetry && !refreshFallbackAttempted && !sessionCoordinator.isAutoReloginPaused() && renewSession(forceCheck = true)) {
                         return@synchronized runWebImport(nowMs, allowRetry = false)
                     }

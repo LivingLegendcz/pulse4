@@ -30,7 +30,6 @@
     <string name="settings_places_none">Žádné skryté místo</string>
     <string name="settings_places_some">Skrytá místa: %1$d</string>
     <string name="settings_live_on">Živé doručování zapnuté</string>
-    <string name="settings_live_off">Živé doručování vypnuté</string>
     <string name="settings_version">Verze %1$s</string>
     <string name="settings_show">Zobrazit</string>
     <string name="settings_hide">Skrýt</string>
@@ -65,6 +64,11 @@
     <string name="settings_body_values_title">Poslední tělesné hodnoty</string>
     <string name="settings_garmin_account">Účet Garmin Connect</string>
     <string name="settings_garmin_device">Přímo z hodinek</string>
+    <string name="settings_garmin_sync_note">Hned stáhne z účtu, co přibylo: spánek, HRV, tep, kroky, stres a aktivity. Samo se to děje v odstupu, který vyberete níže.</string>
+    <string name="settings_garmin_relogin_note">Přepojit přihlásí jiný účet a zeptá se, co se staršími daty. Odhlásit ukončí stahování z účtu, stažená data zůstanou.</string>
+    <string name="settings_garmin_login_note">Přihlásí vás a hned začne stahovat data z účtu. Napoprvé to může trvat déle.</string>
+    <string name="settings_garmin_key_change_note">Změnit nahradí klíč jiným. Odebrat ukončí stahování přes klíč, stažená data zůstanou.</string>
+    <string name="settings_garmin_key_save_note">Uloží klíč v telefonu a hned zkusí stáhnout data.</string>
     <string name="settings_withings_csv_title">Soubor z aplikace Withings</string>
     <string name="settings_sharing_title">Co sdílím</string>
     <string name="settings_sharing_body">Která data posíláte svým blízkým</string>
@@ -92,7 +96,7 @@
     <string name="settings_display_find">Kilometry nebo míle|Kilogramy nebo libry|Všechny karty na Dnes|Puntíky měření v grafech|Mapa pod trasou aktivity|Satelitní mapa Esri|Mapy uložené v telefonu</string>
     <string name="settings_background_title">Práce na pozadí</string>
     <string name="settings_background_body">Doručování při zavřené aplikaci a baterie</string>
-    <string name="settings_background_find">Živé doručování|Spotřeba baterie|Uspávání nepoužívané aplikace|Povolit oznámení</string>
+    <string name="settings_background_find">Živé doručování|Tichý režim|Spotřeba baterie|Uspávání nepoužívané aplikace|Povolit oznámení|Kdy se stahuje z Garminu a Withings</string>
     <string name="settings_about_title">O aplikaci</string>
     <string name="settings_about_body">Verze, soukromí a licence</string>
     <string name="settings_about_find">Verze aplikace|Zásady ochrany soukromí|Licence|Zpráva o stavu pro vývojáře|Experimentální funkce</string>

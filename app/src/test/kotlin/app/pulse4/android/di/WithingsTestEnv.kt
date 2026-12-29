@@ -154,11 +154,13 @@ internal class WithingsTestEnv(selfId: String = "aa11aa11aa11aa11aa11aa11aa11aa1
         @Volatile var sessionDead: Boolean = false
         /** Akce (`getbyuserid`, `getactivity`, `list` …), na které server odpoví chybovou stránkou. */
         @Volatile var failingActions: Set<String> = emptySet()
+        /** Akce, při kterých spadne připojení (ostatní projdou). */
+        @Volatile var offlineActions: Set<String> = emptySet()
         val requests = java.util.concurrent.CopyOnWriteArrayList<Map<String, String>>()
 
         override fun get(url: String, headers: Map<String, String>): HttpResponse = HttpResponse(404, emptyMap(), "")
         override fun postForm(url: String, form: Map<String, String>, headers: Map<String, String>): HttpResponse {
-            if (offline) throw java.io.IOException("Unable to resolve host scalews.withings.com")
+            if (offline || form["action"] in offlineActions) throw java.io.IOException("Unable to resolve host scalews.withings.com")
             requests += form
             if (rateLimited) return HttpResponse(200, emptyMap(), """{"status":601,"error":"Too Many Requests"}""")
             if (sessionDead) return HttpResponse(200, emptyMap(), """{"status":501,"error":"Invalid Session"}""")

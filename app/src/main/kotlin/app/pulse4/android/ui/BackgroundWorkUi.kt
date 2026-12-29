@@ -13,13 +13,15 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Switch
+import androidx.compose.material3.RadioButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -27,11 +29,12 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.core.content.IntentCompat
@@ -40,11 +43,17 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.pulse4.android.ui.theme.MutedText
 import app.pulse4.android.R
+import app.pulse4.android.ble.CompanionPairing
 import app.pulse4.android.di.ServiceLocator
+import app.pulse4.android.work.BleSessions
 import app.pulse4.android.work.LiveDelivery
 import app.pulse4.android.work.PulseSyncService
 import app.pulse4.domain.runCatchingCancellable
+import app.pulse4.ui.BackgroundMode
 import app.pulse4.ui.LiveDeliveryState
+import app.pulse4.ui.SettingsPage
+import app.pulse4.ui.SourceHealth
+import app.pulse4.ui.SyncSchedule
 import app.pulse4.ui.UnusedAppPolicy
 import app.pulse4.ui.UnusedAppRestrictions
 import java.util.concurrent.TimeUnit
@@ -85,7 +94,7 @@ internal fun setLiveDelivery(context: Context, sl: ServiceLocator, on: Boolean) 
  * tu záměrně není: zásady Google Play ji této aplikaci nedovolují.
  */
 @Composable
-internal fun BackgroundWorkCard(sl: ServiceLocator, onFeedback: (String) -> Unit) {
+internal fun BackgroundWorkCard(sl: ServiceLocator, onOpen: (SettingsPage) -> Unit, onFeedback: (String) -> Unit) {
     var refresh by remember { mutableStateOf(0) }
     // Návrat ze systémového nastavení (oznámení, uspávání) musí stav přečíst znovu.
     LifecycleResumeEffect(Unit) {
@@ -101,8 +110,9 @@ internal fun BackgroundWorkCard(sl: ServiceLocator, onFeedback: (String) -> Unit
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             CardTitle(stringResource(R.string.play_bg_title))
             CardNote(stringResource(R.string.play_bg_body))
+            WebDownloadSection(sl, onOpen)
             HorizontalDivider(color = CardBorder)
-            LiveDeliverySection(sl, refresh, onRefresh = { refresh++ }, onFeedback = onFeedback)
+            BackgroundModeSection(sl, refresh, onRefresh = { refresh++ }, onFeedback = onFeedback)
             UnusedAppSection(refresh, onRefresh = { refresh++ })
         }
     }
@@ -118,49 +128,87 @@ private fun CardNote(text: String, color: Color = MutedText) {
     Text(text, style = MaterialTheme.typography.labelSmall, color = color)
 }
 
-/** Přepínač živého doručování, jeho skutečný stav a upozornění na skryté oznámení. */
+/** Kdy se stahuje z webu výrobců: jen připojené účty, nastavený odstup a poslední stažení. Klepnutí otevře stránku zdroje. */
 @Composable
-private fun LiveDeliverySection(sl: ServiceLocator, refresh: Int, onRefresh: () -> Unit, onFeedback: (String) -> Unit) {
+private fun WebDownloadSection(sl: ServiceLocator, onOpen: (SettingsPage) -> Unit) {
+    val sources = webSources(sl).filter { it.health != SourceHealth.OFF }
+    if (sources.isEmpty()) return
+    HorizontalDivider(color = CardBorder)
+    CardTitle(stringResource(R.string.play_web_title))
+    CardNote(stringResource(R.string.play_web_body))
+    sources.forEach { source ->
+        val texts = source.page.texts() ?: return@forEach
+        val every = if (source.minutes == SyncSchedule.OFF) stringResource(R.string.play_web_off) else stringResource(R.string.play_web_every, SyncSchedule.label(source.minutes))
+        PageRow(texts.icon, stringResource(texts.title), every + "\n" + source.health.text(source.lastSuccessMs), source.health.color(), inset = 0.dp) { onOpen(source.page) }
+    }
+}
+
+/** Hodinky pro volbu režimu: adresa, jen když tichý režim jde na tomto telefonu zapnout. */
+private class QuietWatch(val address: String?, val supported: Boolean, val quiet: Boolean, val listening: Boolean)
+
+/**
+ * Volba, co běží při zavřené aplikaci ([BackgroundMode]). Tichý režim čte hodinky, živé doručování drží spojení
+ * s kontakty; volba Úsporně vypne obojí. Přechod na živé doručování tiché čtení hodinek nechá běžet.
+ */
+@Composable
+private fun BackgroundModeSection(sl: ServiceLocator, refresh: Int, onRefresh: () -> Unit, onFeedback: (String) -> Unit) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val state by remember(sl) { LiveDelivery.stateFlow(sl) }.collectAsStateWithLifecycle(initialValue = null)
-    val enabled = state != null && state != LiveDeliveryState.OFF
+    val watch by io(refresh) {
+        val s = sl.garminDirect.status()
+        QuietWatch(s.address?.takeIf { s.permissionGranted }, CompanionPairing.canObservePresence(ctx), s.quiet && s.listen.enabled, s.listen.enabled)
+    }
     val notificationsGranted = remember(refresh) { ctx.notificationsGranted() }
-    val feedbackOn = stringResource(R.string.play_live_feedback_on)
-    val feedbackOff = stringResource(R.string.play_live_feedback_off)
+    val done = BackgroundMode.entries.associateWith { stringResource(it.done()) }
 
-    fun switchLive(on: Boolean) {
+    fun switchTo(mode: BackgroundMode) {
         scope.launch(Dispatchers.IO) {
-            setLiveDelivery(ctx, sl, on)
-            onFeedback(if (on) feedbackOn else feedbackOff)
+            val switched = mode != BackgroundMode.QUIET || BleSessions.startQuiet(ctx)
+            if (switched) setLiveDelivery(ctx, sl, on = mode == BackgroundMode.LIVE)
+            if (mode == BackgroundMode.SAVING && watch?.quiet == true) BleSessions.stopListening(ctx).join()
+            onFeedback(if (switched) done.getValue(mode) else GarminDirectTexts.QUIET_REFUSED)
+            onRefresh()
         }
     }
+    val askForQuiet = rememberQuietConsent(onGranted = { switchTo(BackgroundMode.QUIET) }, onMessage = onFeedback)
     // Zapnout lze i bez oznámení; služba pak běží, jen ji Android v liště neukazuje (karta to říká).
     val notifLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
         onRefresh()
-        switchLive(true)
+        switchTo(BackgroundMode.LIVE)
     }
     val settingsLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { onRefresh() }
 
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f).padding(end = 12.dp)) {
-            CardTitle(stringResource(R.string.play_live_switch_title))
-            CardNote(stringResource(R.string.play_live_switch_body))
-        }
-        Switch(
-            checked = enabled,
-            enabled = state != null,
-            onCheckedChange = { checked ->
-                if (checked && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !notificationsGranted) {
-                    notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                } else {
-                    switchLive(checked)
+    val w = watch
+    val selected = if (state == null || w == null) null else BackgroundMode.of(state != LiveDeliveryState.OFF, w.quiet)
+    CardTitle(stringResource(R.string.play_mode_title))
+    Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        BackgroundMode.entries.forEach { mode ->
+            val body = when {
+                mode != BackgroundMode.QUIET || w == null -> mode.body()
+                !w.supported -> R.string.play_mode_quiet_unsupported
+                w.address == null -> R.string.play_mode_quiet_no_watch
+                else -> mode.body()
+            }
+            ModeRow(stringResource(mode.title()), stringResource(body), mode == selected, enabled = selected != null && body == mode.body()) {
+                when {
+                    mode == selected -> Unit
+                    mode == BackgroundMode.LIVE && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !notificationsGranted ->
+                        notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                    mode == BackgroundMode.QUIET && w?.quiet != true -> w?.address?.let(askForQuiet)
+                    else -> switchTo(mode)
                 }
-            },
-        )
+            }
+        }
     }
-    liveStateText(state)?.let { CardNote(stringResource(it), color = Color.White) }
-    if (enabled && !notificationsGranted) {
+    val note = when {
+        selected == BackgroundMode.QUIET -> R.string.play_mode_quiet_note
+        selected == BackgroundMode.LIVE && w?.quiet == true -> R.string.play_mode_live_quiet_note
+        selected != null && w?.listening == true && !w.quiet -> R.string.play_mode_watch_service_note
+        else -> null
+    }
+    listOfNotNull(liveStateText(state), note).forEach { CardNote(stringResource(it), color = Color.White) }
+    if (selected == BackgroundMode.LIVE && !notificationsGranted) {
         CardNote(stringResource(R.string.play_live_notifications_hidden), color = MaterialTheme.colorScheme.error)
         OutlinedButton(
             onClick = {
@@ -174,6 +222,38 @@ private fun LiveDeliverySection(sl: ServiceLocator, refresh: Int, onRefresh: () 
             modifier = Modifier.fillMaxWidth(),
         ) { Text(stringResource(R.string.play_live_allow_notifications)) }
     }
+}
+
+@Composable
+private fun ModeRow(title: String, body: String, selected: Boolean, enabled: Boolean, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().selectable(selected, enabled = enabled, role = Role.RadioButton, onClick = onClick)
+            .alpha(if (enabled) 1f else 0.6f).padding(vertical = 6.dp),
+    ) {
+        RadioButton(selected = selected, onClick = null, enabled = enabled, modifier = Modifier.padding(top = 2.dp, end = 10.dp))
+        Column(Modifier.weight(1f)) {
+            CardTitle(title)
+            CardNote(body)
+        }
+    }
+}
+
+private fun BackgroundMode.title(): Int = when (this) {
+    BackgroundMode.SAVING -> R.string.play_mode_saving_title
+    BackgroundMode.QUIET -> R.string.play_mode_quiet_title
+    BackgroundMode.LIVE -> R.string.play_live_switch_title
+}
+
+private fun BackgroundMode.body(): Int = when (this) {
+    BackgroundMode.SAVING -> R.string.play_mode_saving_body
+    BackgroundMode.QUIET -> R.string.play_mode_quiet_body
+    BackgroundMode.LIVE -> R.string.play_live_switch_body
+}
+
+private fun BackgroundMode.done(): Int = when (this) {
+    BackgroundMode.SAVING -> R.string.play_mode_saving_done
+    BackgroundMode.QUIET -> R.string.play_mode_quiet_done
+    BackgroundMode.LIVE -> R.string.play_live_feedback_on
 }
 
 /** Text ke stavu živého doručování; `null`, když je vypnuté nebo se stav teprve načítá. */

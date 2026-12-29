@@ -56,6 +56,13 @@ data class WithingsRenewalState(
 )
 
 object WithingsSyncOutcomes {
+    /** Výpadek sítě zmařil celý běh, nebo jen některou dílčí oblast (`Partial:ECG=Network`). */
+    fun lostToNetwork(result: AreaResult?, area: AreaState): Boolean = when (result) {
+        is AreaResult.NeedsUser -> result.action == RetryAction.ShowNetworkUnavailable
+        is AreaResult.Success -> area.lastError?.let { it.startsWith(PARTIAL_PREFIX) && "=Network" in it } == true
+        else -> false
+    }
+
     /**
      * [result] je výsledek běhu (null = import se nespustil), [area] stav oblasti po běhu (kód poslední chyby a čas
      * dalšího pokusu), [renewal] stav obnovy relace.

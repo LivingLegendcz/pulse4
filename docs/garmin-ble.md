@@ -60,7 +60,10 @@ soubory vydají hodinky jen jednomu klientovi a Garmin Connect ho drží po celo
      špatným časem nebo vadným čítačem tak nepřepíšou uzavřené dny.
    - Vypnutí záznamu provozu a smazání záznamů platí hned, i uprostřed spojení (`SwitchedTrafficLog`).
    - Běží jako služba v popředí s oznámením, zapíná a vypíná ji uživatel na kartě hodinek (viz `BACKGROUND_WORK.md`).
-     Zkušební tichý režim dělá totéž bez služby a oznámení, na telefonu zapnutý od 2026-12-27, noc zatím ověřená není.
+     Zkušební tichý režim dělá totéž bez služby a oznámení; na telefonu ověřený včetně noci (2026-12-28).
+   - Bez zapnutého čtení soubory (spánek, HRV, aktivity, průběh dne) z hodinek nechodí, zbývají živé hodnoty po 2 hodinách.
+     Verze 0.2.18 si soubory v tomto režimu stahovala sama, po aktualizaci to proto karta i přehled Nastavení
+     říkají výslovně. Samo se čtení nezapne: služba s oznámením i tichý režim čekají na volbu uživatele.
 2. **Živé hodnoty** (`LiveValueReader`): tep, kroky, Body Battery, dech, kalorie, patra a minuty intenzity mají vlastní služby ML. pulse4 se k nim hlásí
    svým ID klienta, po přečtení kanály zavře a cizích se nedotýká. Spouští se tlačítkem „Přečíst hodnoty teď“ a
    po každé zachycené synchronizaci Garmin Connect (až přenos utichne, nejvýš jednou za 10 minut), při spojení s hodinkami

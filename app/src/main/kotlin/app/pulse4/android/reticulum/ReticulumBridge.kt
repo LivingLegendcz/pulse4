@@ -590,6 +590,7 @@ class ReticulumBridge internal constructor(
          * paket nikdy nehlásí jako předaný.
          */
         internal const val LEGACY_DIRECT_MAX_BYTES = 16_384
+        private const val FOREIGN_LOG_EVERY = 500L
 
         /** Hlavička HEADER_2 „syrového“ paketu: flags + hops + transport ID + destinace + context. */
         private const val LEGACY_DIRECT_HEADER_BYTES = 35
@@ -698,6 +699,7 @@ class ReticulumBridge internal constructor(
 
     /** Kolik announce z hubu se zahodilo bez ověření podpisu (nikoho z nich neznáme); pro diagnostiku a testy. */
     private val ignoredAnnounceCount = java.util.concurrent.atomic.AtomicLong(0L)
+    private val skippedForeign = java.util.concurrent.atomic.AtomicLong(0L)
     internal val ignoredAnnounces: Long get() = ignoredAnnounceCount.get()
 
     @Synchronized
@@ -2128,7 +2130,9 @@ class ReticulumBridge internal constructor(
             PLog.i("PulseSync") { "Příchozí RNS DATA paket určen pro naši adresu ($destHex, len=${payload.size}), předávám k dešifrování..." }
             processIncomingEncryptedEnvelope(body, selfHash)
         } else {
-            PLog.d("PulseSync") { "Přeskočen RNS paket pro jinou adresu: $destHex (naše=$selfHash)" }
+            // Na sdíleném uzlu jich chodí tisíce denně; po jednom by z logu Diagnostiky vytlačily všechno ostatní.
+            val skipped = skippedForeign.incrementAndGet()
+            if (skipped % FOREIGN_LOG_EVERY == 1L) PLog.d("PulseSync") { "Přeskočen RNS paket pro jinou adresu: $destHex (naše=$selfHash), od spuštění $skipped" }
         }
     }
 

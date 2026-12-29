@@ -178,6 +178,8 @@ class GarminDirectStoreTest {
             GarminDirectTexts.listenState(WatchListenPhase.CONNECTED, heard, time),
         )
         assertEquals(6, lines.toSet().size)
+        assertTrue("teď z hodinek nechodí" in GarminDirectTexts.listenHow(on = false), "vypnuté čtení nesmí slibovat spánek a aktivity")
+        assertEquals(GarminDirectTexts.LISTEN_HOW, GarminDirectTexts.listenHow(on = true))
         assertTrue("vypnutý Bluetooth" in lines[2])
         assertTrue("v 15" in lines.last())
         assertEquals(null, GarminDirectTexts.listenFiles(nothing, time))

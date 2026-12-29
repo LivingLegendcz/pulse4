@@ -230,7 +230,7 @@ private fun pageStatuses(sl: ServiceLocator): Map<SettingsPage, PageStatus> {
             garminConnected = !sl.secrets.getString(SecretStore.GARMIN_API_KEY).isNullOrBlank() || sl.secrets.getString(SecretStore.GARMIN_EXT_TOKENS) != null,
             withingsSession = sl.withings.loadWebSession()?.isConnected() == true,
             watch = watch.name ?: watch.address,
-            watchListening = watch.listen.enabled,
+            watchListening = watch.listen.enabled || !watch.coexistenceMode, // bez Connectu se soubory stahují samy
             watchQuiet = watch.quiet && watch.listen.enabled,
             healthConnect = sl.settings.healthConnectEnabled,
             hiddenPlaces = sl.settings.privacyZones.size,
@@ -269,7 +269,7 @@ private fun pageStatuses(sl: ServiceLocator): Map<SettingsPage, PageStatus> {
 private fun garminStatus(account: PageStatus, hasAccount: Boolean, watch: String?, listening: Boolean): PageStatus {
     if (watch == null) return account
     val line = stringResource(if (listening) R.string.settings_watch_on else R.string.settings_watch_idle, watch)
-    return if (hasAccount) PageStatus("${account.text}\n$line", account.color) else PageStatus(line, if (listening) SettingsGood else SettingsMuted)
+    return if (hasAccount) PageStatus("${account.text}\n$line", if (listening || account.color != SettingsGood) account.color else SettingsWarn) else PageStatus(line, if (listening) SettingsGood else SettingsWarn)
 }
 
 @Composable

@@ -80,6 +80,7 @@ internal object GarminDirectTexts {
     const val QUIET_OFF = "Teď spojení drží stálé oznámení. Tichý režim zkusí totéž bez něj."
     const val QUIET_ON = "Bez stálého oznámení. Pulse4 běží, dokud jsou hodinky připojené k telefonu. " +
         "V seznamu spuštěných aplikací ho můžete zavřít: čtení má pokračovat, nebo se za chvíli samo obnovit."
+    const val QUIET_ASKING = "Telefon hledá hodinky a zeptá se na souhlas. Když se do půl minuty nezeptá, dejte hodinky k telefonu a zkuste to znovu."
     const val QUIET_NEEDS_RADIO = "Nejdřív v telefonu zapněte Bluetooth."
     const val QUIET_REFUSED = "Bez souhlasu telefonu tichý režim nejde zapnout. Nic se nezměnilo."
 
@@ -110,16 +111,19 @@ private fun BluetoothDevice.labelOrNull(ctx: android.content.Context): String? =
 
 /** Zeptá se telefonu na souhlas s tichým režimem (přidružení už spárovaných hodinek); vrací spouštěč s jejich adresou. */
 @Composable
-internal fun rememberQuietConsent(onGranted: () -> Unit, onRefused: (String) -> Unit): (String) -> Unit {
+internal fun rememberQuietConsent(onGranted: () -> Unit, onMessage: (String) -> Unit): (String) -> Unit {
     val ctx = LocalContext.current
     val consent = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { res ->
-        if (res.resultCode == Activity.RESULT_OK) onGranted() else onRefused(GarminDirectTexts.QUIET_REFUSED)
+        if (res.resultCode == Activity.RESULT_OK) onGranted() else onMessage(GarminDirectTexts.QUIET_REFUSED)
     }
     return { address ->
-        if (!NearbyBluetooth.isEnabled(ctx)) onRefused(GarminDirectTexts.QUIET_NEEDS_RADIO) else CompanionPairing.associate(
+        val radioOn = NearbyBluetooth.isEnabled(ctx)
+        // Když telefon hodinky nenajde, systém se už neozve; bez téhle věty by tlačítko vypadalo rozbitě.
+        onMessage(if (radioOn) GarminDirectTexts.QUIET_ASKING else GarminDirectTexts.QUIET_NEEDS_RADIO)
+        if (radioOn) CompanionPairing.associate(
             ctx, CompanionPairing.requestBonded(address),
             onChooser = { consent.launch(IntentSenderRequest.Builder(it).build()) },
-            onError = onRefused,
+            onError = onMessage,
         )
     }
 }
@@ -150,12 +154,12 @@ internal fun GarminDirectCard(sl: ServiceLocator) {
     fun setQuiet(on: Boolean) {
         scope.launch {
             val quiet = withContext(Dispatchers.IO) { if (on) BleSessions.startQuiet(ctx) else BleSessions.setQuiet(ctx, sl.garminDirect.address, on = false) }
-            if (on && !quiet) notice = GarminDirectTexts.QUIET_REFUSED
+            notice = GarminDirectTexts.QUIET_REFUSED.takeIf { on && !quiet }
             refresh++
         }
     }
 
-    val askForQuiet = rememberQuietConsent(onGranted = { setQuiet(true) }, onRefused = { notice = it })
+    val askForQuiet = rememberQuietConsent(onGranted = { setQuiet(true) }, onMessage = { notice = it })
 
     fun syncNow() {
         scope.launch {

@@ -15,6 +15,7 @@ import androidx.compose.ui.unit.dp
 import app.pulse4.android.R
 import app.pulse4.android.data.NetworkMode
 import app.pulse4.android.di.ServiceLocator
+import app.pulse4.domain.tr
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -24,35 +25,47 @@ internal fun formatCircleSyncFeedback(
     mode: NetworkMode,
     forceResendAll: Boolean,
 ): String {
-    val prefix = if (forceResendAll) "Znovuodeslání do kruhu" else "Synchronizace s kruhem"
+    val prefix = if (forceResendAll) tr("Znovuodeslání do kruhu", "Sending to the circle again") else tr("Synchronizace s kruhem", "Sync with the circle")
     val parts = mutableListOf<String>()
-    if (res.enqueued > 0) parts += "zařazeno ${res.enqueued}"
-    if (res.sent > 0) parts += "odesláno ${res.sent}"
-    if (res.received > 0) parts += "přijato ${res.received}"
-    if (res.pendingLocal > 0) parts += "čeká v telefonu ${res.pendingLocal}"
-    if (res.storedOnNode > 0) parts += "ve schránce ${res.storedOnNode}"
+    if (res.enqueued > 0) parts += tr("zařazeno ${res.enqueued}", "queued ${res.enqueued}")
+    if (res.sent > 0) parts += tr("odesláno ${res.sent}", "sent ${res.sent}")
+    if (res.received > 0) parts += tr("přijato ${res.received}", "received ${res.received}")
+    if (res.pendingLocal > 0) parts += tr("čeká v telefonu ${res.pendingLocal}", "waiting on the phone ${res.pendingLocal}")
+    if (res.storedOnNode > 0) parts += tr("ve schránce ${res.storedOnNode}", "in the mailbox ${res.storedOnNode}")
 
     val offlineHint = when {
         mode == NetworkMode.LOCAL_ONLY && res.localPeersCount == 0 && res.pendingLocal > 0 ->
-            " (na místní Wi-Fi nebyl nalezen žádný spárovaný telefon)"
+            tr(" (na místní Wi-Fi nebyl nalezen žádný spárovaný telefon)", " (no paired phone was found on the local Wi-Fi)")
         mode == NetworkMode.OWN_NODE && !res.gatewayOnline -> ownNodeOfflineHint(res)
         mode != NetworkMode.LOCAL_ONLY && !res.gatewayOnline && res.localPeersCount == 0 ->
             if (res.gatewayConfigured) {
-                " (propojovací server neodpovídá a na místní Wi-Fi nikdo není — zkontrolujte připojení)"
+                tr(
+                    " (propojovací server neodpovídá a na místní Wi-Fi nikdo není — zkontrolujte připojení)",
+                    " (the relay server does not respond and nobody is on the local Wi-Fi — check your connection)",
+                )
             } else {
-                " (není vybraný propojovací server a na místní Wi-Fi nikdo není — vyberte ho v Nastavení → Připojení)"
+                tr(
+                    " (není vybraný propojovací server a na místní Wi-Fi nikdo není — vyberte ho v Nastavení → Připojení)",
+                    " (no relay server is selected and nobody is on the local Wi-Fi — choose one in Settings → Connection)",
+                )
             }
         else -> directDeliveryHint(res, mode)
     }
 
     if (parts.isNotEmpty()) {
-        return "$prefix dokončena: ${parts.joinToString(" · ")}.$offlineHint"
+        return tr("$prefix dokončena: ${parts.joinToString(" · ")}.$offlineHint", "$prefix finished: ${parts.joinToString(" · ")}.$offlineHint")
     }
     return when {
-        offlineHint.isNotEmpty() -> "$prefix: nic nebylo přeneseno.$offlineHint"
-        !res.hasActiveGrants -> "$prefix dokončena: nemáte zapnuté žádné aktivní sdílení pro kruh nebo kontakty."
-        forceResendAll -> "$prefix dokončena: ve sdíleném období nejsou žádná data k odeslání."
-        else -> "$prefix dokončena: vše je aktuální (žádné nové změny k odeslání ani k vyzvednutí)."
+        offlineHint.isNotEmpty() -> tr("$prefix: nic nebylo přeneseno.$offlineHint", "$prefix: nothing was transferred.$offlineHint")
+        !res.hasActiveGrants -> tr(
+            "$prefix dokončena: nemáte zapnuté žádné aktivní sdílení pro kruh nebo kontakty.",
+            "$prefix finished: you have no active sharing for a circle or contacts.",
+        )
+        forceResendAll -> tr("$prefix dokončena: ve sdíleném období nejsou žádná data k odeslání.", "$prefix finished: there is no data to send in the shared period.")
+        else -> tr(
+            "$prefix dokončena: vše je aktuální (žádné nové změny k odeslání ani k vyzvednutí).",
+            "$prefix finished: everything is up to date (no new changes to send or pick up).",
+        )
     }
 }
 
@@ -95,7 +108,7 @@ internal fun RelayConnectionActions(
                         }
                     }
                 ) {
-                    Text(if (testingNodeKey == key) "Testuji…" else "Test serveru")
+                    Text(if (testingNodeKey == key) tr("Testuji…", "Testing…") else tr("Test serveru", "Test server"))
                 }
             }
         }
@@ -106,7 +119,7 @@ internal fun RelayConnectionActions(
         val res = testResults["$host:$activePortInt"]
         if (res != null) {
             Text(
-                if (res.reachable) "✓ ${res.detail}" else "✕ Nedostupný: ${res.detail}",
+                if (res.reachable) "✓ ${res.detail}" else tr("✕ Nedostupný: ${res.detail}", "✕ Unavailable: ${res.detail}"),
                 style = MaterialTheme.typography.labelSmall,
                 color = if (res.reachable) Color(0xFF10B981) else Color(0xFFF87171),
                 fontWeight = FontWeight.SemiBold,

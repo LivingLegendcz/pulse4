@@ -48,6 +48,7 @@ import app.pulse4.android.di.HcResult
 import app.pulse4.android.di.ServiceLocator
 import app.pulse4.android.data.RoomAreaStateStore
 import app.pulse4.domain.PLog
+import app.pulse4.domain.tr
 import app.pulse4.provider.SyncArea
 import app.pulse4.withings.HealthConnectOrigins
 import kotlinx.coroutines.Dispatchers
@@ -57,21 +58,39 @@ import kotlinx.coroutines.withContext
 /** Texty karty Health Connect (čisté funkce, testované bez Androidu). */
 internal object HealthConnectTexts {
     const val TITLE = "Health Connect"
-    const val NOT_INSTALLED = "Health Connect v tomto telefonu není. Na Androidu 13 a starším ho lze nainstalovat z Google Play."
-    const val NEEDS_UPDATE = "Health Connect je potřeba aktualizovat v Google Play."
-    const val PERMISSION_DENIED = "Bez oprávnění ke čtení váhy a tělesného tuku nelze Health Connect zapnout."
+    val NOT_INSTALLED get() = tr(
+        "Health Connect v tomto telefonu není. Na Androidu 13 a starším ho lze nainstalovat z Google Play.",
+        "Health Connect is not on this phone. On Android 13 and older it can be installed from Google Play.",
+    )
+    val NEEDS_UPDATE get() = tr("Health Connect je potřeba aktualizovat v Google Play.", "Health Connect needs to be updated in Google Play.")
+    val PERMISSION_DENIED get() = tr(
+        "Bez oprávnění ke čtení váhy a tělesného tuku nelze Health Connect zapnout.",
+        "Health Connect cannot be turned on without permission to read weight and body fat.",
+    )
 
     fun result(r: HcResult): String = when (r) {
-        is HcResult.Done -> if (r.upserts + r.deletions == 0) "Health Connect: nic nového." else "Health Connect: ${r.upserts} nových nebo změněných, ${r.deletions} odebraných záznamů."
+        is HcResult.Done -> if (r.upserts + r.deletions == 0) tr("Health Connect: nic nového.", "Health Connect: nothing new.") else tr(
+            "Health Connect: ${r.upserts} nových nebo změněných, ${r.deletions} odebraných záznamů.",
+            "Health Connect: ${r.upserts} new or changed, ${r.deletions} removed records.",
+        )
         HcResult.Unavailable -> NOT_INSTALLED
-        HcResult.NoPermission -> "Chybí oprávnění Health Connect. Povolte čtení váhy a tělesného tuku."
-        HcResult.ForegroundOnly -> "Health Connect se načte při příštím otevření aplikace."
+        HcResult.NoPermission -> tr(
+            "Chybí oprávnění Health Connect. Povolte čtení váhy a tělesného tuku.",
+            "The Health Connect permission is missing. Allow reading weight and body fat.",
+        )
+        HcResult.ForegroundOnly -> tr("Health Connect se načte při příštím otevření aplikace.", "Health Connect will load the next time you open the app.")
     }
 
     fun backgroundLine(enabled: Boolean, background: Boolean): String = when {
         !enabled -> "Vypnuto."
-        background -> "Synchronizuje se i na pozadí, asi jednou za hodinu; když telefon spí, Android to odkládá."
-        else -> "Synchronizuje se při otevření aplikace. Pro synchronizaci na pozadí povolte v Health Connect „Přístup na pozadí“."
+        background -> tr(
+            "Synchronizuje se i na pozadí, asi jednou za hodinu; když telefon spí, Android to odkládá.",
+            "It also syncs in the background, about once an hour; Android delays it when the phone sleeps.",
+        )
+        else -> tr(
+            "Synchronizuje se při otevření aplikace. Pro synchronizaci na pozadí povolte v Health Connect „Přístup na pozadí“.",
+            "It syncs when you open the app. For background sync, allow “Background access” in Health Connect.",
+        )
     }
 }
 
@@ -108,7 +127,7 @@ internal fun HealthConnectCard(sl: ServiceLocator) {
                     .getOrElse { e ->
                         if (e is kotlinx.coroutines.CancellationException) throw e
                         PLog.w("HealthConnectCard", e) { "manual sync failed" }
-                        "Synchronizace Health Connect selhala: ${e.message ?: e.javaClass.simpleName}"
+                        tr("Synchronizace Health Connect selhala: ${e.message ?: e.javaClass.simpleName}", "Health Connect sync failed: ${e.message ?: e.javaClass.simpleName}")
                     }
             }
             busy = false
@@ -171,11 +190,11 @@ internal fun HealthConnectCard(sl: ServiceLocator) {
             when {
                 status.needsProviderUpdate -> {
                     Text(HealthConnectTexts.NEEDS_UPDATE, style = MaterialTheme.typography.bodySmall, color = Color(0xFFFBBF24))
-                    OutlinedButton(onClick = { openHealthConnectInPlay(ctx) }) { Text("Otevřít Google Play") }
+                    OutlinedButton(onClick = { openHealthConnectInPlay(ctx) }) { Text(tr("Otevřít Google Play", "Open Google Play")) }
                 }
                 !status.available -> {
                     Text(HealthConnectTexts.NOT_INSTALLED, style = MaterialTheme.typography.bodySmall, color = Color(0xFF94A3B8))
-                    OutlinedButton(onClick = { openHealthConnectInPlay(ctx) }) { Text("Nainstalovat Health Connect") }
+                    OutlinedButton(onClick = { openHealthConnectInPlay(ctx) }) { Text(tr("Nainstalovat Health Connect", "Install Health Connect")) }
                 }
                 else -> {
                     Text(
@@ -184,10 +203,10 @@ internal fun HealthConnectCard(sl: ServiceLocator) {
                         color = Color(0xFF94A3B8),
                     )
                     area.lastSuccessMs?.let {
-                        Text("Naposledy načteno: ${activeFmt.time(it)}", style = MaterialTheme.typography.bodySmall, color = Color(0xFF94A3B8))
+                        Text(tr("Naposledy načteno: ${activeFmt.time(it)}", "Last loaded: ${activeFmt.time(it)}"), style = MaterialTheme.typography.bodySmall, color = Color(0xFF94A3B8))
                     }
                     area.lastError?.takeIf { enabled }?.let {
-                        Text("Poslední chyba: $it", style = MaterialTheme.typography.bodySmall, color = Color(0xFFF87171))
+                        Text(tr("Poslední chyba: $it", "Last error: $it"), style = MaterialTheme.typography.bodySmall, color = Color(0xFFF87171))
                     }
                     if (enabled && status.granted) {
                         HealthConnectOriginsSection(
@@ -204,11 +223,11 @@ internal fun HealthConnectCard(sl: ServiceLocator) {
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         if (enabled && status.granted) {
-                            Button(onClick = { syncNow() }, enabled = !busy) { Text(if (busy) "Načítám…" else "Synchronizovat") }
+                            Button(onClick = { syncNow() }, enabled = !busy) { Text(if (busy) tr("Načítám…", "Loading…") else tr("Synchronizovat", "Sync")) }
                         }
                         OutlinedButton(onClick = {
                             runCatchingCancellable { ctx.startActivity(Intent(HealthConnectClient.ACTION_HEALTH_CONNECT_SETTINGS)) }
-                        }) { Text("Oprávnění") }
+                        }) { Text(tr("Oprávnění", "Permissions")) }
                     }
                     if (enabled && status.granted) ButtonNote(stringResource(R.string.note_hc_sync))
                     ButtonNote(stringResource(R.string.note_hc_permissions))
@@ -292,13 +311,28 @@ private fun openHealthConnectInPlay(ctx: android.content.Context) {
 
 /** Texty obrazovky se zdůvodněním oprávnění Health Connect (vyžaduje Health Connect i Google Play). */
 internal object HealthConnectRationaleTexts {
-    const val TITLE = "Jak Pulse4 používá data z Health Connect"
-    val PARAGRAPHS = listOf(
-        "Pulse4 z Health Connect jen čte váhu a podíl tělesného tuku. Nic do Health Connect nezapisuje.",
-        "Data se ukládají pouze do šifrované databáze v tomto telefonu. Neodesílají se na žádný server Pulse4 ani třetím stranám.",
-        "Se členy rodiny nebo kruhu se sdílí jen to, co sami výslovně povolíte ve sdílení, a to šifrovaně přímo mezi telefony.",
-        "Oprávnění ke čtení na pozadí je volitelné: s ním se nová vážení načtou i bez otevření aplikace, bez něj při každém otevření.",
-        "Přístup můžete kdykoli odebrat v aplikaci Health Connect nebo vypnout v Nastavení → Health Connect. Už načtená data zůstávají jen v tomto telefonu.",
+    val TITLE get() = tr("Jak Pulse4 používá data z Health Connect", "How Pulse4 uses data from Health Connect")
+    val PARAGRAPHS get() = listOf(
+        tr(
+            "Pulse4 z Health Connect jen čte váhu a podíl tělesného tuku. Nic do Health Connect nezapisuje.",
+            "Pulse4 only reads weight and body fat percentage from Health Connect. It writes nothing to Health Connect.",
+        ),
+        tr(
+            "Data se ukládají pouze do šifrované databáze v tomto telefonu. Neodesílají se na žádný server Pulse4 ani třetím stranám.",
+            "Data is stored only in the encrypted database on this phone. It is not sent to any Pulse4 server or to third parties.",
+        ),
+        tr(
+            "Se členy rodiny nebo kruhu se sdílí jen to, co sami výslovně povolíte ve sdílení, a to šifrovaně přímo mezi telefony.",
+            "Only what you explicitly allow in sharing is shared with family or circle members, encrypted and directly between phones.",
+        ),
+        tr(
+            "Oprávnění ke čtení na pozadí je volitelné: s ním se nová vážení načtou i bez otevření aplikace, bez něj při každém otevření.",
+            "The background read permission is optional: with it new weigh-ins load without opening the app, without it each time you open it.",
+        ),
+        tr(
+            "Přístup můžete kdykoli odebrat v aplikaci Health Connect nebo vypnout v Nastavení → Health Connect. Už načtená data zůstávají jen v tomto telefonu.",
+            "You can remove access at any time in the Health Connect app or turn it off in Settings → Health Connect. Data already loaded stays on this phone only.",
+        ),
     )
 }
 
@@ -331,7 +365,7 @@ class HealthConnectRationaleActivity : ComponentActivity() {
                         Text(it, style = MaterialTheme.typography.bodyMedium, color = Color(0xFFCBD5E1))
                     }
                     PrivacyPolicyLink()
-                    Button(onClick = { finish() }) { Text("Rozumím") }
+                    Button(onClick = { finish() }) { Text(tr("Rozumím", "Got it")) }
                 }
             }
         }

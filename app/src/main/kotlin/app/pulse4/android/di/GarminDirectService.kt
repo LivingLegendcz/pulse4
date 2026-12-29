@@ -27,6 +27,7 @@ import app.pulse4.garmin.ble.LiveValueReader
 import app.pulse4.garmin.ble.TrafficRecorder
 import app.pulse4.garmin.ble.tools.SwitchedTrafficLog
 import app.pulse4.domain.PLog
+import app.pulse4.domain.tr
 import java.io.File
 import java.security.MessageDigest
 import java.security.SecureRandom
@@ -198,13 +199,13 @@ class GarminDirectService(private val context: Context, private val sl: ServiceL
      * the background worker needs an existing bond and never pairs unattended.
      */
     suspend fun sync(nowMs: Long = System.currentTimeMillis(), interactive: Boolean = true): String = withContext(Dispatchers.IO) {
-        val addr = address ?: return@withContext "Hodinky nejsou spárované."
-        if (!BlePermissions.granted(context)) return@withContext "Chybí oprávnění „Zařízení v okolí“."
+        val addr = address ?: return@withContext tr("Hodinky nejsou spárované.", "The watch is not paired.")
+        if (!BlePermissions.granted(context)) return@withContext tr("Chybí oprávnění „Zařízení v okolí“.", "The “Nearby devices” permission is missing.")
         // Stejná brána jako ostatní synchronizace: nezletilý čekající na souhlas zákonného zástupce nic nestahuje.
         if (runCatchingCancellable { sl.shareService.isAppGatedForGuardian() }.getOrDefault(true)) return@withContext GUARDIAN_GATED
         // Dvě spojení se stejným ID by si v hodinkách navzájem zavřela kanály: trvalé stahuje samo.
         if (!coexistenceMode && listening) return@withContext companion.syncNow()
-        if (mutex.isLocked) return@withContext mutex.withLock { "Synchronizace už proběhla." }
+        if (mutex.isLocked) return@withContext mutex.withLock { tr("Synchronizace už proběhla.", "A sync is already running.") }
         mutex.withLock {
             _running.value = true
             lastLogSaved = null
@@ -213,14 +214,14 @@ class GarminDirectService(private val context: Context, private val sl: ServiceL
                 if (coexistenceMode) GarminLiveTexts.describe(readLive(addr, nowMs)) else describe(runSync(addr, nowMs, interactive))
             } catch (@Suppress("TooGenericExceptionCaught") e: Exception) {
                 // Skutečné zrušení (uživatel odešel, worker byl zastaven) se propaguje; všechno ostatní se uživateli řekne.
-                GarminSyncFailures.message(e, "Synchronizace") ?: throw e
+                GarminSyncFailures.message(e, tr("Synchronizace", "Sync")) ?: throw e
             } finally {
                 _running.value = false
             }
             // Potvrzení pro uživatele i pro nás: záznam vznikl (nebo proč ne), takže víme, jestli má smysl posílat balíček.
             val msg = base + when (lastLogSaved) {
-                true -> " Záznam provozu uložen."
-                false -> " Záznam provozu se nepodařilo uložit."
+                true -> tr(" Záznam provozu uložen.", " Traffic log saved.")
+                false -> tr(" Záznam provozu se nepodařilo uložit.", " The traffic log could not be saved.")
                 null -> ""
             }
             sl.settings.put(K_LAST_RESULT, msg)
@@ -254,8 +255,8 @@ class GarminDirectService(private val context: Context, private val sl: ServiceL
 
     /** Jedno spojení s hodinkami včetně záznamu provozu, který se uloží i po chybě. */
     private suspend fun <T> withWatch(addr: String, nowMs: Long, block: suspend CoroutineScope.(BleGattClient, TrafficRecorder) -> T): T = coroutineScope {
-        val adapter = context.getSystemService(BluetoothManager::class.java)?.adapter ?: throw BleException("Telefon nemá Bluetooth")
-        if (!adapter.isEnabled) throw BleException("Bluetooth je vypnutý")
+        val adapter = context.getSystemService(BluetoothManager::class.java)?.adapter ?: throw BleException(tr("Telefon nemá Bluetooth", "The phone has no Bluetooth"))
+        if (!adapter.isEnabled) throw BleException(tr("Bluetooth je vypnutý", "Bluetooth is off"))
         // Záznam provozu jen v paměti (s limitem) a na disk až zapečetěný klíčem z Keystore jako ostatní data.
         val log = trafficLog()
         val client = BleGattClient(context, adapter.getRemoteDevice(addr))
@@ -315,7 +316,7 @@ class GarminDirectService(private val context: Context, private val sl: ServiceL
     /** Výsledek stažení přes trvalé spojení ([WatchCompanion]) uloží stejně jako výsledek jednorázové synchronizace. */
     internal fun finishSync(result: Result<GarminDirectResult>, nowMs: Long): String {
         result.onSuccess { remember(it, nowMs) }
-        val text = result.fold(::describe) { GarminSyncFailures.message(it as Exception, "Synchronizace") ?: throw it }
+        val text = result.fold(::describe) { GarminSyncFailures.message(it as Exception, tr("Synchronizace", "Sync")) ?: throw it }
         sl.settings.put(K_LAST_ATTEMPT, nowMs.toString())
         sl.settings.put(K_LAST_RESULT, text)
         return text
@@ -335,7 +336,10 @@ class GarminDirectService(private val context: Context, private val sl: ServiceL
 
     private fun describe(r: GarminDirectResult): String = buildString {
         append("${r.device.deviceName.ifBlank { r.device.deviceModel }}: ")
-        if (r.files.downloaded == 0 && r.files.failed.isEmpty()) append("nic nového") else append("${app.pulse4.ui.CzechPlural.files(r.files.downloaded)}, ${r.observations} měření, ${app.pulse4.ui.CzechPlural.activities(r.activities)}")
+        if (r.files.downloaded == 0 && r.files.failed.isEmpty()) append(tr("nic nového", "nothing new")) else append(tr(
+            "${app.pulse4.ui.CzechPlural.files(r.files.downloaded)}, ${r.observations} měření, ${app.pulse4.ui.CzechPlural.activities(r.activities)}",
+            "${app.pulse4.ui.CzechPlural.files(r.files.downloaded)}, ${r.observations} measurements, ${app.pulse4.ui.CzechPlural.activities(r.activities)}",
+        ))
         if (r.files.failed.isNotEmpty()) append(", ${app.pulse4.ui.CzechPlural.filesFailed(r.files.failed.size)}")
         if (r.unparsedFiles.isNotEmpty()) append(", ${app.pulse4.ui.CzechPlural.filesUnrecognized(r.unparsedFiles.size)}")
         GarminDirectStore.sleepNote(context, r.sleepFilesWithoutStages, r.sleepFilesUnreadable)?.let { append(". ").append(it) }
@@ -444,6 +448,6 @@ class GarminDirectService(private val context: Context, private val sl: ServiceL
         private const val MAX_STORED_FITS = 60
         private const val MAX_STORED_FIT_BYTES = 32L * 1024 * 1024
         private const val LOG_SUFFIX = ".gfdilog.enc"
-        const val GUARDIAN_GATED = "Synchronizace čeká na souhlas zákonného zástupce."
+        val GUARDIAN_GATED get() = tr("Synchronizace čeká na souhlas zákonného zástupce.", "The sync is waiting for the legal guardian's consent.")
     }
 }

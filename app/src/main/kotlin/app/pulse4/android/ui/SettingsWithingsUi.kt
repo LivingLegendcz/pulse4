@@ -45,6 +45,7 @@ import app.pulse4.android.R
 import app.pulse4.android.di.ServiceLocator
 import app.pulse4.android.ui.theme.MutedText
 import app.pulse4.domain.runCatchingCancellable
+import app.pulse4.domain.tr
 import app.pulse4.ui.Labels
 import app.pulse4.ui.SyncProvider
 import kotlinx.coroutines.Dispatchers
@@ -68,10 +69,13 @@ internal fun WithingsSettings(sl: ServiceLocator) {
     val disconnectWithings: () -> Unit = {
         if (!withingsDisconnecting) {
             confirm.ask(
-                "Odpojit Withings?",
-                "Pulse4 přestane stahovat váhu a další měření z Withings. Už stažená data zůstanou. " +
-                    "Pro opětovné připojení se budete muset znovu přihlásit.",
-                "Odpojit",
+                tr("Odpojit Withings?", "Disconnect Withings?"),
+                tr(
+                    "Pulse4 přestane stahovat váhu a další měření z Withings. Už stažená data zůstanou. ",
+                    "Pulse4 will stop downloading weight and other measurements from Withings. Data already downloaded stays. ",
+                ) +
+                    tr("Pro opětovné připojení se budete muset znovu přihlásit.", "To reconnect you will have to sign in again."),
+                tr("Odpojit", "Disconnect"),
             ) {
                 if (!withingsDisconnecting) {
                     withingsDisconnecting = true
@@ -79,7 +83,7 @@ internal fun WithingsSettings(sl: ServiceLocator) {
                     scope.launch {
                         val ok = withContext(Dispatchers.IO) { runCatchingCancellable { sl.withings.disconnect() }.getOrDefault(false) }
                         withingsDisconnecting = false
-                        notice = if (ok) "Withings byl odpojen." else WITHINGS_DISCONNECT_BUSY_TEXT
+                        notice = if (ok) tr("Withings byl odpojen.", "Withings was disconnected.") else WITHINGS_DISCONNECT_BUSY_TEXT
                         tick++
                     }
                 }
@@ -95,7 +99,7 @@ internal fun WithingsSettings(sl: ServiceLocator) {
         scope.launch {
             notice = withContext(Dispatchers.IO) {
                 val bytes = ctx.contentResolver.openInputStream(uri)?.use { it.readAtMost(WITHINGS_CSV_MAX_BYTES) }
-                    ?: return@withContext "Soubor nelze přečíst nebo je příliš velký."
+                    ?: return@withContext tr("Soubor nelze přečíst nebo je příliš velký.", "The file cannot be read or is too large.")
                 // Vážení a hodnoty opravdu uložené po vyřazeních a důvody přeskočených řádků (H1-V11).
                 sl.withings.importCsv(bytes).summary()
             }
@@ -114,7 +118,7 @@ internal fun WithingsSettings(sl: ServiceLocator) {
             onDismiss = { showWebLoginDialog = false },
             onSuccess = { profile ->
                 showWebLoginDialog = false
-                notice = "Withings připojen k profilu: ${profile.displayName}"
+                notice = tr("Withings připojen k profilu: ${profile.displayName}", "Withings connected to profile: ${profile.displayName}")
                 tick++
             }
         )
@@ -151,7 +155,10 @@ internal fun WithingsSettings(sl: ServiceLocator) {
                     }
                     Text(
                         failed.message.takeIf { it.isNotBlank() }
-                            ?: "Přihlášení k Withings vypršelo. Aby se data dál stahovala, přihlaste se znovu heslem, nebo účet odpojte.",
+                            ?: tr(
+                                "Přihlášení k Withings vypršelo. Aby se data dál stahovala, přihlaste se znovu heslem, nebo účet odpojte.",
+                                "The Withings sign-in expired. To keep downloading data, sign in again with your password or disconnect the account.",
+                            ),
                         style = MaterialTheme.typography.bodySmall,
                         color = Color(0xFFFCA5A5)
                     )
@@ -189,7 +196,7 @@ internal fun WithingsSettings(sl: ServiceLocator) {
         }
 
         if (wConnected) {
-            SettingsCard("Withings účet", if (failed == null) "Propojeno" else null) {
+            SettingsCard(tr("Withings účet", "Withings account"), if (failed == null) tr("Propojeno", "Connected") else null) {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(
                         Modifier.fillMaxWidth(),
@@ -198,20 +205,23 @@ internal fun WithingsSettings(sl: ServiceLocator) {
                     ) {
                         Column(Modifier.weight(1f)) {
                             Text(
-                                profName ?: "Withings Uživatel",
+                                profName ?: tr("Withings Uživatel", "Withings user"),
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold,
                                 color = Color.White
                             )
                             Text(
-                                "Připojeno účtem Withings (ID ${conn?.userId ?: webSession?.primaryUserId?.toString() ?: ""})",
+                                tr(
+                                    "Připojeno účtem Withings (ID ${conn?.userId ?: webSession?.primaryUserId?.toString() ?: ""})",
+                                    "Connected with a Withings account (ID ${conn?.userId ?: webSession?.primaryUserId?.toString() ?: ""})",
+                                ),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = Color(0xFF38BDF8)
                             )
                             val shownChildName = shownChild?.displayName
                             if (shownChildName != null) {
                                 Text(
-                                    "Dětský profil: $shownChildName",
+                                    tr("Dětský profil: $shownChildName", "Child profile: $shownChildName"),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = Color(0xFFA7F3D0)
                                 )
@@ -235,7 +245,7 @@ internal fun WithingsSettings(sl: ServiceLocator) {
                     }
                     if (!wSyncState?.lastError.isNullOrBlank()) {
                         Text(
-                            "Poslední chyba: ${Labels.syncError(wSyncState.lastError.orEmpty())}",
+                            tr("Poslední chyba: ${Labels.syncError(wSyncState.lastError.orEmpty())}", "Last error: ${Labels.syncError(wSyncState.lastError.orEmpty())}"),
                             style = MaterialTheme.typography.labelSmall,
                             color = Color(0xFFF87171)
                         )
@@ -275,7 +285,7 @@ internal fun WithingsSettings(sl: ServiceLocator) {
                                 modifier = Modifier.size(16.dp)
                             )
                             Spacer(Modifier.width(6.dp))
-                            Text(if (syncing) "Stahuji…" else if (failed != null) "Znovu přihlásit" else "Synchronizovat", maxLines = 1, softWrap = false)
+                            Text(if (syncing) tr("Stahuji…", "Downloading…") else if (failed != null) tr("Znovu přihlásit", "Sign in again") else tr("Synchronizovat", "Sync"), maxLines = 1, softWrap = false)
                         }
 
                         OutlinedButton(
@@ -313,14 +323,14 @@ internal fun WithingsSettings(sl: ServiceLocator) {
                 }
             }
         } else {
-            SettingsCard("Přihlášení Withings účtem") {
+            SettingsCard(tr("Přihlášení Withings účtem", "Sign in with a Withings account")) {
                 WithingsNativeLoginForm(
                     sl = sl,
                     onLoggedIn = { res ->
                         val primaryName = res.profiles.firstOrNull { it.isPrimary }?.displayName
                             ?: res.profiles.firstOrNull()?.displayName
-                            ?: "Hlavní"
-                        notice = "Přihlášeno k Withings profilu $primaryName."
+                            ?: tr("Hlavní", "Main")
+                        notice = tr("Přihlášeno k Withings profilu $primaryName.", "Signed in to the Withings profile ${primaryName}.")
                         tick++
                         if (res.profiles.size > 1) {
                             webLoginMode = WithingsDialogMode.SelectProfilesOnly

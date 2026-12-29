@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import app.pulse4.android.data.toRow
 import app.pulse4.android.work.BleSessions
 import app.pulse4.domain.runCatchingCancellable
+import app.pulse4.domain.tr
 import app.pulse4.physio.MorningHrvConfig
 import app.pulse4.physio.MorningHrvPhase
 import app.pulse4.physio.MorningHrvRecord
@@ -139,7 +140,10 @@ class MorningHrvController(
                         tickNow - connectStartedAtMs >= connectTimeoutMs
                     ) {
                         client.failWithReason(
-                            "Zařízení neodpovídá (${connectTimeoutMs / MS_PER_S} s). Zkontrolujte, že je pás nasazený a aktivní.",
+                            tr(
+                                "Zařízení neodpovídá (${connectTimeoutMs / MS_PER_S} s). Zkontrolujte, že je pás nasazený a aktivní.",
+                                "The device is not responding (${connectTimeoutMs / MS_PER_S} s). Check that the strap is on and active.",
+                            ),
                         )
                     }
                     s.tick(tickNow)

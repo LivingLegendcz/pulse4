@@ -4,6 +4,7 @@ import app.pulse4.analytics.ActivityMath
 import app.pulse4.domain.Sport
 import app.pulse4.domain.StrengthSet
 import app.pulse4.domain.TrackPoint
+import app.pulse4.domain.tr
 import com.garmin.fit.Decode
 import com.garmin.fit.FitRuntimeException
 import com.garmin.fit.LapMesg
@@ -98,11 +99,11 @@ object FitImporter {
     private fun Double?.finiteOrNull(): Double? = this?.takeIf { it.isFinite() }
 
     fun parse(bytes: ByteArray): FitResult {
-        if (bytes.isEmpty() || bytes.size > MAX_BYTES) return FitResult.Invalid("Velikost souboru mimo limit")
+        if (bytes.isEmpty() || bytes.size > MAX_BYTES) return FitResult.Invalid(tr("Velikost souboru mimo limit", "File size over the limit"))
         return try {
             val probe = Decode()
-            if (!probe.isFileFit(ByteArrayInputStream(bytes))) return FitResult.Invalid("Není to FIT soubor")
-            if (!Decode().checkFileIntegrity(ByteArrayInputStream(bytes))) return FitResult.Invalid("Selhala kontrola integrity (CRC)")
+            if (!probe.isFileFit(ByteArrayInputStream(bytes))) return FitResult.Invalid(tr("Není to FIT soubor", "This is not a FIT file"))
+            if (!Decode().checkFileIntegrity(ByteArrayInputStream(bytes))) return FitResult.Invalid(tr("Selhala kontrola integrity (CRC)", "The integrity check (CRC) failed"))
 
             val rawPoints = ArrayList<Pair<TrackPoint, Double?>>() // point + raw fractional cadence
             val rawLaps = ArrayList<Pair<LapMesg, ParsedLap>>()
@@ -114,7 +115,7 @@ object FitImporter {
             val broadcaster = MesgBroadcaster(decode)
             broadcaster.addListener(com.garmin.fit.TimeInZoneMesgListener { if (rawZones.size < MAX_LAPS + MAX_SESSIONS) rawZones += it })
             broadcaster.addListener(com.garmin.fit.RecordMesgListener { m: RecordMesg ->
-                if (rawPoints.size >= MAX_RECORDS) throw FitLimitExceededException("Příliš mnoho záznamů")
+                if (rawPoints.size >= MAX_RECORDS) throw FitLimitExceededException(tr("Příliš mnoho záznamů", "Too many records"))
                 val ts = m.timestamp ?: return@RecordMesgListener
                 // RecordMesg.StepLengthFieldNum (85) je délka kroku v mm (nikoli Performance Condition).
                 val stepLen = m.stepLength?.toDouble()?.div(1000.0).finiteOrNull()
@@ -147,7 +148,7 @@ object FitImporter {
                 ) to rawCad
             })
             broadcaster.addListener(com.garmin.fit.LapMesgListener { m: LapMesg ->
-                if (rawLaps.size >= MAX_LAPS) throw FitLimitExceededException("Příliš mnoho kol")
+                if (rawLaps.size >= MAX_LAPS) throw FitLimitExceededException(tr("Příliš mnoho kol", "Too many laps"))
                 val start = m.startTime?.date?.time ?: return@LapMesgListener
                 val end = m.timestamp?.date?.time
                     ?: (start + ((m.totalElapsedTime ?: m.totalTimerTime)?.toDouble().finiteOrNull()?.let { (it * 1000).toLong() } ?: 0L))
@@ -169,7 +170,7 @@ object FitImporter {
                 )
             })
             broadcaster.addListener(com.garmin.fit.SetMesgListener { m: SetMesg ->
-                if (strengthSets.size >= MAX_SETS) throw FitLimitExceededException("Příliš mnoho sérií")
+                if (strengthSets.size >= MAX_SETS) throw FitLimitExceededException(tr("Příliš mnoho sérií", "Too many sets"))
                 val setTypeStr = when (m.setType) {
                     com.garmin.fit.SetType.ACTIVE -> "ACTIVE"
                     com.garmin.fit.SetType.REST -> "REST"
@@ -192,11 +193,11 @@ object FitImporter {
                 )
             })
             broadcaster.addListener(com.garmin.fit.SessionMesgListener {
-                if (rawSessions.size >= MAX_SESSIONS) throw FitLimitExceededException("Příliš mnoho relací")
+                if (rawSessions.size >= MAX_SESSIONS) throw FitLimitExceededException(tr("Příliš mnoho relací", "Too many sessions"))
                 rawSessions += it
             })
             broadcaster.run(ByteArrayInputStream(bytes))
-            if (rawPoints.isEmpty() && rawSessions.isEmpty() && strengthSets.isEmpty()) return FitResult.Invalid("Soubor neobsahuje aktivitu")
+            if (rawPoints.isEmpty() && rawSessions.isEmpty() && strengthSets.isEmpty()) return FitResult.Invalid(tr("Soubor neobsahuje aktivitu", "The file contains no activity"))
 
             rawPoints.sortBy { it.first.tMs }
 
@@ -311,16 +312,16 @@ object FitImporter {
                     buildParsedFit(s, pts, lps, strs)
                 }
             }
-            val primary = parsedSessions.firstOrNull() ?: return FitResult.Invalid("Chybí čas začátku")
+            val primary = parsedSessions.firstOrNull() ?: return FitResult.Invalid(tr("Chybí čas začátku", "The start time is missing"))
             FitResult.Ok(parsed = primary, sessions = parsedSessions)
         } catch (_: OutOfMemoryError) {
-            FitResult.Invalid("Soubor je příliš velký")
+            FitResult.Invalid(tr("Soubor je příliš velký", "The file is too large"))
         } catch (e: FitLimitExceededException) {
-            FitResult.Invalid(e.message ?: "Příliš mnoho záznamů")
+            FitResult.Invalid(e.message ?: tr("Příliš mnoho záznamů", "Too many records"))
         } catch (e: FitRuntimeException) {
-            FitResult.Invalid("Chyba dekódování FIT: ${e.message}")
+            FitResult.Invalid(tr("Chyba dekódování FIT: ${e.message}", "FIT decoding error: ${e.message}"))
         } catch (e: RuntimeException) {
-            FitResult.Invalid("Neočekávaná chyba parseru: ${e.javaClass.simpleName}")
+            FitResult.Invalid(tr("Neočekávaná chyba parseru: ${e.javaClass.simpleName}", "Unexpected parser error: ${e.javaClass.simpleName}"))
         }
     }
 
@@ -337,7 +338,7 @@ object FitImporter {
             val decode = Decode()
             val broadcaster = MesgBroadcaster(decode)
             broadcaster.addListener(com.garmin.fit.SessionMesgListener { m: SessionMesg ->
-                if (sessions.size >= MAX_SESSIONS) throw FitLimitExceededException("Příliš mnoho relací")
+                if (sessions.size >= MAX_SESSIONS) throw FitLimitExceededException(tr("Příliš mnoho relací", "Too many sessions"))
                 val startMs = m.startTime?.date?.time ?: return@SessionMesgListener
                 val sport = m.sport?.let { mapSport(it, m.subSport) } ?: Sport.OTHER
                 sessions += FitSessionIndex(sport = sport, startMs = startMs)

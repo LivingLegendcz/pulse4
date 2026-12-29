@@ -47,6 +47,7 @@ import app.pulse4.android.data.MapProvider
 import app.pulse4.android.di.ServiceLocator
 import app.pulse4.android.net.MapHttp
 import app.pulse4.domain.runCatchingCancellable
+import app.pulse4.domain.tr
 import app.pulse4.ui.Fmt
 import app.pulse4.ui.UnitSystem
 import java.time.ZoneId
@@ -108,7 +109,10 @@ internal fun DisplaySettings(sl: ServiceLocator) {
             }
             Text(currentMapProvider.title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, color = Color.White)
             Text(currentMapProvider.subtitle, style = MaterialTheme.typography.bodySmall, color = SettingsSoft)
-            Text("Zdroj mapy: ${currentMapProvider.attribution}", style = MaterialTheme.typography.labelSmall, color = SettingsMuted)
+            Text(tr(
+                "Zdroj mapy: ${currentMapProvider.attribution}",
+                "Map source: ${currentMapProvider.attribution}",
+            ), style = MaterialTheme.typography.labelSmall, color = SettingsMuted)
             if (currentMapProvider == MapProvider.CUSTOM_URL) CustomMapSourceEditor(sl) { feedback = it }
             Text(stringResource(R.string.ui_zvolte_mapovy_podklad_pro_vykreslovani_gps), style = MaterialTheme.typography.labelSmall, color = SettingsMuted)
         }
@@ -126,7 +130,7 @@ internal fun ProfileSettings(sl: ServiceLocator) {
     var tick by remember { mutableStateOf(0) }
     val profileData by io(tick) { sl.settings.displayName to sl.settings.zoneId }
     val followsPhoneZone by io(tick) { sl.settings.zoneMode == app.pulse4.android.data.ZoneMode.FOLLOW_PHONE }
-    var displayName by remember(profileData) { mutableStateOf(profileData?.first ?: "Já") }
+    var displayName by remember(profileData) { mutableStateOf(profileData?.first ?: tr("Já", "Me")) }
     var zoneId by remember(profileData) { mutableStateOf(profileData?.second ?: ZoneId.systemDefault().id) }
     var feedback by remember { mutableStateOf<String?>(null) }
 
@@ -134,17 +138,17 @@ internal fun ProfileSettings(sl: ServiceLocator) {
     var zoneSearch by remember { mutableStateOf("") }
     val pinnedZones = remember {
         listOf(
-            "Europe/Prague" to "Praha / Střední Evropa (Europe/Prague)",
+            "Europe/Prague" to tr("Praha / Střední Evropa (Europe/Prague)", "Prague / Central Europe (Europe/Prague)"),
             "Europe/Bratislava" to "Bratislava (Europe/Bratislava)",
-            "Europe/Vienna" to "Vídeň (Europe/Vienna)",
-            "Europe/Berlin" to "Berlín (Europe/Berlin)",
-            "Europe/Warsaw" to "Varšava (Europe/Warsaw)",
-            "Europe/London" to "Londýn (Europe/London)",
-            "UTC" to "Světový čas (UTC)",
+            "Europe/Vienna" to tr("Vídeň (Europe/Vienna)", "Vienna (Europe/Vienna)"),
+            "Europe/Berlin" to tr("Berlín (Europe/Berlin)", "Berlin (Europe/Berlin)"),
+            "Europe/Warsaw" to tr("Varšava (Europe/Warsaw)", "Warsaw (Europe/Warsaw)"),
+            "Europe/London" to tr("Londýn (Europe/London)", "London (Europe/London)"),
+            "UTC" to tr("Světový čas (UTC)", "Universal time (UTC)"),
             "America/New_York" to "New York (America/New_York)",
             "America/Chicago" to "Chicago (America/Chicago)",
             "America/Los_Angeles" to "Los Angeles (America/Los_Angeles)",
-            "Asia/Tokyo" to "Tokio (Asia/Tokyo)",
+            "Asia/Tokyo" to tr("Tokio (Asia/Tokyo)", "Tokyo (Asia/Tokyo)"),
             "Australia/Sydney" to "Sydney (Australia/Sydney)"
         )
     }
@@ -173,8 +177,8 @@ internal fun ProfileSettings(sl: ServiceLocator) {
                 onClick = {
                     scope.launch(Dispatchers.IO) {
                         // G-04: pásmo ukládá výběr níže; uložení jména ho nesmí zafixovat na hodnotu zobrazenou v poli.
-                        sl.settings.displayName = displayName.trim().ifBlank { "Já" }
-                        feedback = "Jméno „${sl.settings.displayName}“ je uložené."
+                        sl.settings.displayName = displayName.trim().ifBlank { tr("Já", "Me") }
+                        feedback = tr("Jméno „${sl.settings.displayName}“ je uložené.", "The name “${sl.settings.displayName}” is saved.")
                         tick++
                     }
                 },
@@ -250,7 +254,7 @@ internal fun ProfileSettings(sl: ServiceLocator) {
                                     if (validZone != null) {
                                         sl.settings.fixZone(validZone.id)
                                         activeFmt = Fmt(validZone, units = sl.settings.unitSystem)
-                                        feedback = "Časové pásmo změněno na: ${validZone.id}"
+                                        feedback = tr("Časové pásmo změněno na: ${validZone.id}", "Time zone changed to: ${validZone.id}")
                                         tick++
                                     }
                                 }
@@ -267,7 +271,7 @@ internal fun ProfileSettings(sl: ServiceLocator) {
                         scope.launch(Dispatchers.IO) {
                             sl.settings.zoneMode = app.pulse4.android.data.ZoneMode.FOLLOW_PHONE
                             activeFmt = Fmt(ZoneId.of(sysZone), units = sl.settings.unitSystem)
-                            feedback = "Nastaveno pásmo podle telefonu: $sysZone"
+                            feedback = tr("Nastaveno pásmo podle telefonu: $sysZone", "Time zone set from the phone: $sysZone")
                             tick++
                         }
                     }
@@ -292,9 +296,9 @@ internal fun AboutSettings(sl: ServiceLocator) {
     SettingsPageColumn {
         SettingsCard("Pulse4 ${BuildConfig.VERSION_NAME}") {
             Text(stringResource(R.string.ui_pulse4_sovereign_biometrics), style = MaterialTheme.typography.bodySmall, color = SettingsSoft)
-            LabeledRow("Číslo sestavení", "${BuildConfig.VERSION_CODE}")
-            LabeledRow("Verze Androidu", "${android.os.Build.VERSION.RELEASE} (API ${android.os.Build.VERSION.SDK_INT})")
-            LabeledRow("Typ verze", if (BuildConfig.DEBUG) "Vývojová" else "Google Play")
+            LabeledRow(tr("Číslo sestavení", "Build number"), "${BuildConfig.VERSION_CODE}")
+            LabeledRow(tr("Verze Androidu", "Android version"), "${android.os.Build.VERSION.RELEASE} (API ${android.os.Build.VERSION.SDK_INT})")
+            LabeledRow(tr("Typ verze", "Build type"), if (BuildConfig.DEBUG) tr("Vývojová", "Development") else "Google Play")
             TextButton(onClick = {
                 val info = "Pulse4 v${BuildConfig.VERSION_NAME} (build ${BuildConfig.VERSION_CODE}) · SDK ${android.os.Build.VERSION.SDK_INT}"
                 copyPlainText(ctx, info)

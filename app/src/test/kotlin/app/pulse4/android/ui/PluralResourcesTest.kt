@@ -86,7 +86,7 @@ class PluralResourcesTest {
             "Readiness.BASELINE_DAYS} dní",
             "Readiness.NEUTRAL_SCORE} bodů",
             "Všech \${garminAreas.size} oblastí OK",
-            "selectedTypes.size > 1 -> \"Porovnání \${selectedTypes.size} metrik\"",
+            "selectedTypes.size > 1 -> tr(\"Porovnání \${selectedTypes.size} metrik\"",
         )
         // Příčestí před počtem se shoduje s číslovkou („Odesláno 1 / 5 vážení“, ale „Odeslána 2 vážení“).
         val participle = Regex(

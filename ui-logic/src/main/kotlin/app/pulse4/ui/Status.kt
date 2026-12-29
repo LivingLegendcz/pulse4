@@ -1,5 +1,6 @@
 package app.pulse4.ui
 
+import app.pulse4.domain.tr
 import app.pulse4.sync.DeliveryState
 import java.time.Instant
 import java.time.LocalDate
@@ -16,10 +17,13 @@ object Status {
         if (expiresAtMs == null) return null
         val days = Math.floorDiv(expiresAtMs - nowMs, DAY_MS)
         return when {
-            expiresAtMs <= nowMs -> KeyExpiry("Klíč vypršel – vytvořte nový.", true)
-            days < 1 -> KeyExpiry("Klíč vyprší do 24 hodin – vytvořte nový.", true)
-            days < KEY_WARN_DAYS -> KeyExpiry("Klíč vyprší za ${CzechPlural.days(days)} – brzy vytvořte nový.", true)
-            else -> KeyExpiry("Klíč vyprší za ${CzechPlural.days(days)}", false)
+            expiresAtMs <= nowMs -> KeyExpiry(tr("Klíč vypršel – vytvořte nový.", "The key has expired – create a new one."), true)
+            days < 1 -> KeyExpiry(tr("Klíč vyprší do 24 hodin – vytvořte nový.", "The key expires within 24 hours – create a new one."), true)
+            days < KEY_WARN_DAYS -> KeyExpiry(tr(
+                "Klíč vyprší za ${CzechPlural.days(days)} – brzy vytvořte nový.",
+                "The key expires in ${CzechPlural.days(days)} – create a new one soon.",
+            ), true)
+            else -> KeyExpiry(tr("Klíč vyprší za ${CzechPlural.days(days)}", "The key expires in ${CzechPlural.days(days)}"), false)
         }
     }
 
@@ -37,7 +41,7 @@ object Status {
     fun outboxLine(kind: String, objectKey: String, recipient: String, state: DeliveryState, attempts: Int, lastError: String?): OutboxLine {
         // Chyba dřívějšího pokusu už neplatí, jakmile zpráva odešla (předáno síti / ve schránce / potvrzeno).
         val error = lastError?.takeIf { state !in DELIVERED_STATES }
-        val detail = if (attempts > 0 || error != null) "pokusů $attempts" + (error?.let { " · ${Labels.deliveryError(it)}" } ?: "") else null
+        val detail = if (attempts > 0 || error != null) tr("pokusů $attempts", "attempts $attempts") + (error?.let { " · ${Labels.deliveryError(it)}" } ?: "") else null
         return OutboxLine("$kind · $objectKey → ${recipient.take(8)}", Labels.delivery(state), detail)
     }
 

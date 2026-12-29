@@ -5,13 +5,14 @@ import androidx.test.uiautomator.By
 import androidx.test.uiautomator.Direction
 import androidx.test.uiautomator.StaleObjectException
 import androidx.test.uiautomator.Until
+import app.pulse4.domain.tr
 
 internal const val PACKAGE_NAME = "app.pulse4"
 
 private const val UI_TIMEOUT_MS = 5_000L
 
 /** Spodní lišta – popisky musí odpovídat `Dest` v MainActivity.Root. */
-private val BOTTOM_TABS = listOf("Dnes", "Metriky", "Aktivity", "Tréninky", "Kruhy", "Nastavení")
+private val BOTTOM_TABS get() = listOf(tr("Dnes", "Today"), tr("Metriky", "Metrics"), tr("Aktivity", "Activities"), tr("Tréninky", "Workouts"), tr("Kruhy", "Circles"), tr("Nastavení", "Settings"))
 
 /**
  * Na čisté instalaci se nejdřív ukáže věková brána; pro průchod profilem zvolíme dospělého,
@@ -41,7 +42,7 @@ internal fun MacrobenchmarkScope.browseMainTabs() {
         device.waitForIdle()
         scrollContent()
     }
-    device.findObject(By.desc("Dnes"))?.click()
+    device.findObject(By.desc(tr("Dnes", "Today")))?.click()
     device.waitForIdle()
 }
 

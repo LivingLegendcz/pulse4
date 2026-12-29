@@ -9,6 +9,7 @@ import app.pulse4.android.net.OkHttpGateway
 import app.pulse4.domain.MetricType
 import app.pulse4.domain.PLog
 import app.pulse4.domain.Provider
+import app.pulse4.domain.tr
 import app.pulse4.provider.AreaResult
 import app.pulse4.provider.ProviderError
 import app.pulse4.provider.SyncArea
@@ -108,7 +109,7 @@ class WithingsService internal constructor(
         sl.secrets.getString(WithingsSessionCoordinator.KEY_PAUSED_REASON)?.takeIf { it.isNotBlank() }?.let {
             WithingsUiState.Failed(
                 sl.secrets.getString(WithingsSessionCoordinator.KEY_PAUSED_MESSAGE)
-                    ?: "Přihlaste se prosím k Withings znovu"
+                    ?: tr("Přihlaste se prosím k Withings znovu", "Please sign in to Withings again")
             )
         }
             // Soft prompt: silent renewal kept failing (the app keeps retrying, but the user should know).
@@ -278,10 +279,10 @@ class WithingsService internal constructor(
     ): WithingsLoginResult = manualAuth(onWaiting) {
         val em = email.trim()
         if (em.isBlank()) {
-            return@manualAuth WithingsLoginResult.Error("Zadejte e-mail účtu Withings.")
+            return@manualAuth WithingsLoginResult.Error(tr("Zadejte e-mail účtu Withings.", "Enter your Withings account email."))
         }
         val pw = passwordVault.resolve(password)
-            ?: return@manualAuth WithingsLoginResult.Error("Zadejte heslo k účtu Withings.")
+            ?: return@manualAuth WithingsLoginResult.Error(tr("Zadejte heslo k účtu Withings.", "Enter your Withings account password."))
         val r = directAuth.loginPassword(em, pw)
         sessionCoordinator.recordManualAuthResult(r, attemptedPassword = pw)
         // E-mail si pamatujeme vždy (i když Withings ještě vyžaduje kód), aby přežil restart procesu.
@@ -558,7 +559,7 @@ class WithingsService internal constructor(
     private fun runWebImportLocked(nowMs: Long, allowRetry: Boolean): AreaResult? = synchronized(importLock) {
         if (sessionCoordinator.isAutoReloginPaused()) {
             _state.value = WithingsUiState.Failed(
-                sessionCoordinator.pausedMessage() ?: "Přihlaste se prosím k Withings znovu"
+                sessionCoordinator.pausedMessage() ?: tr("Přihlaste se prosím k Withings znovu", "Please sign in to Withings again")
             )
             return@synchronized null
         }
@@ -1237,8 +1238,11 @@ class WithingsService internal constructor(
         internal const val SNAPSHOT_FETCH_MIN_INTERVAL_MS: Long = 5L * 60 * 1000
 
         private const val KEY_EMAIL = WithingsSessionCoordinator.KEY_EMAIL
-        const val MANUAL_WAIT_TIMEOUT_MESSAGE =
-            "Synchronizace Withings na pozadí se stále nedokončila. Zkuste to prosím za chvíli znovu."
+        val MANUAL_WAIT_TIMEOUT_MESSAGE get() =
+            tr(
+                "Synchronizace Withings na pozadí se stále nedokončila. Zkuste to prosím za chvíli znovu.",
+                "The background Withings sync has still not finished. Please try again in a moment.",
+            )
 
         const val WEB_SESSION_KEY = "withings.web.session"
 

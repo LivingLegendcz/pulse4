@@ -4,6 +4,7 @@ import app.pulse4.domain.DailySources
 import app.pulse4.domain.MetricObservation
 import app.pulse4.domain.MetricType
 import app.pulse4.domain.WatchWindows
+import app.pulse4.domain.tr
 
 /**
  * Popisek „kdy“ u poslední hodnoty metriky (H1-V09).
@@ -30,9 +31,9 @@ object MeasuredAt {
      */
     fun label(type: MetricType?, measuredAtUtcMs: Long, localDate: String?, zoneId: String?, fmt: Fmt): String =
         if (isDailyTotal(type)) {
-            "Za den ${localDate?.let(fmt::date) ?: fmt.dateOf(measuredAtUtcMs, zoneId)}"
+            tr("Za den ${localDate?.let(fmt::date) ?: fmt.dateOf(measuredAtUtcMs, zoneId)}", "For ${localDate?.let(fmt::date) ?: fmt.dateOf(measuredAtUtcMs, zoneId)}")
         } else {
-            "Měřeno ${fmt.time(measuredAtUtcMs, zoneId)}"
+            tr("Měřeno ${fmt.time(measuredAtUtcMs, zoneId)}", "Measured ${fmt.time(measuredAtUtcMs, zoneId)}")
         }
 
     /** Popisek jednoho řádku. Okno z hodinek není denní souhrn, i když je téhož typu: má čas měření. */
@@ -46,9 +47,12 @@ object MeasuredAt {
     fun dayLabel(type: MetricType, day: List<MetricObservation>, fmt: Fmt): String? {
         val first = DailySources.withoutRepeatedWatch(day).minByOrNull { it.startUtcMs } ?: return null
         return when {
-            type == MetricType.BODY_BATTERY -> "Nejvyšší za den ${first.localDate?.let(fmt::date) ?: fmt.dateOf(first.startUtcMs, first.zoneId)}"
+            type == MetricType.BODY_BATTERY -> tr(
+                "Nejvyšší za den ${first.localDate?.let(fmt::date) ?: fmt.dateOf(first.startUtcMs, first.zoneId)}",
+                "Highest of the day ${first.localDate?.let(fmt::date) ?: fmt.dateOf(first.startUtcMs, first.zoneId)}",
+            )
             type == MetricType.STRESS && WatchWindows.isWindow(first) && WatchWindows.startHour(first) > 0 ->
-                "Průměr dnes od ${fmt.hourMinute(first.startUtcMs, first.zoneId)}"
+                tr("Průměr dnes od ${fmt.hourMinute(first.startUtcMs, first.zoneId)}", "Average today since ${fmt.hourMinute(first.startUtcMs, first.zoneId)}")
             else -> label(type, first.startUtcMs, first.localDate, first.zoneId, fmt)
         }
     }

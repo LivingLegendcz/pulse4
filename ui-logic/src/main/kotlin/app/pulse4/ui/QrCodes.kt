@@ -1,6 +1,7 @@
 package app.pulse4.ui
 
 import app.pulse4.domain.runCatchingCancellable
+import app.pulse4.domain.tr
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.BinaryBitmap
 import com.google.zxing.DecodeHintType
@@ -48,9 +49,9 @@ object QrEncoder {
  */
 class LuminanceFrame(val data: ByteArray, val width: Int, val height: Int, val rowStride: Int = width) {
     init {
-        require(width > 0 && height > 0) { "prázdný snímek" }
+        require(width > 0 && height > 0) { tr("prázdný snímek", "empty frame") }
         require(rowStride >= width) { "rowStride < width" }
-        require(data.size >= rowStride * (height - 1) + width) { "snímek je kratší, než říkají rozměry" }
+        require(data.size >= rowStride * (height - 1) + width) { tr("snímek je kratší, než říkají rozměry", "the frame is shorter than its dimensions say") }
     }
 }
 

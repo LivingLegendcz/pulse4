@@ -1,5 +1,6 @@
 package app.pulse4.garmin.ble
 
+import app.pulse4.domain.tr
 import java.time.ZoneId
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -123,7 +124,7 @@ class GfdiSession(
         private set
 
     fun start(scope: CoroutineScope) {
-        check(dispatchJob == null) { "Relace už běží" }
+        check(dispatchJob == null) { tr("Relace už běží", "The session is already running") }
         dispatchJob = scope.launch { dispatch() }
         retransmitJob = scope.launch { retransmitLoop() }
         replyJob = scope.launch { for (m in replies) send(m) }
@@ -194,7 +195,10 @@ class GfdiSession(
 
     /** Další zpráva správy kanálů; odpojení během čekání je chyba protokolu, ne výjimka zavřeného kanálu. */
     private suspend fun nextMgmt(): MlMgmt =
-        mgmt.receiveCatching().getOrNull() ?: throw GarminProtocolException("Spojení s hodinkami bylo ukončeno během navazování relace")
+        mgmt.receiveCatching().getOrNull() ?: throw GarminProtocolException(tr(
+            "Spojení s hodinkami bylo ukončeno během navazování relace",
+            "The connection to the watch ended while the session was starting",
+        ))
 
     private suspend fun registerGfdiChannel(): MlMgmt.RegisterResponse {
         sendMgmt(MlMgmt.RegisterRequest(config.clientId, MlService.GFDI.code, config.requestReliableTransport))
@@ -206,7 +210,10 @@ class GfdiSession(
                 if (m is MlMgmt.RegisterResponse && m.service == MlService.GFDI.code) r = m
             }
             r
-        } ?: throw GarminProtocolException("Hodinky neodpověděly na žádost o registraci GFDI (${config.handshakeTimeoutMs} ms)")
+        } ?: throw GarminProtocolException(tr(
+            "Hodinky neodpověděly na žádost o registraci GFDI (${config.handshakeTimeoutMs} ms)",
+            "The watch did not answer the GFDI registration request (${config.handshakeTimeoutMs} ms)",
+        ))
         rejectionOf(reg)?.let { throw it }
         if (reg.clientId != config.clientId) recorder.note("Odpověď na registraci pro jiné ID klienta (${reg.clientId})")
         return reg
@@ -219,12 +226,15 @@ class GfdiSession(
             GarminChannelBusyException(MlService.GFDI.code, reg.tryOn)
         }
         !reg.ok || reg.handle == 0 ->
-            GarminProtocolException("Hodinky odmítly registraci GFDI (stav ${reg.status}: ${MlRegisterStatus.describe(reg.status)})")
+            GarminProtocolException(tr(
+                "Hodinky odmítly registraci GFDI (stav ${reg.status}: ${MlRegisterStatus.describe(reg.status)})",
+                "The watch refused the GFDI registration (status ${reg.status}: ${MlRegisterStatus.describe(reg.status)})",
+            ))
         else -> null
     }
 
     suspend fun send(msg: GfdiMessage) {
-        check(gfdiHandle > 0) { "GFDI kanál není otevřený" }
+        check(gfdiHandle > 0) { tr("GFDI kanál není otevřený", "The GFDI channel is not open") }
         messageMutex.withLock { sendWhole(msg) }
     }
 
@@ -269,7 +279,7 @@ class GfdiSession(
             while (ch.windowFull) delay(MLR_POLL_MS)
             true
         }
-        if (ok != true) throw GarminProtocolException("Vypršel čas čekání na uvolnění MLR okna")
+        if (ok != true) throw GarminProtocolException(tr("Vypršel čas čekání na uvolnění MLR okna", "Timed out waiting for the MLR window to free up"))
     }
 
     private suspend fun sendRaw(packet: ByteArray) {
@@ -308,7 +318,10 @@ class GfdiSession(
 
     /** Další zpráva splňující podmínku; neodpovídající zprávy zůstanou ve schránce pro pozdější [expect]. */
     suspend fun expect(timeoutMs: Long = config.responseTimeoutMs, predicate: (GfdiMessage) -> Boolean): GfdiMessage =
-        expectOrNull(timeoutMs, predicate) ?: throw GarminProtocolException("Vypršel čas čekání na odpověď hodinek ($timeoutMs ms)")
+        expectOrNull(timeoutMs, predicate) ?: throw GarminProtocolException(tr(
+            "Vypršel čas čekání na odpověď hodinek ($timeoutMs ms)",
+            "Timed out waiting for the watch to answer ($timeoutMs ms)",
+        ))
 
     suspend fun expectOrNull(timeoutMs: Long = config.responseTimeoutMs, predicate: (GfdiMessage) -> Boolean): GfdiMessage? {
         stash.firstOrNull(predicate)?.let {
@@ -319,7 +332,7 @@ class GfdiSession(
             var found: GfdiMessage? = null
             while (found == null) {
                 val r = inbox.receiveCatching()
-                val m = r.getOrNull() ?: throw (r.exceptionOrNull() as? GarminProtocolException ?: GarminProtocolException("Spojení s hodinkami bylo ukončeno"))
+                val m = r.getOrNull() ?: throw (r.exceptionOrNull() as? GarminProtocolException ?: GarminProtocolException(tr("Spojení s hodinkami bylo ukončeno", "The connection to the watch ended")))
                 if (predicate(m)) {
                     found = m
                 } else {
@@ -493,7 +506,7 @@ class GfdiSession(
     private fun toInbox(msg: GfdiMessage) {
         if (inbox.trySend(msg).isSuccess) return
         recorder.note("Schránka zpráv přeplněna (${MAX_INBOX}), relace se ukončuje")
-        inbox.close(GarminProtocolException("Hodinky poslaly příliš mnoho nevyžádaných zpráv ($MAX_INBOX)"))
+        inbox.close(GarminProtocolException(tr("Hodinky poslaly příliš mnoho nevyžádaných zpráv ($MAX_INBOX)", "The watch sent too many unrequested messages ($MAX_INBOX)")))
         dispatchJob?.cancel()
     }
 

@@ -55,6 +55,7 @@ import app.pulse4.android.di.ServiceLocator
 import app.pulse4.android.ui.theme.JetBrainsMonoFamily
 import app.pulse4.android.ui.theme.MutedText
 import app.pulse4.domain.runCatchingCancellable
+import app.pulse4.domain.tr
 import app.pulse4.sharing.Category
 import app.pulse4.sharing.Field
 import app.pulse4.sharing.ShareGrant
@@ -139,12 +140,12 @@ internal fun GlobalSharingSection(
 
     // Popisek pod názvem se počítá z polí, která uložení nasdílí (SharingCategoryText), ne z pevného textu.
     val sectionDefs = listOf(
-        Triple(Category.SLEEP, "Spánek", R.drawable.img_motif_sleep_night),
-        Triple(Category.BODY_BATTERY, "Body Battery & Regenerace", R.drawable.img_motif_body_battery),
-        Triple(Category.HEART_RATE, "Tep", R.drawable.img_motif_heart_pulse),
-        Triple(Category.HRV, "Variabilita tepu (HRV)", R.drawable.img_motif_hrv_autonomic),
-        Triple(Category.ACTIVITY, "Aktivity & Trasy", R.drawable.img_alpine_trail_hero),
-        Triple(Category.BODY_COMPOSITION, "Tělesné složení & Váha", R.drawable.img_motif_body_silhouette)
+        Triple(Category.SLEEP, tr("Spánek", "Sleep"), R.drawable.img_motif_sleep_night),
+        Triple(Category.BODY_BATTERY, tr("Body Battery & Regenerace", "Body Battery & Recovery"), R.drawable.img_motif_body_battery),
+        Triple(Category.HEART_RATE, tr("Tep", "Heart rate"), R.drawable.img_motif_heart_pulse),
+        Triple(Category.HRV, tr("Variabilita tepu (HRV)", "Heart rate variability (HRV)"), R.drawable.img_motif_hrv_autonomic),
+        Triple(Category.ACTIVITY, tr("Aktivity & Trasy", "Activities & Routes"), R.drawable.img_alpine_trail_hero),
+        Triple(Category.BODY_COMPOSITION, tr("Tělesné složení & Váha", "Body composition & Weight"), R.drawable.img_motif_body_silhouette)
     )
 
     SettingsPageColumn {
@@ -247,8 +248,8 @@ internal fun GlobalSharingSection(
                     color = Color(0xFFFDE68A)
                 )
                 listOf(
-                    Field.ACT_ROUTE to "GPS trasa (může odhalit polohu)",
-                    Field.ACT_EXACT_TIME to "Přesný čas startu a konce",
+                    Field.ACT_ROUTE to tr("GPS trasa (může odhalit polohu)", "GPS route (may reveal location)"),
+                    Field.ACT_EXACT_TIME to tr("Přesný čas startu a konce", "Exact start and end time"),
                     Field.ACT_CHARTS to stringResource(R.string.sharing_activity_charts_option),
                 ).forEach { (field, label) ->
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -299,7 +300,7 @@ internal fun GlobalSharingSection(
                             selectedRecipients = if (selectedRecipients.containsAll(allIds)) emptySet() else allIds
                             isDirty = true
                         },
-                        label = { Text("Všechny kontakty (${contacts.size})") },
+                        label = { Text(tr("Všechny kontakty (${contacts.size})", "All contacts (${contacts.size})")) },
                         modifier = Modifier.padding(end = 4.dp)
                     )
                     contacts.forEach { c ->
@@ -359,9 +360,9 @@ internal fun GlobalSharingSection(
                 fun contactName(id: String) = contacts.firstOrNull { it.identity == id }?.displayName ?: id.take(10)
                 fun categoryLabel(cat: Category) = sectionDefs.firstOrNull { it.first == cat }?.second ?: cat.name
                 fun formatScope(scope: TimeScope): String = when (scope.kind) {
-                    TimeScope.Kind.ONCE -> "Jednorázově (${scope.from ?: "?"}–${scope.to ?: "?"})"
+                    TimeScope.Kind.ONCE -> tr("Jednorázově (${scope.from ?: "?"}–${scope.to ?: "?"})", "One-time (${scope.from ?: "?"}–${scope.to ?: "?"})")
                     TimeScope.Kind.FROM -> "Od ${scope.from ?: "?"}"
-                    TimeScope.Kind.CONTINUOUS -> "Průběžně od ${scope.from ?: "?"}"
+                    TimeScope.Kind.CONTINUOUS -> tr("Průběžně od ${scope.from ?: "?"}", "Ongoing since ${scope.from ?: "?"}")
                 }
                 AlertDialog(
                     onDismissRequest = { showConfirmSaveDialog = false },
@@ -370,7 +371,7 @@ internal fun GlobalSharingSection(
                     textContentColor = Color(0xFFCBD5E1),
                     title = {
                         Text(
-                            if (isRevokingAll) "Zrušit přímé sdílení?" else "Potvrdit změny přímého sdílení",
+                            if (isRevokingAll) tr("Zrušit přímé sdílení?", "Stop direct sharing?") else tr("Potvrdit změny přímého sdílení", "Confirm direct sharing changes"),
                             fontWeight = FontWeight.ExtraBold
                         )
                     },
@@ -378,7 +379,10 @@ internal fun GlobalSharingSection(
                         Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             diff.addedByRecipient.forEach { (recipientId, cats) ->
                                 Text(
-                                    "Nově uvidí ${contactName(recipientId)}: ${cats.joinToString(", ") { categoryLabel(it) }}",
+                                    tr(
+                                        "Nově uvidí ${contactName(recipientId)}: ${cats.joinToString(", ") { categoryLabel(it) }}",
+                                        "${contactName(recipientId)} will newly see: ${cats.joinToString(", ") { categoryLabel(it) }}",
+                                    ),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = Color(0xFF34D399)
                                 )
@@ -388,14 +392,17 @@ internal fun GlobalSharingSection(
                             }
                             diff.removedByRecipient.forEach { (recipientId, cats) ->
                                 Text(
-                                    "Přestane vidět ${contactName(recipientId)}: ${cats.joinToString(", ") { categoryLabel(it) }}",
+                                    tr(
+                                        "Přestane vidět ${contactName(recipientId)}: ${cats.joinToString(", ") { categoryLabel(it) }}",
+                                        "${contactName(recipientId)} will stop seeing: ${cats.joinToString(", ") { categoryLabel(it) }}",
+                                    ),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = Color(0xFFF59E0B)
                                 )
                             }
                             if (diff.sourcesChanged) {
                                 Text(
-                                    "Zdroj dat: ${selectedSourceChoice?.label ?: "Vlastní výběr"}",
+                                    tr("Zdroj dat: ${selectedSourceChoice?.label ?: "Vlastní výběr"}", "Data source: ${selectedSourceChoice?.label ?: "Custom selection"}"),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = Color(0xFF38BDF8)
                                 )
@@ -408,13 +415,19 @@ internal fun GlobalSharingSection(
                             }
                             if (diff.scopeWidened && diff.newScope != null) {
                                 Text(
-                                    "Rozšíření časového rozsahu: ${diff.widenedFromScopes.joinToString(", ") { formatScope(it) }} → ${formatScope(diff.newScope!!)}",
+                                    tr(
+                                        "Rozšíření časového rozsahu: ${diff.widenedFromScopes.joinToString(", ") { formatScope(it) }} → ${formatScope(diff.newScope!!)}",
+                                        "Wider time range: ${diff.widenedFromScopes.joinToString(", ") { formatScope(it) }} → ${formatScope(diff.newScope!!)}",
+                                    ),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = Color(0xFFF59E0B)
                                 )
                             } else if (diff.scopeChanged) {
                                 Text(
-                                    "Rozsah historie: ${diff.oldScope?.let(::formatScope) ?: "?"} → ${diff.newScope?.let(::formatScope) ?: "?"}",
+                                    tr(
+                                        "Rozsah historie: ${diff.oldScope?.let(::formatScope) ?: "?"} → ${diff.newScope?.let(::formatScope) ?: "?"}",
+                                        "History range: ${diff.oldScope?.let(::formatScope) ?: "?"} → ${diff.newScope?.let(::formatScope) ?: "?"}",
+                                    ),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = Color(0xFF38BDF8)
                                 )
@@ -422,7 +435,10 @@ internal fun GlobalSharingSection(
                             PlanRightsGainedLines(diff.planRightsGained, ::contactName)
                             if (diff.planRightsWidened) {
                                 Text(
-                                    "Rozšíření oprávnění k tréninkovým plánům (${diff.widenedPlanIds.sorted().joinToString(", ")}) oproti některému ze slučovaných sdílení.",
+                                    tr(
+                                        "Rozšíření oprávnění k tréninkovým plánům (${diff.widenedPlanIds.sorted().joinToString(", ")}) oproti některému ze slučovaných sdílení.",
+                                        "More training plan permissions (${diff.widenedPlanIds.sorted().joinToString(", ")}) than one of the sharings being merged.",
+                                    ),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = Color(0xFFF59E0B)
                                 )
@@ -453,7 +469,10 @@ internal fun GlobalSharingSection(
                             }
                             if (needsGuardianConsent) {
                                 Text(
-                                    "Účet nezletilého: rozšíření se odešle rodiči ke schválení a zapne se až po jeho souhlasu. Zúžení se uloží hned. " +
+                                    tr(
+                                        "Účet nezletilého: rozšíření se odešle rodiči ke schválení a zapne se až po jeho souhlasu. Zúžení se uloží hned. ",
+                                        "Minor's account: an extension is sent to a parent for approval and turns on only with their consent. Narrowing is saved right away. ",
+                                    ) +
                                         app.pulse4.ui.Labels.DELIVERED_DATA_NOTE,
                                     style = MaterialTheme.typography.labelSmall,
                                     color = Color(0xFFFDE68A)
@@ -491,14 +510,20 @@ internal fun GlobalSharingSection(
                                             onSuccess = { saved ->
                                                 isDirty = false
                                                 if (saved != null) {
-                                                    "Sdílení uloženo (${CzechPlural.count(enabledCategories.size, "sekce", "sekce", "sekcí")}, " +
-                                                        "${CzechPlural.count(saved.fields.size, "pole", "pole", "polí")}) a zařazeno k odeslání."
+                                                    tr(
+                                                        "Sdílení uloženo (${CzechPlural.count(enabledCategories.size, "sekce", "sekce", "sekcí", "section", "sections")}, ",
+                                                        "Sharing saved (${CzechPlural.count(enabledCategories.size, "sekce", "sekce", "sekcí", "section", "sections")}, ",
+                                                    ) +
+                                                        tr(
+                                                            "${CzechPlural.count(saved.fields.size, "pole", "pole", "polí", "field", "fields")}) a zařazeno k odeslání.",
+                                                            "${CzechPlural.count(saved.fields.size, "pole", "pole", "polí", "field", "fields")}) and queued for sending.",
+                                                        )
                                                 } else {
-                                                    "Přímé sdílení bylo vypnuto. Kruhy zůstaly beze změny."
+                                                    tr("Přímé sdílení bylo vypnuto. Kruhy zůstaly beze změny.", "Direct sharing was turned off. Circles stay unchanged.")
                                                 }
                                             },
                                             onFailure = { err ->
-                                                err.message ?: "Sdílení se nepodařilo uložit."
+                                                err.message ?: tr("Sdílení se nepodařilo uložit.", "The sharing could not be saved.")
                                             }
                                         )
                                     }
@@ -508,9 +533,9 @@ internal fun GlobalSharingSection(
                         ) {
                             Text(
                                 when {
-                                    isRevokingAll -> "Potvrdit odvolání"
-                                    needsGuardianConsent -> "Odeslat rodiči ke schválení"
-                                    else -> "Potvrdit a uložit"
+                                    isRevokingAll -> tr("Potvrdit odvolání", "Confirm revocation")
+                                    needsGuardianConsent -> tr("Odeslat rodiči ke schválení", "Send to parent for approval")
+                                    else -> tr("Potvrdit a uložit", "Confirm and save")
                                 },
                                 fontWeight = FontWeight.Bold
                             )
@@ -537,7 +562,7 @@ internal fun GlobalSharingSection(
         // Výsledek akce dole ve Snackbaru, ne v kartě mimo dohled (bod 38).
         SettingsNotice(notice) { notice = null }
 
-        SectionTitle("Přehled aktivních oprávnění (${activeGrants.size})")
+        SectionTitle(tr("Přehled aktivních oprávnění (${activeGrants.size})", "Active permissions (${activeGrants.size})"))
         if (activeGrants.isEmpty()) {
             Text(stringResource(R.string.ui_momentalne_nejsou_aktivni_zadna_opravneni_ke), style = MaterialTheme.typography.bodySmall, color = Color(0xFF94A3B8))
         }
@@ -551,7 +576,10 @@ internal fun GlobalSharingSection(
                 Column(Modifier.padding(14.dp)) {
                     FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, itemVerticalAlignment = Alignment.CenterVertically) {
                         Text(
-                            "Sdílím · ${pluralStringResource(R.plurals.ui2_recipients, g.recipients.size, g.recipients.size)} · " +
+                            tr(
+                                "Sdílím · ${pluralStringResource(R.plurals.ui2_recipients, g.recipients.size, g.recipients.size)} · ",
+                                "I share · ${pluralStringResource(R.plurals.ui2_recipients, g.recipients.size, g.recipients.size)} · ",
+                            ) +
                                 "${pluralStringResource(R.plurals.ui2_fields, g.fields.size, g.fields.size)}",
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.ExtraBold,
@@ -579,7 +607,10 @@ internal fun GlobalSharingSection(
                 title = { Text(stringResource(R.string.ui_odvolat_opravneni), fontWeight = FontWeight.ExtraBold) },
                 text = {
                     DialogText(
-                        "Sdílení pro ${CzechPlural.count(g.recipients.size, "příjemce", "příjemce", "příjemců")} (${CzechPlural.count(g.fields.size, "pole", "pole", "polí")}) se okamžitě zastaví a data se u příjemce smažou, pokud je nedostává i přes jiné sdílení.",
+                        tr(
+                            "Sdílení pro ${CzechPlural.count(g.recipients.size, "příjemce", "příjemce", "příjemců", "recipient", "recipients")} (${CzechPlural.count(g.fields.size, "pole", "pole", "polí", "field", "fields")}) se okamžitě zastaví a data se u příjemce smažou, pokud je nedostává i přes jiné sdílení.",
+                            "Sharing for ${CzechPlural.count(g.recipients.size, "příjemce", "příjemce", "příjemců", "recipient", "recipients")} (${CzechPlural.count(g.fields.size, "pole", "pole", "polí", "field", "fields")}) stops immediately and the recipient's data is deleted unless they also get it through another sharing.",
+                        ),
                         style = MaterialTheme.typography.bodySmall
                     )
                 },
@@ -594,7 +625,7 @@ internal fun GlobalSharingSection(
                                 sl.shareService.planAndEnqueue(now)
                                 sl.shareService.scheduleShare()
                             }
-                            notice = "Sdílení odvoláno."
+                            notice = tr("Sdílení odvoláno.", "Sharing revoked.")
                         }
                     }) { Text(stringResource(R.string.ui_odvolat)) }
                 },

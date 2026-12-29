@@ -1,6 +1,7 @@
 package app.pulse4.ui
 
 import app.pulse4.domain.Sport
+import app.pulse4.domain.tr
 import app.pulse4.training.DurationSpec
 import app.pulse4.training.Issue
 import app.pulse4.training.StepType
@@ -16,7 +17,7 @@ object WorkoutText {
     fun duration(d: DurationSpec) = when (d) {
         is DurationSpec.Time -> "${d.seconds / 60}:%02d min".format(d.seconds % 60)
         is DurationSpec.Distance -> "${d.meters} m"
-        DurationSpec.LapButton -> "tlačítko kola"
+        DurationSpec.LapButton -> tr("tlačítko kola", "lap button")
     }
 
     fun target(t: TargetSpec) = when (t) {
@@ -35,7 +36,7 @@ object WorkoutText {
     }
 
     fun stepType(t: StepType) = when (t) {
-        StepType.WARMUP -> "rozcvičení"; StepType.WORK -> "práce"; StepType.RECOVERY -> "zotavení"; StepType.REST -> "odpočinek"; StepType.COOLDOWN -> "závěr"
+        StepType.WARMUP -> tr("rozcvičení", "warm-up"); StepType.WORK -> tr("práce", "work"); StepType.RECOVERY -> tr("zotavení", "recovery"); StepType.REST -> tr("odpočinek", "rest"); StepType.COOLDOWN -> tr("závěr", "cool-down")
     }
 }
 
@@ -87,7 +88,7 @@ data class WorkoutDraft(val workout: Workout) {
     }
 
     companion object {
-        fun empty(sport: Sport = Sport.RUNNING) = WorkoutDraft(Workout(UUID.randomUUID().toString(), "Nový trénink", sport, emptyList(), ""))
+        fun empty(sport: Sport = Sport.RUNNING) = WorkoutDraft(Workout(UUID.randomUUID().toString(), tr("Nový trénink", "New workout"), sport, emptyList(), ""))
     }
 }
 

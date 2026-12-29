@@ -1,5 +1,6 @@
 package app.pulse4.backup
 
+import app.pulse4.domain.tr
 import java.io.DataInputStream
 import java.io.InputStream
 import java.io.OutputStream
@@ -65,8 +66,8 @@ internal class ChunkedAeadOutputStream(
     override fun close() = Unit
 
     private fun emit(flag: Int) {
-        check(!finished) { "Archiv je už uzavřený" }
-        archiveCheck(counter >= 0) { "Archiv je příliš velký" }
+        check(!finished) { tr("Archiv je už uzavřený", "The archive is already closed") }
+        archiveCheck(counter >= 0) { tr("Archiv je příliš velký", "The archive is too large") }
         cipher.init(Cipher.ENCRYPT_MODE, key, frameNonce(noncePrefix, counter, flag))
         cipher.updateAAD(header)
         val n = cipher.doFinal(chunk, 0, fill, sealed, 0)
@@ -114,16 +115,19 @@ internal class ChunkedAeadInputStream(
 
     fun expectEnd() {
         if (pos == limit && !last) nextFrame()
-        archiveCheck(last && pos == limit && src.read() < 0) { "Nadbytečná data za koncem archivu" }
+        archiveCheck(last && pos == limit && src.read() < 0) { tr("Nadbytečná data za koncem archivu", "Extra data after the end of the archive") }
     }
 
     private fun nextFrame() {
         val flag = src.read()
-        archiveCheck(flag >= 0) { "Archiv je zkrácený" }
-        archiveCheck(flag == ArchiveFormat.FRAME_MORE || flag == ArchiveFormat.FRAME_LAST) { "Archiv je poškozený (neplatný rámec)" }
-        archiveCheck(counter >= 0) { "Archiv je příliš velký" }
+        archiveCheck(flag >= 0) { tr("Archiv je zkrácený", "The archive is cut short") }
+        archiveCheck(flag == ArchiveFormat.FRAME_MORE || flag == ArchiveFormat.FRAME_LAST) { tr("Archiv je poškozený (neplatný rámec)", "The archive is damaged (invalid frame)") }
+        archiveCheck(counter >= 0) { tr("Archiv je příliš velký", "The archive is too large") }
         val len = src.readInt()
-        archiveCheck(len in ArchiveFormat.TAG_BYTES..BackupArchive.MAX_FRAME_BYTES) { "Archiv je poškozený (neplatná délka rámce)" }
+        archiveCheck(len in ArchiveFormat.TAG_BYTES..BackupArchive.MAX_FRAME_BYTES) { tr(
+            "Archiv je poškozený (neplatná délka rámce)",
+            "The archive is damaged (invalid frame length)",
+        ) }
         if (sealed.size < len) {
             sealed = ByteArray(len)
             plain = ByteArray(len)
@@ -134,7 +138,7 @@ internal class ChunkedAeadInputStream(
         limit = try {
             cipher.doFinal(sealed, 0, len, plain, 0)
         } catch (e: AEADBadTagException) {
-            throw BackupException(if (counter == 0) "Špatné heslo, nebo je archiv poškozený" else "Archiv je poškozený (blok $counter)", e)
+            throw BackupException(if (counter == 0) tr("Špatné heslo, nebo je archiv poškozený", "Wrong password, or the archive is damaged") else tr("Archiv je poškozený (blok $counter)", "The archive is damaged (block $counter)"), e)
         }
         pos = 0
         last = flag == ArchiveFormat.FRAME_LAST

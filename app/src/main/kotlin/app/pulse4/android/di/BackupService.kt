@@ -9,6 +9,7 @@ import app.pulse4.backup.BackupArchive
 import app.pulse4.backup.BackupCodec
 import app.pulse4.backup.WrittenArchive
 import app.pulse4.domain.runCatchingCancellable
+import app.pulse4.domain.tr
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -147,7 +148,10 @@ class BackupService internal constructor(
         while (true) {
             val n = data.read(buf)
             if (n < 0) break
-            if (out.size() + n > MAX_SMALL_ENTRY_BYTES) throw app.pulse4.backup.BackupException("Archiv je poškozený (příliš velká položka)")
+            if (out.size() + n > MAX_SMALL_ENTRY_BYTES) throw app.pulse4.backup.BackupException(tr(
+                "Archiv je poškozený (příliš velká položka)",
+                "The archive is damaged (an item is too large)",
+            ))
             out.write(buf, 0, n)
         }
         return out.toByteArray()
@@ -189,7 +193,10 @@ class BackupService internal constructor(
         // Odložené zápisy nastavení z UI musí být v databázi dřív, než je obnova začne číst.
         settings()?.flushPendingWrites()
         val takeOver = takeover != IdentityTakeover.NONE
-        val secrets = if (takeOver) identitySecrets() ?: error("Identitu tu nejde převzít: chybí úložiště klíče") else null
+        val secrets = if (takeOver) identitySecrets() ?: error(tr(
+            "Identitu tu nejde převzít: chybí úložiště klíče",
+            "The identity cannot be taken over here: the key store is missing",
+        )) else null
         val summary = db.runInTransaction(
             Callable {
                 // A takeover that failed at the start (its kept key was lost) may run again from a backup of the same
@@ -213,7 +220,7 @@ class BackupService internal constructor(
 
     private fun exporter(identity: IdentityExport = IdentityExport.NONE): BackupExporter {
         val seed = if (identity != IdentityExport.NONE) {
-            requireNotNull(identitySecrets()?.seed()) { "Telefon nemá identitu, kterou by mohl přenést" }
+            requireNotNull(identitySecrets()?.seed()) { tr("Telefon nemá identitu, kterou by mohl přenést", "The phone has no identity it could transfer") }
         } else {
             null
         }
@@ -263,9 +270,12 @@ internal object ManifestReader {
     fun read(data: InputStream): BackupManifest {
         val manifest = decodeBackupItem(BackupManifest.serializer(), data.readBytes().toString(Charsets.UTF_8))
         val problem = when {
-            manifest == null -> "Archiv je poškozený (nečitelný manifest)"
-            manifest.app != BackupContent.APP -> "Nejde o zálohu Pulse4"
-            manifest.minReaderSchema > BackupContent.SCHEMA -> "Záloha je z novější verze aplikace. Aktualizujte Pulse4 a obnovu zopakujte."
+            manifest == null -> tr("Archiv je poškozený (nečitelný manifest)", "The archive is damaged (unreadable manifest)")
+            manifest.app != BackupContent.APP -> tr("Nejde o zálohu Pulse4", "This is not a Pulse4 backup")
+            manifest.minReaderSchema > BackupContent.SCHEMA -> tr(
+                "Záloha je z novější verze aplikace. Aktualizujte Pulse4 a obnovu zopakujte.",
+                "The backup is from a newer version of the app. Update Pulse4 and restore again.",
+            )
             else -> null
         }
         if (manifest == null || problem != null) throw app.pulse4.backup.BackupException(problem.orEmpty())

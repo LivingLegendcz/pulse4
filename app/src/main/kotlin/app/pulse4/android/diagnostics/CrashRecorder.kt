@@ -1,5 +1,6 @@
 package app.pulse4.android.diagnostics
 
+import app.pulse4.domain.tr
 import app.pulse4.ui.CrashRecord
 import java.io.File
 
@@ -63,7 +64,7 @@ object CrashRecorder {
 
     /** Přidá záznam pádu a ponechá posledních [MAX_RECORDS]. */
     internal fun record(file: File, error: Throwable, onMainThread: Boolean, atMs: Long, versionCode: Int) {
-        val thread = if (onMainThread) "[hlavní vlákno]" else "[vlákno na pozadí]"
+        val thread = if (onMainThread) tr("[hlavní vlákno]", "[main thread]") else tr("[vlákno na pozadí]", "[background thread]")
         val line = "$atMs$SEPARATOR$versionCode$SEPARATOR$thread ${summarize(error)}".take(MAX_RECORD_CHARS)
         val kept = (readLines(file) + line).takeLast(MAX_RECORDS)
         file.parentFile?.mkdirs()

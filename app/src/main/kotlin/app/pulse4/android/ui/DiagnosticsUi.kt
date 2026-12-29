@@ -39,6 +39,7 @@ import app.pulse4.android.di.DiagnosticsSelection
 import app.pulse4.android.di.ServiceLocator
 import app.pulse4.android.diagnostics.DiagnosticsLog
 import app.pulse4.domain.runCatchingCancellable
+import app.pulse4.domain.tr
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -46,15 +47,36 @@ import kotlinx.coroutines.withContext
 
 /** Texty sekce Diagnostika (konstanty kvůli testům). */
 internal object DiagnosticsTexts {
-    const val TITLE = "Diagnostika pro vývojáře"
-    const val PRIVACY = "Záznamy a balíček obsahují zdravotní údaje (tep, spánek, HRV, aktivity včetně GPS) a údaje o telefonu " +
-        "a hodinkách. Vše zůstává jen v tomto telefonu. Nic se neodesílá samo: balíček opustí telefon, jen když ho sami " +
-        "uložíte nebo pošlete. Kopie balíčku v telefonu se maže hned po uložení, po sdílení do 15 minut. " +
-        "Před vytvořením uvidíte, co přesně v balíčku bude, a potvrdíte souhlas. Vývojář údaje použije jen k vyřešení " +
-        "vašeho hlášení a smaže je do 30 dnů od přijetí. Posílejte ho jen vývojáři, kterému důvěřujete."
-    const val RAW_FIT = "Surové FIT soubory z hodinek: zdravotní údaje a GPS trasy; přiložte, jen když o ně vývojář požádá"
-    const val RECORD_BLE = "Zaznamenávat Bluetooth provoz s hodinkami"
-    const val RECORD_APP = "Zaznamenávat log aplikace: průběh importů a doručování (e-maily, tokeny a hesla se maskují)"
+    val TITLE get() = tr("Diagnostika pro vývojáře", "Developer diagnostics")
+    val PRIVACY get() = tr(
+        "Záznamy a balíček obsahují zdravotní údaje (tep, spánek, HRV, aktivity včetně GPS) a údaje o telefonu ",
+        "Logs and the package contain health data (heart rate, sleep, HRV, activities including GPS) and details of the phone ",
+    ) +
+        tr(
+            "a hodinkách. Vše zůstává jen v tomto telefonu. Nic se neodesílá samo: balíček opustí telefon, jen když ho sami ",
+            "and watch. Everything stays on this phone only. Nothing is sent by itself: the package leaves the phone only when you ",
+        ) +
+        tr(
+            "uložíte nebo pošlete. Kopie balíčku v telefonu se maže hned po uložení, po sdílení do 15 minut. ",
+            "save or send it. The copy on the phone is deleted right after saving, or within 15 minutes after sharing. ",
+        ) +
+        tr(
+            "Před vytvořením uvidíte, co přesně v balíčku bude, a potvrdíte souhlas. Vývojář údaje použije jen k vyřešení ",
+            "Before it is created you will see exactly what it will contain and confirm your consent. The developer will use the data only to solve ",
+        ) +
+        tr(
+            "vašeho hlášení a smaže je do 30 dnů od přijetí. Posílejte ho jen vývojáři, kterému důvěřujete.",
+            "your report and will delete it within 30 days of receiving it. Send it only to a developer you trust.",
+        )
+    val RAW_FIT get() = tr(
+        "Surové FIT soubory z hodinek: zdravotní údaje a GPS trasy; přiložte, jen když o ně vývojář požádá",
+        "Raw FIT files from the watch: health data and GPS routes; include them only if the developer asks for them",
+    )
+    val RECORD_BLE get() = tr("Zaznamenávat Bluetooth provoz s hodinkami", "Record Bluetooth traffic with the watch")
+    val RECORD_APP get() = tr(
+        "Zaznamenávat log aplikace: průběh importů a doručování (e-maily, tokeny a hesla se maskují)",
+        "Record the app log: progress of imports and deliveries (emails, tokens and passwords are masked)",
+    )
 
     /** Malý soubor není prázdný: pod 1 kB se ukazují bajty. */
     fun kb(bytes: Long): String = when {
@@ -96,12 +118,12 @@ internal fun DiagnosticsSection(sl: ServiceLocator) {
             notice = withContext(Dispatchers.IO) {
                 try {
                     if (uri == null) {
-                        "Uložení zrušeno, balíček smazán."
+                        tr("Uložení zrušeno, balíček smazán.", "Saving cancelled, the package was deleted.")
                     } else {
                         runCatchingCancellable {
                             ctx.contentResolver.openOutputStream(uri)?.use { out -> f.inputStream().use { it.copyTo(out) } }
-                            "Balíček uložen. Kopie v telefonu byla smazána."
-                        }.getOrElse { "Uložení selhalo: ${it.javaClass.simpleName}" }
+                            tr("Balíček uložen. Kopie v telefonu byla smazána.", "Package saved. The copy on the phone was deleted.")
+                        }.getOrElse { tr("Uložení selhalo: ${it.javaClass.simpleName}", "Saving failed: ${it.javaClass.simpleName}") }
                     }
                 } finally {
                     // Rozšifrovaná data nesmí zůstat v cache: po uložení (i neúspěšném) hned smazat.
@@ -118,10 +140,19 @@ internal fun DiagnosticsSection(sl: ServiceLocator) {
             busy = false
             r.onSuccess { (file, summary) ->
                 bundle = file
-                notice = "Balíček připraven: ${app.pulse4.ui.CzechPlural.files(summary.files)}, ${DiagnosticsTexts.kb(file.length())}" +
-                    if (summary.skipped.isNotEmpty()) " (vynecháno ${summary.skipped.size}, viz README v balíčku)" else ""
+                notice = tr(
+                    "Balíček připraven: ${app.pulse4.ui.CzechPlural.files(summary.files)}, ${DiagnosticsTexts.kb(file.length())}",
+                    "Package ready: ${app.pulse4.ui.CzechPlural.files(summary.files)}, ${DiagnosticsTexts.kb(file.length())}",
+                ) +
+                    if (summary.skipped.isNotEmpty()) tr(
+                        " (vynecháno ${summary.skipped.size}, viz README v balíčku)",
+                        " (${summary.skipped.size} left out, see README in the package)",
+                    ) else ""
                 then(file)
-            }.onFailure { notice = "Vytvoření balíčku selhalo: ${it.message ?: it.javaClass.simpleName}" }
+            }.onFailure { notice = tr(
+                "Vytvoření balíčku selhalo: ${it.message ?: it.javaClass.simpleName}",
+                "Creating the package failed: ${it.message ?: it.javaClass.simpleName}",
+            ) }
         }
     }
 
@@ -133,8 +164,8 @@ internal fun DiagnosticsSection(sl: ServiceLocator) {
                 pendingAction = null
                 when (action) {
                     DiagnosticsAction.SHARE -> build { f ->
-                        runCatchingCancellable { ctx.startActivity(Intent.createChooser(sl.diagnostics.shareIntent(f), "Sdílet diagnostiku")) }
-                            .onFailure { notice = "Sdílení není dostupné, použijte Uložit." }
+                        runCatchingCancellable { ctx.startActivity(Intent.createChooser(sl.diagnostics.shareIntent(f), tr("Sdílet diagnostiku", "Share diagnostics"))) }
+                            .onFailure { notice = tr("Sdílení není dostupné, použijte Uložit.", "Sharing is not available, use Save.") }
                     }
                     DiagnosticsAction.SAVE -> build { f -> save.launch(f.name) }
                 }
@@ -174,15 +205,21 @@ internal fun DiagnosticsSection(sl: ServiceLocator) {
             OutlinedButton(onClick = { showCaptures = true }, enabled = inv.rawFits + inv.trafficLogs > 0) { Text(WatchCapturesTexts.OPEN) }
             ButtonNote(WatchCapturesTexts.INTRO)
 
-            Text("Co přiložit do balíčku:", style = MaterialTheme.typography.bodySmall, color = Color.White)
-            CheckRow("Záznamy Bluetooth provozu (${inv.trafficLogs})", selection.bleTraffic) { select(selection.copy(bleTraffic = it)) }
+            Text(tr("Co přiložit do balíčku:", "What to include in the package:"), style = MaterialTheme.typography.bodySmall, color = Color.White)
+            CheckRow(tr(
+                "Záznamy Bluetooth provozu (${inv.trafficLogs})",
+                "Bluetooth traffic logs (${inv.trafficLogs})",
+            ), selection.bleTraffic) { select(selection.copy(bleTraffic = it)) }
             CheckRow("${DiagnosticsTexts.RAW_FIT} (${inv.rawFits}, ${DiagnosticsTexts.kb(inv.rawFitBytes)})", selection.rawFit) { select(selection.copy(rawFit = it)) }
-            CheckRow("Log aplikace (${DiagnosticsTexts.kb(inv.appLogBytes)})", selection.appLog) { select(selection.copy(appLog = it)) }
-            CheckRow("Údaje o aplikaci, telefonu a hodinkách", selection.deviceInfo) { select(selection.copy(deviceInfo = it)) }
+            CheckRow(tr(
+                "Log aplikace (${DiagnosticsTexts.kb(inv.appLogBytes)})",
+                "App log (${DiagnosticsTexts.kb(inv.appLogBytes)})",
+            ), selection.appLog) { select(selection.copy(appLog = it)) }
+            CheckRow(tr("Údaje o aplikaci, telefonu a hodinkách", "Details of the app, phone and watch"), selection.deviceInfo) { select(selection.copy(deviceInfo = it)) }
 
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = { pendingAction = DiagnosticsAction.SHARE }, enabled = !busy) { Text(if (busy) "Připravuji…" else "Sdílet ZIP") }
-                OutlinedButton(onClick = { pendingAction = DiagnosticsAction.SAVE }, enabled = !busy) { Text("Uložit ZIP") }
+                Button(onClick = { pendingAction = DiagnosticsAction.SHARE }, enabled = !busy) { Text(if (busy) tr("Připravuji…", "Preparing…") else tr("Sdílet ZIP", "Share ZIP")) }
+                OutlinedButton(onClick = { pendingAction = DiagnosticsAction.SAVE }, enabled = !busy) { Text(tr("Uložit ZIP", "Save ZIP")) }
             }
             ButtonNote(stringResource(R.string.note_diag_zip))
             PrivacyPolicyLink()
@@ -190,10 +227,10 @@ internal fun DiagnosticsSection(sl: ServiceLocator) {
                 scope.launch {
                     withContext(Dispatchers.IO) { sl.diagnostics.clearAll() }
                     bundle = null
-                    notice = "Diagnostické záznamy smazány. Naměřená data zůstávají."
+                    notice = tr("Diagnostické záznamy smazány. Naměřená data zůstávají.", "Diagnostic logs deleted. Your measurements stay.")
                     refresh++
                 }
-            }, enabled = !busy) { Text("Smazat diagnostické záznamy") }
+            }, enabled = !busy) { Text(tr("Smazat diagnostické záznamy", "Delete diagnostic logs")) }
             ButtonNote(stringResource(R.string.note_diag_clear))
             notice?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = Color.White) }
         }

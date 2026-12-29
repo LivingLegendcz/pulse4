@@ -2,6 +2,8 @@
 
 package app.pulse4.garmin.ble
 
+import app.pulse4.domain.tr
+
 /**
  * Čísla zpráv GFDI (Garmin Flexible Device Interface). Stav ověření každé hodnoty vede
  * `docs/garmin-ble-provenance.md`; do ověření na skutečných hodinkách jsou všechny vedené jako hypotéza.
@@ -79,21 +81,24 @@ object GfdiCodec {
 
     fun encode(msg: GfdiMessage): ByteArray {
         val len = HEADER + msg.payload.size + TRAILER
-        if (len > 0xFFFF) throw GarminProtocolException("Zpráva je příliš dlouhá: $len B")
+        if (len > 0xFFFF) throw GarminProtocolException(tr("Zpráva je příliš dlouhá: $len B", "The message is too long: $len B"))
         val body = LeWriter().u16(len).u16(msg.id).bytes(msg.payload).toByteArray()
         return LeWriter().bytes(body).u16(GarminCrc.of(body)).toByteArray()
     }
 
     @Suppress("ThrowsCount") // délka, CRC a hlavička se hlásí zvlášť kvůli diagnostice záznamu provozu
     fun decode(frame: ByteArray): GfdiMessage {
-        if (frame.size < HEADER + TRAILER) throw GarminProtocolException("Rámec GFDI je kratší než hlavička (${frame.size} B)")
+        if (frame.size < HEADER + TRAILER) throw GarminProtocolException(tr(
+            "Rámec GFDI je kratší než hlavička (${frame.size} B)",
+            "The GFDI frame is shorter than its header (${frame.size} B)",
+        ))
         val r = LeReader(frame)
         val len = r.u16()
-        if (len != frame.size) throw GarminProtocolException("Délka v hlavičce $len ≠ skutečná ${frame.size}")
+        if (len != frame.size) throw GarminProtocolException(tr("Délka v hlavičce $len ≠ skutečná ${frame.size}", "Length in the header $len ≠ actual ${frame.size}"))
         val rawId = r.u16()
         val crcActual = GarminCrc.of(frame, 0, frame.size - TRAILER)
         val crcStored = LeReader(frame, frame.size - TRAILER).u16()
-        if (crcActual != crcStored) throw GarminProtocolException("CRC nesouhlasí: %04x ≠ %04x".format(crcStored, crcActual))
+        if (crcActual != crcStored) throw GarminProtocolException(tr("CRC nesouhlasí: %04x ≠ %04x", "CRC does not match: %04x ≠ %04x").format(crcStored, crcActual))
         val payload = frame.copyOfRange(HEADER, frame.size - TRAILER)
         return if (rawId and COMPRESSED_FLAG != 0) {
             GfdiMessage(id = (rawId and 0xFF) + COMPRESSED_BASE, payload = payload, sequence = (rawId ushr 8) and 0x7F)

@@ -9,6 +9,7 @@ import app.pulse4.android.data.AreaStateRow
 import app.pulse4.android.di.WithingsUiState
 import app.pulse4.domain.MetricObservation
 import app.pulse4.domain.MetricType
+import app.pulse4.domain.tr
 import app.pulse4.ui.SourceHealth
 
 /** Naposledy naměřené tělesné hodnoty; co žádné zařízení uživatele neměří, v seznamu není. */
@@ -26,23 +27,23 @@ internal fun BodyValuesCard(latest: Map<MetricType, MetricObservation>) {
     }
 }
 
-private val withingsMetricLabels = listOf(
-    MetricType.WEIGHT to "Tělesná hmotnost",
-    MetricType.BODY_FAT to "Tělesný tuk",
-    MetricType.MUSCLE_MASS to "Svalová hmota",
-    MetricType.FAT_FREE_MASS to "Beztuková hmota",
-    MetricType.BODY_WATER to "Tělesná voda",
-    MetricType.BONE_MASS to "Kostní hmota",
-    MetricType.VISCERAL_FAT to "Viscerální tuk",
-    MetricType.VASCULAR_AGE to "Cévní věk",
-    MetricType.PULSE_WAVE_VELOCITY to "Rychlost pulzní vlny",
-    MetricType.BMR to "Bazální metabolismus",
-    MetricType.METABOLIC_AGE to "Metabolický věk",
-    MetricType.ECG to "Elektrokardiogram",
-    MetricType.ECG_HR to "ECG tepová frekvence",
-    MetricType.ECG_QTC to "ECG interval QTc",
-    MetricType.ECG_QRS to "ECG komplex QRS",
-    MetricType.ECG_AFIB to "ECG fibrilace síní"
+private val withingsMetricLabels get() = listOf(
+    MetricType.WEIGHT to tr("Tělesná hmotnost", "Body weight"),
+    MetricType.BODY_FAT to tr("Tělesný tuk", "Body fat"),
+    MetricType.MUSCLE_MASS to tr("Svalová hmota", "Muscle mass"),
+    MetricType.FAT_FREE_MASS to tr("Beztuková hmota", "Fat-free mass"),
+    MetricType.BODY_WATER to tr("Tělesná voda", "Body water"),
+    MetricType.BONE_MASS to tr("Kostní hmota", "Bone mass"),
+    MetricType.VISCERAL_FAT to tr("Viscerální tuk", "Visceral fat"),
+    MetricType.VASCULAR_AGE to tr("Cévní věk", "Vascular age"),
+    MetricType.PULSE_WAVE_VELOCITY to tr("Rychlost pulzní vlny", "Pulse wave velocity"),
+    MetricType.BMR to tr("Bazální metabolismus", "Basal metabolic rate"),
+    MetricType.METABOLIC_AGE to tr("Metabolický věk", "Metabolic age"),
+    MetricType.ECG to tr("Elektrokardiogram", "Electrocardiogram"),
+    MetricType.ECG_HR to tr("ECG tepová frekvence", "ECG heart rate"),
+    MetricType.ECG_QTC to tr("ECG interval QTc", "ECG QTc interval"),
+    MetricType.ECG_QRS to tr("ECG komplex QRS", "ECG QRS complex"),
+    MetricType.ECG_AFIB to tr("ECG fibrilace síní", "ECG atrial fibrillation")
 )
 
 @Composable

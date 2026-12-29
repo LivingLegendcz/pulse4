@@ -1,6 +1,7 @@
 package app.pulse4.android.data
 
 import app.pulse4.domain.runCatchingCancellable
+import app.pulse4.domain.tr
 import app.pulse4.sharing.AgeState
 import app.pulse4.sharing.PrivacyZone
 import app.pulse4.sync.Wire
@@ -251,7 +252,7 @@ class Settings(private val dbProvider: () -> AppDatabase) {
             _experimentalToolsEnabledFlow.value = v
         }
 
-    var displayName: String get() = get("displayName", "Já"); set(v) = put("displayName", v)
+    var displayName: String get() = get("displayName", tr("Já", "Me")); set(v) = put("displayName", v)
 
     // --- Bluetooth Heart Rate (ranní měření HRV) ---
     /** MAC adresa zařízení vybraného přes CompanionDeviceManager; prázdné = nevybráno. */
@@ -504,7 +505,7 @@ class Settings(private val dbProvider: () -> AppDatabase) {
     // --- Withings ---
     var withingsDirectEnabled: Boolean get() = get("withingsDirect", "true").toBoolean(); set(v) = put("withingsDirect", v.toString())
     /** Pojmenování aktivního profilu ve Withings (např. "Hlavní profil (Já)" nebo "Dětský profil – Honzík"). */
-    var withingsProfileLabel: String get() = get("withingsProfileLabel", "Hlavní profil (Já)"); set(v) = put("withingsProfileLabel", v.trim())
+    var withingsProfileLabel: String get() = get("withingsProfileLabel", tr("Hlavní profil (Já)", "Main profile (Me)")); set(v) = put("withingsProfileLabel", v.trim())
     /** Ruční přepis siluety 3D postavy: `null` = automaticky z profilu Withings, `0` = muž, `1` = žena. */
     var body3dGenderOverride: Int?
         get() = getRaw("body3dGenderOverride")?.toIntOrNull()?.takeIf { it == 0 || it == 1 }

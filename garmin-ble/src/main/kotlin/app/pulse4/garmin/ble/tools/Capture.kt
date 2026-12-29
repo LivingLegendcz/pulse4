@@ -3,6 +3,7 @@
 package app.pulse4.garmin.ble.tools
 
 import app.pulse4.domain.runCatchingCancellable
+import app.pulse4.domain.tr
 import app.pulse4.garmin.ble.CobsFrameAssembler
 import app.pulse4.garmin.ble.GarminProtocolException
 import app.pulse4.garmin.ble.GfdiCodec
@@ -359,7 +360,7 @@ object CaptureDecoder {
             firstOn == null -> "NE – šifrování se v záznamu nezapnulo"
             firstData != null && firstData < firstOn -> "NE – první paket ($firstData) předběhl šifrování ($firstOn)"
             offAfter -> "POZOR – šifrování se během záznamu vypnulo"
-            else -> "ANO – šifrování zapnuto ($firstOn) před prvním paketem (${firstData ?: "žádný"})"
+            else -> "ANO – šifrování zapnuto ($firstOn) před prvním paketem (${firstData ?: tr(tr("žádný", "none"), "none")})"
         }
         return "# Šifrování: $verdict; událostí ${events.size}\n"
     }

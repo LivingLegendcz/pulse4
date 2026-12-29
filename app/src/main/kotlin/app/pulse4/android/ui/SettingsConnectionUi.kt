@@ -51,6 +51,7 @@ import app.pulse4.android.di.ServiceLocator
 import app.pulse4.android.ui.theme.JetBrainsMonoFamily
 import app.pulse4.android.ui.theme.MutedText
 import app.pulse4.domain.runCatchingCancellable
+import app.pulse4.domain.tr
 import app.pulse4.sync.DeliveryState
 import app.pulse4.ui.SettingsPage
 import app.pulse4.ui.Status
@@ -122,18 +123,24 @@ internal fun ConnectionSettings(sl: ServiceLocator) {
             val modesInfo = listOf(
                 Triple(
                     NetworkMode.AUTO,
-                    "Automaticky (Doporučeno)",
+                    tr("Automaticky (Doporučeno)", "Automatically (Recommended)"),
                     stringResource(if (host.isBlank()) R.string.relay_mode_auto_no_relay else R.string.relay_mode_auto)
                 ),
                 Triple(
                     NetworkMode.LOCAL_ONLY,
-                    "Pouze doma na stejné Wi-Fi",
-                    "Data nikdy neopustí vaši domácí Wi-Fi síť. Funguje zcela bez internetu."
+                    tr("Pouze doma na stejné Wi-Fi", "Only at home on the same Wi-Fi"),
+                    tr(
+                        "Data nikdy neopustí vaši domácí Wi-Fi síť. Funguje zcela bez internetu.",
+                        "Data never leaves your home Wi-Fi network. Works entirely without the internet.",
+                    )
                 ),
                 Triple(
                     NetworkMode.OWN_NODE,
-                    "Jen přes můj server",
-                    "Jen přes propojovací server, který si sami vyberete nebo přidáte. Telefony na stejné Wi-Fi se přímo nehledají."
+                    tr("Jen přes můj server", "Only through my server"),
+                    tr(
+                        "Jen přes propojovací server, který si sami vyberete nebo přidáte. Telefony na stejné Wi-Fi se přímo nehledají.",
+                        "Only through a relay server you choose or add yourself. Phones on the same Wi-Fi are not searched for directly.",
+                    )
                 )
             )
 
@@ -168,7 +175,7 @@ internal fun ConnectionSettings(sl: ServiceLocator) {
                             Text(desc, style = MaterialTheme.typography.labelSmall, color = Color(0xFFCBD5E1))
                         }
                         Text(
-                            if (selected) "Vybráno" else "Vybrat",
+                            if (selected) tr("Vybráno", "Selected") else tr("Vybrat", "Choose"),
                             style = MaterialTheme.typography.labelSmall,
                             fontFamily = JetBrainsMonoFamily,
                             fontWeight = FontWeight.Bold,
@@ -185,7 +192,10 @@ internal fun ConnectionSettings(sl: ServiceLocator) {
                 enabled = !syncingCircle && !resendingAllCircle,
                 onClick = {
                     syncingCircle = true
-                    feedback = "Synchronizuji s kruhem (odesílám čekající zprávy a vybírám schránku)…"
+                    feedback = tr(
+                        "Synchronizuji s kruhem (odesílám čekající zprávy a vybírám schránku)…",
+                        "Syncing with the circle (sending pending messages and checking the mailbox)…",
+                    )
                     scope.launch {
                         val res = withContext(Dispatchers.IO) {
                             runCatchingCancellable { sl.syncCircleNow(forceResendAll = false) }
@@ -193,14 +203,17 @@ internal fun ConnectionSettings(sl: ServiceLocator) {
                         syncingCircle = false
                         feedback = res.fold(
                             onSuccess = { formatCircleSyncFeedback(it, mode, forceResendAll = false) },
-                            onFailure = { "Synchronizace s kruhem selhala: ${it.message ?: it.javaClass.simpleName}" },
+                            onFailure = { tr(
+                                "Synchronizace s kruhem selhala: ${it.message ?: it.javaClass.simpleName}",
+                                "Sync with the circle failed: ${it.message ?: it.javaClass.simpleName}",
+                            ) },
                         )
                         tick++
                     }
                 },
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Text(if (syncingCircle) "Synchronizuji s kruhem…" else "Synchronizovat s kruhem hned teď")
+                Text(if (syncingCircle) tr("Synchronizuji s kruhem…", "Syncing with the circle…") else tr("Synchronizovat s kruhem hned teď", "Sync with the circle right now"))
             }
             ButtonNote(stringResource(R.string.note_sync_now))
             if (advancedMode) {
@@ -209,7 +222,7 @@ internal fun ConnectionSettings(sl: ServiceLocator) {
                     enabled = !syncingCircle && !resendingAllCircle,
                     onClick = {
                         resendingAllCircle = true
-                        feedback = "Připravuji a znovu odesílám sdílená data do kruhu…"
+                        feedback = tr("Připravuji a znovu odesílám sdílená data do kruhu…", "Preparing and sending shared data to the circle again…")
                         scope.launch {
                             val res = withContext(Dispatchers.IO) {
                                 runCatchingCancellable { sl.syncCircleNow(forceResendAll = true) }
@@ -217,14 +230,17 @@ internal fun ConnectionSettings(sl: ServiceLocator) {
                             resendingAllCircle = false
                             feedback = res.fold(
                                 onSuccess = { formatCircleSyncFeedback(it, mode, forceResendAll = true) },
-                                onFailure = { "Znovuodeslání do kruhu selhalo: ${it.message ?: it.javaClass.simpleName}" },
+                                onFailure = { tr(
+                                    "Znovuodeslání do kruhu selhalo: ${it.message ?: it.javaClass.simpleName}",
+                                    "Sending to the circle again failed: ${it.message ?: it.javaClass.simpleName}",
+                                ) },
                             )
                             tick++
                         }
                     },
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text(if (resendingAllCircle) "Znovu odesílám do kruhu…" else "Znovu odeslat vše do kruhu")
+                    Text(if (resendingAllCircle) tr("Znovu odesílám do kruhu…", "Sending to the circle again…") else tr("Znovu odeslat vše do kruhu", "Send everything to the circle again"))
                 }
                 ButtonNote(stringResource(R.string.note_resend_all))
             }
@@ -240,20 +256,15 @@ internal fun ConnectionSettings(sl: ServiceLocator) {
             val activeNodeText = if (ownNodeMissing) {
                 stringResource(R.string.ui_net_zadny_uzel_neni_vybran)
             } else if (mode == NetworkMode.LOCAL_ONLY || host.isBlank()) {
-                "Pouze místní Wi-Fi"
+                tr("Pouze místní Wi-Fi", "Local Wi-Fi only")
             } else {
                 "$host:$port"
             }
-            val statusBadge = when {
-                ownNodeMissing -> stringResource(R.string.ui_net_bez_uzlu)
-                mode == NetworkMode.LOCAL_ONLY || host.isBlank() -> "Lokální Wi-Fi"
-                sl.bridge.isGatewayOnline -> "Připojeno"
-                else -> "Nepřipojeno"
-            }
-            val statusColor = when (statusBadge) {
-                "Připojeno" -> Color(0xFF10B981)
-                "Lokální Wi-Fi" -> Color(0xFF38BDF8)
-                else -> Color(0xFFF59E0B)
+            val (statusBadge, statusColor) = when {
+                ownNodeMissing -> stringResource(R.string.ui_net_bez_uzlu) to Color(0xFFF59E0B)
+                mode == NetworkMode.LOCAL_ONLY || host.isBlank() -> tr("Lokální Wi-Fi", "Local Wi-Fi") to Color(0xFF38BDF8)
+                sl.bridge.isGatewayOnline -> tr("Připojeno", "Connected") to Color(0xFF10B981)
+                else -> tr("Nepřipojeno", "Not connected") to Color(0xFFF59E0B)
             }
 
             SettingsCard(stringResource(R.string.ui_pripojovaci_uzel)) {
@@ -268,7 +279,10 @@ internal fun ConnectionSettings(sl: ServiceLocator) {
                 )
 
                 Text(
-                    "Schránka pro zprávy: ${if (propagationNode.isBlank()) "Nenastaveno" else "Aktivní"}",
+                    tr(
+                        "Schránka pro zprávy: ${if (propagationNode.isBlank()) "Nenastaveno" else "Aktivní"}",
+                        "Message mailbox: ${if (propagationNode.isBlank()) "Not set" else "Active"}",
+                    ),
                     style = MaterialTheme.typography.bodySmall,
                     color = Color(0xFF94A3B8)
                 )
@@ -311,15 +325,21 @@ internal fun ConnectionSettings(sl: ServiceLocator) {
             }
 
             SettingsCard(stringResource(R.string.ui_cekajici_zpravy)) {
-                Text("V telefonu (čeká na spojení): $localQueueCount", style = MaterialTheme.typography.bodySmall, color = Color.White)
-                Text("Ve schránce (čeká na vyzvednutí): $storedOnNodeCount", style = MaterialTheme.typography.bodySmall, color = Color(0xFF38BDF8))
+                Text(tr(
+                    "V telefonu (čeká na spojení): $localQueueCount",
+                    "On the phone (waiting for a connection): $localQueueCount",
+                ), style = MaterialTheme.typography.bodySmall, color = Color.White)
+                Text(tr(
+                    "Ve schránce (čeká na vyzvednutí): $storedOnNodeCount",
+                    "In the mailbox (waiting for pickup): $storedOnNodeCount",
+                ), style = MaterialTheme.typography.bodySmall, color = Color(0xFF38BDF8))
                 Row(
                     Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        "Vyzvednuto a potvrzeno: $deliveredCount",
+                        tr("Vyzvednuto a potvrzeno: $deliveredCount", "Picked up and confirmed: $deliveredCount"),
                         style = MaterialTheme.typography.bodySmall,
                         color = Color(0xFF10B981),
                         modifier = Modifier.weight(1f)
@@ -329,7 +349,7 @@ internal fun ConnectionSettings(sl: ServiceLocator) {
                             onClick = {
                                 scope.launch {
                                     val removed = withContext(Dispatchers.IO) { sl.shareService.clearAckedOutbox() }
-                                    feedback = if (removed > 0) "Vyčištěno $removed vyzvednutých zpráv." else "Žádné vyzvednuté zprávy k vyčištění."
+                                    feedback = if (removed > 0) tr("Vyčištěno $removed vyzvednutých zpráv.", "Cleared picked up messages: ${removed}.") else tr("Žádné vyzvednuté zprávy k vyčištění.", "No picked up messages to clear.")
                                 }
                             }
                         ) {
@@ -347,7 +367,7 @@ internal fun ConnectionSettings(sl: ServiceLocator) {
                     letterSpacing = 0.8.sp
                 )
                 Text(
-                    myInfo?.let { app.pulse4.sync.Pairing.fingerprint(it.publicKeyB64) } ?: "Načítání…",
+                    myInfo?.let { app.pulse4.sync.Pairing.fingerprint(it.publicKeyB64) } ?: tr("Načítání…", "Loading…"),
                     style = MaterialTheme.typography.bodySmall,
                     fontFamily = JetBrainsMonoFamily,
                     color = Color(0xFF38BDF8)
@@ -377,7 +397,7 @@ internal fun ConnectionSettings(sl: ServiceLocator) {
                                 letterSpacing = 0.8.sp
                             )
                             Text(
-                                if (host.isBlank()) "Používaný server: žádný (jen stejná Wi-Fi)" else "Používaný server: $host:$port",
+                                if (host.isBlank()) tr("Používaný server: žádný (jen stejná Wi-Fi)", "Server in use: none (same Wi-Fi only)") else tr("Používaný server: $host:$port", "Server in use: $host:$port"),
                                 style = MaterialTheme.typography.bodySmall,
                                 fontFamily = JetBrainsMonoFamily,
                                 color = Color(0xFF2DD4BF),
@@ -483,14 +503,14 @@ internal fun ConnectionSettings(sl: ServiceLocator) {
                         }
                         val advPendingCount = advPendingRows.size
                         Text(
-                            "MOJE ADRESA A ČEKAJÍCÍ ZPRÁVY ($advPendingCount)",
+                            tr("MOJE ADRESA A ČEKAJÍCÍ ZPRÁVY ($advPendingCount)", "MY ADDRESS AND PENDING MESSAGES ($advPendingCount)"),
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.ExtraBold,
                             color = Color(0xFF2DD4BF),
                             modifier = Modifier.weight(1f)
                         )
                         TextButton(onClick = { showAdvancedP2p = !showAdvancedP2p }) {
-                            Text(if (showAdvancedP2p) "Skrýt ▲" else "Zobrazit ▼", maxLines = 1, softWrap = false)
+                            Text(if (showAdvancedP2p) tr("Skrýt ▲", "Hide ▲") else tr("Zobrazit ▼", "Show ▼"), maxLines = 1, softWrap = false)
                         }
                     }
 
@@ -503,7 +523,7 @@ internal fun ConnectionSettings(sl: ServiceLocator) {
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                myInfo?.deliveryHash ?: "Načítání…",
+                                myInfo?.deliveryHash ?: tr("Načítání…", "Loading…"),
                                 style = MaterialTheme.typography.bodySmall,
                                 fontFamily = JetBrainsMonoFamily,
                                 fontWeight = FontWeight.SemiBold,
@@ -514,7 +534,7 @@ internal fun ConnectionSettings(sl: ServiceLocator) {
                                 onClick = {
                                     myInfo?.deliveryHash?.let {
                                         copyPlainText(ctx, it)
-                                        feedback = "Adresa zkopírována do schránky"
+                                        feedback = tr("Adresa zkopírována do schránky", "Address copied to the clipboard")
                                     }
                                 }
                             ) {
@@ -524,7 +544,10 @@ internal fun ConnectionSettings(sl: ServiceLocator) {
 
                         Spacer(Modifier.height(6.dp))
                         Text(
-                            "Propojovací server: ${if (sl.bridge.isGatewayOnline) "připojeno" else "nepřipojeno"}",
+                            tr(
+                                "Propojovací server: ${if (sl.bridge.isGatewayOnline) "připojeno" else "nepřipojeno"}",
+                                "Relay server: ${if (sl.bridge.isGatewayOnline) "connected" else "not connected"}",
+                            ),
                             style = MaterialTheme.typography.labelSmall,
                             fontFamily = JetBrainsMonoFamily,
                             color = Color(0xFF94A3B8)
@@ -581,7 +604,10 @@ internal fun ConnectionSettings(sl: ServiceLocator) {
                         Spacer(Modifier.height(10.dp))
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                             Text(
-                                "Zprávy: ${localPendingRows.size} v telefonu · ${storedOnNodeRows.size} ve schránce · ${ackedRows.size} vyzvednuto",
+                                tr(
+                                    "Zprávy: ${localPendingRows.size} v telefonu · ${storedOnNodeRows.size} ve schránce · ${ackedRows.size} vyzvednuto",
+                                    "Messages: ${localPendingRows.size} on the phone · ${storedOnNodeRows.size} in the mailbox · ${ackedRows.size} picked up",
+                                ),
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Bold,
                                 color = Color(0xFF94A3B8),
@@ -592,7 +618,7 @@ internal fun ConnectionSettings(sl: ServiceLocator) {
                                     onClick = {
                                         scope.launch {
                                             val removed = withContext(Dispatchers.IO) { sl.shareService.clearAckedOutbox() }
-                                            feedback = if (removed > 0) "Vyčištěno $removed vyzvednutých zpráv." else "Žádné vyzvednuté zprávy k vyčištění."
+                                            feedback = if (removed > 0) tr("Vyčištěno $removed vyzvednutých zpráv.", "Cleared picked up messages: ${removed}.") else tr("Žádné vyzvednuté zprávy k vyčištění.", "No picked up messages to clear.")
                                         }
                                     }
                                 ) {
@@ -625,7 +651,7 @@ internal fun ConnectionSettings(sl: ServiceLocator) {
                             }
                         }
                         if (ackedRows.isNotEmpty()) {
-                            Text("Nedávno vyzvednuto (${ackedRows.size}):", style = MaterialTheme.typography.labelSmall, color = Color(0xFF10B981), fontWeight = FontWeight.Bold)
+                            Text(tr("Nedávno vyzvednuto (${ackedRows.size}):", "Recently picked up (${ackedRows.size}):"), style = MaterialTheme.typography.labelSmall, color = Color(0xFF10B981), fontWeight = FontWeight.Bold)
                             ackedRows.take(5).forEach { o ->
                                 val line = Status.outboxLine(o.kind, "${o.objectType}/${o.objectId}", o.recipient, DeliveryState.valueOf(o.state), o.attempts, o.lastError)
                                 Column(Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
@@ -677,7 +703,7 @@ internal fun ConnectionSettings(sl: ServiceLocator) {
             sl = sl,
             onImported = { cfg ->
                 showQrImport = false
-                feedback = "Načteno nastavení serveru ${cfg.name} (${cfg.host}:${cfg.port})."
+                feedback = tr("Načteno nastavení serveru ${cfg.name} (${cfg.host}:${cfg.port}).", "Server settings ${cfg.name} (${cfg.host}:${cfg.port}) loaded.")
                 tick++
             },
             onDismiss = { showQrImport = false }

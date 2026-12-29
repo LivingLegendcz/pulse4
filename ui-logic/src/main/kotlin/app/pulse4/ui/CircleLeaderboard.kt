@@ -1,5 +1,7 @@
 package app.pulse4.ui
 
+import app.pulse4.domain.tr
+
 /**
  * Žebříček členů kruhu pro jednu metriku (H1-V08).
  *
@@ -111,25 +113,37 @@ object CircleLeaderboard {
 
     /** Podtitulek člena: odkud hodnoty jsou a proč chybí. */
     fun memberStatus(e: Entry, isMe: Boolean, windowDays: Int, fmt: Fmt): String = when {
-        e.count > 0 && isMe -> "Moje měření · poslední ${fmt.date(e.latestDay)}"
-        e.count > 0 -> "Sdíleno ${e.count}/${CzechPlural.days(windowDays)} · poslední ${fmt.date(e.latestDay)}"
-        isMe -> "Bez vlastního měření za ${CzechPlural.days(windowDays)}"
-        e.gap == Gap.NOT_SHARING_FIELD -> "Tuto metriku nesdílí"
-        e.gap == Gap.NOTHING_SHARED -> "Zatím nesdílí denní data"
-        else -> "Žádná data za ${CzechPlural.days(windowDays)}" + (e.lastSharedDay?.let { " · naposledy ${fmt.date(it)}" } ?: "")
+        e.count > 0 && isMe -> tr("Moje měření · poslední ${fmt.date(e.latestDay)}", "My measurements · last ${fmt.date(e.latestDay)}")
+        e.count > 0 -> tr(
+            "Sdíleno ${e.count}/${CzechPlural.days(windowDays)} · poslední ${fmt.date(e.latestDay)}",
+            "Shared ${e.count}/${CzechPlural.days(windowDays)} · last ${fmt.date(e.latestDay)}",
+        )
+        isMe -> tr("Bez vlastního měření za ${CzechPlural.days(windowDays)}", "No measurement of your own in ${CzechPlural.days(windowDays)}")
+        e.gap == Gap.NOT_SHARING_FIELD -> tr("Tuto metriku nesdílí", "Does not share this metric")
+        e.gap == Gap.NOTHING_SHARED -> tr("Zatím nesdílí denní data", "Does not share daily data yet")
+        else -> tr(
+            "Žádná data za ${CzechPlural.days(windowDays)}",
+            "No data in ${CzechPlural.days(windowDays)}",
+        ) + (e.lastSharedDay?.let { tr(" · naposledy ${fmt.date(it)}", " · last ${fmt.date(it)}") } ?: "")
     }
 
     /** Pod hodnotou: ke kterému dni patří, nebo že jde o průměr. */
     fun valueNote(e: Entry, fmt: Fmt): String? = when {
         e.shown == null -> null
         e.shownDay != null -> fmt.date(e.shownDay)
-        else -> "Ø za období"
+        else -> tr("Ø za období", "Avg. for the period")
     }
 
     /** Vysvětlení pořadí pod nadpisem žebříčku. */
     fun basisNote(board: Board, fmt: Fmt): String? = when (board.basis) {
-        Basis.COMMON_DAY -> "Pořadí podle hodnot ze dne ${fmt.date(board.commonDay)}, kdy mají data všichni."
-        Basis.WINDOW_AVERAGE -> "Členové nemají společný den s daty, pořadí je podle průměru za období."
+        Basis.COMMON_DAY -> tr(
+            "Pořadí podle hodnot ze dne ${fmt.date(board.commonDay)}, kdy mají data všichni.",
+            "Ranking by the values of ${fmt.date(board.commonDay)}, when everyone has data.",
+        )
+        Basis.WINDOW_AVERAGE -> tr(
+            "Členové nemají společný den s daty, pořadí je podle průměru za období.",
+            "The members have no common day with data, the ranking uses the average for the period.",
+        )
         Basis.NONE -> null
     }
 }

@@ -13,6 +13,7 @@ import android.os.Build
 import androidx.core.content.ContextCompat
 import app.pulse4.domain.MetricObservation
 import app.pulse4.domain.runCatchingCancellable
+import app.pulse4.domain.tr
 import app.pulse4.fit.SleepContent
 import app.pulse4.garmin.ble.DirectoryEntry
 import app.pulse4.garmin.ble.GarminDataSink
@@ -74,18 +75,18 @@ class GarminUsbMtpService(private val context: Context, private val sl: ServiceL
         if (runCatchingCancellable { sl.shareService.isAppGatedForGuardian() }.getOrDefault(true)) {
             return@withContext GarminDirectService.GUARDIAN_GATED
         }
-        val mgr = usbManager() ?: return@withContext "Telefon nepodporuje USB Host (OTG)."
-        val device = findGarminDevice() ?: return@withContext "Hodinky Garmin nejsou připojené přes USB-C kabel."
+        val mgr = usbManager() ?: return@withContext tr("Telefon nepodporuje USB Host (OTG).", "The phone does not support USB Host (OTG).")
+        val device = findGarminDevice() ?: return@withContext tr("Hodinky Garmin nejsou připojené přes USB-C kabel.", "No Garmin watch is connected with a USB-C cable.")
         if (!mgr.hasPermission(device) && !requestPermission(mgr, device)) {
-            return@withContext "Přístup k USB zařízení nebyl povolen."
+            return@withContext tr("Přístup k USB zařízení nebyl povolen.", "Access to the USB device was not allowed.")
         }
-        if (mutex.isLocked) return@withContext mutex.withLock { "USB synchronizace už proběhla." }
+        if (mutex.isLocked) return@withContext mutex.withLock { tr("USB synchronizace už proběhla.", "A USB sync is already running.") }
         mutex.withLock {
             _running.value = true
             val msg = try {
                 runMtpSync(mgr, device, lastDaysOnly, nowMs)
             } catch (@Suppress("TooGenericExceptionCaught") e: Exception) {
-                GarminSyncFailures.message(e, "USB synchronizace") ?: throw e
+                GarminSyncFailures.message(e, tr("USB synchronizace", "USB sync")) ?: throw e
             } finally {
                 _running.value = false
             }
@@ -120,11 +121,14 @@ class GarminUsbMtpService(private val context: Context, private val sl: ServiceL
     }
 
     private suspend fun runMtpSync(mgr: UsbManager, device: UsbDevice, lastDaysOnly: Int?, nowMs: Long): String {
-        val conn = mgr.openDevice(device) ?: return "Nepodařilo se otevřít USB spojení s hodinkami."
+        val conn = mgr.openDevice(device) ?: return tr("Nepodařilo se otevřít USB spojení s hodinkami.", "Could not open the USB connection to the watch.")
         val mtp = MtpDevice(device)
         if (!mtp.open(conn)) {
             conn.close()
-            return "Hodinky neodpovídají na protokol MTP (zkontrolujte, že nejsou v režimu Garmin/nabíjení)."
+            return tr(
+                "Hodinky neodpovídají na protokol MTP (zkontrolujte, že nejsou v režimu Garmin/nabíjení).",
+                "The watch does not respond to the MTP protocol (check that it is not in Garmin/charging mode).",
+            )
         }
         try {
             val model = mtp.deviceInfo?.model?.takeIf { it.isNotBlank() }
@@ -153,10 +157,16 @@ class GarminUsbMtpService(private val context: Context, private val sl: ServiceL
             return buildString {
                 append("$model (USB): ")
                 if (report.imported == 0 && report.failed == 0) {
-                    append("nic nového (celkem ${discovered.size} FIT, už načteno ${selection.skippedAlreadySynced + report.sameContent})")
+                    append(tr(
+                        "nic nového (celkem ${discovered.size} FIT, už načteno ${selection.skippedAlreadySynced + report.sameContent})",
+                        "nothing new (${discovered.size} FIT in total, ${selection.skippedAlreadySynced + report.sameContent} already loaded)",
+                    ))
                 } else {
                     append(
-                        "${app.pulse4.ui.CzechPlural.files(report.imported)}, ${report.observations} měření, " +
+                        tr(
+                            "${app.pulse4.ui.CzechPlural.files(report.imported)}, ${report.observations} měření, ",
+                            "${app.pulse4.ui.CzechPlural.files(report.imported)}, ${report.observations} measurements, ",
+                        ) +
                             app.pulse4.ui.CzechPlural.activities(report.activities),
                     )
                 }

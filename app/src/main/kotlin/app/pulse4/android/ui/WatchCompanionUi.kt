@@ -37,32 +37,63 @@ import app.pulse4.android.di.ServiceLocator
 import app.pulse4.android.di.WatchLinkPhase
 import app.pulse4.android.work.PhoneNotificationService
 import app.pulse4.domain.runCatchingCancellable
+import app.pulse4.domain.tr
 import app.pulse4.garmin.ble.WatchNotification
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 internal object WatchCompanionTexts {
-    const val INTRO = "Hodinky budou stále spojené s Pulse4 místo Garmin Connect: data přijdou sama, z hodinek najdete telefon " +
-        "a můžete na ně posílat upozornění. Zkušební funkce."
-    const val BEFORE = "Než spojení zapnete: otevřete Garmin Connect a nechte ho stáhnout data z hodinek, ať je máte i v účtu. Pak mu v nastavení telefonu vezměte oprávnění „Zařízení v okolí“ a vypněte a zapněte Bluetooth. " +
-        "Hodinky z Garmin Connect neodebírejte. Až budete chtít zpět, oprávnění mu vraťte a tady spojení vypněte."
-    const val STOP_NOTE = "Po vypnutí se data stahují jen asi po dvou hodinách a na tlačítko. Upozornění ani hledání telefonu a hodinek pak nefungují."
-    const val NOT_WANTED = "Hodinky zatím o upozornění z Pulse4 nestojí. Když to do minuty nezmizí, drží je ještě Garmin Connect: vezměte mu oprávnění „Zařízení v okolí“ a vypněte a zapněte Bluetooth."
-    const val ACCESS = "Pulse4 pošle na hodinky jen upozornění aplikací, které vyberete. Neukládá je a nikam jinam neposílá. Přístup k upozorněním povolíte v nastavení telefonu."
-    const val RESTRICTED = "Když je přepínač šedý („omezené nastavení“), otevřete v telefonu Nastavení, Aplikace, Pulse4, nabídku se třemi tečkami a zvolte „Povolit omezená nastavení“."
-    const val NO_APPS = "Zatím není vybraná žádná aplikace, na hodinky nic nechodí."
-    const val SAMPLE = "Zkušební upozornění. Zkuste ho na hodinkách otevřít a smazat."
+    val INTRO get() = tr(
+        "Hodinky budou stále spojené s Pulse4 místo Garmin Connect: data přijdou sama, z hodinek najdete telefon ",
+        "The watch will stay connected to Pulse4 instead of Garmin Connect: data arrives by itself, you can find your phone from the watch ",
+    ) +
+        tr("a můžete na ně posílat upozornění. Zkušební funkce.", "and send notifications to it. Trial feature.")
+    val BEFORE get() = tr(
+        "Než spojení zapnete: otevřete Garmin Connect a nechte ho stáhnout data z hodinek, ať je máte i v účtu. Pak mu v nastavení telefonu vezměte oprávnění „Zařízení v okolí“ a vypněte a zapněte Bluetooth. ",
+        "Before you turn the connection on: open Garmin Connect and let it download data from the watch, so that you have it in your account too. Then take away its “Nearby devices” permission in the phone settings and turn Bluetooth off and on. ",
+    ) +
+        tr(
+            "Hodinky z Garmin Connect neodebírejte. Až budete chtít zpět, oprávnění mu vraťte a tady spojení vypněte.",
+            "Do not remove the watch from Garmin Connect. When you want to go back, return the permission and turn the connection off here.",
+        )
+    val STOP_NOTE get() = tr(
+        "Po vypnutí se data stahují jen asi po dvou hodinách a na tlačítko. Upozornění ani hledání telefonu a hodinek pak nefungují.",
+        "After turning it off, data downloads only about every two hours and with the button. Notifications and finding the phone or watch then do not work.",
+    )
+    val NOT_WANTED get() = tr(
+        "Hodinky zatím o upozornění z Pulse4 nestojí. Když to do minuty nezmizí, drží je ještě Garmin Connect: vezměte mu oprávnění „Zařízení v okolí“ a vypněte a zapněte Bluetooth.",
+        "The watch is not asking for notifications from Pulse4 yet. If this does not go away within a minute, Garmin Connect is still holding it: take away its “Nearby devices” permission and turn Bluetooth off and on.",
+    )
+    val ACCESS get() = tr(
+        "Pulse4 pošle na hodinky jen upozornění aplikací, které vyberete. Neukládá je a nikam jinam neposílá. Přístup k upozorněním povolíte v nastavení telefonu.",
+        "Pulse4 sends to the watch only notifications from the apps you choose. It does not store them or send them anywhere else. You allow access to notifications in the phone settings.",
+    )
+    val RESTRICTED get() = tr(
+        "Když je přepínač šedý („omezené nastavení“), otevřete v telefonu Nastavení, Aplikace, Pulse4, nabídku se třemi tečkami a zvolte „Povolit omezená nastavení“.",
+        "If the switch is grey (“restricted setting”), open Settings, Apps, Pulse4 on the phone, then the three-dot menu, and choose “Allow restricted settings”.",
+    )
+    val NO_APPS get() = tr("Zatím není vybraná žádná aplikace, na hodinky nic nechodí.", "No app is selected yet, nothing is sent to the watch.")
+    val SAMPLE get() = tr("Zkušební upozornění. Zkuste ho na hodinkách otevřít a smazat.", "Test notification. Try opening and deleting it on the watch.")
 
     fun state(phase: WatchLinkPhase): String = when (phase) {
-        WatchLinkPhase.OFF -> "Stálé spojení je vypnuté. Data se stahují jen občas a na tlačítko."
-        WatchLinkPhase.RADIO_OFF -> "V telefonu je vypnutý Bluetooth. Po zapnutí se hodinky připojí samy."
-        WatchLinkPhase.WAITING -> "Čekám, až se hodinky připojí k telefonu."
-        WatchLinkPhase.BUSY -> "Hodinky jsou ještě spojené s jinou aplikací, nejspíš s Garmin Connect. Vezměte mu oprávnění „Zařízení v okolí“ a vypněte a zapněte Bluetooth."
-        WatchLinkPhase.CONNECTED -> "Hodinky jsou spojené s Pulse4."
+        WatchLinkPhase.OFF -> tr(
+            "Stálé spojení je vypnuté. Data se stahují jen občas a na tlačítko.",
+            "The permanent connection is off. Data downloads only now and then and with the button.",
+        )
+        WatchLinkPhase.RADIO_OFF -> tr(
+            "V telefonu je vypnutý Bluetooth. Po zapnutí se hodinky připojí samy.",
+            "Bluetooth is off on the phone. The watch connects by itself once you turn it on.",
+        )
+        WatchLinkPhase.WAITING -> tr("Čekám, až se hodinky připojí k telefonu.", "Waiting for the watch to connect to the phone.")
+        WatchLinkPhase.BUSY -> tr(
+            "Hodinky jsou ještě spojené s jinou aplikací, nejspíš s Garmin Connect. Vezměte mu oprávnění „Zařízení v okolí“ a vypněte a zapněte Bluetooth.",
+            "The watch is still connected to another app, probably Garmin Connect. Take away its “Nearby devices” permission and turn Bluetooth off and on.",
+        )
+        WatchLinkPhase.CONNECTED -> tr("Hodinky jsou spojené s Pulse4.", "The watch is connected to Pulse4.")
     }
 
-    fun apps(count: Int) = if (count == 0) NO_APPS else "Vybrané aplikace: $count."
+    fun apps(count: Int) = if (count == 0) NO_APPS else tr("Vybrané aplikace: $count.", "Selected apps: ${count}.")
 }
 
 /** Část karty hodinek pro používání bez Garmin Connect: stálé spojení, hledání hodinek a upozornění z telefonu. */
@@ -76,8 +107,8 @@ internal fun WatchCompanionSection(sl: ServiceLocator, enabled: Boolean, canTurn
     Text(WatchCompanionTexts.state(phase), style = MaterialTheme.typography.bodySmall, color = Color.White)
     if (!enabled) Note(WatchCompanionTexts.BEFORE)
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Button(onClick = { onSwitch(!enabled) }, enabled = canTurnOn) { Text(if (enabled) "Vypnout stálé spojení" else "Zapnout stálé spojení") }
-        if (connected) OutlinedButton(onClick = { companion.ringWatch(!ringing) }) { Text(if (ringing) "Utišit hodinky" else "Najít hodinky") }
+        Button(onClick = { onSwitch(!enabled) }, enabled = canTurnOn) { Text(if (enabled) tr("Vypnout stálé spojení", "Turn off the permanent connection") else tr("Zapnout stálé spojení", "Turn on the permanent connection")) }
+        if (connected) OutlinedButton(onClick = { companion.ringWatch(!ringing) }) { Text(if (ringing) tr("Utišit hodinky", "Silence the watch") else tr("Najít hodinky", "Find the watch")) }
     }
     if (enabled) Note(WatchCompanionTexts.STOP_NOTE)
     if (enabled) PhoneNotificationsSection(sl, connected)
@@ -97,14 +128,14 @@ private fun PhoneNotificationsSection(sl: ServiceLocator, connected: Boolean) {
         refresh++ // návrat z nastavení telefonu
         onPauseOrDispose {}
     }
-    Text("Upozornění z telefonu", style = MaterialTheme.typography.bodySmall, color = Color.White)
+    Text(tr("Upozornění z telefonu", "Phone notifications"), style = MaterialTheme.typography.bodySmall, color = Color.White)
     if (connected && !wanted) Note(WatchCompanionTexts.NOT_WANTED)
     if (granted) Note(WatchCompanionTexts.apps(apps.orEmpty().size)) else Note(WatchCompanionTexts.ACCESS + " " + WatchCompanionTexts.RESTRICTED)
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         OutlinedButton(onClick = {
             if (granted) picking = true else runCatchingCancellable { ctx.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
-        }) { Text(if (granted) "Vybrat aplikace" else "Povolit přístup k upozorněním") }
-        if (connected && wanted) TextButton(onClick = { companion.notify(sample(ctx)) }) { Text("Poslat zkušební upozornění") }
+        }) { Text(if (granted) tr("Vybrat aplikace", "Choose apps") else tr("Povolit přístup k upozorněním", "Allow access to notifications")) }
+        if (connected && wanted) TextButton(onClick = { companion.notify(sample(ctx)) }) { Text(tr("Poslat zkušební upozornění", "Send a test notification")) }
     }
     if (!picking) return
     AppPicker(apps.orEmpty(), onDismiss = { picking = false }) { chosen ->
@@ -141,10 +172,10 @@ private fun AppPicker(selected: Set<String>, onDismiss: () -> Unit, onSave: (Set
     val all by io(Unit) { launcherApps(ctx).sortedByDescending { it.pkg in selected } }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Čí upozornění posílat na hodinky") },
+        title = { Text(tr("Čí upozornění posílat na hodinky", "Whose notifications to send to the watch")) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), label = { Text("Hledat aplikaci") }, singleLine = true)
+                OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), label = { Text(tr("Hledat aplikaci", "Search for an app")) }, singleLine = true)
                 LazyColumn(Modifier.heightIn(max = 360.dp)) {
                     items(all.orEmpty().filter { query.trim().lowercase() in it.name.lowercase() }, key = { it.pkg }) { app ->
                         val toggle = { chosen = if (app.pkg in chosen) chosen - app.pkg else chosen + app.pkg }
@@ -156,7 +187,7 @@ private fun AppPicker(selected: Set<String>, onDismiss: () -> Unit, onSave: (Set
                 }
             }
         },
-        confirmButton = { TextButton(onClick = { onSave(chosen) }) { Text("Uložit") } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Zrušit") } },
+        confirmButton = { TextButton(onClick = { onSave(chosen) }) { Text(tr("Uložit", "Save")) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(tr("Zrušit", "Cancel")) } },
     )
 }

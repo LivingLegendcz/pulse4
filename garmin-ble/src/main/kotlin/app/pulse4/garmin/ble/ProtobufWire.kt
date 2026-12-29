@@ -2,6 +2,7 @@
 
 package app.pulse4.garmin.ble
 
+import app.pulse4.domain.tr
 import java.io.ByteArrayOutputStream
 
 /**
@@ -35,12 +36,15 @@ object ProtobufWire {
         val out = ArrayList<Field>()
         var pos = from
         while (pos < to) {
-            if (out.size >= MAX_FIELDS) throw GarminProtocolException("Protobuf obsahuje příliš mnoho polí (>$MAX_FIELDS)")
+            if (out.size >= MAX_FIELDS) throw GarminProtocolException(tr(
+                "Protobuf obsahuje příliš mnoho polí (>$MAX_FIELDS)",
+                "Protobuf contains too many fields (>$MAX_FIELDS)",
+            ))
             val (tag, afterTag) = readVarint(bytes, pos, to)
             pos = afterTag
             val fieldNumber = (tag ushr 3).toInt()
             val wireType = (tag and 0x07).toInt()
-            if (fieldNumber <= 0) throw GarminProtocolException("Neplatné číslo pole Protobuf: $fieldNumber")
+            if (fieldNumber <= 0) throw GarminProtocolException(tr("Neplatné číslo pole Protobuf: $fieldNumber", "Invalid Protobuf field number: $fieldNumber"))
             val (value, nextPos) = readValue(bytes, pos, to, wireType)
             out += Field(fieldNumber, wireType, value)
             pos = nextPos
@@ -112,23 +116,23 @@ object ProtobufWire {
             FieldValue.Varint(v) to next
         }
         WIRE_FIXED64 -> {
-            if (pos + 8 > to) throw GarminProtocolException("Zkrácené fixed64 v Protobuf")
+            if (pos + 8 > to) throw GarminProtocolException(tr("Zkrácené fixed64 v Protobuf", "Truncated fixed64 in Protobuf"))
             var v = 0L
             for (i in 0 until 8) v = v or ((bytes[pos + i].toLong() and 0xFF) shl (8 * i))
             FieldValue.Fixed64(v) to (pos + 8)
         }
         WIRE_LENGTH_DELIMITED -> {
             val (len, afterLen) = readVarint(bytes, pos, to)
-            if (len < 0 || len > (to - afterLen).toLong()) throw GarminProtocolException("Neplatná délka v Protobuf: $len")
+            if (len < 0 || len > (to - afterLen).toLong()) throw GarminProtocolException(tr("Neplatná délka v Protobuf: $len", "Invalid length in Protobuf: $len"))
             FieldValue.Bytes(bytes.copyOfRange(afterLen, afterLen + len.toInt())) to (afterLen + len.toInt())
         }
         WIRE_FIXED32 -> {
-            if (pos + 4 > to) throw GarminProtocolException("Zkrácené fixed32 v Protobuf")
+            if (pos + 4 > to) throw GarminProtocolException(tr("Zkrácené fixed32 v Protobuf", "Truncated fixed32 in Protobuf"))
             var v = 0
             for (i in 0 until 4) v = v or ((bytes[pos + i].toInt() and 0xFF) shl (8 * i))
             FieldValue.Fixed32(v) to (pos + 4)
         }
-        else -> throw GarminProtocolException("Nepodporovaný wireType Protobuf: $wireType")
+        else -> throw GarminProtocolException(tr("Nepodporovaný wireType Protobuf: $wireType", "Unsupported Protobuf wireType: $wireType"))
     }
 
     private fun readVarint(bytes: ByteArray, start: Int, to: Int): Pair<Long, Int> {
@@ -141,7 +145,7 @@ object ProtobufWire {
             if (b and 0x80 == 0) return result to pos
             shift += 7
         }
-        throw GarminProtocolException("Neukončený varint v Protobuf")
+        throw GarminProtocolException(tr("Neukončený varint v Protobuf", "Unterminated varint in Protobuf"))
     }
 
     private fun writeVarint(out: ByteArrayOutputStream, value: Long) {

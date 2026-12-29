@@ -19,6 +19,7 @@ import app.pulse4.android.data.RelayServer
 import app.pulse4.android.data.Settings
 import app.pulse4.android.security.SecretStore
 import app.pulse4.domain.PLog
+import app.pulse4.domain.tr
 import app.pulse4.sync.E2eeEnvelope
 import app.pulse4.sync.StrangerMessage
 import app.pulse4.sync.TransportReasons
@@ -174,7 +175,7 @@ class ReticulumBridge internal constructor(
     private val _propagationStatus = MutableStateFlow(PropagationNodeStatus())
     val propagationStatus: StateFlow<PropagationNodeStatus> get() = _propagationStatus
 
-    fun reportGatewayUnreachableForTest(host: String, port: Int, reason: String? = "Nedostupný") {
+    fun reportGatewayUnreachableForTest(host: String, port: Int, reason: String? = tr("Nedostupný", "Unavailable")) {
         _gatewayHealth.value = GatewayHealth(
             host = host,
             port = port,
@@ -1606,7 +1607,7 @@ class ReticulumBridge internal constructor(
                         port = port,
                         state = GatewayHealthState.UNREACHABLE,
                         consecutiveFailures = failures,
-                        lastError = "Čeká na síť",
+                        lastError = tr("Čeká na síť", "Waiting for the network"),
                     )
                     networkWakeSignal.receive()
                     continue
@@ -1720,7 +1721,7 @@ class ReticulumBridge internal constructor(
                                 port = port,
                                 state = GatewayHealthState.UNREACHABLE,
                                 consecutiveFailures = failures,
-                                lastError = e.message ?: "Spojení se nezdařilo",
+                                lastError = e.message ?: tr("Spojení se nezdařilo", "The connection failed"),
                             )
                         }
                     }
@@ -1776,7 +1777,7 @@ class ReticulumBridge internal constructor(
     private fun relayHealth(relay: RelayServer, state: GatewayHealthState) = GatewayHealth(host = relay.host, port = relay.port, state = state)
 
     /** Servery jsou nastavené, ale žádný se nesmí použít na síti, na které telefon právě je. */
-    private fun noAllowedRelayHealth() = GatewayHealth(state = GatewayHealthState.UNREACHABLE, lastError = "Čeká na povolenou síť")
+    private fun noAllowedRelayHealth() = GatewayHealth(state = GatewayHealthState.UNREACHABLE, lastError = tr("Čeká na povolenou síť", "Waiting for an allowed network"))
 
     /**
      * Dokud běží záložní server [current], občas ověří servery před ním v pořadí. Jakmile některý odpovídá a nic se
@@ -1943,7 +1944,10 @@ class ReticulumBridge internal constructor(
 
     private fun unusableStampCost(cost: Double) = PropagationNodeStatus(
         state = PropagationAccessState.UNUSABLE_STAMP_COST,
-        detail = "Požadovaná cena stampu ($cost) překračuje limit ${LxmfStamper.MAX_ACCEPTABLE_STAMP_COST}",
+        detail = tr(
+            "Požadovaná cena stampu ($cost) překračuje limit ${LxmfStamper.MAX_ACCEPTABLE_STAMP_COST}",
+            "The requested stamp cost ($cost) exceeds the limit ${LxmfStamper.MAX_ACCEPTABLE_STAMP_COST}",
+        ),
         stampCost = ceil(cost).toInt(),
     )
 
@@ -3019,14 +3023,14 @@ class ReticulumBridge internal constructor(
     fun testNodeConnection(host: String, port: Int, timeoutMs: Int = 3000): NodeTestResult {
         val cleanHost = host.trim()
         if (cleanHost.isBlank() || port !in 1..65535) {
-            return NodeTestResult(cleanHost, port, false, 0L, "Neplatná adresa nebo port")
+            return NodeTestResult(cleanHost, port, false, 0L, tr("Neplatná adresa nebo port", "Invalid address or port"))
         }
         val startedNs = System.nanoTime()
         val socket = Socket()
         return try {
             socket.connect(InetSocketAddress(cleanHost, port), timeoutMs)
             val ms = ((System.nanoTime() - startedNs) / 1_000_000L).coerceAtLeast(1L)
-            NodeTestResult(cleanHost, port, true, ms, "TCP spojení OK ($ms ms)")
+            NodeTestResult(cleanHost, port, true, ms, tr("TCP spojení OK ($ms ms)", "TCP connection OK ($ms ms)"))
         } catch (e: Exception) {
             val ms = ((System.nanoTime() - startedNs) / 1_000_000L).coerceAtLeast(1L)
             val reason = e.message?.takeIf { it.isNotBlank() } ?: e.javaClass.simpleName
@@ -3161,7 +3165,7 @@ class ReticulumBridge internal constructor(
             return
         }
 
-        emitEvent(BridgeEvent.Delivery(eventId, "FAILED", "Žádná dostupná transportní cesta"))
+        emitEvent(BridgeEvent.Delivery(eventId, "FAILED", tr("Žádná dostupná transportní cesta", "No transport path available")))
     }
 
     private fun sendLocalRawHttp(localEndpoint: String, jsonPayload: String, destHash: String): Boolean {
@@ -3439,7 +3443,10 @@ class ReticulumBridge internal constructor(
     }
 
     private fun overLimit(session: MailboxSession, actualBytes: Int, maxBytes: Long): MailboxAttempt.TooLarge {
-        val detail = "Zpráva překračuje limit propagation uzlu (${(actualBytes.toLong() + 999L) / 1000L} KB > ${maxBytes / 1000L} KB)"
+        val detail = tr(
+            "Zpráva překračuje limit propagation uzlu (${(actualBytes.toLong() + 999L) / 1000L} KB > ${maxBytes / 1000L} KB)",
+            "The message exceeds the mailbox limit (${(actualBytes.toLong() + 999L) / 1000L} KB > ${maxBytes / 1000L} KB)",
+        )
         setMailboxStatus(session, session.status.copy(detail = detail))
         return MailboxAttempt.TooLarge(actualBytes, maxBytes)
     }
@@ -3565,7 +3572,7 @@ class ReticulumBridge internal constructor(
                         session,
                         PropagationNodeStatus(
                             state = PropagationAccessState.NO_IDENTITY,
-                            detail = "Uzel požaduje identifikaci linku (NO_IDENTITY)",
+                            detail = tr("Uzel požaduje identifikaci linku (NO_IDENTITY)", "The mailbox requires link identification (NO_IDENTITY)"),
                         ),
                     )
                     if (allowRetryOnNoIdentity && sendIdentifyOnLink(link, force = true)) {
@@ -3580,7 +3587,7 @@ class ReticulumBridge internal constructor(
                         session,
                         PropagationNodeStatus(
                             state = PropagationAccessState.NO_ACCESS,
-                            detail = "Uzel odepřel přístup ke schránce (NO_ACCESS)",
+                            detail = tr("Uzel odepřel přístup ke schránce (NO_ACCESS)", "The server denied access to the mailbox (NO_ACCESS)"),
                         ),
                     )
                     PLog.w("PulseSync") { "LXMF propagation node vrátil ERROR_NO_ACCESS (0xF1)" }
@@ -3597,7 +3604,7 @@ class ReticulumBridge internal constructor(
                         session,
                         PropagationNodeStatus(
                             state = PropagationAccessState.THROTTLED,
-                            detail = "Uzel omezil rychlost požadavků (THROTTLED)",
+                            detail = tr("Uzel omezil rychlost požadavků (THROTTLED)", "The server is limiting requests (THROTTLED)"),
                             throttledUntilMs = untilMs,
                         ),
                     )

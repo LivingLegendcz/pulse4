@@ -3,6 +3,7 @@ package app.pulse4.android.di
 import app.pulse4.android.data.ExportRow
 import app.pulse4.android.data.PlanDao
 import app.pulse4.domain.PLog
+import app.pulse4.domain.tr
 import app.pulse4.provider.ProviderError
 import app.pulse4.sync.Wire
 import app.pulse4.training.ExportOutcome
@@ -59,7 +60,7 @@ class ExportService internal constructor(
             // Runner ukládá poslední stav i po nečekané chybě konektoru; sem se dostane jen selhání samotného zápisu
             // do databáze. Volajícímu vrátíme poslední známý stav místo pádu.
             PLog.w("ExportService", e) { "Export record could not be stored" }
-            ExportOutcome.Failed(last.copy(message = "Stav exportu se nepodařilo uložit; zkuste to znovu"))
+            ExportOutcome.Failed(last.copy(message = tr("Stav exportu se nepodařilo uložit; zkuste to znovu", "The export state could not be saved; try again")))
         }
     }
 }

@@ -40,6 +40,7 @@ import app.pulse4.android.R
 import app.pulse4.android.data.ContactRow
 import app.pulse4.android.di.ServiceLocator
 import app.pulse4.domain.runCatchingCancellable
+import app.pulse4.domain.tr
 import app.pulse4.ui.CzechPlural
 import java.time.LocalDate
 import java.time.ZoneId
@@ -88,9 +89,9 @@ internal fun ChildWeightCard(
     SettingsExpandableCard(
         stringResource(R.string.ui_rodina_detsky_profil),
         when {
-            hasChildConfig -> "Aktivní přeposílání váhy dítěte"
-            config?.acceptFromParent == true -> "Přijímání váhy od rodiče zapnuto"
-            else -> "Volitelné, pokud má dítě vlastní telefon"
+            hasChildConfig -> tr("Aktivní přeposílání váhy dítěte", "Active forwarding of the child's weight")
+            config?.acceptFromParent == true -> tr("Přijímání váhy od rodiče zapnuto", "Receiving weight from a parent is on")
+            else -> tr("Volitelné, pokud má dítě vlastní telefon", "Optional, if the child has their own phone")
         },
         if (hasChildConfig) SettingsGood else SettingsMuted,
     ) {
@@ -122,7 +123,7 @@ internal fun ChildWeightCard(
                                     // selectProfiles(null) means "keep current child", so disconnect explicitly.
                                     if (isSelected) sl.withings.disconnectChild()
                                     else sl.withings.selectProfiles(s.primaryUserId, cp.id)
-                                    notice = if (isSelected) "Dětský profil odpojen." else "Vybrán dětský profil ${cp.displayName}."
+                                    notice = if (isSelected) tr("Dětský profil odpojen.", "Child profile disconnected.") else tr("Vybrán dětský profil ${cp.displayName}.", "Child profile ${cp.displayName} selected.")
                                     tick++
                                 }
                             },
@@ -144,7 +145,10 @@ internal fun ChildWeightCard(
                     modifier = Modifier.weight(1f)
                 ) {
                     Text(
-                        if (childUid != null) "Změnit profil (${childName ?: "ID $childUid"})" else "Přiřadit profil dítěte",
+                        if (childUid != null) tr(
+                            "Změnit profil (${childName ?: "ID $childUid"})",
+                            "Change profile (${childName ?: "ID $childUid"})",
+                        ) else tr("Přiřadit profil dítěte", "Assign a child's profile"),
                         maxLines = 1,
                         softWrap = false
                     )
@@ -153,7 +157,7 @@ internal fun ChildWeightCard(
                     TextButton(onClick = {
                         scope.launch {
                             withContext(Dispatchers.IO) { sl.withings.disconnectChild() }
-                            notice = "Dětský profil odpojen."
+                            notice = tr("Dětský profil odpojen.", "Child profile disconnected.")
                             tick++
                         }
                     }) {
@@ -233,7 +237,10 @@ internal fun ChildWeightCard(
                                     TextButton(onClick = {
                                         scope.launch(Dispatchers.IO) {
                                             sl.withings.removeChild(c.identity)
-                                            notice = "Dítě ${c.displayName} odebráno (vazba na Withings profil smazána)."
+                                            notice = tr(
+                                                "Dítě ${c.displayName} odebráno (vazba na Withings profil smazána).",
+                                                "Child ${c.displayName} removed (the link to the Withings profile was deleted).",
+                                            )
                                             tick++
                                         }
                                     }) {
@@ -245,13 +252,19 @@ internal fun ChildWeightCard(
                             }
                             if (bound) {
                                 Text(
-                                    "Withings profil: ${binding.profileName ?: "ID ${binding.withingsUid}"}",
+                                    tr(
+                                        "Withings profil: ${binding.profileName ?: "ID ${binding.withingsUid}"}",
+                                        "Withings profile: ${binding.profileName ?: "ID ${binding.withingsUid}"}",
+                                    ),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = Color(0xFF94A3B8)
                                 )
                                 if (binding.status == app.pulse4.android.di.WithingsService.ChildBindingStatus.PROFILE_MISSING) {
                                     Text(
-                                        "Navázaný Withings profil (ID ${binding.withingsUid}) už na účtu není – váhy se tomuto dítěti nepřeposílají. Odeberte dítě a přidejte ho znovu.",
+                                        tr(
+                                            "Navázaný Withings profil (ID ${binding.withingsUid}) už na účtu není – váhy se tomuto dítěti nepřeposílají. Odeberte dítě a přidejte ho znovu.",
+                                            "The linked Withings profile (ID ${binding.withingsUid}) is no longer on the account – weights are not forwarded to this child. Remove the child and add them again.",
+                                        ),
                                         style = MaterialTheme.typography.bodySmall,
                                         color = Color(0xFFF59E0B)
                                     )
@@ -264,7 +277,7 @@ internal fun ChildWeightCard(
                 addChildFor?.let { child ->
                     AlertDialog(
                         onDismissRequest = { addChildFor = null },
-                        title = { Text("Přidat dítě ${child.displayName}") },
+                        title = { Text(tr("Přidat dítě ${child.displayName}", "Add child ${child.displayName}")) },
                         text = {
                             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                 if (addChildCandidates.isEmpty()) {
@@ -289,7 +302,10 @@ internal fun ChildWeightCard(
                                     addChildFor = null
                                     scope.launch(Dispatchers.IO) {
                                         val ok = sl.withings.addChild(child.identity, uid.toString())
-                                        notice = if (ok) "Dítě ${child.displayName} přidáno." else "Dítě už má jinou vazbu nebo je tento Withings profil už přiřazen jinému dítěti."
+                                        notice = if (ok) tr("Dítě ${child.displayName} přidáno.", "Child ${child.displayName} added.") else tr(
+                                            "Dítě už má jinou vazbu nebo je tento Withings profil už přiřazen jinému dítěti.",
+                                            "The child already has another link, or this Withings profile is already assigned to another child.",
+                                        )
                                         tick++
                                     }
                                 }
@@ -310,9 +326,12 @@ internal fun ChildWeightCard(
                         onClick = {
                             scope.launch(Dispatchers.IO) {
                                 val sent = sl.withings.syncAndForwardChildWeights(System.currentTimeMillis())
-                                notice = if (sent > 0) "${CzechPlural.word(sent, "Odesláno", "Odeslána", "Odesláno")} $sent vážení dítěte."
-                                else if ((config?.childRecipientIdentity ?: "").isBlank()) "Vyberte, komu posílat."
-                                else "Nic nového k odeslání."
+                                notice = if (sent > 0) tr(
+                                    "${CzechPlural.word(sent, "Odesláno", "Odeslána", "Odesláno", "Sent", "Sent")} $sent vážení dítěte.",
+                                    "${CzechPlural.word(sent, "Sent", "Sent", "Sent", "Sent", "Sent")} $sent weigh-ins of the child.",
+                                )
+                                else if ((config?.childRecipientIdentity ?: "").isBlank()) tr("Vyberte, komu posílat.", "Choose who to send to.")
+                                else tr("Nic nového k odeslání.", "Nothing new to send.")
                                 tick++
                             }
                         },
@@ -341,7 +360,7 @@ internal fun ChildWeightCard(
                             val kg = childWeightSendKg.replace(',', '.').toDoubleOrNull()
                             val childId = config?.childRecipientIdentity.orEmpty()
                             if (childId.isBlank()) {
-                                notice = "Vyberte, komu posílat."
+                                notice = tr("Vyberte, komu posílat.", "Choose who to send to.")
                             } else if (kg != null && kg in 5.0..150.0) {
                                 scope.launch(Dispatchers.IO) {
                                     val now = System.currentTimeMillis()
@@ -349,10 +368,10 @@ internal fun ChildWeightCard(
                                     val obs = app.pulse4.android.di.WithingsService.manualChildWeight(kg, now, sl.settings.zoneId, today)
                                     val ok = sl.withings.forwardSingleWeightToChild(obs, now, excludeFromParent = false)
                                     childWeightSendKg = ""
-                                    notice = if (ok) "${fmt.weight(kg)} odesláno dítěti." else "Odeslání se nezdařilo."
+                                    notice = if (ok) tr("${fmt.weight(kg)} odesláno dítěti.", "${fmt.weight(kg)} sent to the child.") else tr("Odeslání se nezdařilo.", "Sending failed.")
                                     tick++
                                 }
-                            } else notice = "Zadejte platnou váhu v kg."
+                            } else notice = tr("Zadejte platnou váhu v kg.", "Enter a valid weight in kg.")
                         },
                         modifier = Modifier.weight(1f)
                     ) { Text(stringResource(R.string.ui_poslat), maxLines = 1, softWrap = false) }

@@ -9,6 +9,7 @@ import app.pulse4.android.ble.bluetoothOn
 import app.pulse4.android.work.BoundedWakeLock
 import app.pulse4.domain.PLog
 import app.pulse4.domain.runCatchingCancellable
+import app.pulse4.domain.tr
 import app.pulse4.garmin.ble.FitFileTypes
 import app.pulse4.garmin.ble.GarminGatt
 import app.pulse4.garmin.ble.GarminWatchFiles
@@ -36,7 +37,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 enum class WatchListenPhase { OFF, RADIO_OFF, WAITING, NO_WATCH_DATA, CONNECTED }
 
 /** Zařízení se spojí, ale službu hodinek Garmin nemá. */
-private class NoWatchDataException : RuntimeException("Hodinky nenabízejí službu, kterou pulse4 umí číst")
+private class NoWatchDataException : RuntimeException(tr("Hodinky nenabízejí službu, kterou pulse4 umí číst", "The watch does not offer a service that Pulse4 can read"))
 
 /** Co už pulse4 vedle Garmin Connect zachytil (přežije restart aplikace). */
 data class WatchListenStatus(
@@ -133,8 +134,8 @@ class GarminWatchListener(private val context: Context, private val sl: ServiceL
     internal fun allowed(): Boolean = !runCatchingCancellable { sl.shareService.isAppGatedForGuardian() }.getOrDefault(true)
 
     private suspend fun listenOnce(linked: () -> Unit) = coroutineScope {
-        val address = garmin.address ?: throw BleException("Hodinky nejsou vybrané")
-        val adapter = context.getSystemService(BluetoothManager::class.java)?.adapter?.takeIf { it.isEnabled } ?: throw BleException("Bluetooth je vypnutý")
+        val address = garmin.address ?: throw BleException(tr("Hodinky nejsou vybrané", "No watch is selected"))
+        val adapter = context.getSystemService(BluetoothManager::class.java)?.adapter?.takeIf { it.isEnabled } ?: throw BleException(tr("Bluetooth je vypnutý", "Bluetooth is off"))
         val recorder = garmin.trafficLog()
         val client = BleGattClient(context, adapter.getRemoteDevice(address))
         val listener = SharedLinkListener { recorder.note(it) }

@@ -13,6 +13,7 @@ import app.pulse4.android.work.FindPhone
 import app.pulse4.android.work.PhoneNotificationService
 import app.pulse4.domain.PLog
 import app.pulse4.domain.runCatchingCancellable
+import app.pulse4.domain.tr
 import app.pulse4.garmin.ble.GarminChannelBusyException
 import app.pulse4.garmin.ble.HostCapabilities
 import app.pulse4.garmin.ble.LinkKeeper
@@ -76,7 +77,7 @@ class WatchCompanion(private val context: Context, private val sl: ServiceLocato
         if (_phase.value != WatchLinkPhase.CONNECTED) return NOT_CONNECTED
         val waiting = syncResult
         syncAsked.trySend(Unit)
-        return withTimeoutOrNull(SYNC_WAIT_MS) { waiting.await() } ?: "Stahování z hodinek ještě běží."
+        return withTimeoutOrNull(SYNC_WAIT_MS) { waiting.await() } ?: tr("Stahování z hodinek ještě běží.", "A download from the watch is still running.")
     }
 
     fun ringWatch(on: Boolean) {
@@ -123,8 +124,8 @@ class WatchCompanion(private val context: Context, private val sl: ServiceLocato
     }
 
     private suspend fun stayOnce(linked: () -> Unit) = coroutineScope {
-        val address = garmin.address ?: throw BleException("Hodinky nejsou vybrané")
-        val adapter = context.getSystemService(BluetoothManager::class.java)?.adapter?.takeIf { it.isEnabled } ?: throw BleException("Bluetooth je vypnutý")
+        val address = garmin.address ?: throw BleException(tr("Hodinky nejsou vybrané", "No watch is selected"))
+        val adapter = context.getSystemService(BluetoothManager::class.java)?.adapter?.takeIf { it.isEnabled } ?: throw BleException(tr("Bluetooth je vypnutý", "Bluetooth is off"))
         val recorder = garmin.trafficLog()
         val client = BleGattClient(context, adapter.getRemoteDevice(address))
         try {
@@ -164,7 +165,10 @@ class WatchCompanion(private val context: Context, private val sl: ServiceLocato
     }
 
     internal companion object {
-        const val NOT_CONNECTED = "Hodinky teď nejsou připojené. Data si Pulse4 stáhne samo, jakmile se ozvou."
+        val NOT_CONNECTED get() = tr(
+            "Hodinky teď nejsou připojené. Data si Pulse4 stáhne samo, jakmile se ozvou.",
+            "The watch is not connected now. Pulse4 will download the data by itself as soon as the watch is back.",
+        )
         private const val TAG = "WatchCompanion"
         private const val K_APPS = "garminBle.notifyApps"
         private const val CONNECT_WAIT_MS = 30L * 60_000L

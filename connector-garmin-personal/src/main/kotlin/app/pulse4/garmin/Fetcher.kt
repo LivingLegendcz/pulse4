@@ -3,6 +3,7 @@ package app.pulse4.garmin
 import app.pulse4.domain.runCatchingCancellable
 import app.pulse4.domain.MetricObservation
 import app.pulse4.domain.MetricType
+import app.pulse4.domain.tr
 import app.pulse4.provider.AreaConfig
 import app.pulse4.provider.AreaFetcher
 import app.pulse4.provider.Batch
@@ -139,7 +140,10 @@ class GarminPersonalFetcher(
 
     /** Stáhne celé okno jedné specifikace po kalendářních dnech v zóně uživatele; chyby se předávají jako [ProviderError]. */
     private fun fetchSpec(spec: EndpointSpec, from: Long, now: Long, cache: MutableMap<String, HttpResponse>): List<MetricObservation> {
-        if (!spec.verified) throw ProviderError.NotConfigured("endpoint ${spec.area}/${spec.metric} není ověřen proti oficiální specifikaci")
+        if (!spec.verified) throw ProviderError.NotConfigured(tr(
+            "endpoint ${spec.area}/${spec.metric} není ověřen proti oficiální specifikaci",
+            "endpoint ${spec.area}/${spec.metric} is not verified against the official specification",
+        ))
         val zone = runCatchingCancellable { java.time.ZoneId.of(zoneId) }.getOrDefault(ZoneOffset.UTC)
         val fromDate = Instant.ofEpochMilli(from).atZone(zone).toLocalDate()
         val toDate = Instant.ofEpochMilli(now).atZone(zone).toLocalDate()
@@ -171,7 +175,7 @@ class GarminPersonalFetcher(
     override fun refreshSession() {
         val key = keys.apiKey()?.takeIf(::isSafeHeaderValue) ?: throw ProviderError.Unauthorized()
         val t = config.token
-        if (!t.verified) throw ProviderError.NotConfigured("výměna osobního klíče za token není ověřena")
+        if (!t.verified) throw ProviderError.NotConfigured(tr("výměna osobního klíče za token není ověřena", "exchanging the personal key for a token is not verified"))
         val form = t.form.mapValues { it.value.replace("{apiKey}", key) }
         val headers = t.headers.mapValues { it.value.replace("{apiKey}", key) }
         val res = send { http.postForm(t.url, form, headers) }
@@ -208,7 +212,7 @@ class GarminPersonalFetcher(
     private fun send(block: () -> HttpResponse): HttpResponse = try {
         block()
     } catch (e: SocketTimeoutException) {
-        throw ProviderError.Network("timeout čtení")
+        throw ProviderError.Network(tr("timeout čtení", "read timeout"))
     } catch (e: IOException) {
         throw ProviderError.Network(e.javaClass.simpleName)
     }

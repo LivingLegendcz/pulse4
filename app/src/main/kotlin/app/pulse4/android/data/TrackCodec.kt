@@ -1,5 +1,6 @@
 package app.pulse4.android.data
 
+import app.pulse4.domain.tr
 import java.io.ByteArrayOutputStream
 import java.util.Base64
 import java.util.zip.GZIPInputStream
@@ -37,7 +38,7 @@ object TrackCodec {
                 val n = input.read(buf)
                 if (n < 0) break
                 out.write(buf, 0, n)
-                require(out.size() <= MAX_DECODED_BYTES) { "Komprimovaná trasa je po rozbalení příliš velká." }
+                require(out.size() <= MAX_DECODED_BYTES) { tr("Komprimovaná trasa je po rozbalení příliš velká.", "The compressed route is too large after unpacking.") }
             }
             out.toByteArray()
         }.toString(Charsets.UTF_8)

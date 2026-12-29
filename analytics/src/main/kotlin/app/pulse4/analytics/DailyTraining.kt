@@ -42,7 +42,7 @@ object DailyTraining {
     private const val SAME_ACTIVITY_OVERLAP = 0.5
 
     /** Trénink, který má člověk na dnešek sám v plánu. */
-    data class Planned(val name: String, val intervals: Boolean)
+    data class Planned(val id: String, val name: String, val demanding: Boolean)
 
     data class Input(
         val nowMs: Long,
@@ -102,7 +102,7 @@ object DailyTraining {
             val recovery: List<RecoveryReading> = emptyList(),
         ) : Result {
             val planTooHard: Boolean
-                get() = planned != null && !doneToday && (level == TrainingLevel.REST || planned.intervals && level < TrainingLevel.HARD)
+                get() = planned != null && !doneToday && (level == TrainingLevel.REST || planned.demanding && level < TrainingLevel.HARD)
         }
     }
 

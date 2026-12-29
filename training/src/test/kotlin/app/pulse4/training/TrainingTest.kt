@@ -384,10 +384,14 @@ class ExportTest {
         assertEquals("gw1", out.record.garminWorkoutId)
     }
 
-    @Test fun `connector without device sync still finishes the export at the scheduled level`() {
+    @Test fun `a refused or missing device sync still finishes the export at the scheduled level`() {
+        listOf(ProviderError.Server(400), UnsupportedOperationException("no device sync")).forEach(::scheduledWithout)
+    }
+
+    private fun scheduledWithout(refusal: Exception) {
         val g = FakeGarmin()
         val noDevice = object : GarminWorkoutApi by g {
-            override fun requestDeviceSync(): Unit = throw UnsupportedOperationException("Synchronizaci hodinek spusťte v aplikaci Garmin Connect")
+            override fun requestDeviceSync(): Unit = throw refusal
         }
         val out = assertIs<ExportOutcome.Finished>(ExportRunner(noDevice).run(rec, run1()))
         assertEquals(ExportLevel.SCHEDULED, out.record.level)

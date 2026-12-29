@@ -1181,8 +1181,13 @@ class ExtendedGarminApi internal constructor(
         }
     }
 
+    /**
+     * Pošle kalendář tréninků do hodinek: `PUT /workout-service/schedule/sendtodevices` bez těla (tvar volání podle
+     * knihovny python-garminconnect). Posílá se celý kalendář, takže opakování nic nezdvojí. Do hodinek ho přenese až
+     * jejich příští synchronizace.
+     */
     override fun requestDeviceSync() {
-        throw UnsupportedOperationException(tr("Synchronizaci hodinek spusťte v aplikaci Garmin Connect", "Start the watch sync in the Garmin Connect app"))
+        call(true) { sendJson("PUT", "/workout-service/schedule/sendtodevices", "") }
     }
 
     private fun <T> call(mutating: Boolean, block: () -> T): T = try {

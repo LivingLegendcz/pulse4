@@ -131,6 +131,10 @@ class DailyTrainingTest {
         val light = regularPlus(session(20, Strain.HARD))
         assertEquals(35, light.minutes)
         assertNull(light.maxRunM)
+        // Kdo víc chodí po horách než běhá, dostane na náročnější den běh.
+        val hikes = (4..26 step 2).map { session(it * 24, Strain.LIGHT, Sport.HIKING) }.toTypedArray()
+        val hiker = advice(*hikes, *listOf(3, 9, 15).map { session(it * 24, Strain.LIGHT) }.toTypedArray())
+        assertEquals(TrainingLevel.HARD to Sport.RUNNING, hiker.level to hiker.sport)
         // Posilování se nenavrhuje na lehký den ani hned po posledním posilování.
         val lifts = (1..5).map { session(it * 48 + 2, sport = Sport.STRENGTH, km = null) }.toTypedArray()
         assertEquals(Sport.STRENGTH, advice(*lifts).sport)
@@ -139,12 +143,12 @@ class DailyTrainingTest {
 
     @Test
     fun `a plan harder than the advice is pointed out`() {
-        val intervals = { i: DailyTraining.Input -> i.copy(planned = DailyTraining.Planned("4x1 km", intervals = true)) }
+        val intervals = { i: DailyTraining.Input -> i.copy(planned = DailyTraining.Planned("w", "4x1 km", demanding = true)) }
         assertTrue(regularPlus(session(30), change = intervals).planTooHard)
         assertFalse(regularPlus(change = intervals).planTooHard)
         assertFalse(regularPlus(session(1), change = intervals).planTooHard)
         // Volný trénink v plánu lehkému dni neodporuje.
-        assertFalse(regularPlus(session(20), change = { it.copy(planned = DailyTraining.Planned("Volně", intervals = false)) }).planTooHard)
+        assertFalse(regularPlus(session(20), change = { it.copy(planned = DailyTraining.Planned("w", "Volně", demanding = false)) }).planTooHard)
     }
 
     private fun activity(sport: Sport, minutes: Int, change: (Activity) -> Activity = { it }) =

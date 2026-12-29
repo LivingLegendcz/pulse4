@@ -99,6 +99,8 @@ internal class TrainingTarget(val sport: Sport, val minutes: Int?, val maxRunM: 
         private const val MIN_SUGGESTED = 20
         private const val MAX_SUGGESTED = 120
         private const val ROUND_MIN = 5
+        private const val MIN_BRISK_SESSIONS = 3
+        private val SLOW_SPORTS = setOf(Sport.WALKING, Sport.HIKING)
 
         fun of(sessions: List<RatedSession>, level: TrainingLevel, now: Long): TrainingTarget {
             val sport = sport(sessions, level, now)
@@ -116,7 +118,10 @@ internal class TrainingTarget(val sport: Sport, val minutes: Int?, val maxRunM: 
             val recent = sessions.filter { it.isTraining && it.sport != Sport.OTHER && it.startMs >= now - MONTH_DAYS * DAY_MS }
             val strengthReady = level >= TrainingLevel.REGULAR &&
                 recent.none { it.sport == Sport.STRENGTH && now - it.endMs < DailyTraining.HARD_RECOVERY_H * HOUR_MS }
-            return recent.filter { it.sport != Sport.STRENGTH || strengthReady }.groupBy { it.sport }
+            val groups = recent.filter { it.sport != Sport.STRENGTH || strengthReady }.groupBy { it.sport }
+            // Náročnější den patří sportu, ve kterém jde zrychlit; kdo chodí i běhá, dostane běh.
+            val brisk = groups.filter { (s, own) -> s !in SLOW_SPORTS && own.size >= MIN_BRISK_SESSIONS }
+            return (if (level == TrainingLevel.HARD && brisk.isNotEmpty()) brisk else groups)
                 .maxWithOrNull(compareBy({ it.value.size }, { it.value.maxOf { s -> s.endMs } }))?.key ?: Sport.WALKING
         }
 

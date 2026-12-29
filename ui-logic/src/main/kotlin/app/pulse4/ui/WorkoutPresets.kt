@@ -33,6 +33,8 @@ data class AthleteThresholds(val pace: Value? = null, val ftp: Value? = null) {
 enum class WorkoutPreset(private val workoutNameText: Tr, val sport: Sport) {
     THRESHOLD_RUN(Tr("Prahové intervaly 4×1 km", "Threshold intervals 4×1 km"), Sport.RUNNING),
     VO2MAX_RUN(Tr("VO2max 6×400 m"), Sport.RUNNING),
+    /** Souvislý běh těsně pod prahem; klasická podoba je 20 minut (Daniels). */
+    TEMPO_RUN(Tr("Běh v tempu 20 min", "Tempo run 20 min"), Sport.RUNNING),
     EASY_RUN(Tr("Aerobní výklus Z2", "Aerobic easy run Z2"), Sport.RUNNING),
     SWEETSPOT_RIDE(Tr("Cyklistický Sweetspot 3×10m", "Cycling sweetspot 3×10m"), Sport.CYCLING),
     ;
@@ -43,6 +45,7 @@ enum class WorkoutPreset(private val workoutNameText: Tr, val sport: Sport) {
     fun target(t: AthleteThresholds): TargetSpec = when (this) {
         THRESHOLD_RUN -> pace(t, THRESHOLD_SPEED)
         VO2MAX_RUN -> pace(t, VO2MAX_SPEED)
+        TEMPO_RUN -> pace(t, TEMPO_SPEED)
         EASY_RUN -> TargetSpec.None
         SWEETSPOT_RIDE -> t.ftp?.let {
             TargetSpec.Power((it.amount * SWEETSPOT_POWER.start).roundToInt(), (it.amount * SWEETSPOT_POWER.endInclusive).roundToInt())
@@ -54,6 +57,7 @@ enum class WorkoutPreset(private val workoutNameText: Tr, val sport: Sport) {
         val nodes = when (this) {
             THRESHOLD_RUN -> listOf(time(StepType.WARMUP, 600), intervals(4, DurationSpec.Distance(1000), 120, target), time(StepType.COOLDOWN, 600))
             VO2MAX_RUN -> listOf(time(StepType.WARMUP, 900), intervals(6, DurationSpec.Distance(400), 90, target), time(StepType.COOLDOWN, 600))
+            TEMPO_RUN -> listOf(time(StepType.WARMUP, 600), time(StepType.WORK, 1200).copy(target = target), time(StepType.COOLDOWN, 600))
             EASY_RUN -> listOf(time(StepType.WARMUP, 300), time(StepType.WORK, 2100), time(StepType.COOLDOWN, 300))
             SWEETSPOT_RIDE -> listOf(time(StepType.WARMUP, 600), intervals(3, DurationSpec.Time(600), 180, target), time(StepType.COOLDOWN, 600))
         }
@@ -62,6 +66,7 @@ enum class WorkoutPreset(private val workoutNameText: Tr, val sport: Sport) {
 
     companion object {
         private val THRESHOLD_SPEED = 0.98..1.03
+        private val TEMPO_SPEED = 0.95..1.0
         private val VO2MAX_SPEED = 1.06..1.12
         private val SWEETSPOT_POWER = 0.88..0.94
 

@@ -1,7 +1,6 @@
 package app.pulse4.android.ui
 
 import androidx.annotation.StringRes
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -18,6 +17,7 @@ import app.pulse4.analytics.Strain
 import app.pulse4.analytics.TrainingLevel
 import app.pulse4.android.R
 import app.pulse4.domain.Sport
+import app.pulse4.ui.AthleteThresholds
 import app.pulse4.ui.SuggestedWorkout
 import app.pulse4.ui.WorkoutDraft
 import java.time.Instant
@@ -35,7 +35,15 @@ private const val S_PER_MIN = 60
  */
 @Suppress("FunctionNaming")
 @Composable
-internal fun DailyTrainingCard(result: Result, zone: ZoneId, today: LocalDate, onOpenActivity: (String) -> Unit, onPrepare: (WorkoutDraft) -> Unit) {
+internal fun DailyTrainingCard(
+    result: Result,
+    zone: ZoneId,
+    today: LocalDate,
+    thresholds: AthleteThresholds,
+    watch: WatchDelivery,
+    onOpenActivity: (String) -> Unit,
+    onPrepare: (WorkoutDraft) -> Unit,
+) {
     val advice = result as? Result.Advice
     val accent = when {
         advice == null -> DAY_QUIET
@@ -52,7 +60,10 @@ internal fun DailyTrainingCard(result: Result, zone: ZoneId, today: LocalDate, o
                 DayHeadline(stringResource(R.string.daily_old))
                 DayDetail(stringResource(R.string.daily_old_detail, fmt.dateOf(result.lastDataMs)))
             }
-            is Result.Advice -> AdviceBody(result, zone, today, onOpenActivity, onPrepare)
+            is Result.Advice -> {
+                AdviceBody(result, zone, today, thresholds, onOpenActivity)
+                DailyTrainingActions(result, thresholds, watch, onPrepare)
+            }
         }
         HowWeKnow()
     }
@@ -60,9 +71,9 @@ internal fun DailyTrainingCard(result: Result, zone: ZoneId, today: LocalDate, o
 
 @Suppress("FunctionNaming")
 @Composable
-private fun AdviceBody(advice: Result.Advice, zone: ZoneId, today: LocalDate, onOpenActivity: (String) -> Unit, onPrepare: (WorkoutDraft) -> Unit) {
+private fun AdviceBody(advice: Result.Advice, zone: ZoneId, today: LocalDate, thresholds: AthleteThresholds, onOpenActivity: (String) -> Unit) {
     DayHeadline(stringResource(headline(advice)))
-    if (!advice.doneToday) Suggestion(advice)
+    if (!advice.doneToday) Suggestion(advice, thresholds)
     val nowMs = System.currentTimeMillis()
     SessionRow(R.string.daily_last, advice.last, nowMs, onOpenActivity)
     val deciding = advice.reasons.firstNotNullOfOrNull { it as? Reason.Recovering }?.session?.takeIf { it.id != advice.last.id }
@@ -80,12 +91,6 @@ private fun AdviceBody(advice: Result.Advice, zone: ZoneId, today: LocalDate, on
         DayDetail(stringResource(R.string.daily_from, stringResource(day), fmt.hourMinute(ms)))
     }
     Caveats(advice, deciding)
-    val draft = SuggestedWorkout.of(advice, stringResource(R.string.daily_easy_workout))
-    if (draft != null) {
-        WithNote(stringResource(R.string.daily_prepare_note)) {
-            OutlinedButton(onClick = { onPrepare(draft) }) { Text(stringResource(R.string.daily_prepare)) }
-        }
-    }
 }
 
 @StringRes
@@ -101,7 +106,9 @@ private fun headline(advice: Result.Advice): Int = when {
 
 @Suppress("FunctionNaming")
 @Composable
-private fun Suggestion(advice: Result.Advice) {
+private fun Suggestion(advice: Result.Advice, thresholds: AthleteThresholds) {
+    val tempo = SuggestedWorkout.tempoMinutes(advice, thresholds)
+    if (tempo != null) return TempoRun(tempo, thresholds)
     val sport = stringResource(sportName(advice.sport))
     val minutes = advice.minutes
     DayDetail(

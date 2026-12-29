@@ -6,9 +6,11 @@ import app.pulse4.analytics.Strain
 import app.pulse4.analytics.TrainingLevel
 import app.pulse4.domain.Sport
 import app.pulse4.training.DurationSpec
+import app.pulse4.training.TargetSpec
 import app.pulse4.training.WorkoutNode
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -18,7 +20,9 @@ class SuggestedWorkoutTest {
         minutes = minutes, maxRunM = maxRunM, regularFromMs = null, staleSinceMs = null, nightKnown = true, planned = null,
     )
 
-    private fun of(a: DailyTraining.Result.Advice) = SuggestedWorkout.of(a, "Volně")
+    private val known = AthleteThresholds(AthleteThresholds.Value(300, 12))
+
+    private fun of(a: DailyTraining.Result.Advice, t: AthleteThresholds = AthleteThresholds.NONE) = SuggestedWorkout.of(a, "Volně", t)
 
     @Test
     fun `an easy day keeps the suggested length and passes the editor checks`() {
@@ -29,11 +33,20 @@ class SuggestedWorkoutTest {
     }
 
     @Test
-    fun `intervals are offered only to a runner whose longest run allows them`() {
-        assertEquals(WorkoutPreset.THRESHOLD_RUN.workoutName, of(advice(TrainingLevel.HARD, maxRunM = 11_000.0))!!.workout.name)
-        assertNull(of(advice(TrainingLevel.HARD, maxRunM = 6_000.0)))
+    fun `a harder run is a tempo run at the runner's own pace and within the longest run limit`() {
+        // Práh 5:00/km: 20 + 20 min je 7,2 km, 15 + 20 min 6,2 km.
+        val lengths = listOf(7_300.0, 7_100.0, 6_100.0).map { SuggestedWorkout.tempoMinutes(advice(TrainingLevel.HARD, maxRunM = it), known) }
+        assertEquals(listOf(20, 15, null), lengths)
+        val short = of(advice(TrainingLevel.HARD, maxRunM = 7_100.0), known)!!
+        val work = short.workout.nodes[1] as WorkoutNode.Step
+        assertEquals(DurationSpec.Time(900) to TargetSpec.Pace(300, 316), work.duration to work.target)
+        assertTrue(short.valid && "15" in short.workout.name && SuggestedWorkout.isDemanding(short.workout))
+
+        assertEquals(WorkoutPreset.TEMPO_RUN.workoutName, of(advice(TrainingLevel.HARD, maxRunM = 11_000.0))!!.workout.name)
+        assertNull(of(advice(TrainingLevel.HARD, maxRunM = 5_000.0)))
         assertNull(of(advice(TrainingLevel.HARD)))
         assertEquals(WorkoutPreset.SWEETSPOT_RIDE.workoutName, of(advice(TrainingLevel.HARD, Sport.CYCLING))!!.workout.name)
+        assertFalse(SuggestedWorkout.isDemanding(WorkoutPreset.EASY_RUN.build(known).workout))
     }
 
     @Test
@@ -42,6 +55,6 @@ class SuggestedWorkoutTest {
         assertNull(of(advice(TrainingLevel.REGULAR, Sport.SWIMMING, 40)))
         val easy = advice(TrainingLevel.LIGHT, minutes = 40)
         assertNull(of(easy.copy(doneToday = true)))
-        assertNull(of(easy.copy(planned = DailyTraining.Planned("X", intervals = false))))
+        assertNull(of(easy.copy(planned = DailyTraining.Planned("w", "X", demanding = false))))
     }
 }

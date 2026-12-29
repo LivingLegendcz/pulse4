@@ -67,4 +67,5 @@
     <string name="note_hc_sync">Synchronizovat hned načte nová vážení.</string>
     <string name="note_diag_clear">Smaže jen záznamy pro hledání chyb. Naměřená data zůstanou.</string>
     <string name="note_child_disconnect">Změnit profil vybere jiný profil z účtu Withings. Odpojit posílání dítěti zastaví, odeslaná data mu zůstanou.</string>
+    <string name="note_weight_filter_off">Filtr je vypnutý, do vašeho trendu se započítá každé vážení.</string>
 </resources>

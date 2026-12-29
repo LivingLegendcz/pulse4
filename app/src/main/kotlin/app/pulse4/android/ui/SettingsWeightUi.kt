@@ -143,7 +143,7 @@ internal fun WeightSettings(sl: ServiceLocator) {
                     onCheckedChange = { on -> scope.launch(Dispatchers.IO) { sl.settings.weightFilterEnabled = on; tick++ } }
                 )
             }
-            ButtonNote(stringResource(R.string.ui_vazeni_mimo_rozsah_dite_na_vaze))
+            ButtonNote(stringResource(if (filterOn) R.string.ui_vazeni_mimo_rozsah_dite_na_vaze else R.string.note_weight_filter_off))
             if (showFilter) {
                 Row(
                     Modifier.fillMaxWidth(),

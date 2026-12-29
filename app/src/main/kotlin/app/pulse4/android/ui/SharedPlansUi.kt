@@ -124,6 +124,7 @@ internal fun SharedPlansSection(
                         pendingRaw = PendingProposal.of(shared, listOf(PlanOp.Add(unit))).encode()
                     }
                 }) { Text(stringResource(R.string.plans_shared_propose_new, draft.name), color = PlanAccent) }
+                ButtonNote(stringResource(R.string.note_plan_propose))
             }
         }
     }

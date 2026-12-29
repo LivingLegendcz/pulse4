@@ -286,6 +286,7 @@ fun RnsQrImportDialog(
                             ) {
                                 Text(stringResource(R.string.ui_potvrdit_a_ulozit))
                             }
+                            ButtonNote(stringResource(R.string.note_server_save))
                         }
                     }
                 }

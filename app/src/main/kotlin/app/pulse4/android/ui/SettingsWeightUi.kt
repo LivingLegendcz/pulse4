@@ -143,11 +143,8 @@ internal fun WeightSettings(sl: ServiceLocator) {
                     onCheckedChange = { on -> scope.launch(Dispatchers.IO) { sl.settings.weightFilterEnabled = on; tick++ } }
                 )
             }
+            ButtonNote(stringResource(R.string.ui_vazeni_mimo_rozsah_dite_na_vaze))
             if (showFilter) {
-                Text(stringResource(R.string.ui_vazeni_mimo_rozsah_dite_na_vaze),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = Color(0xFF94A3B8)
-                )
                 Row(
                     Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),

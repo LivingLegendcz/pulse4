@@ -513,6 +513,7 @@ internal fun ParentLinksPanel(sl: ServiceLocator, gated: Boolean, onNotice: ((St
                         }) { Text(stringResource(R.string.ui_odeslat_znovu)) }
                         TextButton(onClick = { cancelTarget = link }) { Text(stringResource(R.string.ui_zrusit_zadost), color = Rose) }
                     }
+                    ButtonNote(stringResource(R.string.note_parent_resend))
                 }
                 ParentLinkPhase.WAITING_FOR_EXISTING_GUARDIAN ->
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -545,6 +546,7 @@ internal fun ParentLinksPanel(sl: ServiceLocator, gated: Boolean, onNotice: ((St
                             }
                         }) { Text(stringResource(R.string.ui_odmitnout), color = Rose) }
                     }
+                    ButtonNote(stringResource(R.string.note_parent_confirm))
                 }
                 // A verified link can be removed only by the parent; the child gets no remove action.
                 ParentLinkPhase.VERIFIED -> Text(
@@ -609,6 +611,7 @@ internal fun ParentLinksPanel(sl: ServiceLocator, gated: Boolean, onNotice: ((St
                 },
                 modifier = Modifier.fillMaxWidth(),
             ) { Text(stringResource(R.string.ui_odeslat_zadost_rodici), fontWeight = FontWeight.Bold) }
+            ButtonNote(stringResource(R.string.note_parent_send))
         }
         Spacer(Modifier.height(6.dp))
         OutlinedButton(
@@ -620,6 +623,7 @@ internal fun ParentLinksPanel(sl: ServiceLocator, gated: Boolean, onNotice: ((St
             Spacer(Modifier.width(6.dp))
             Text(stringResource(R.string.ui_sparovat_zarizeni_rodice_qr), color = Teal)
         }
+        ButtonNote(stringResource(R.string.note_parent_pair))
         if (onNotice == null) NoticeText(localNotice)
     }
 }
@@ -915,6 +919,7 @@ internal fun GuardianInboxSection(sl: ServiceLocator, onNotice: (String) -> Unit
                     Text(stringResource(R.string.ui_zamitnout), color = Rose)
                 }
             }
+            ButtonNote(stringResource(R.string.note_consent_decide))
         }
     }
 
@@ -1133,6 +1138,7 @@ internal fun MyChildrenSection(sl: ServiceLocator, onNotice: (String) -> Unit = 
                     modifier = Modifier.weight(1f),
                 ) { Text(stringResource(R.string.ui_zrusit_moji_vazbu), color = Rose, fontSize = 12.sp, maxLines = 2) }
             }
+            ButtonNote(stringResource(R.string.note_child_release))
             Text(stringResource(R.string.ui_kazdy_rodic_muze_odebrat_jen_sam),
                 style = MaterialTheme.typography.labelSmall,
                 color = Muted,

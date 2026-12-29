@@ -134,6 +134,7 @@ private fun HrMaxActions(canReset: Boolean, onSave: () -> Unit, onReset: () -> U
             OutlinedButton(onClick = onReset, modifier = Modifier.weight(1f)) { Text(stringResource(R.string.misc_hrmax_use_estimate)) }
         }
     }
+    if (canReset) ButtonNote(stringResource(R.string.note_hrmax_estimate))
 }
 
 @Composable

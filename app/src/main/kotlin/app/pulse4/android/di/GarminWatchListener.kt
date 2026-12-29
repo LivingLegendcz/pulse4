@@ -73,6 +73,15 @@ class GarminWatchListener(private val context: Context, private val sl: ServiceL
     @Volatile var busySources: Set<UUID> = emptySet()
         private set
 
+    /** Kdy se toto čtení naposledy pokusilo o živé hodnoty. */
+    @Volatile private var lastTryMs: Long? = null
+
+    /**
+     * Od čeho se počítá další čtení živých hodnot: poslední úspěch nebo vlastní pokus. Marný pokus plánované úlohy
+     * v době, kdy byly hodinky mimo dosah, čtení po jejich návratu neodkládá.
+     */
+    private fun lastLiveMs(): Long? = listOfNotNull(garmin.lastSyncMs, lastTryMs).maxOrNull()
+
     fun status() = WatchListenStatus(
         enabled = garmin.listening,
         lastHeardMs = long(K_HEARD),
@@ -154,7 +163,7 @@ class GarminWatchListener(private val context: Context, private val sl: ServiceL
             while (true) {
                 delay(CHECKPOINT_MS)
                 checkpoint()
-                if (_phase.value == WatchListenPhase.CONNECTED && liveReadDue(System.currentTimeMillis(), garmin.lastAttemptMs, LIVE_EVERY_MS)) synced.trySend(Unit)
+                if (_phase.value == WatchListenPhase.CONNECTED && liveReadDue(System.currentTimeMillis(), lastLiveMs(), LIVE_EVERY_MS)) synced.trySend(Unit)
             }
         }
         try {
@@ -217,7 +226,8 @@ class GarminWatchListener(private val context: Context, private val sl: ServiceL
      * po [LIVE_GAP_MS].
      */
     private suspend fun readLiveAfterSync() {
-        if (!liveReadDue(System.currentTimeMillis(), garmin.lastAttemptMs)) return
+        if (!liveReadDue(System.currentTimeMillis(), lastLiveMs())) return
+        lastTryMs = System.currentTimeMillis()
         liveWakeLock.hold(context, LIVE_WAKE_MS)
         try {
             withTimeoutOrNull(QUIET_LIMIT_MS) {

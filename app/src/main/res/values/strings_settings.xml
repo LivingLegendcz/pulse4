@@ -14,6 +14,8 @@
     <string name="settings_source_sign_in">Přihlaste se znovu</string>
     <string name="settings_source_failed">Stahování selhalo, otevřete pro podrobnosti</string>
     <string name="settings_source_waiting">Připojeno, zatím nic nestaženo</string>
+    <string name="settings_source_offline">Naposledy %1$s. Část dat se kvůli síti nestáhla, doplní se příště.</string>
+    <string name="settings_area_offline">Síť vypadla, stáhne se příště.</string>
     <string name="settings_source_ok">Připojeno, naposledy %1$s</string>
     <string name="settings_watch_on">Hodinky %1$s, čtení zapnuté</string>
     <string name="settings_watch_idle">Hodinky %1$s, čtení vypnuté</string>

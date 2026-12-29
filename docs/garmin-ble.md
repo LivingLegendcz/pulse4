@@ -67,7 +67,7 @@ soubory vydají hodinky jen jednomu klientovi a Garmin Connect ho drží po celo
 2. **Živé hodnoty** (`LiveValueReader`): tep, kroky, Body Battery, dech, kalorie, patra a minuty intenzity mají vlastní služby ML. pulse4 se k nim hlásí
    svým ID klienta, po přečtení kanály zavře a cizích se nedotýká. Spouští se tlačítkem „Přečíst hodnoty teď“ a
    po každé zachycené synchronizaci Garmin Connect (až přenos utichne, nejvýš jednou za 10 minut), při spojení s hodinkami
-   samo po 30 minutách (Garmin Connect sám často nestahuje přes hodinu) a periodickou úlohou po 2 hodinách jako záloha. Když hodinky všechny služby odmítnou stavem 3, řeknou zároveň, na kterém páru
+   samo po 30 minutách od posledního úspěchu, tedy po návratu do dosahu hned (Garmin Connect sám často nestahuje přes hodinu) a periodickou úlohou po 2 hodinách jako záloha. Když hodinky všechny služby odmítnou stavem 3, řeknou zároveň, na kterém páru
    charakteristik to zkusit; pulse4 to tam zkusí jednou znovu. Týká se to jen živých hodnot: u stahování souborů (GFDI)
    to ověřené není a mohlo by to rušit Garmin Connect, proto to pulse4 nedělá.
 

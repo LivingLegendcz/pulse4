@@ -154,7 +154,7 @@ data class CaptureReadout(val title: String, val read: List<String>, val raw: Li
             MetricType.INTENSITY_MINUTES to tr("Minuty intenzity tento týden", "Intensity minutes this week"),
         )
 
-        private fun number(v: Double): String = if (v % 1.0 == 0.0) v.toLong().toString() else "%.1f".format(java.util.Locale.ROOT, v).replace('.', ',')
+        private fun number(v: Double): String = if (v % 1.0 == 0.0) v.toLong().toString() else "%.1f".format(app.pulse4.domain.AppLanguage.locale, v)
 
         private fun hex(bytes: ByteArray): List<String> = bytes.asSequence().chunked(BYTES_PER_LINE).take(MAX_LINES)
             .mapIndexed { i, row -> "%06x  %s".format(i * BYTES_PER_LINE, row.toByteArray().toHex().chunked(2).joinToString(" ")) }

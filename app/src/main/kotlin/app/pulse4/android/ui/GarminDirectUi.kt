@@ -534,7 +534,7 @@ internal fun GarminUsbMtpCard(sl: ServiceLocator) {
             ) { Text(if (running) tr("Načítám…", "Loading…") else tr("Načíst z hodinek", "Load from the watch")) }
         }
         WithNote(GarminDirectTexts.USB_REFRESH_NOTE) {
-            OutlinedButton(onClick = { refresh++ }, enabled = !running) { Text(tr("Obnovit", "Restore")) }
+            OutlinedButton(onClick = { refresh++ }, enabled = !running) { Text(tr("Obnovit", "Refresh")) }
         }
         notice?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = Color.White) }
     }

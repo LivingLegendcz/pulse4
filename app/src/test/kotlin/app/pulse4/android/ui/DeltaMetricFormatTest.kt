@@ -1,6 +1,6 @@
 package app.pulse4.android.ui
 
-import java.util.Locale
+import app.pulse4.domain.AppLanguage
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -8,11 +8,10 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 
 class DeltaMetricFormatTest {
-    private val saved = Locale.getDefault()
+    /** Desetinný oddělovač patří k jazyku textů, ne k nastavení telefonu. */
+    @BeforeTest fun switchToEnglish() { AppLanguage.english = true }
 
-    @BeforeTest fun setLocale() = Locale.setDefault(Locale.US)
-
-    @AfterTest fun restoreLocale() = Locale.setDefault(saved)
+    @AfterTest fun switchBack() { AppLanguage.english = false }
 
     @Test
     fun `sub-pound weight change stays in pounds`() {
@@ -27,6 +26,8 @@ class DeltaMetricFormatTest {
         assertEquals("+500 g", formatDeltaMetric(0.5, "kg"))
         assertEquals("-50 g", formatDeltaMetric(-0.05, "kg"))
         assertEquals("+1.20 kg", formatDeltaMetric(1.2, "kg"))
+        AppLanguage.english = false
+        assertEquals("+1,20 kg", formatDeltaMetric(1.2, "kg"))
     }
 
     @Test

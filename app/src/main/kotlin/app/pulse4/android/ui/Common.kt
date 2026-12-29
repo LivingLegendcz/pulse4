@@ -584,19 +584,19 @@ fun formatDeltaMetric(diff: Double, unit: String): String {
     val absDiff = kotlin.math.abs(diff)
     return when (unit) {
         // Gramy jen pro kilogramy: 0,5 lb je 227 g, ne 500 g (F-11/H1-09). Libry zůstávají v librách.
-        "lb" -> "$sign${String.format(java.util.Locale.getDefault(), if (absDiff < 0.999) "%.1f" else "%.2f", absDiff)} lb"
+        "lb" -> "$sign${String.format(app.pulse4.domain.AppLanguage.locale, if (absDiff < 0.999) "%.1f" else "%.2f", absDiff)} lb"
         "kg" -> {
             if (absDiff < 0.999) {
                 val g = kotlin.math.round(absDiff * 1000.0).toInt()
                 "$sign$g g"
             } else {
-                "$sign${String.format(java.util.Locale.getDefault(), "%.2f", absDiff)} $unit"
+                "$sign${String.format(app.pulse4.domain.AppLanguage.locale, "%.2f", absDiff)} $unit"
             }
         }
-        "%" -> "$sign${String.format(java.util.Locale.getDefault(), "%.1f", absDiff)} %"
+        "%" -> "$sign${String.format(app.pulse4.domain.AppLanguage.locale, "%.1f", absDiff)} %"
         "bpm" -> "$sign${kotlin.math.round(absDiff).toInt()} bpm"
         "ms" -> "$sign${kotlin.math.round(absDiff).toInt()} ms"
-        else -> "$sign${String.format(java.util.Locale.getDefault(), "%.1f", absDiff)} $unit"
+        else -> "$sign${String.format(app.pulse4.domain.AppLanguage.locale, "%.1f", absDiff)} $unit"
     }
 }
 
@@ -1884,8 +1884,8 @@ fun WeightCompositionStackedAreaChart(
         unit == "kg" || unit == "lb" -> if (span < 4.0) 2 else 1
         else -> 1
     }
-    fun fmtVal(v: Double): String = String.format(java.util.Locale.getDefault(), "%.${decimals}f", v)
-    fun fmtDetail(v: Double): String = String.format(java.util.Locale.getDefault(), "%.2f", v)
+    fun fmtVal(v: Double): String = String.format(app.pulse4.domain.AppLanguage.locale, "%.${decimals}f", v)
+    fun fmtDetail(v: Double): String = String.format(app.pulse4.domain.AppLanguage.locale, "%.2f", v)
 
     // Svaly a tuk jen ze dnů s rozborem (H1-07): žádné dopočítané plochy, starší hodnota v legendě se dnem měření.
     val compositionDays = remember(weightValues, muscleValues, fatValues) {

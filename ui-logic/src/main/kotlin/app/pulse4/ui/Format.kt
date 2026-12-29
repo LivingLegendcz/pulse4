@@ -1,6 +1,7 @@
 package app.pulse4.ui
 
 import app.pulse4.domain.MetricType
+import app.pulse4.domain.AppLanguage
 import app.pulse4.domain.tr
 import java.time.Clock
 import java.time.DateTimeException
@@ -13,7 +14,7 @@ import java.time.format.DateTimeParseException
 import java.util.Locale
 
 /** Formát data v jazyce aplikace: „19. 3. 2025“, anglicky „19 Mar 2025“ (číselný zápis by se pletl s měsícem na prvním místě). */
-fun dates(cs: String, en: String): DateTimeFormatter = DateTimeFormatter.ofPattern(tr(cs, en), Locale.ENGLISH)
+fun dates(cs: String, en: String): DateTimeFormatter = DateTimeFormatter.ofPattern(tr(cs, en), AppLanguage.locale)
 
 enum class UnitSystem { METRIC, IMPERIAL }
 
@@ -23,7 +24,7 @@ enum class UnitSystem { METRIC, IMPERIAL }
  */
 class Fmt(
     private val zone: ZoneId = ZoneId.systemDefault(),
-    private val locale: Locale = Locale.forLanguageTag("cs-CZ"),
+    private val locale: Locale = AppLanguage.locale,
     val units: UnitSystem = UnitSystem.METRIC,
     private val clock: Clock = Clock.systemUTC(),
 ) {
@@ -199,7 +200,7 @@ class Fmt(
     }
 
     companion object {
-        val default = Fmt()
+        val default: Fmt get() = Fmt()
         private const val MI_KM = 1.609344
         private const val M_PER_KM = 1000.0
         private const val MPS_TO_KMH = 3.6

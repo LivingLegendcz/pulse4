@@ -67,6 +67,8 @@ class PlainLanguageTest {
         val DEVELOPER_FILES = setOf(
             "BackupContent.kt", "DiagnosticsService.kt", "Capture.kt", "DiagnosticBundle.kt", "BundlePrivacy.kt", "FakeGarminWatch.kt",
             "SharedLinkListener.kt", "Journeys.kt", "ReticulumBridge.kt", "TextFit.kt", "MsgPack.kt",
+            // Poznámky ve sdílených datech: nikde se neukazují a s jazykem telefonu by se měnil otisk obsahu.
+            "ActivityShare.kt",
         )
 
         /** Slova, podle kterých aplikace poznává cizí texty (názvy aktivit, odpovědi serveru). */

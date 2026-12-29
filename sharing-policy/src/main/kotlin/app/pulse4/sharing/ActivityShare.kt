@@ -5,7 +5,6 @@ import app.pulse4.analytics.Geo
 import app.pulse4.domain.Activity
 import app.pulse4.domain.TimeRules
 import app.pulse4.domain.TrackPoint
-import app.pulse4.domain.tr
 import java.security.MessageDigest
 import java.security.SecureRandom
 import java.util.Random
@@ -154,19 +153,13 @@ object ActivityProjector {
         var attachments: List<AttachmentRef>? = null
         if (wantsFull) {
             // Původní FIT nelze sanitizovat; při zónách soukromí se nepřikládá vůbec.
-            if (zones.isNotEmpty()) omitted += tr(
-                "Původní FIT soubor se nepřikládá, protože je nastavena zóna soukromí.",
-                "The original FIT file is not attached because a privacy zone is set.",
-            )
+            if (zones.isNotEmpty()) omitted += "Původní FIT soubor se nepřikládá, protože je nastavena zóna soukromí."
             else if (originalFit != null) {
                 // Audit 2026-12 (8): the FIT holds absolute timestamps, so it also needs the exact-time permission.
                 // The note is added only when a file is really withheld: without one, the full record sends exactly
                 // what the route does (FieldCatalogue.withoutProducer) and must not change the shared content.
                 if (!grant.allows(Field.ACT_EXACT_TIME)) {
-                    omitted += tr(
-                        "Původní FIT soubor se nepřikládá, protože sdílení nezahrnuje přesný čas.",
-                        "The original FIT file is not attached because the sharing does not include the exact time.",
-                    )
+                    omitted += "Původní FIT soubor se nepřikládá, protože sdílení nezahrnuje přesný čas."
                 } else {
                     val safeName = originalFit.name
                         .substringAfterLast('/')

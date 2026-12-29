@@ -10,6 +10,7 @@ import app.pulse4.android.ble.BlePermissions
 import app.pulse4.android.diagnostics.DiagnosticsLog
 import app.pulse4.android.diagnostics.DiagnosticsRetention
 import app.pulse4.android.work.PhoneNotificationService
+import app.pulse4.domain.tr
 import app.pulse4.garmin.ble.tools.DiagnosticBundle
 import java.io.File
 import java.time.Instant
@@ -120,7 +121,7 @@ class DiagnosticsService(private val context: Context, private val sl: ServiceLo
         val gd = sl.garminDirect.status()
         val adapterOn = runCatchingCancellableOrNull { context.getSystemService(android.bluetooth.BluetoothManager::class.java)?.adapter?.isEnabled }
         return buildString {
-            appendLine("Vytvořeno: ${Instant.ofEpochMilli(nowMs)}")
+            appendLine(tr("Vytvořeno: ${Instant.ofEpochMilli(nowMs)}", "Created: ${Instant.ofEpochMilli(nowMs)}"))
             appendLine("Aplikace: ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})${if (BuildConfig.DEBUG) " debug" else ""}")
             appendLine("Telefon: ${Build.MANUFACTURER} ${Build.MODEL}, Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})")
             appendLine("Bluetooth zapnutý: ${adapterOn ?: "neznámo"}, oprávnění Zařízení v okolí: ${BlePermissions.granted(context)}")
@@ -136,7 +137,7 @@ class DiagnosticsService(private val context: Context, private val sl: ServiceLo
                 appendLine("  spojení bez Garmin Connect: ${phase.value}, hodinky chtějí upozornění: ${services.wanted.value}")
                 appendLine("  přístup k upozorněním: ${PhoneNotificationService.granted(context)}, vybraných aplikací: ${notifiedApps.size}")
             }
-            appendLine("  hodinky: ${sl.garminDirect.lastDeviceInfo() ?: "zatím nepřipojeno"}")
+            appendLine("  hodinky: ${sl.garminDirect.lastDeviceInfo() ?: tr("zatím nepřipojeno", "not connected yet")}")
             appendLine("  poslední synchronizace: ${gd.lastSyncMs?.let { Instant.ofEpochMilli(it) } ?: "-"}")
             appendLine("  poslední výsledek: ${gd.lastResult?.takeIf { it.isNotBlank() } ?: "-"}")
             appendLine("  záznam provozu: ${if (gd.recordTraffic) "zapnutý" else "vypnutý"}")
@@ -154,7 +155,7 @@ class DiagnosticsService(private val context: Context, private val sl: ServiceLo
     companion object {
         private const val MAX_FITS = 60
         private const val K_SELECTION = "diagnostics.selection"
-        val README = """
+        val README = tr("""
             Diagnostika pulse4 pro ladění přímého spojení s Garmin hodinkami.
             OBSAHUJE ZDRAVOTNÍ ÚDAJE (tep, spánek, HRV, aktivity včetně GPS) a údaje o telefonu a hodinkách.
             Posílejte jen vývojáři, kterému důvěřujete, a nikam to veřejně nenahrávejte.
@@ -170,6 +171,18 @@ class DiagnosticsService(private val context: Context, private val sl: ServiceLo
             ble/    záznamy Bluetooth provozu (.gfdilog) a jejich dekódovaný výpis (.decoded.txt)
             fit/    surové FIT soubory stažené z hodinek
             app/    log aplikace (jen pokud byl v Nastavení → Diagnostika zapnutý)
-        """.trimIndent()
+        """, """
+            Pulse4 diagnostics for debugging the direct connection to a Garmin watch.
+            CONTAINS HEALTH DATA (heart rate, sleep, HRV, activities including GPS) and details of the phone and watch.
+            Send it only to a developer you trust and never upload it publicly.
+            The developer you send the package to becomes the controller of this data. They will use it only to solve
+            your report, will not pass it on and will delete it within 30 days of receiving it. You can ask for earlier
+            deletion at any time using the contact in the privacy policy (Settings → About the app).
+            The watch serial number is removed. Bluetooth traffic logs do not hold message contents, so no location either;
+            GPS routes are only in the raw FIT files of activities.
+            info/   your consent and details of the app, phone and watch (without the Bluetooth address)
+            ble/    Bluetooth traffic logs (.gfdilog) and their decoded listing (.decoded.txt)
+            fit/    raw FIT files downloaded from the watch
+            app/    app log (only if it was turned on in Settings → Diagnostics)""").trimIndent()
     }
 }

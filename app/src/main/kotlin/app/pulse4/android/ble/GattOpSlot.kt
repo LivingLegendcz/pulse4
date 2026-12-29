@@ -1,6 +1,7 @@
 package app.pulse4.android.ble
 
 import app.pulse4.domain.runCatchingCancellable
+import app.pulse4.domain.tr
 import java.util.UUID
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.sync.Mutex
@@ -109,7 +110,7 @@ internal class GattOpRunner(
         try {
             // Po odpojení by operace jen čekala na vypršení; odpojení během čekání ji ukončí přes slot.fail().
             if (isClosed()) throw BleException(CLOSED)
-            if (!start()) throw BleException("Bluetooth operaci odmítl systém")
+            if (!start()) throw BleException(tr("Bluetooth operaci odmítl systém", "The system refused the Bluetooth operation"))
             accepted = true
             // Vypršení je chyba spojení, ne zrušení korutiny: jinak by synchronizace skončila mlčky bez hlášení.
             val done = withTimeoutOrNull(timeoutMs) { listOf(d.await()) } ?: throw stuck(kind != GattOpKind.REQUEST_MTU)
@@ -129,13 +130,16 @@ internal class GattOpRunner(
     }
 
     private fun stuck(endConnection: Boolean): BleException {
-        val error = BleException("Zařízení neodpovědělo na Bluetooth operaci (${timeoutMs / MS_PER_S} s)")
+        val error = BleException(tr(
+            "Zařízení neodpovědělo na Bluetooth operaci (${timeoutMs / MS_PER_S} s)",
+            "The device did not answer the Bluetooth operation (${timeoutMs / MS_PER_S} s)",
+        ))
         if (endConnection) onStuck(error)
         return error
     }
 
     private companion object {
-        const val CLOSED = "Spojení ukončeno"
+        val CLOSED get() = tr("Spojení ukončeno", "Connection ended")
         const val MS_PER_S = 1000
     }
 }

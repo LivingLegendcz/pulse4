@@ -1,5 +1,6 @@
 package app.pulse4.ui
 
+import app.pulse4.domain.tr
 import app.pulse4.provider.AreaResult
 import app.pulse4.provider.SyncArea
 
@@ -10,40 +11,52 @@ import app.pulse4.provider.SyncArea
  */
 object GarminSyncSummary {
     fun areaName(a: SyncArea): String = when (a) {
-        SyncArea.SLEEP -> "spánek"
+        SyncArea.SLEEP -> tr("spánek", "sleep")
         SyncArea.HRV -> "HRV"
         SyncArea.BODY_BATTERY -> "Body Battery"
         SyncArea.HEART_RATE -> "tep"
-        SyncArea.STEPS_STRESS -> "kroky a stres"
+        SyncArea.STEPS_STRESS -> tr("kroky a stres", "steps and stress")
         SyncArea.ACTIVITIES -> "aktivity"
-        SyncArea.WEIGHT -> "váha"
+        SyncArea.WEIGHT -> tr("váha", "weight")
     }
 
     /** `null` = synchronizace už běží (single-flight vrátil prázdný výsledek). */
     fun summarize(res: Map<SyncArea, AreaResult>?, fmt: Fmt): String = when {
-        res == null -> "Synchronizace již probíhá."
-        res.isEmpty() -> "Garmin nemá žádnou oblast k synchronizaci."
+        res == null -> tr("Synchronizace již probíhá.", "A sync is already running.")
+        res.isEmpty() -> tr("Garmin nemá žádnou oblast k synchronizaci.", "Garmin has no area to sync.")
         else -> describe(res, fmt)
     }
 
     private fun describe(res: Map<SyncArea, AreaResult>, fmt: Fmt): String {
         val ok = res.values.filterIsInstance<AreaResult.Success>()
         val saved = ok.sumOf { it.saved }
-        val deferred = res.entries.mapNotNull { (a, r) -> (r as? AreaResult.Deferred)?.let { "${areaName(a)} (další pokus ${fmt.time(it.untilMs)})" } }
+        val deferred = res.entries.mapNotNull { (a, r) -> (r as? AreaResult.Deferred)?.let { tr(
+            "${areaName(a)} (další pokus ${fmt.time(it.untilMs)})",
+            "${areaName(a)} (next attempt ${fmt.time(it.untilMs)})",
+        ) } }
         val skipped = res.entries.filter { it.value == AreaResult.Skipped }.map { areaName(it.key) }
         val problems = res.entries.mapNotNull { (a, r) -> problem(a, r) }
         val parts = mutableListOf(
             when {
-                ok.size == res.size -> "Garmin synchronizován (${CzechPlural.areas(ok.size)}, ${savedText(saved)})."
-                ok.isNotEmpty() -> "Garmin částečně synchronizován (${ok.size}/${CzechPlural.areas(res.size)}, ${savedText(saved)})."
-                problems.isEmpty() -> "Garmin teď nic nestáhl."
-                else -> "Synchronizace Garmin selhala."
+                ok.size == res.size -> tr(
+                    "Garmin synchronizován (${CzechPlural.areas(ok.size)}, ${savedText(saved)}).",
+                    "Garmin synced (${CzechPlural.areas(ok.size)}, ${savedText(saved)}).",
+                )
+                ok.isNotEmpty() -> tr(
+                    "Garmin částečně synchronizován (${ok.size}/${CzechPlural.areas(res.size)}, ${savedText(saved)}).",
+                    "Garmin partly synced (${ok.size}/${CzechPlural.areas(res.size)}, ${savedText(saved)}).",
+                )
+                problems.isEmpty() -> tr("Garmin teď nic nestáhl.", "Garmin downloaded nothing now.")
+                else -> tr("Synchronizace Garmin selhala.", "Garmin sync failed.")
             },
         )
-        if (deferred.isNotEmpty()) parts += "Odloženo kvůli limitu služby: ${deferred.joinToString(", ")}."
-        if (skipped.isNotEmpty()) parts += "Čeká na dřívější odklad: ${skipped.joinToString(", ")}."
-        if (problems.isNotEmpty()) parts += "Chyby: ${problems.joinToString(", ")}."
-        if (ok.isEmpty() && problems.isNotEmpty()) parts += "Zkontrolujte klíč nebo přihlášení."
+        if (deferred.isNotEmpty()) parts += tr(
+            "Odloženo kvůli limitu služby: ${deferred.joinToString(", ")}.",
+            "Postponed because of the service limit: ${deferred.joinToString(", ")}.",
+        )
+        if (skipped.isNotEmpty()) parts += tr("Čeká na dřívější odklad: ${skipped.joinToString(", ")}.", "Waiting for an earlier delay: ${skipped.joinToString(", ")}.")
+        if (problems.isNotEmpty()) parts += tr("Chyby: ${problems.joinToString(", ")}.", "Errors: ${problems.joinToString(", ")}.")
+        if (ok.isEmpty() && problems.isNotEmpty()) parts += tr("Zkontrolujte klíč nebo přihlášení.", "Check the key or the sign-in.")
         return parts.joinToString(" ")
     }
 
@@ -53,5 +66,5 @@ object GarminSyncSummary {
         else -> null
     }
 
-    private fun savedText(n: Int) = "${CzechPlural.word(n, "uložen", "uloženy", "uloženo")} ${CzechPlural.records(n)}"
+    private fun savedText(n: Int) = "${CzechPlural.word(n, "uložen", "uloženy", "uloženo", "saved", "saved")} ${CzechPlural.records(n)}"
 }

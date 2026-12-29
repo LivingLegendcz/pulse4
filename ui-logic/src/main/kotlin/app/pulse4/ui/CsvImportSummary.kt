@@ -1,5 +1,7 @@
 package app.pulse4.ui
 
+import app.pulse4.domain.tr
+
 /**
  * Zpráva po importu CSV z aplikace Withings (H1-V11). Dřív „Naimportováno N měření (přeskočeno M)“: N byly hodnoty
  * (váha, tuk, svaly, voda … každá zvlášť), ne vážení, počítané ještě před uživatelovými vyřazeními, a důvody od
@@ -25,18 +27,24 @@ object CsvImportSummary {
     fun text(counts: Counts, errors: List<RowError>): String {
         val fileError = errors.firstOrNull { it.line < FIRST_DATA_LINE }
         if (fileError != null && counts.storedValues == 0 && counts.excludedValues == 0) {
-            return "Soubor nelze naimportovat: ${fileError.reason}."
+            return tr("Soubor nelze naimportovat: ${fileError.reason}.", "The file cannot be imported: ${fileError.reason}.")
         }
         val parts = ArrayList<String>()
         parts += when {
             counts.storedWeighings > 0 ->
-                "Import hotov: ${weighings(counts.storedWeighings)} (${values(counts.storedValues)})."
-            counts.storedValues > 0 -> "Import hotov: ${values(counts.storedValues)} bez váhy."
-            else -> "Žádné vážení k uložení."
+                tr(
+                    "Import hotov: ${weighings(counts.storedWeighings)} (${values(counts.storedValues)}).",
+                    "Import finished: ${weighings(counts.storedWeighings)} (${values(counts.storedValues)}).",
+                )
+            counts.storedValues > 0 -> tr("Import hotov: ${values(counts.storedValues)} bez váhy.", "Import finished: ${values(counts.storedValues)} without weight.")
+            else -> tr("Žádné vážení k uložení.", "No weigh-ins to save.")
         }
         when {
-            counts.excludedWeighings > 0 -> parts += "Vynechaná cizí vážení: ${counts.excludedWeighings}."
-            counts.excludedValues > 0 -> parts += "Vynechané vyřazené hodnoty: ${counts.excludedValues}."
+            counts.excludedWeighings > 0 -> parts += tr(
+                "Vynechaná cizí vážení: ${counts.excludedWeighings}.",
+                "Other people's weigh-ins left out: ${counts.excludedWeighings}.",
+            )
+            counts.excludedValues > 0 -> parts += tr("Vynechané vyřazené hodnoty: ${counts.excludedValues}.", "Excluded values left out: ${counts.excludedValues}.")
         }
         if (errors.isNotEmpty()) parts += rowErrors(errors)
         return parts.joinToString(" ")
@@ -44,14 +52,14 @@ object CsvImportSummary {
 
     private fun rowErrors(errors: List<RowError>): String {
         val shown = errors.take(SHOWN_ERRORS).joinToString("; ") { e ->
-            if (e.line >= FIRST_DATA_LINE) "řádek ${e.line}: ${e.reason}" else e.reason
+            if (e.line >= FIRST_DATA_LINE) tr("řádek ${e.line}: ${e.reason}", "line ${e.line}: ${e.reason}") else e.reason
         }
         val more = errors.size - SHOWN_ERRORS
-        return "Přeskočené řádky (${errors.size}): $shown" + (if (more > 0) " a další $more" else "") + "."
+        return tr("Přeskočené řádky (${errors.size}): $shown", "Skipped lines (${errors.size}): $shown") + (if (more > 0) tr(" a další $more", " and $more more") else "") + "."
     }
 
     /** „Vážení“ má ve všech tvarech po číslovce stejný tvar (1, 2, 5 vážení). */
-    private fun weighings(n: Int): String = "$n vážení"
+    private fun weighings(n: Int): String = tr("$n vážení", "$n weigh-ins")
 
-    private fun values(n: Int): String = CzechPlural.count(n, "hodnota", "hodnoty", "hodnot")
+    private fun values(n: Int): String = CzechPlural.count(n, "hodnota", "hodnoty", "hodnot", "value", "values")
 }

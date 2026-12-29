@@ -14,6 +14,7 @@ import android.os.Build
 import android.os.SystemClock
 import app.pulse4.domain.PLog
 import app.pulse4.domain.runCatchingCancellable
+import app.pulse4.domain.tr
 import app.pulse4.physio.HeartRateGatt
 import app.pulse4.physio.HeartRateMeasurement
 import app.pulse4.physio.HeartRateMeasurementParser
@@ -63,12 +64,12 @@ class HeartRateBleClient(context: Context) {
     fun connect(address: String, name: String?) {
         val adapter = appContext.getSystemService(BluetoothManager::class.java)?.adapter
         if (adapter == null) {
-            _state.value = HrConnectionState.Failed("Telefon nemá Bluetooth.")
+            _state.value = HrConnectionState.Failed(tr("Telefon nemá Bluetooth.", "This phone has no Bluetooth."))
             return
         }
         val device = runCatchingCancellable { adapter.getRemoteDevice(address) }.getOrNull()
         if (device == null) {
-            _state.value = HrConnectionState.Failed("Neplatná adresa zařízení, vyberte ho znovu.")
+            _state.value = HrConnectionState.Failed(tr("Neplatná adresa zařízení, vyberte ho znovu.", "Invalid device address, choose the device again."))
             return
         }
         connect(device, name)
@@ -78,7 +79,7 @@ class HeartRateBleClient(context: Context) {
         close()
         closedByUser = false
         if (!isBluetoothEnabled()) {
-            _state.value = HrConnectionState.Failed("Bluetooth je vypnutý. Zapněte ho a zkuste to znovu.")
+            _state.value = HrConnectionState.Failed(tr("Bluetooth je vypnutý. Zapněte ho a zkuste to znovu.", "Bluetooth is off. Turn it on and try again."))
             return
         }
         deviceName = name ?: runCatchingCancellable { device.name }.getOrNull()
@@ -89,7 +90,7 @@ class HeartRateBleClient(context: Context) {
             device.connectGatt(appContext, false, callback, BluetoothDevice.TRANSPORT_LE)
         } catch (e: SecurityException) {
             PLog.w("HrBle", e) { "connectGatt bez oprávnění" }
-            _state.value = HrConnectionState.Failed("Chybí oprávnění pro Bluetooth (Zařízení v okolí).")
+            _state.value = HrConnectionState.Failed(tr("Chybí oprávnění pro Bluetooth (Zařízení v okolí).", "The Bluetooth permission (Nearby devices) is missing."))
             null
         }
     }
@@ -123,14 +124,14 @@ class HeartRateBleClient(context: Context) {
                 BluetoothProfile.STATE_CONNECTED -> {
                     _state.value = HrConnectionState.DiscoveringServices
                     runCatchingCancellable { g.requestConnectionPriority(BluetoothGatt.CONNECTION_PRIORITY_BALANCED) }
-                    if (!g.discoverServices()) fail(g, "Nepodařilo se zjistit služby zařízení.")
+                    if (!g.discoverServices()) fail(g, tr("Nepodařilo se zjistit služby zařízení.", "Could not find out the device's services."))
                 }
                 BluetoothProfile.STATE_DISCONNECTED -> {
                     runCatchingCancellable { g.close() }
                     gatt = null
                     if (!closedByUser) {
                         _state.value = HrConnectionState.Disconnected(
-                            if (status == BluetoothGatt.GATT_SUCCESS) null else "Spojení přerušeno (kód $status).",
+                            if (status == BluetoothGatt.GATT_SUCCESS) null else tr("Spojení přerušeno (kód $status).", "Connection lost (code $status)."),
                         )
                     }
                 }
@@ -141,23 +142,26 @@ class HeartRateBleClient(context: Context) {
             if (g !== gatt) return
             val ch = g.getService(HeartRateGatt.SERVICE)?.getCharacteristic(HeartRateGatt.MEASUREMENT)
             if (status != BluetoothGatt.GATT_SUCCESS || ch == null) {
-                fail(g, "Zařízení nenabízí službu Heart Rate (0x180D). U hodinek zapněte režim vysílání tepu.")
+                fail(g, tr(
+                    "Zařízení nenabízí službu Heart Rate (0x180D). U hodinek zapněte režim vysílání tepu.",
+                    "The device does not offer the Heart Rate service (0x180D). On a watch, turn on heart rate broadcasting.",
+                ))
                 return
             }
             val cccd = ch.getDescriptor(HeartRateGatt.CCCD)
             if (!g.setCharacteristicNotification(ch, true) || cccd == null) {
-                fail(g, "Nepodařilo se zapnout notifikace tepu.")
+                fail(g, tr("Nepodařilo se zapnout notifikace tepu.", "Could not turn on heart rate notifications."))
                 return
             }
             if (!writeDescriptor(g, cccd, BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE)) {
-                fail(g, "Nepodařilo se zapnout notifikace tepu.")
+                fail(g, tr("Nepodařilo se zapnout notifikace tepu.", "Could not turn on heart rate notifications."))
             }
         }
 
         override fun onDescriptorWrite(g: BluetoothGatt, d: BluetoothGattDescriptor, status: Int) {
             if (g !== gatt || d.uuid != HeartRateGatt.CCCD) return
             if (status != BluetoothGatt.GATT_SUCCESS) {
-                fail(g, "Zařízení odmítlo zapnout notifikace (kód $status).")
+                fail(g, tr("Zařízení odmítlo zapnout notifikace (kód $status).", "The device refused to turn on notifications (code $status)."))
                 return
             }
             _state.value = HrConnectionState.Connected(deviceName)

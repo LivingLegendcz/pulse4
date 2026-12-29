@@ -1,5 +1,6 @@
 package app.pulse4.backup
 
+import app.pulse4.domain.tr
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.DataInputStream
@@ -63,8 +64,11 @@ object BackupCodec {
         iterations: Int = DEFAULT_ITERATIONS,
         random: SecureRandom = SecureRandom(),
     ): ByteArray {
-        require(passphrase.size >= MIN_PASSPHRASE_CHARS) { "Heslo zálohy musí mít aspoň $MIN_PASSPHRASE_CHARS znaků" }
-        require(entries.size <= MAX_ENTRIES && entries.values.sumOf { it.size.toLong() } <= MAX_TOTAL_BYTES) { "Archiv je příliš velký" }
+        require(passphrase.size >= MIN_PASSPHRASE_CHARS) { tr(
+            "Heslo zálohy musí mít aspoň $MIN_PASSPHRASE_CHARS znaků",
+            "The backup password must have at least $MIN_PASSPHRASE_CHARS characters",
+        ) }
+        require(entries.size <= MAX_ENTRIES && entries.values.sumOf { it.size.toLong() } <= MAX_TOTAL_BYTES) { tr("Archiv je příliš velký", "The archive is too large") }
         val salt = ByteArray(SALT).also(random::nextBytes)
         val iv = ByteArray(IV).also(random::nextBytes)
         val header = header(salt, iterations)
@@ -76,10 +80,10 @@ object BackupCodec {
     }
 
     fun open(blob: ByteArray, passphrase: CharArray): Map<String, ByteArray> {
-        archiveCheck(blob.size >= HEADER + IV + TAG) { "Archiv je zkrácený nebo poškozený" }
-        archiveCheck(blob.copyOf(MAGIC.size).contentEquals(MAGIC)) { "Nejde o zálohu Pulse4" }
+        archiveCheck(blob.size >= HEADER + IV + TAG) { tr("Archiv je zkrácený nebo poškozený", "The archive is cut short or damaged") }
+        archiveCheck(blob.copyOf(MAGIC.size).contentEquals(MAGIC)) { tr("Nejde o zálohu Pulse4", "This is not a Pulse4 backup") }
         val version = blob[MAGIC.size].toInt()
-        archiveCheck(version == VERSION) { "Nepodporovaná verze zálohy: $version" }
+        archiveCheck(version == VERSION) { tr("Nepodporovaná verze zálohy: $version", "Unsupported backup version: $version") }
         val plain = decrypt(blob.copyOf(PREFIX), ByteArrayInputStream(blob, PREFIX, blob.size - PREFIX), passphrase)
         val out = LinkedHashMap<String, ByteArray>()
         forEachEntry(plain) { name, offset, length -> out[name] = plain.copyOfRange(offset, offset + length) }
@@ -104,9 +108,9 @@ object BackupCodec {
         }
         decryptAll(cipher, input)
     } catch (e: EOFException) {
-        throw BackupException("Archiv je zkrácený nebo poškozený", e)
+        throw BackupException(tr("Archiv je zkrácený nebo poškozený", "The archive is cut short or damaged"), e)
     } catch (e: AEADBadTagException) {
-        throw BackupException("Špatné heslo, nebo je archiv poškozený", e)
+        throw BackupException(tr("Špatné heslo, nebo je archiv poškozený", "Wrong password, or the archive is damaged"), e)
     }
 
     /** Některé poskytovatele vydávají otevřený text až v `doFinal`, jiné průběžně; výsledek se skládá z obojího. */
@@ -120,19 +124,19 @@ object BackupCodec {
             cipher.update(buf, 0, n)?.let(early::write)
             n = input.read(buf)
         }
-        archiveCheck(total >= TAG) { "Archiv je zkrácený nebo poškozený" }
+        archiveCheck(total >= TAG) { tr("Archiv je zkrácený nebo poškozený", "The archive is cut short or damaged") }
         val tail = cipher.doFinal()
         if (early.size() == 0) tail else early.also { it.write(tail) }.toByteArray()
     } catch (e: OutOfMemoryError) {
-        throw BackupException("Záloha ve starém formátu je pro paměť tohoto zařízení příliš velká", e)
+        throw BackupException(tr("Záloha ve starém formátu je pro paměť tohoto zařízení příliš velká", "The backup in the old format is too large for this device's memory"), e)
     }
 
     internal fun checkIterations(iterations: Int) =
-        archiveCheck(iterations in MIN_ITERATIONS..MAX_ITERATIONS) { "Neplatné parametry odvození klíče" }
+        archiveCheck(iterations in MIN_ITERATIONS..MAX_ITERATIONS) { tr("Neplatné parametry odvození klíče", "Invalid key derivation parameters") }
 
     /** Zákaz cest ven z cílové složky (path traversal) a prázdných názvů; platí pro obě verze formátu. */
     internal fun checkEntryName(name: String) =
-        archiveCheck(name.isNotEmpty() && !name.startsWith("/") && ".." !in name.split('/', '\\')) { "Nebezpečný název položky" }
+        archiveCheck(name.isNotEmpty() && !name.startsWith("/") && ".." !in name.split('/', '\\')) { tr("Nebezpečný název položky", "Unsafe item name") }
 
     private fun header(salt: ByteArray, iterations: Int): ByteArray = ByteArrayOutputStream().also {
         it.write(MAGIC); it.write(VERSION); it.write(salt); DataOutputStream(it).writeInt(iterations)
@@ -161,7 +165,7 @@ object BackupCodec {
     internal fun forEachEntry(plain: ByteArray, onEntry: (name: String, offset: Int, length: Int) -> Unit): Int = try {
         val inp = DataInputStream(ByteArrayInputStream(plain))
         val n = inp.readInt()
-        archiveCheck(n in 0..MAX_ENTRIES) { "Neplatný počet položek" }
+        archiveCheck(n in 0..MAX_ENTRIES) { tr("Neplatný počet položek", "Invalid number of items") }
         var total = 0L
         val seen = HashSet<String>()
         val sha = MessageDigest.getInstance(SHA_256)
@@ -170,19 +174,19 @@ object BackupCodec {
             checkEntryName(name)
             val len = inp.readInt()
             total += len
-            archiveCheck(len >= 0 && total <= MAX_TOTAL_BYTES && len <= inp.available() - SHA256_BYTES) { "Neplatná velikost položky" }
+            archiveCheck(len >= 0 && total <= MAX_TOTAL_BYTES && len <= inp.available() - SHA256_BYTES) { tr("Neplatná velikost položky", "Invalid item size") }
             val sum = ByteArray(SHA256_BYTES).also(inp::readFully)
             val offset = plain.size - inp.available()
             sha.reset()
             sha.update(plain, offset, len)
-            archiveCheck(MessageDigest.isEqual(sum, sha.digest())) { "Kontrolní součet nesedí: $name" }
-            archiveCheck(seen.add(name)) { "Duplicitní položka: $name" }
+            archiveCheck(MessageDigest.isEqual(sum, sha.digest())) { tr("Kontrolní součet nesedí: $name", "The checksum does not match: $name") }
+            archiveCheck(seen.add(name)) { tr("Duplicitní položka: $name", "Duplicate item: $name") }
             inp.skipBytes(len)
             onEntry(name, offset, len)
         }
-        archiveCheck(inp.available() == 0) { "Nadbytečná data za koncem archivu" }
+        archiveCheck(inp.available() == 0) { tr("Nadbytečná data za koncem archivu", "Extra data after the end of the archive") }
         n
     } catch (e: EOFException) {
-        throw BackupException("Archiv je zkrácený", e)
+        throw BackupException(tr("Archiv je zkrácený", "The archive is cut short"), e)
     }
 }

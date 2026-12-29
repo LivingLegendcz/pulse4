@@ -3,6 +3,7 @@ package app.pulse4.android.security
 import app.pulse4.domain.PLog
 import app.pulse4.domain.runCatchingCancellable
 import app.pulse4.domain.runCatchingLogged
+import app.pulse4.domain.tr
 import java.io.File
 import java.io.FileOutputStream
 import java.security.GeneralSecurityException
@@ -60,7 +61,7 @@ class SealedFiles internal constructor(private val noBackupDir: File, private va
         cachedKey?.let { return it }
         val f = File(noBackupDir, KEY_NAME)
         val key = when {
-            f.exists() -> vault.open(f.readBytes()).also { check(it.size == KEY_BYTES) { "Neplatná délka $KEY_NAME" } }
+            f.exists() -> vault.open(f.readBytes()).also { check(it.size == KEY_BYTES) { tr("Neplatná délka $KEY_NAME", "Invalid length $KEY_NAME") } }
             create -> ByteArray(KEY_BYTES).also(random::nextBytes).also { store(f, it) }
             else -> null
         }
@@ -75,7 +76,7 @@ class SealedFiles internal constructor(private val noBackupDir: File, private va
             it.flush()
             it.fd.sync()
         }
-        check(tmp.renameTo(f)) { "Atomický zápis $KEY_NAME selhal" }
+        check(tmp.renameTo(f)) { tr("Atomický zápis $KEY_NAME selhal", "Atomic write of $KEY_NAME failed") }
         PLog.i(TAG) { "Vytvořen klíč souborů" }
     }
 

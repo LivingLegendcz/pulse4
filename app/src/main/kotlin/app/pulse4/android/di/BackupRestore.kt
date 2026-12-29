@@ -17,6 +17,7 @@ import app.pulse4.domain.MetricType
 import app.pulse4.domain.Provider
 import app.pulse4.domain.Quality
 import app.pulse4.domain.runCatchingCancellable
+import app.pulse4.domain.tr
 import app.pulse4.sharing.PrivacyZone
 import app.pulse4.training.ExportRecord
 import app.pulse4.training.PlanMerge
@@ -130,7 +131,7 @@ internal class BackupRestorer(db: AppDatabase, private val selfId: String?, priv
 
     private companion object {
         const val ROW_BATCH = 400
-        const val MISSING_MANIFEST = "Archiv je poškozený (chybí manifest)"
+        val MISSING_MANIFEST get() = tr("Archiv je poškozený (chybí manifest)", "The archive is damaged (manifest missing)")
     }
 }
 
@@ -313,7 +314,7 @@ internal class LegacyEntries(private val rows: RowRestorer, private val plans: P
 
     private fun elements(data: InputStream): List<JsonElement> = runCatchingCancellable {
         json.parseToJsonElement(data.readBytes().toString(Charsets.UTF_8)).jsonArray.toList()
-    }.getOrElse { throw BackupException("Archiv je poškozený (nečitelná položka starší zálohy)", it) }
+    }.getOrElse { throw BackupException(tr("Archiv je poškozený (nečitelná položka starší zálohy)", "The archive is damaged (unreadable item of an older backup)"), it) }
 
     private fun <T> items(data: InputStream, serializer: DeserializationStrategy<T>): List<T> = elements(data).mapNotNull { element ->
         try {

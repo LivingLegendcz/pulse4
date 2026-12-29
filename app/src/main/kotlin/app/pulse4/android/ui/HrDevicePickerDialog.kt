@@ -36,6 +36,7 @@ import app.pulse4.android.ble.HrCandidate
 import app.pulse4.android.ble.HrDeviceSearch
 import app.pulse4.android.ble.HrSearchState
 import app.pulse4.android.ble.PickedHrDevice
+import app.pulse4.domain.tr
 import kotlinx.coroutines.delay
 
 /** Jak dlouho hledat, než obrazovka poradí, co zkusit (pás se po nasazení ohlásí do pár sekund). */
@@ -72,25 +73,25 @@ fun HrDevicePickerDialog(
     val tips = HrDeviceSearch.tips(HrSearchState(bluetoothOn, finished, anyDevice, candidates.size, Build.VERSION.SDK_INT))
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Vyberte pás nebo hodinky") },
+        title = { Text(tr("Vyberte pás nebo hodinky", "Choose a strap or watch")) },
         text = {
             Column(Modifier.heightIn(max = 440.dp).verticalScroll(rememberScrollState())) {
                 if (!finished) LinearProgressIndicator(Modifier.fillMaxWidth().padding(bottom = 8.dp))
-                FilterChip(selected = anyDevice, onClick = { onAnyDeviceChange(!anyDevice) }, label = { Text("Hledat všechna BLE zařízení") })
+                FilterChip(selected = anyDevice, onClick = { onAnyDeviceChange(!anyDevice) }, label = { Text(tr("Hledat všechna BLE zařízení", "Search all BLE devices")) })
                 ButtonNote(stringResource(R.string.note_hrv_all_devices))
                 candidates.forEach { c -> CandidateRow(c) { onPicked(PickedHrDevice(c.address, c.name, scanner.deviceFor(c.address), null)) } }
-                if (candidates.isEmpty() && !finished) Text("Hledám…", color = Color(0xFF94A3B8), modifier = Modifier.padding(top = 8.dp))
+                if (candidates.isEmpty() && !finished) Text(tr("Hledám…", "Searching…"), color = Color(0xFF94A3B8), modifier = Modifier.padding(top = 8.dp))
                 if (tips.isNotEmpty()) {
-                    Text("Nic se nenašlo. Zkuste:", fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 10.dp))
+                    Text(tr("Nic se nenašlo. Zkuste:", "Nothing found. Try:"), fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 10.dp))
                     tips.forEach { Text("• $it", style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 4.dp)) }
                 }
             }
         },
-        confirmButton = { TextButton(onClick = { round++ }, enabled = finished) { Text("Hledat znovu") } },
+        confirmButton = { TextButton(onClick = { round++ }, enabled = finished) { Text(tr("Hledat znovu", "Search again")) } },
         dismissButton = {
             Row {
-                TextButton(onClick = onSystemPicker) { Text("Systémový výběr") }
-                TextButton(onClick = onDismiss) { Text("Zavřít") }
+                TextButton(onClick = onSystemPicker) { Text(tr("Systémový výběr", "System picker")) }
+                TextButton(onClick = onDismiss) { Text(tr("Zavřít", "Close")) }
             }
         },
     )

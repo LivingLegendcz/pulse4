@@ -3,6 +3,7 @@
 package app.pulse4.fit
 
 import app.pulse4.domain.MetricType
+import app.pulse4.domain.tr
 import com.garmin.fit.ActivityType
 import com.garmin.fit.Bool
 import com.garmin.fit.Decode
@@ -185,21 +186,21 @@ object FitHealthImporter {
     // Nedůvěryhodný vstup z hodinek: jakákoli chyba dekodéru končí jako Invalid, nikdy pádem (stejně jako FitImporter).
     @Suppress("ReturnCount", "TooGenericExceptionCaught")
     fun parse(bytes: ByteArray): FitHealthResult {
-        if (bytes.isEmpty() || bytes.size > FitImporter.MAX_BYTES) return FitHealthResult.Invalid("Velikost souboru mimo limit")
+        if (bytes.isEmpty() || bytes.size > FitImporter.MAX_BYTES) return FitHealthResult.Invalid(tr("Velikost souboru mimo limit", "File size over the limit"))
         return try {
-            if (!Decode().isFileFit(ByteArrayInputStream(bytes))) return FitHealthResult.Invalid("Není to FIT soubor")
-            if (!Decode().checkFileIntegrity(ByteArrayInputStream(bytes))) return FitHealthResult.Invalid("Selhala kontrola integrity (CRC)")
+            if (!Decode().isFileFit(ByteArrayInputStream(bytes))) return FitHealthResult.Invalid(tr("Není to FIT soubor", "This is not a FIT file"))
+            if (!Decode().checkFileIntegrity(ByteArrayInputStream(bytes))) return FitHealthResult.Invalid(tr("Selhala kontrola integrity (CRC)", "The integrity check (CRC) failed"))
             val c = Collector()
             Decode().read(ByteArrayInputStream(bytes), c)
             FitHealthResult.Ok(c.result())
         } catch (_: OutOfMemoryError) {
-            FitHealthResult.Invalid("Soubor je příliš velký")
+            FitHealthResult.Invalid(tr("Soubor je příliš velký", "The file is too large"))
         } catch (_: LimitExceeded) {
-            FitHealthResult.Invalid("Příliš mnoho záznamů")
+            FitHealthResult.Invalid(tr("Příliš mnoho záznamů", "Too many records"))
         } catch (e: FitRuntimeException) {
-            FitHealthResult.Invalid("Chyba dekódování FIT: ${e.message}")
+            FitHealthResult.Invalid(tr("Chyba dekódování FIT: ${e.message}", "FIT decoding error: ${e.message}"))
         } catch (e: RuntimeException) {
-            FitHealthResult.Invalid("Neočekávaná chyba parseru: ${e.javaClass.simpleName}")
+            FitHealthResult.Invalid(tr("Neočekávaná chyba parseru: ${e.javaClass.simpleName}", "Unexpected parser error: ${e.javaClass.simpleName}"))
         }
     }
 

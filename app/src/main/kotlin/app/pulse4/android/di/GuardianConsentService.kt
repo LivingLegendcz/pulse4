@@ -6,6 +6,7 @@ import app.pulse4.android.data.ContactRow
 import app.pulse4.android.data.FamilyLinkRow
 import app.pulse4.android.data.GuardianConsentRow
 import app.pulse4.android.data.PendingRequestRow
+import app.pulse4.domain.tr
 import app.pulse4.sharing.AgeProfile
 import app.pulse4.sharing.AgeState
 import app.pulse4.sharing.CircleAdminPolicy
@@ -685,9 +686,9 @@ internal class GuardianConsentService(
 
     fun requestGuardianConsent(grant: ShareGrant, nowMs: Long): Result<GuardianConsentRequest> {
         val self = selfIdProvider()
-        if (grant.ownerId != self || !grant.active) return Result.failure(IllegalArgumentException("Neplatné sdílení."))
+        if (grant.ownerId != self || !grant.active) return Result.failure(IllegalArgumentException(tr("Neplatné sdílení.", "Invalid sharing.")))
         when (age.state) {
-            AgeState.ADULT -> return Result.failure(IllegalStateException("Souhlas zákonného zástupce se nevyžaduje."))
+            AgeState.ADULT -> return Result.failure(IllegalStateException(tr("Souhlas zákonného zástupce se nevyžaduje.", "A legal guardian's consent is not required.")))
             AgeState.UNKNOWN -> return Result.failure(AgeNotConfirmedException())
             AgeState.MINOR -> Unit
         }
@@ -740,16 +741,19 @@ internal class GuardianConsentService(
     }
 
     private fun circleAskProblem(self: String, subject: Group, inviter: String?): Throwable? = when {
-        age.state == AgeState.ADULT -> IllegalStateException("Souhlas zákonného zástupce se nevyžaduje.")
+        age.state == AgeState.ADULT -> IllegalStateException(tr("Souhlas zákonného zástupce se nevyžaduje.", "A legal guardian's consent is not required."))
         age.state == AgeState.UNKNOWN -> AgeNotConfirmedException()
         subject.dissolved || self !in subject.members ->
-            IllegalStateException("V tomto kruhu už nejste. Zpět se dostanete jen novou pozvánkou od správce kruhu.")
-        subject.effectiveAdmins.isEmpty() -> IllegalArgumentException("Kruh nemá správce.")
+            IllegalStateException(tr(
+                "V tomto kruhu už nejste. Zpět se dostanete jen novou pozvánkou od správce kruhu.",
+                "You are no longer in this circle. You can only get back with a new invitation from the circle admin.",
+            ))
+        subject.effectiveAdmins.isEmpty() -> IllegalArgumentException(tr("Kruh nemá správce.", "The circle has no admin."))
         inviter == null -> null
         inviter == self || !CircleAdminPolicy.hasAuthority(subject, inviter) ->
-            IllegalArgumentException("Pozvánku neposlal správce kruhu.")
+            IllegalArgumentException(tr("Pozvánku neposlal správce kruhu.", "The invitation was not sent by the circle admin."))
         self in subject.effectiveAdmins || subject.adminId == self ->
-            IllegalArgumentException("Pozvánka nesmí dělat z pozvaného správce kruhu.")
+            IllegalArgumentException(tr("Pozvánka nesmí dělat z pozvaného správce kruhu.", "The invitation must not make the invited person a circle admin."))
         else -> null
     }
 
@@ -850,9 +854,12 @@ internal class GuardianConsentService(
      */
     fun requestGuardianAdd(newParent: ContactRow, nowMs: Long, forLinkId: String? = null): Result<GuardianConsentRequest> {
         val self = selfIdProvider()
-        if (age.state != AgeState.MINOR) return Result.failure(IllegalStateException("Přidat zástupce lze jen na účtu nezletilého."))
+        if (age.state != AgeState.MINOR) return Result.failure(IllegalStateException(tr(
+            "Přidat zástupce lze jen na účtu nezletilého.",
+            "A guardian can be added only on a minor's account.",
+        )))
         if (contactEd25519Key(newParent) == null) {
-            return Result.failure(IllegalArgumentException("Klíč kontaktu neodpovídá jeho identitě."))
+            return Result.failure(IllegalArgumentException(tr("Klíč kontaktu neodpovídá jeho identitě.", "The contact's key does not match their identity.")))
         }
         val keyDigest = ConsentCanonical.sha256Hex(Base64.getDecoder().decode(newParent.publicKeyB64))
         return data.inTransaction {
@@ -861,10 +868,10 @@ internal class GuardianConsentService(
             val guardians = GuardianConsentPolicy.verifiedGuardians(self, links(), records)
             if (guardians.isEmpty()) return@inTransaction Result.failure(NoGuardianException())
             if (newParent.identity in guardians || newParent.identity == self) {
-                return@inTransaction Result.failure(IllegalArgumentException("Tento zástupce už je přidán."))
+                return@inTransaction Result.failure(IllegalArgumentException(tr("Tento zástupce už je přidán.", "This guardian has already been added.")))
             }
             if (guardians.size >= GuardianConsentPolicy.MAX_GUARDIANS) {
-                return@inTransaction Result.failure(IllegalStateException("Dosažen maximální počet zástupců."))
+                return@inTransaction Result.failure(IllegalStateException(tr("Dosažen maximální počet zástupců.", "The maximum number of guardians has been reached.")))
             }
             val same = childSubjectItems(ConsentSubject.GUARDIAN_ADD, newParent.identity)
             val pending = same.filter { it.status == ConsentStatus.PENDING && it.expiresAtMs >= nowMs }
@@ -1150,16 +1157,16 @@ internal class GuardianConsentService(
     fun decideConsent(requestId: String, approve: Boolean, nowMs: Long): Result<GuardianDecision> {
         val self = selfIdProvider()
         val item = item(requestId)?.takeIf { it.role == ConsentRole.GUARDIAN_IN }
-            ?: return Result.failure(IllegalArgumentException("Žádost nenalezena."))
-        if (item.status != ConsentStatus.PENDING) return Result.failure(IllegalStateException("Žádost už byla vyřízena."))
+            ?: return Result.failure(IllegalArgumentException(tr("Žádost nenalezena.", "Request not found.")))
+        if (item.status != ConsentStatus.PENDING) return Result.failure(IllegalStateException(tr("Žádost už byla vyřízena.", "The request has already been handled.")))
         if (nowMs > item.expiresAtMs) {
             data.inTransaction { coGuardians.stopWaiting(item, ConsentStatus.EXPIRED) }
-            return Result.failure(IllegalStateException("Platnost žádosti vypršela."))
+            return Result.failure(IllegalStateException(tr("Platnost žádosti vypršela.", "The request has expired.")))
         }
         val req = item.request
         val childId = req.childId
         if (self !in req.guardianIds || links().none { it.parentId == self && GuardianConsentPolicy.isGuardianLink(it, childId) }) {
-            return Result.failure(IllegalStateException("Nejste ověřený zástupce tohoto dítěte."))
+            return Result.failure(IllegalStateException(tr("Nejste ověřený zástupce tohoto dítěte.", "You are not a verified guardian of this child.")))
         }
         val unsigned = GuardianDecision(
             verdict = if (approve) ConsentVerdict.APPROVED else ConsentVerdict.REJECTED,
@@ -1195,18 +1202,24 @@ internal class GuardianConsentService(
             it.permissionId == permissionId &&
                 (childId == null || it.request.childId == childId) && revocable(it)
         }.sortedBy { if (it.status == ConsentStatus.APPROVED) 0 else 1 }
-        if (candidates.isEmpty()) return Result.failure(IllegalArgumentException("Souhlas nenalezen."))
+        if (candidates.isEmpty()) return Result.failure(IllegalArgumentException(tr("Souhlas nenalezen.", "Consent not found.")))
         if (childId == null && candidates.map { it.request.childId }.distinct().size > 1) {
-            return Result.failure(IllegalStateException("Souhlas sdílí více dětí – zadejte konkrétní dítě."))
+            return Result.failure(IllegalStateException(tr(
+                "Souhlas sdílí více dětí – zadejte konkrétní dítě.",
+                "Several children share this consent – choose a specific child.",
+            )))
         }
         val item = candidates.first()
         if (item.subject == ConsentSubject.GUARDIAN_ADD) {
             // Guardians are equal: nobody removes another guardian; a guardian leaves only by removing their own link.
-            return Result.failure(IllegalStateException("Přidání zástupce nelze odvolat. Zástupce odchází odebráním vlastní vazby."))
+            return Result.failure(IllegalStateException(tr(
+                "Přidání zástupce nelze odvolat. Zástupce odchází odebráním vlastní vazby.",
+                "Adding a guardian cannot be withdrawn. A guardian leaves by removing their own link.",
+            )))
         }
         val targetChildId = item.request.childId
         if (links().none { it.parentId == self && GuardianConsentPolicy.isGuardianLink(it, targetChildId) }) {
-            return Result.failure(IllegalStateException("Nejste ověřený zástupce tohoto dítěte."))
+            return Result.failure(IllegalStateException(tr("Nejste ověřený zástupce tohoto dítěte.", "You are not a verified guardian of this child.")))
         }
         val unsigned = GuardianRevocation(
             requestId = item.requestId, guardianId = self, childId = targetChildId, permissionId = permissionId,
@@ -1226,7 +1239,7 @@ internal class GuardianConsentService(
     fun releaseAge(childId: String, nowMs: Long): Result<GuardianAgeRelease> {
         val self = selfIdProvider()
         val link = links().firstOrNull { it.parentId == self && GuardianConsentPolicy.isGuardianLink(it, childId) }
-            ?: return Result.failure(IllegalStateException("Nejste ověřený zástupce tohoto dítěte."))
+            ?: return Result.failure(IllegalStateException(tr("Nejste ověřený zástupce tohoto dítěte.", "You are not a verified guardian of this child.")))
         val unsigned = GuardianAgeRelease(
             guardianId = self, childId = childId, linkId = link.id, nonce = newNonce(), issuedAtMs = nowMs,
             expiresAtMs = nowMs + app.pulse4.sharing.AgeProfilePolicy.MAX_RELEASE_TTL_MS, signatureHex = "",
@@ -1515,9 +1528,15 @@ internal class GuardianConsentService(
 
     fun sendChildFamilyLinkRequest(parent: ContactRow, nowMs: Long): Result<FamilyLink> {
         val self = selfIdProvider()
-        if (age.state != AgeState.MINOR) return Result.failure(IllegalStateException("Žádost o zástupce může poslat jen účet nezletilého."))
-        if (contactEd25519Key(parent) == null) return Result.failure(IllegalArgumentException("Klíč kontaktu neodpovídá jeho identitě."))
-        if (parent.identity == self) return Result.failure(IllegalArgumentException("Nelze požádat sám sebe."))
+        if (age.state != AgeState.MINOR) return Result.failure(IllegalStateException(tr(
+            "Žádost o zástupce může poslat jen účet nezletilého.",
+            "Only a minor's account can send a guardian request.",
+        )))
+        if (contactEd25519Key(parent) == null) return Result.failure(IllegalArgumentException(tr(
+            "Klíč kontaktu neodpovídá jeho identitě.",
+            "The contact's key does not match their identity.",
+        )))
+        if (parent.identity == self) return Result.failure(IllegalArgumentException(tr("Nelze požádat sám sebe.", "You cannot send a request to yourself.")))
         return data.inTransaction {
             val existing = links().firstOrNull {
                 it.childId == self && it.parentId == parent.identity &&
@@ -1525,13 +1544,13 @@ internal class GuardianConsentService(
             }
             if (existing != null) {
                 if (existing.status == FamilyLinkStatus.VERIFIED) {
-                    return@inTransaction Result.failure(IllegalStateException("Tento zástupce už je propojen."))
+                    return@inTransaction Result.failure(IllegalStateException(tr("Tento zástupce už je propojen.", "This guardian is already linked.")))
                 }
                 if (existing.initiator == self) return@inTransaction Result.success(existing)
             }
             val guardians = verifiedGuardianIds(self)
             if (guardians.size >= GuardianConsentPolicy.MAX_GUARDIANS) {
-                return@inTransaction Result.failure(IllegalStateException("Dosažen maximální počet zástupců."))
+                return@inTransaction Result.failure(IllegalStateException(tr("Dosažen maximální počet zástupců.", "The maximum number of guardians has been reached.")))
             }
             val link = FamilyLinkPolicy.createChildRequest(newId(), parent.identity, self, nowMs)
             putLink(link)
@@ -1736,14 +1755,17 @@ internal class GuardianConsentService(
      */
     fun revokeFamilyLink(linkId: String, nowMs: Long): Result<FamilyLink> {
         val self = selfIdProvider()
-        val link = links().firstOrNull { it.id == linkId } ?: return Result.failure(IllegalArgumentException("Vazba nenalezena."))
-        if (self != link.parentId && self != link.childId) return Result.failure(IllegalStateException("Vazbu může odebrat jen jedna ze stran."))
+        val link = links().firstOrNull { it.id == linkId } ?: return Result.failure(IllegalArgumentException(tr("Vazba nenalezena.", "Link not found.")))
+        if (self != link.parentId && self != link.childId) return Result.failure(IllegalStateException(tr("Vazbu může odebrat jen jedna ze stran.", "Only one of the two sides can remove the link.")))
         if (link.status == FamilyLinkStatus.REVOKED) return Result.success(link)
-        if (link.status == FamilyLinkStatus.REJECTED) return Result.failure(IllegalStateException("Odmítnutou vazbu nelze odebrat."))
+        if (link.status == FamilyLinkStatus.REJECTED) return Result.failure(IllegalStateException(tr("Odmítnutou vazbu nelze odebrat.", "A declined link cannot be removed.")))
         // Review B-V08: the rule "only the parent ends a verified link" protects a minor's guardian links. An adult
         // device ends any of its links.
         if (!FamilyLinkPolicy.canRemove(link, self) && age.state != AgeState.ADULT) {
-            return Result.failure(IllegalStateException("Potvrzenou vazbu na rodiče může odebrat jen rodič. Dítě může zrušit jen žádost, kterou rodič ještě nepřijal."))
+            return Result.failure(IllegalStateException(tr(
+                "Potvrzenou vazbu na rodiče může odebrat jen rodič. Dítě může zrušit jen žádost, kterou rodič ještě nepřijal.",
+                "Only the parent can remove a confirmed link to a parent. The child can cancel only a request the parent has not accepted yet.",
+            )))
         }
         return Result.success(data.inTransaction { removeLinkLocally(self, link, nowMs, notifyCounterparty = true) })
     }

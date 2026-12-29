@@ -1,5 +1,6 @@
 package app.pulse4.ui
 
+import app.pulse4.domain.tr
 import app.pulse4.sharing.Category
 import app.pulse4.sharing.Field
 import app.pulse4.sharing.ShareGrant
@@ -37,24 +38,24 @@ object SharingCategoryText {
      * Slova pro každé pole. Fáze spánku aplikace zatím neskládá (FieldCatalogue.withoutProducer), starší grant je
      * ale může nést. Starší „úplný záznam“ se vždy posílal jen jako trasa (soubor FIT se nepřikládá).
      */
-    internal val WORDS: Map<Field, String> = mapOf(
-        Field.SLEEP_DURATION to "doba spánku",
-        Field.SLEEP_SCORE to "skóre spánku",
-        Field.SLEEP_STAGES to "fáze spánku (zatím se neposílají)",
-        Field.BB_LAST to "denní maximum energie",
-        Field.BB_MIN_MAX to "denní minimum a maximum",
-        Field.BB_SERIES to "denní průběh",
-        Field.HR_DAILY to "klidový tep",
-        Field.HR_SERIES to "průběh tepu během dne",
-        Field.HRV_DAILY to "noční HRV (rMSSD)",
-        Field.HRV_SERIES to "průběh HRV",
-        Field.ACT_SUMMARY to "souhrn aktivit",
+    internal val WORDS: Map<Field, String> get() = mapOf(
+        Field.SLEEP_DURATION to tr("doba spánku", "sleep duration"),
+        Field.SLEEP_SCORE to tr("skóre spánku", "sleep score"),
+        Field.SLEEP_STAGES to tr("fáze spánku (zatím se neposílají)", "sleep stages (not sent yet)"),
+        Field.BB_LAST to tr("denní maximum energie", "daily energy maximum"),
+        Field.BB_MIN_MAX to tr("denní minimum a maximum", "daily minimum and maximum"),
+        Field.BB_SERIES to tr("denní průběh", "course of the day"),
+        Field.HR_DAILY to tr("klidový tep", "resting heart rate"),
+        Field.HR_SERIES to tr("průběh tepu během dne", "heart rate during the day"),
+        Field.HRV_DAILY to tr("noční HRV (rMSSD)", "nightly HRV (rMSSD)"),
+        Field.HRV_SERIES to tr("průběh HRV", "course of HRV"),
+        Field.ACT_SUMMARY to tr("souhrn aktivit", "activity summary"),
         Field.ACT_CHARTS to "grafy",
         Field.ACT_ROUTE to "trasa",
         Field.ACT_FULL_RECORD to "trasa",
-        Field.ACT_EXACT_TIME to "přesný čas",
+        Field.ACT_EXACT_TIME to tr("přesný čas", "exact time"),
         Field.WEIGHT to "hmotnost",
-        Field.BODY_FAT to "procento tuku",
+        Field.BODY_FAT to tr("procento tuku", "fat percentage"),
     )
 
     /** Pole bez vlastních slov (nové pole, na které se tu zapomnělo) dostane aspoň obecný název; hlídá to test. */

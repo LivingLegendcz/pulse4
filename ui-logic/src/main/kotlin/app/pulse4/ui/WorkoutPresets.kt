@@ -2,6 +2,7 @@ package app.pulse4.ui
 
 import app.pulse4.analytics.ThresholdEstimate
 import app.pulse4.domain.Sport
+import app.pulse4.domain.Tr
 import app.pulse4.training.DurationSpec
 import app.pulse4.training.StepType
 import app.pulse4.training.TargetSpec
@@ -29,12 +30,14 @@ data class AthleteThresholds(val pace: Value? = null, val ftp: Value? = null) {
 }
 
 /** Rychlé předvolby tréninků. Cíle intervalů jsou podíl prahové rychlosti nebo výkonu daného člověka. */
-enum class WorkoutPreset(val workoutName: String, val sport: Sport) {
-    THRESHOLD_RUN("Prahové intervaly 4×1 km", Sport.RUNNING),
-    VO2MAX_RUN("VO2max 6×400 m", Sport.RUNNING),
-    EASY_RUN("Aerobní výklus Z2", Sport.RUNNING),
-    SWEETSPOT_RIDE("Cyklistický Sweetspot 3×10m", Sport.CYCLING),
+enum class WorkoutPreset(private val workoutNameText: Tr, val sport: Sport) {
+    THRESHOLD_RUN(Tr("Prahové intervaly 4×1 km", "Threshold intervals 4×1 km"), Sport.RUNNING),
+    VO2MAX_RUN(Tr("VO2max 6×400 m"), Sport.RUNNING),
+    EASY_RUN(Tr("Aerobní výklus Z2", "Aerobic easy run Z2"), Sport.RUNNING),
+    SWEETSPOT_RIDE(Tr("Cyklistický Sweetspot 3×10m", "Cycling sweetspot 3×10m"), Sport.CYCLING),
     ;
+
+    val workoutName: String get() = workoutNameText()
 
     /** Cíl intervalů, nebo [TargetSpec.None], když prahová hodnota není známá nebo předvolba cíl nemá. */
     fun target(t: AthleteThresholds): TargetSpec = when (this) {

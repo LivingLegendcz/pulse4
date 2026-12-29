@@ -83,6 +83,7 @@ import app.pulse4.android.di.ServiceLocator
 import app.pulse4.android.ui.theme.MutedText
 import app.pulse4.android.ui.theme.JetBrainsMonoFamily
 import app.pulse4.domain.Sport
+import app.pulse4.domain.tr
 import app.pulse4.training.ExportLevel
 import app.pulse4.training.ExportRunner
 import app.pulse4.training.StepType
@@ -111,11 +112,11 @@ private data class WorkoutTemplatePreset(
     val artworkRes: Int,
 )
 
-private val WORKOUT_TEMPLATES = listOf(
-    WorkoutTemplatePreset(WorkoutPreset.THRESHOLD_RUN, "Prahové 4×1 km", "Běh · Svižně, ale udržitelně", "4×1000m · Z4", Color(0xFF2DD4BF), R.drawable.img_motif_running_stride),
-    WorkoutTemplatePreset(WorkoutPreset.VO2MAX_RUN, "VO2max 6×400 m", "Běh · Rychlé úseky", "6×400m · Z5", Color(0xFFF59E0B), R.drawable.img_alpine_trail_hero),
-    WorkoutTemplatePreset(WorkoutPreset.EASY_RUN, "Regenerační Z2", "Běh · 45 min souvisle", "45 MIN · Z2", Color(0xFF38BDF8), R.drawable.img_nordic_wellness_hero),
-    WorkoutTemplatePreset(WorkoutPreset.SWEETSPOT_RIDE, "Sweetspot 3×10 min", "Kolo · Těsně pod hranicí", "3×10m · FTP", Color(0xFFA855F7), R.drawable.img_sport_cycling_hero),
+private val WORKOUT_TEMPLATES get() = listOf(
+    WorkoutTemplatePreset(WorkoutPreset.THRESHOLD_RUN, tr("Prahové 4×1 km", "Threshold 4×1 km"), tr("Běh · Svižně, ale udržitelně", "Running · Brisk but sustainable"), "4×1000m · Z4", Color(0xFF2DD4BF), R.drawable.img_motif_running_stride),
+    WorkoutTemplatePreset(WorkoutPreset.VO2MAX_RUN, "VO2max 6×400 m", tr("Běh · Rychlé úseky", "Running · Fast segments"), "6×400m · Z5", Color(0xFFF59E0B), R.drawable.img_alpine_trail_hero),
+    WorkoutTemplatePreset(WorkoutPreset.EASY_RUN, tr("Regenerační Z2", "Recovery Z2"), tr("Běh · 45 min souvisle", "Running · 45 min continuous"), "45 MIN · Z2", Color(0xFF38BDF8), R.drawable.img_nordic_wellness_hero),
+    WorkoutTemplatePreset(WorkoutPreset.SWEETSPOT_RIDE, "Sweetspot 3×10 min", tr("Kolo · Těsně pod hranicí", "Cycling · Just below the limit"), "3×10m · FTP", Color(0xFFA855F7), R.drawable.img_sport_cycling_hero),
 )
 
 /**
@@ -289,7 +290,7 @@ fun TrainingScreen(sl: ServiceLocator, onOpenActivity: (String) -> Unit) {
                             border = BorderStroke(1.dp, activeHeroAccent.copy(alpha = 0.35f))
                         ) {
                             Text(
-                                text = if (draft.workout.sport == Sport.CYCLING) "CYKLISTIKA" else "BĚH",
+                                text = if (draft.workout.sport == Sport.CYCLING) tr("CYKLISTIKA", "CYCLING") else tr("BĚH", "RUN"),
                                 style = MaterialTheme.typography.labelSmall.copy(fontFamily = JetBrainsMonoFamily),
                                 fontWeight = FontWeight.Bold,
                                 color = activeHeroAccent,
@@ -350,13 +351,13 @@ fun TrainingScreen(sl: ServiceLocator, onOpenActivity: (String) -> Unit) {
                             }
                             Column {
                                 Text(
-                                    head?.let { "Verze ${it.revision}" } ?: "Prázdný",
+                                    head?.let { "Verze ${it.revision}" } ?: tr("Prázdný", "Empty"),
                                     style = MaterialTheme.typography.titleMedium.copy(fontFamily = JetBrainsMonoFamily),
                                     fontWeight = FontWeight.ExtraBold,
                                     color = if (proposals.isNotEmpty()) Color(0xFFF59E0B) else Color(0xFFA855F7)
                                 )
                                 Text(
-                                    if (proposals.isNotEmpty()) "${proposals.size} NÁVRHŮ ČEKÁ" else "STAV PLÁNU",
+                                    if (proposals.isNotEmpty()) tr("${proposals.size} NÁVRHŮ ČEKÁ", "${proposals.size} PROPOSALS WAITING") else tr("STAV PLÁNU", "PLAN STATUS"),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = Color(0xFF94A3B8),
                                     fontSize = 10.sp
@@ -394,7 +395,7 @@ fun TrainingScreen(sl: ServiceLocator, onOpenActivity: (String) -> Unit) {
                 letterSpacing = 1.1.sp
             )
             Text(
-                "${WORKOUT_TEMPLATES.size} PŘEDVOLBY",
+                tr("${WORKOUT_TEMPLATES.size} PŘEDVOLBY", "${WORKOUT_TEMPLATES.size} PRESETS"),
                 style = MaterialTheme.typography.labelSmall.copy(fontFamily = JetBrainsMonoFamily),
                 fontWeight = FontWeight.Bold,
                 color = MutedText,
@@ -559,7 +560,7 @@ fun TrainingScreen(sl: ServiceLocator, onOpenActivity: (String) -> Unit) {
                             .padding(3.dp),
                         horizontalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
-                        listOf(Sport.RUNNING to "Běh", Sport.CYCLING to "Kolo").forEach { (s, l) ->
+                        listOf(Sport.RUNNING to tr("Běh", "Running"), Sport.CYCLING to tr("Kolo", "Cycling")).forEach { (s, l) ->
                             val selected = draft.workout.sport == s
                             Box(
                                 modifier = Modifier
@@ -619,7 +620,7 @@ fun TrainingScreen(sl: ServiceLocator, onOpenActivity: (String) -> Unit) {
                             }
                         }
                         val stepLabel = when (n) {
-                            is WorkoutNode.Repeat -> "INTERVALOVÝ BLOK · ${n.count}× OPAKOVÁNÍ"
+                            is WorkoutNode.Repeat -> tr("INTERVALOVÝ BLOK · ${n.count}× OPAKOVÁNÍ", "INTERVAL BLOCK · ${n.count}× REPEATS")
                             is WorkoutNode.Step -> WorkoutText.stepType(n.stepType).uppercase()
                         }
 
@@ -636,10 +637,10 @@ fun TrainingScreen(sl: ServiceLocator, onOpenActivity: (String) -> Unit) {
                                 minContentWidth = 200.dp,
                                 actions = {
                                     IconButton(onClick = { draft = draft.move(i, -1) }, modifier = Modifier.size(48.dp)) {
-                                        Icon(Icons.Outlined.ArrowUpward, contentDescription = "Nahoru", tint = Color(0xFF94A3B8), modifier = Modifier.size(16.dp))
+                                        Icon(Icons.Outlined.ArrowUpward, contentDescription = tr("Nahoru", "Up"), tint = Color(0xFF94A3B8), modifier = Modifier.size(16.dp))
                                     }
                                     IconButton(onClick = { draft = draft.move(i, 1) }, modifier = Modifier.size(48.dp)) {
-                                        Icon(Icons.Outlined.ArrowDownward, contentDescription = "Dolů", tint = Color(0xFF94A3B8), modifier = Modifier.size(16.dp))
+                                        Icon(Icons.Outlined.ArrowDownward, contentDescription = tr("Dolů", "Down"), tint = Color(0xFF94A3B8), modifier = Modifier.size(16.dp))
                                     }
                                     IconButton(
                                         onClick = {
@@ -647,12 +648,12 @@ fun TrainingScreen(sl: ServiceLocator, onOpenActivity: (String) -> Unit) {
                                             val before = draft
                                             draft = draft.removeAt(i)
                                             stepUndoScope.launch {
-                                                if (stepSnackbar.offerUndo("Krok smazán")) draft = before
+                                                if (stepSnackbar.offerUndo(tr("Krok smazán", "Step deleted"))) draft = before
                                             }
                                         },
                                         modifier = Modifier.size(48.dp),
                                     ) {
-                                        Icon(Icons.Outlined.Close, contentDescription = "Smazat", tint = Color(0xFFEF4444), modifier = Modifier.size(16.dp))
+                                        Icon(Icons.Outlined.Close, contentDescription = tr("Smazat", "Delete"), tint = Color(0xFFEF4444), modifier = Modifier.size(16.dp))
                                     }
                                 },
                             ) {
@@ -791,7 +792,7 @@ fun TrainingScreen(sl: ServiceLocator, onOpenActivity: (String) -> Unit) {
             )
             head?.let {
                 Text(
-                    "VERZE ${it.revision}",
+                    tr("VERZE ${it.revision}", "VERSION ${it.revision}"),
                     style = MaterialTheme.typography.labelSmall.copy(fontFamily = JetBrainsMonoFamily),
                     fontWeight = FontWeight.Bold,
                     color = Color(0xFF2DD4BF),
@@ -857,8 +858,8 @@ fun TrainingScreen(sl: ServiceLocator, onOpenActivity: (String) -> Unit) {
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Column(Modifier.weight(1f)) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
+                                    FlowRow(
+                                        itemVerticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                                     ) {
                                         Icon(
@@ -967,7 +968,7 @@ fun TrainingScreen(sl: ServiceLocator, onOpenActivity: (String) -> Unit) {
 
 private fun presetSubtitle(preset: WorkoutTemplatePreset, target: TargetSpec): String =
     if (target == TargetSpec.None) preset.plainSubtitle
-    else "${if (preset.preset.sport == Sport.RUNNING) "Běh" else "Kolo"} · ${WorkoutText.target(target).removePrefix(" @ ")}"
+    else "${if (preset.preset.sport == Sport.RUNNING) tr(tr("Běh", "Running"), "Running") else tr(tr("Kolo", "Lap"), "Cycling")} · ${WorkoutText.target(target).removePrefix(" @ ")}"
 
 @Composable
 private fun StepDialog(onDismiss: () -> Unit, onOk: (app.pulse4.training.WorkoutNode.Step) -> Unit) {
@@ -988,7 +989,7 @@ private fun StepDialog(onDismiss: () -> Unit, onOk: (app.pulse4.training.Workout
                     }
                 }
                 FlowRow {
-                    listOf("time" to "Čas (s)", "distance" to "Vzdálenost (m)", "lap" to "Tlačítko").forEach { (k, l) ->
+                    listOf("time" to tr("Čas (s)", "Time (s)"), "distance" to tr("Vzdálenost (m)", "Distance (m)"), "lap" to tr("Tlačítko", "Button")).forEach { (k, l) ->
                         FilterChip(kind == k, { kind = k }, { Text(l) }, Modifier.padding(2.dp))
                     }
                 }
@@ -1025,14 +1026,14 @@ private fun IntervalDialog(sport: Sport, onDismiss: () -> Unit, onOk: (app.pulse
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 OutlinedTextField(count, { count = it.filter(Char::isDigit) }, label = { Text(stringResource(R.string.ui_pocet_opakovani)) })
                 FlowRow {
-                    listOf("distance" to "Práce (m)", "time" to "Práce (s)").forEach { (k, l) ->
+                    listOf("distance" to tr("Práce (m)", "Work (m)"), "time" to tr("Práce (s)", "Work (s)")).forEach { (k, l) ->
                         FilterChip(workKind == k, { workKind = k }, { Text(l) }, Modifier.padding(2.dp))
                     }
                 }
                 OutlinedTextField(work, { work = it.filter(Char::isDigit) }, label = { Text(stringResource(R.string.ui_delka_pracovniho_useku)) })
                 OutlinedTextField(rest, { rest = it.filter(Char::isDigit) }, label = { Text(stringResource(R.string.ui_odpocinek_s)) })
-                val unit = if (sport == Sport.RUNNING) "tempo min:s na km (rychlejší / pomalejší)" else "výkon W (od / do)"
-                Text("Cíl práce – $unit, volitelné", style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(top = 6.dp))
+                val unit = if (sport == Sport.RUNNING) tr("tempo min:s na km (rychlejší / pomalejší)", "pace min:s per km (faster / slower)") else tr("výkon W (od / do)", "power W (from / to)")
+                Text(tr("Cíl práce – $unit, volitelné", "Work target – $unit, optional"), style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(top = 6.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     OutlinedTextField(lo, { lo = it.filter(PaceInput::allowed) }, Modifier.weight(1f), label = { Text(stringResource(R.string.ui_od)) }, isError = !targetOk)
                     OutlinedTextField(hi, { hi = it.filter(PaceInput::allowed) }, Modifier.weight(1f), label = { Text(stringResource(R.string.ui_do)) }, isError = !targetOk)

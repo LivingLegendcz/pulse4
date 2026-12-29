@@ -2,6 +2,7 @@ package app.pulse4.analytics
 
 import app.pulse4.domain.Sport
 import app.pulse4.domain.TrackPoint
+import app.pulse4.domain.tr
 import kotlin.math.max
 
 data class BestEffort(
@@ -55,10 +56,10 @@ object RunningDynamicsModel {
      * Slovní popis odhadu tréninkového úsilí. Jen popisuje, z čeho číslo vzniklo; nedává tréninková doporučení.
      */
     fun stravaRelativeEffortDescription(score: Int): Pair<String, String> = when {
-        score <= 30 -> "Mírné úsilí (odhad)" to "Krátký čas ve vyšších tepových zónách."
-        score <= 75 -> "Střední úsilí (odhad)" to "Většina času ve středních tepových zónách."
-        score <= 150 -> "Těžké úsilí (odhad)" to "Dlouhý čas ve vyšších tepových zónách."
-        else -> "Velmi vysoké úsilí (odhad)" to "Velmi dlouhý čas ve vysokých tepových zónách."
+        score <= 30 -> tr("Mírné úsilí (odhad)", "Light effort (estimate)") to tr("Krátký čas ve vyšších tepových zónách.", "A short time in the higher heart rate zones.")
+        score <= 75 -> tr("Střední úsilí (odhad)", "Medium effort (estimate)") to tr("Většina času ve středních tepových zónách.", "Most of the time in the middle heart rate zones.")
+        score <= 150 -> tr("Těžké úsilí (odhad)", "Hard effort (estimate)") to tr("Dlouhý čas ve vyšších tepových zónách.", "A long time in the higher heart rate zones.")
+        else -> tr("Velmi vysoké úsilí (odhad)", "Very hard effort (estimate)") to tr("Velmi dlouhý čas ve vysokých tepových zónách.", "A very long time in the high heart rate zones.")
     }
 
     /**
@@ -70,7 +71,7 @@ object RunningDynamicsModel {
         val targets = listOf(
             "400 m" to 400.0,
             "1 km" to 1000.0,
-            "1 míle" to 1609.34,
+            tr("1 míle", "1 mile") to 1609.34,
             "5 km" to 5000.0,
             "10 km" to 10000.0,
         )

@@ -17,6 +17,7 @@ import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.os.Build
 import androidx.core.content.ContextCompat
+import app.pulse4.domain.tr
 import java.util.UUID
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.channels.Channel
@@ -33,8 +34,14 @@ class BleException(message: String) : RuntimeException(message)
 object BondPolicy {
     fun violation(bondState: Int): BleException? = when (bondState) {
         BluetoothDevice.BOND_BONDED -> null
-        BluetoothDevice.BOND_BONDING -> BleException("Párování s hodinkami ještě není dokončené (potvrďte kód na hodinkách)")
-        else -> BleException("Hodinky nejsou spárované s telefonem; spojení by nebylo šifrované")
+        BluetoothDevice.BOND_BONDING -> BleException(tr(
+            "Párování s hodinkami ještě není dokončené (potvrďte kód na hodinkách)",
+            "Pairing with the watch is not finished yet (confirm the code on the watch)",
+        ))
+        else -> BleException(tr(
+            "Hodinky nejsou spárované s telefonem; spojení by nebylo šifrované",
+            "The watch is not paired with the phone; the connection would not be encrypted",
+        ))
     }
 
     fun require(bondState: Int) {
@@ -131,7 +138,10 @@ class BleGattClient(private val context: Context, private val device: BluetoothD
 
     private fun notify(uuid: UUID, value: ByteArray) {
         if (!notifications.trySend(uuid to value).isSuccess && !closed) {
-            fail(BleException("Zařízení posílá data rychleji, než je lze zpracovat; spojení ukončeno"))
+            fail(BleException(tr(
+                "Zařízení posílá data rychleji, než je lze zpracovat; spojení ukončeno",
+                "The device sends data faster than it can be processed; connection ended",
+            )))
             runCatchingCancellable { gatt?.disconnect() }
         }
     }
@@ -156,26 +166,29 @@ class BleGattClient(private val context: Context, private val device: BluetoothD
         onLinked: () -> Unit = {},
     ) {
         this.onLinked = onLinked
-        if (!BlePermissions.granted(context)) throw BleException("Chybí oprávnění „Zařízení v okolí“ (BLUETOOTH_CONNECT)")
+        if (!BlePermissions.granted(context)) throw BleException(tr(
+            "Chybí oprávnění „Zařízení v okolí“ (BLUETOOTH_CONNECT)",
+            "The “Nearby devices” permission is missing (BLUETOOTH_CONNECT)",
+        ))
         if (requireBond) {
             BondPolicy.require(device.bondState)
             watchBondLoss()
         }
         @Suppress("DEPRECATION") // Android 17 přidává přetížení s BluetoothGattConnectionSettings; minSdk 28 vyžaduje tuto variantu.
         gatt = device.connectGatt(context, whenAvailable, callback, BluetoothDevice.TRANSPORT_LE)
-            ?: throw BleException("Nelze otevřít GATT spojení")
+            ?: throw BleException(tr("Nelze otevřít GATT spojení", "The GATT connection cannot be opened"))
         try {
             withTimeout(timeoutMs) { connected.await() }
         } catch (@Suppress("SwallowedException") e: kotlinx.coroutines.TimeoutCancellationException) {
             close()
-            throw BleException("Hodinky/senzor nejsou v dosahu (${timeoutMs / MS_PER_S} s)")
+            throw BleException(tr("Hodinky/senzor nejsou v dosahu (${timeoutMs / MS_PER_S} s)", "The watch/sensor is out of range (${timeoutMs / MS_PER_S} s)"))
         }
     }
 
     suspend fun discoverServices(): List<UUID> {
         val g = requireGatt()
         val status = op(GattOpKind.DISCOVER_SERVICES) { g.discoverServices() } as Int
-        if (status != BluetoothGatt.GATT_SUCCESS) throw BleException("Průzkum služeb selhal (stav $status)")
+        if (status != BluetoothGatt.GATT_SUCCESS) throw BleException(tr("Průzkum služeb selhal (stav $status)", "Service discovery failed (status $status)"))
         return g.services.map { it.uuid }
     }
 
@@ -199,8 +212,11 @@ class BleGattClient(private val context: Context, private val device: BluetoothD
     suspend fun enableNotifications(service: UUID, characteristic: UUID, cccd: UUID) {
         val g = requireGatt()
         val c = characteristic(service, characteristic)
-        if (!g.setCharacteristicNotification(c, true)) throw BleException("Nelze zapnout notifikace pro $characteristic")
-        val d = c.getDescriptor(cccd) ?: throw BleException("Charakteristika $characteristic nemá CCCD")
+        if (!g.setCharacteristicNotification(c, true)) throw BleException(tr(
+            "Nelze zapnout notifikace pro $characteristic",
+            "Notifications for $characteristic cannot be turned on",
+        ))
+        val d = c.getDescriptor(cccd) ?: throw BleException(tr("Charakteristika $characteristic nemá CCCD", "Characteristic $characteristic has no CCCD"))
         val value = BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE
         val status = op(GattOpKind.WRITE_DESCRIPTOR, characteristic) {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -212,7 +228,7 @@ class BleGattClient(private val context: Context, private val device: BluetoothD
                 g.writeDescriptor(d)
             }
         } as Int
-        if (status != BluetoothGatt.GATT_SUCCESS) throw BleException("Zápis CCCD selhal (stav $status)")
+        if (status != BluetoothGatt.GATT_SUCCESS) throw BleException(tr("Zápis CCCD selhal (stav $status)", "Writing the CCCD failed (status $status)"))
     }
 
     suspend fun write(service: UUID, characteristic: UUID, value: ByteArray, noResponse: Boolean = true) {
@@ -231,7 +247,7 @@ class BleGattClient(private val context: Context, private val device: BluetoothD
                 g.writeCharacteristic(c)
             }
         } as Int
-        if (status != BluetoothGatt.GATT_SUCCESS) throw BleException("Zápis selhal (stav $status)")
+        if (status != BluetoothGatt.GATT_SUCCESS) throw BleException(tr("Zápis selhal (stav $status)", "Writing failed (status $status)"))
     }
 
     suspend fun read(service: UUID, characteristic: UUID): ByteArray? {
@@ -266,9 +282,9 @@ class BleGattClient(private val context: Context, private val device: BluetoothD
         try {
             // Stav se mohl změnit mezi první kontrolou a registrací přijímače.
             if (device.bondState == BluetoothDevice.BOND_BONDED) return
-            if (device.bondState != BluetoothDevice.BOND_BONDING && !device.createBond()) throw BleException("Systém odmítl zahájit párování")
+            if (device.bondState != BluetoothDevice.BOND_BONDING && !device.createBond()) throw BleException(tr("Systém odmítl zahájit párování", "The system refused to start pairing"))
             val state = kotlinx.coroutines.withTimeoutOrNull(timeoutMs) { result.await() }
-                ?: throw BleException("Párování nebylo dokončeno do ${timeoutMs / MS_PER_S} s")
+                ?: throw BleException(tr("Párování nebylo dokončeno do ${timeoutMs / MS_PER_S} s", "Pairing was not finished within ${timeoutMs / MS_PER_S} s"))
             BondPolicy.require(state)
         } finally {
             runCatchingCancellable { context.unregisterReceiver(receiver) }
@@ -279,7 +295,7 @@ class BleGattClient(private val context: Context, private val device: BluetoothD
     private fun watchBondLoss() {
         val receiver = bondReceiver { state ->
             if (state != BluetoothDevice.BOND_BONDED) {
-                fail(BleException("Párování s hodinkami bylo zrušeno během spojení"))
+                fail(BleException(tr("Párování s hodinkami bylo zrušeno během spojení", "Pairing with the watch was cancelled during the connection")))
                 runCatchingCancellable { gatt?.disconnect() }
             }
         }
@@ -310,10 +326,10 @@ class BleGattClient(private val context: Context, private val device: BluetoothD
         notifications.close()
     }
 
-    private fun requireGatt(): BluetoothGatt = gatt ?: throw BleException("GATT není připojený")
+    private fun requireGatt(): BluetoothGatt = gatt ?: throw BleException(tr("GATT není připojený", "GATT is not connected"))
 
     private fun characteristic(service: UUID, characteristic: UUID): BluetoothGattCharacteristic =
-        requireGatt().getService(service)?.getCharacteristic(characteristic) ?: throw BleException("Chybí charakteristika $characteristic")
+        requireGatt().getService(service)?.getCharacteristic(characteristic) ?: throw BleException(tr("Chybí charakteristika $characteristic", "Characteristic $characteristic is missing"))
 
     private suspend fun op(kind: GattOpKind, target: UUID? = null, start: () -> Boolean): Any? = ops.run(kind, target, start)
 
@@ -331,6 +347,9 @@ class BleGattClient(private val context: Context, private val device: BluetoothD
 
         /** Stav zůstává v textu kvůli Diagnostice. */
         fun disconnectText(status: Int): String =
-            if (status in NOT_REACHED) "zařízení neodpovědělo, nejspíš je mimo dosah telefonu (stav $status)." else "Spojení ukončeno (stav $status)"
+            if (status in NOT_REACHED) tr(
+                "zařízení neodpovědělo, nejspíš je mimo dosah telefonu (stav $status).",
+                "the device did not respond, it is probably out of the phone's range (status $status).",
+            ) else tr("Spojení ukončeno (stav $status)", "Connection ended (status $status)")
     }
 }

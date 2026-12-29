@@ -48,6 +48,7 @@ import androidx.compose.ui.unit.dp
 import app.pulse4.android.di.ServiceLocator
 import app.pulse4.android.ui.qr.QrScanButton
 import app.pulse4.android.ui.theme.JetBrainsMonoFamily
+import app.pulse4.domain.tr
 import app.pulse4.sync.RelayAddress
 import app.pulse4.sync.RnsNodeConfig
 import app.pulse4.sync.RnsNodeQr
@@ -107,7 +108,7 @@ fun RnsQrShareDialog(
                         ) {
                             Image(
                                 bitmap = bmp.asImageBitmap(),
-                                contentDescription = "QR kód s nastavením serveru",
+                                contentDescription = tr("QR kód s nastavením serveru", "QR code with the server settings"),
                                 modifier = Modifier
                                     .size(220.dp)
                                     .padding(8.dp),
@@ -133,7 +134,7 @@ fun RnsQrShareDialog(
                         ) {
                             Icon(Icons.Outlined.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text(if (copied) "Zkopírováno" else "Kopírovat jako text")
+                            Text(if (copied) tr("Zkopírováno", "Copied") else tr("Kopírovat jako text", "Copy as text"))
                         }
                     },
                     onFailure = {
@@ -174,7 +175,10 @@ fun RnsQrImportDialog(
             },
             onFailure = { err ->
                 previewConfig = null
-                errorMsg = "QR kód neobsahuje platné nastavení serveru: ${err.message ?: "neznámá chyba"}"
+                errorMsg = tr(
+                    "QR kód neobsahuje platné nastavení serveru: ${err.message ?: "neznámá chyba"}",
+                    "The QR code does not contain valid server settings: ${err.message ?: "unknown error"}",
+                )
             }
         )
     }
@@ -257,15 +261,18 @@ fun RnsQrImportDialog(
                                 Text(stringResource(R.string.ui_nahled_konfigurace_uzlu), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                             }
                             Spacer(Modifier.height(4.dp))
-                            Text("Název: ${cfg.name}", style = MaterialTheme.typography.bodySmall)
-                            Text("Adresa: ${cfg.host}", style = MaterialTheme.typography.bodySmall, fontFamily = JetBrainsMonoFamily)
+                            Text(tr("Název: ${cfg.name}", "Name: ${cfg.name}"), style = MaterialTheme.typography.bodySmall)
+                            Text(tr("Adresa: ${cfg.host}", "Address: ${cfg.host}"), style = MaterialTheme.typography.bodySmall, fontFamily = JetBrainsMonoFamily)
                             Text("Port: ${cfg.port}", style = MaterialTheme.typography.bodySmall, fontFamily = JetBrainsMonoFamily)
                             Text(
-                                "Typ připojení: ${if (cfg.transport == RnsTransportType.TCP_CLIENT) "přes internet (TCP)" else cfg.transport.name}",
+                                tr(
+                                    "Typ připojení: ${if (cfg.transport == RnsTransportType.TCP_CLIENT) "přes internet (TCP)" else cfg.transport.name}",
+                                    "Connection type: ${if (cfg.transport == RnsTransportType.TCP_CLIENT) "over the internet (TCP)" else cfg.transport.name}",
+                                ),
                                 style = MaterialTheme.typography.bodySmall
                             )
                             Text(
-                                "Schránka: ${cfg.propagationNode ?: "Nenastaveno"}",
+                                tr("Schránka: ${cfg.propagationNode ?: "Nenastaveno"}", "Mailbox: ${cfg.propagationNode ?: "Not set"}"),
                                 style = MaterialTheme.typography.bodySmall,
                                 fontFamily = JetBrainsMonoFamily
                             )

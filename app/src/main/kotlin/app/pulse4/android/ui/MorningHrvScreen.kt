@@ -77,6 +77,7 @@ import app.pulse4.domain.MetricObservation
 import app.pulse4.domain.MetricType
 import app.pulse4.domain.Quality
 import app.pulse4.domain.runCatchingCancellable
+import app.pulse4.domain.tr
 import app.pulse4.physio.MorningHrvConfig
 import app.pulse4.physio.MorningHrvOutcome
 import app.pulse4.physio.MorningHrvPhase
@@ -102,10 +103,16 @@ private val Bad = Color(0xFFEF4444)
 private const val HISTORY_DAYS = 60
 
 /** Hodinky nemají vysílat tep celý den: stačí na dobu měření, běžná data chodí dál přes účet nebo z hodinek. */
-internal const val WATCH_BROADCAST_NOTE =
-    "Hodinky: „Vysílat tep“ zapněte jen na dobu tohoto měření a potom ho na hodinkách vypněte, vysílání celý den nepotřebujete. " +
-        "Noční HRV, spánek a ostatní data z hodinek chodí dál jako obvykle."
-internal const val BROADCAST_OFF_NOTE = "Aplikace se od zařízení odpojila. Vysílání tepu na hodinkách teď můžete vypnout."
+internal val WATCH_BROADCAST_NOTE get() =
+    tr(
+        "Hodinky: „Vysílat tep“ zapněte jen na dobu tohoto měření a potom ho na hodinkách vypněte, vysílání celý den nepotřebujete. ",
+        "Watch: turn on “Broadcast Heart Rate” only for this measurement and turn it off on the watch afterwards, you do not need to broadcast all day. ",
+    ) +
+        tr("Noční HRV, spánek a ostatní data z hodinek chodí dál jako obvykle.", "Nightly HRV, sleep and other watch data keep coming as usual.")
+internal val BROADCAST_OFF_NOTE get() = tr(
+    "Aplikace se od zařízení odpojila. Vysílání tepu na hodinkách teď můžete vypnout.",
+    "The app has disconnected from the device. You can turn off heart rate broadcasting on the watch now.",
+)
 
 /**
  * Ranní měření HRV přes standardní Bluetooth Heart Rate profil (hrudní pás, hodinky ve vysílání tepu).
@@ -169,7 +176,10 @@ fun MorningHrvScreen(sl: ServiceLocator, onBack: () -> Unit) {
         onError = { message = it },
     )
     val enableBluetooth = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
-        if (client.isBluetoothEnabled()) showPicker = true else message = "Bluetooth je vypnutý. Zapněte ho a zkuste to znovu."
+        if (client.isBluetoothEnabled()) showPicker = true else message = tr(
+            "Bluetooth je vypnutý. Zapněte ho a zkuste to znovu.",
+            "Bluetooth is off. Turn it on and try again.",
+        )
     }
     // Android 12+: vlastní hledání (vidí i hodinky připojené přes Garmin Connect a radí, když nic nenajde).
     fun openPicker() {
@@ -178,17 +188,20 @@ fun MorningHrvScreen(sl: ServiceLocator, onBack: () -> Unit) {
             !HeartRateScanner.isAvailable() -> systemPicker()
             client.isBluetoothEnabled() -> showPicker = true
             else -> runCatchingCancellable { enableBluetooth.launch(Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE)) }
-                .onFailure { message = "Bluetooth je vypnutý. Zapněte ho a zkuste to znovu." }
+                .onFailure { message = tr("Bluetooth je vypnutý. Zapněte ho a zkuste to znovu.", "Bluetooth is off. Turn it on and try again.") }
         }
     }
     val scanPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { granted ->
-        if (granted.values.all { it }) openPicker() else message = "Bez oprávnění „Zařízení v okolí“ nejde pás ani hodinky najít."
+        if (granted.values.all { it }) openPicker() else message = tr(
+            "Bez oprávnění „Zařízení v okolí“ nejde pás ani hodinky najít.",
+            "A strap or watch cannot be found without the “Nearby devices” permission.",
+        )
     }
 
     fun startMeasurement() {
         val d = device ?: return
         if (!client.isBluetoothEnabled()) {
-            message = "Bluetooth je vypnutý. Zapněte ho a zkuste to znovu."
+            message = tr("Bluetooth je vypnutý. Zapněte ho a zkuste to znovu.", "Bluetooth is off. Turn it on and try again.")
             return
         }
         message = null
@@ -196,7 +209,10 @@ fun MorningHrvScreen(sl: ServiceLocator, onBack: () -> Unit) {
     }
 
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) startMeasurement() else message = "Bez oprávnění „Zařízení v okolí“ se nelze k pásu připojit."
+        if (granted) startMeasurement() else message = tr(
+            "Bez oprávnění „Zařízení v okolí“ se nelze k pásu připojit.",
+            "Connecting to the strap is not possible without the “Nearby devices” permission.",
+        )
     }
 
     val history by io(listOf(zoneIdStr, today, resultState)) {
@@ -214,14 +230,17 @@ fun MorningHrvScreen(sl: ServiceLocator, onBack: () -> Unit) {
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             TextButton(onClick = leave) {
-                Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Zpět", tint = Accent, modifier = Modifier.size(18.dp))
+                Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = tr("Zpět", "Back"), tint = Accent, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(4.dp))
-                Text("Zpět", fontWeight = FontWeight.Bold, color = Accent)
+                Text(tr("Zpět", "Back"), fontWeight = FontWeight.Bold, color = Accent)
             }
             Spacer(Modifier.width(4.dp))
             Column {
-                Text("Ranní měření HRV", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold, color = Color.White)
-                Text("Bluetooth pás nebo hodinky ve vysílání tepu", style = MaterialTheme.typography.labelSmall, color = Muted)
+                Text(tr("Ranní měření HRV", "Morning HRV measurement"), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold, color = Color.White)
+                Text(tr(
+                    "Bluetooth pás nebo hodinky ve vysílání tepu",
+                    "Bluetooth strap or a watch broadcasting heart rate",
+                ), style = MaterialTheme.typography.labelSmall, color = Muted)
             }
         }
 
@@ -247,7 +266,7 @@ fun MorningHrvScreen(sl: ServiceLocator, onBack: () -> Unit) {
         if (showTips && device == null) {
             val tips = HrDeviceSearch.tips(HrSearchState(client.isBluetoothEnabled(), true, anyDevice, 0, Build.VERSION.SDK_INT))
             PanelCard {
-                Text("Zařízení se nenašlo? Zkuste:", fontWeight = FontWeight.Bold, color = Color.White)
+                Text(tr("Zařízení se nenašlo? Zkuste:", "Device not found? Try:"), fontWeight = FontWeight.Bold, color = Color.White)
                 tips.forEach { Text("• $it", style = MaterialTheme.typography.bodySmall, color = Muted, modifier = Modifier.padding(top = 4.dp)) }
             }
         }
@@ -323,14 +342,14 @@ private fun DeviceCard(
         Icon(Icons.Outlined.Bluetooth, contentDescription = null, tint = Accent, modifier = Modifier.size(18.dp))
         Spacer(Modifier.width(8.dp))
         Column(Modifier.weight(1f)) {
-            Text(device?.name ?: device?.address ?: "Žádné zařízení", fontWeight = FontWeight.Bold, color = Color.White)
+            Text(device?.name ?: device?.address ?: tr("Žádné zařízení", "No device"), fontWeight = FontWeight.Bold, color = Color.White)
             Text(connectionLabel(connection, device != null), style = MaterialTheme.typography.bodySmall, color = Muted)
         }
     }
     Spacer(Modifier.height(10.dp))
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Button(onClick = onPick, enabled = enabled) { Text(if (device == null) "Vybrat zařízení" else "Změnit") }
-        if (device != null) OutlinedButton(onClick = onForget, enabled = enabled) { Text("Zapomenout") }
+        Button(onClick = onPick, enabled = enabled) { Text(if (device == null) tr("Vybrat zařízení", "Choose device") else tr("Změnit", "Change")) }
+        if (device != null) OutlinedButton(onClick = onForget, enabled = enabled) { Text(tr("Zapomenout", "Forget")) }
     }
     if (device != null) ButtonNote(stringResource(R.string.note_hrv_forget))
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)) {
@@ -338,14 +357,20 @@ private fun DeviceCard(
             selected = anyDevice,
             onClick = { onAnyDeviceChange(!anyDevice) },
             enabled = enabled,
-            label = { Text("Hledat všechna BLE zařízení") },
+            label = { Text(tr("Hledat všechna BLE zařízení", "Search all BLE devices")) },
         )
     }
     ButtonNote(stringResource(R.string.note_hrv_all_devices))
     Text(
-        "Nejpřesnější je hrudní pás. U hodinek zapněte vysílání tepu (na Garminu „Vysílat tep“); " +
-            "některé modely posílají jen tep bez RR intervalů a HRV z nich spočítat nejde. " +
-            "Hodinky už spárované s telefonem najdete v seznamu jako připojené k telefonu.",
+        tr(
+            "Nejpřesnější je hrudní pás. U hodinek zapněte vysílání tepu (na Garminu „Vysílat tep“); ",
+            "A chest strap is the most accurate. On a watch, turn on heart rate broadcasting (“Broadcast Heart Rate” on Garmin); ",
+        ) +
+            tr(
+                "některé modely posílají jen tep bez RR intervalů a HRV z nich spočítat nejde. ",
+                "some models send only heart rate without RR intervals, and HRV cannot be calculated from them. ",
+            ) +
+            tr("Hodinky už spárované s telefonem najdete v seznamu jako připojené k telefonu.", "A watch already paired with the phone is listed as connected to the phone."),
         modifier = Modifier.padding(top = 8.dp),
         style = MaterialTheme.typography.bodySmall,
         color = Muted,
@@ -353,20 +378,26 @@ private fun DeviceCard(
 }
 
 private fun connectionLabel(c: HrConnectionState, hasDevice: Boolean): String = when (c) {
-    HrConnectionState.Idle -> if (hasDevice) "Připraveno" else "Vyberte pás nebo hodinky se službou Heart Rate"
-    HrConnectionState.Connecting -> "Připojování…"
-    HrConnectionState.DiscoveringServices -> "Zjišťování služeb…"
-    is HrConnectionState.Connected -> "Připojeno" + (c.batteryPercent?.let { " · baterie $it %" } ?: "")
-    is HrConnectionState.Disconnected -> c.reason ?: "Odpojeno"
+    HrConnectionState.Idle -> if (hasDevice) tr("Připraveno", "Ready") else tr("Vyberte pás nebo hodinky se službou Heart Rate", "Choose a strap or watch with the Heart Rate service")
+    HrConnectionState.Connecting -> tr("Připojování…", "Connecting…")
+    HrConnectionState.DiscoveringServices -> tr("Zjišťování služeb…", "Finding services…")
+    is HrConnectionState.Connected -> tr("Připojeno", "Connected") + (c.batteryPercent?.let { tr(" · baterie $it %", " · battery $it %") } ?: "")
+    is HrConnectionState.Disconnected -> c.reason ?: tr("Odpojeno", "Disconnected")
     is HrConnectionState.Failed -> c.reason
 }
 
 @Composable
 private fun SetupCard(durationMs: Long, canStart: Boolean, onDuration: (Long) -> Unit, onStart: () -> Unit) = PanelCard {
-    Text("Postup", fontWeight = FontWeight.Bold, color = Color.White)
+    Text(tr("Postup", "Steps to follow"), fontWeight = FontWeight.Bold, color = Color.White)
     Text(
-        "Měřte hned po probuzení, vleže, před kávou a telefonem. Navlhčete pás, lehněte si a klidně dýchejte. " +
-            "Prvních 30 s je ustálení, pak běží samotné měření. Pro srovnatelné výsledky měřte každý den stejně. " +
+        tr(
+            "Měřte hned po probuzení, vleže, před kávou a telefonem. Navlhčete pás, lehněte si a klidně dýchejte. ",
+            "Measure right after waking, lying down, before coffee and your phone. Moisten the strap, lie down and breathe calmly. ",
+        ) +
+            tr(
+                "Prvních 30 s je ustálení, pak běží samotné měření. Pro srovnatelné výsledky měřte každý den stejně. ",
+                "The first 30 s are for settling, then the measurement itself runs. For comparable results measure the same way every day. ",
+            ) +
             WATCH_BROADCAST_NOTE,
         style = MaterialTheme.typography.bodySmall,
         color = Muted,
@@ -380,15 +411,18 @@ private fun SetupCard(durationMs: Long, canStart: Boolean, onDuration: (Long) ->
     }
     ButtonNote(stringResource(R.string.note_hrv_length))
     Spacer(Modifier.height(8.dp))
-    Button(onClick = onStart, enabled = canStart, modifier = Modifier.fillMaxWidth()) { Text("Začít měření") }
+    Button(onClick = onStart, enabled = canStart, modifier = Modifier.fillMaxWidth()) { Text(tr("Začít měření", "Start measuring")) }
 }
 
 @Composable
 private fun LiveCard(snap: MorningHrvSnapshot, connection: HrConnectionState, onFinish: () -> Unit, onCancel: () -> Unit) = PanelCard {
     val phaseLabel = when (snap.phase) {
-        MorningHrvPhase.WAITING_FOR_SIGNAL -> if (connection is HrConnectionState.Connected) "Čekám na první tep…" else connectionLabel(connection, true)
-        MorningHrvPhase.SETTLING -> "Ustálení · ${formatMmSs(snap.phaseTotalMs - snap.phaseElapsedMs)}"
-        MorningHrvPhase.MEASURING -> "Měření · zbývá ${formatMmSs(snap.phaseTotalMs - snap.phaseElapsedMs)}"
+        MorningHrvPhase.WAITING_FOR_SIGNAL -> if (connection is HrConnectionState.Connected) tr("Čekám na první tep…", "Waiting for the first heartbeat…") else connectionLabel(connection, true)
+        MorningHrvPhase.SETTLING -> tr("Ustálení · ${formatMmSs(snap.phaseTotalMs - snap.phaseElapsedMs)}", "Settling · ${formatMmSs(snap.phaseTotalMs - snap.phaseElapsedMs)}")
+        MorningHrvPhase.MEASURING -> tr(
+            "Měření · zbývá ${formatMmSs(snap.phaseTotalMs - snap.phaseElapsedMs)}",
+            "Measuring · ${formatMmSs(snap.phaseTotalMs - snap.phaseElapsedMs)} left",
+        )
         else -> ""
     }
     Text(phaseLabel, fontWeight = FontWeight.Bold, color = Color.White)
@@ -400,21 +434,24 @@ private fun LiveCard(snap: MorningHrvSnapshot, connection: HrConnectionState, on
         )
     }
     FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-        BigStat("Tep", snap.liveBpm?.toString() ?: "–", "bpm")
+        BigStat(tr("Tep", "Heart rate"), snap.liveBpm?.toString() ?: "–", "bpm")
         BigStat("RMSSD", snap.liveRmssdMs?.let { fmt0(it) } ?: "–", "ms")
-        BigStat("Údery", snap.beats.toString(), "")
+        BigStat(tr("Údery", "Beats"), snap.beats.toString(), "")
     }
     snap.artifactRatio?.let { LabeledRow(stringResource(R.string.physio_hrv_artifacts_and_dropouts), fmtPct(it)) }
     if (snap.contact == SensorContact.NOT_DETECTED) {
-        WarningLine("Senzor nehlásí kontakt s kůží. Navlhčete elektrody a upravte pás.")
+        WarningLine(tr("Senzor nehlásí kontakt s kůží. Navlhčete elektrody a upravte pás.", "The sensor reports no skin contact. Moisten the electrodes and adjust the strap."))
     }
     if (snap.noRrWarning) {
-        WarningLine("Zařízení posílá tep, ale žádné RR intervaly. HRV z něj spočítat nejde; zkuste hrudní pás.")
+        WarningLine(tr(
+            "Zařízení posílá tep, ale žádné RR intervaly. HRV z něj spočítat nejde; zkuste hrudní pás.",
+            "The device sends heart rate but no RR intervals. HRV cannot be calculated from it; try a chest strap.",
+        ))
     }
     Spacer(Modifier.height(8.dp))
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (snap.phase == MorningHrvPhase.MEASURING) Button(onClick = onFinish) { Text("Ukončit a vyhodnotit") }
-        OutlinedButton(onClick = onCancel) { Text("Zrušit") }
+        if (snap.phase == MorningHrvPhase.MEASURING) Button(onClick = onFinish) { Text(tr("Ukončit a vyhodnotit", "Stop and evaluate")) }
+        OutlinedButton(onClick = onCancel) { Text(tr("Zrušit", "Cancel")) }
     }
     if (snap.phase == MorningHrvPhase.MEASURING) ButtonNote(stringResource(R.string.note_hrv_finish))
 }
@@ -432,7 +469,7 @@ private fun ResultCard(
     when (outcome) {
         is MorningHrvOutcome.Accepted -> {
             val m = outcome.metrics
-            Text("Výsledek", fontWeight = FontWeight.Bold, color = Color.White)
+            Text(tr("Výsledek", "Result"), fontWeight = FontWeight.Bold, color = Color.White)
             Text(BROADCAST_OFF_NOTE, style = MaterialTheme.typography.bodySmall, color = Muted)
             Row(verticalAlignment = Alignment.Bottom, modifier = Modifier.padding(top = 6.dp)) {
                 Text(fmt0(m.rmssdMs), fontSize = 44.sp, fontWeight = FontWeight.ExtraBold, color = Color.White)
@@ -444,12 +481,12 @@ private fun ResultCard(
             val daily = MorningHrvTrend.dailyValues(history.filter { it.id != pending.id } + pending, zone)
             TrendLine(MorningHrvTrend.evaluate(daily, date))
             LabeledRow("lnRMSSD", String.format(Locale.ROOT, "%.2f", m.lnRmssd))
-            LabeledRow("Průměrný tep", "${fmt0(m.meanHrBpm)} bpm")
+            LabeledRow(tr("Průměrný tep", "Average heart rate"), "${fmt0(m.meanHrBpm)} bpm")
             LabeledRow("SDNN", "${fmt0(m.sdnnMs)} ms")
             LabeledRow("pNN50", fmtPct(m.pnn50))
-            LabeledRow("Platné údery", "${m.acceptedBeats} z ${m.totalBeats}")
+            LabeledRow(tr("Platné údery", "Valid beats"), "${m.acceptedBeats} z ${m.totalBeats}")
             LabeledRow(stringResource(R.string.physio_hrv_artifacts_and_dropouts), fmtPct(m.artifactRatio))
-            LabeledRow("Délka", formatMmSs(outcome.endUtcMs - outcome.startUtcMs))
+            LabeledRow(tr("Délka", "Duration"), formatMmSs(outcome.endUtcMs - outcome.startUtcMs))
             outcome.warnings.forEach { WarningLine(warningText(it)) }
             when (outcome.quality) {
                 Quality.OK -> Unit
@@ -460,14 +497,14 @@ private fun ResultCard(
             ResultSaveRow(saveStatus, onSave = onSave, onDelete = onDelete, onDone = onAgain)
         }
         is MorningHrvOutcome.Rejected -> {
-            Text("Měření nelze vyhodnotit", fontWeight = FontWeight.Bold, color = Color.White)
+            Text(tr("Měření nelze vyhodnotit", "The measurement cannot be evaluated"), fontWeight = FontWeight.Bold, color = Color.White)
             Text(BROADCAST_OFF_NOTE, style = MaterialTheme.typography.bodySmall, color = Muted)
             WarningLine(rejectText(outcome.reason))
             outcome.metrics?.let { LabeledRow(stringResource(R.string.physio_hrv_artifacts_and_dropouts), fmtPct(it.artifactRatio)) }
             Spacer(Modifier.height(8.dp))
-            Button(onClick = onAgain) { Text("Zkusit znovu") }
+            Button(onClick = onAgain) { Text(tr("Zkusit znovu", "Try again")) }
         }
-        null -> Button(onClick = onAgain) { Text("Zpět") }
+        null -> Button(onClick = onAgain) { Text(tr("Zpět", "Back")) }
     }
 }
 
@@ -489,7 +526,7 @@ private fun TrendLine(trend: MorningHrvTrend.Evaluation) {
             }
     }
     Text(text, color = color, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodyMedium)
-    trend.baseline7Ms?.let { LabeledRow("Průměr 7 dní", "${fmt0(it)} ms") }
+    trend.baseline7Ms?.let { LabeledRow(tr("Průměr 7 dní", "7-day average"), "${fmt0(it)} ms") }
     val low = trend.normalLowMs
     val high = trend.normalHighMs
     if (low != null && high != null) {
@@ -506,13 +543,13 @@ private fun TrendLine(trend: MorningHrvTrend.Evaluation) {
 private fun HistoryCard(history: List<MetricObservation>, zone: ZoneId, today: LocalDate) {
     if (history.isEmpty()) return
     PanelCard {
-        Text("Poslední ranní měření", fontWeight = FontWeight.Bold, color = Color.White)
+        Text(tr("Poslední ranní měření", "Latest morning measurements"), fontWeight = FontWeight.Bold, color = Color.White)
         TrendLine(MorningHrvTrend.evaluate(MorningHrvTrend.dailyValues(history, zone), today))
         Spacer(Modifier.height(6.dp))
         history.sortedByDescending { it.startUtcMs }.take(14).forEach { o ->
             val d = MorningHrvRecord.parseOrigin(o.origin)
             val day = Instant.ofEpochMilli(o.startUtcMs).atZone(zone)
-            val label = "${day.dayOfMonth}. ${day.monthValue}. ${String.format(Locale.ROOT, "%02d:%02d", day.hour, day.minute)}" +
+            val label = app.pulse4.ui.dates("d. M. HH:mm", "d MMM HH:mm").format(day) +
                 (if (o.quality != Quality.OK) " · ${qualityLabel(o.quality)}" else "")
             val value = "${fmt0(o.value)} ms" + (d?.meanHrBpm?.let { " · ${fmt0(it)} bpm" } ?: "")
             LabeledRow(label, value)
@@ -539,24 +576,39 @@ private fun WarningLine(text: String) {
 }
 
 internal fun qualityLabel(q: Quality) = when (q) {
-    Quality.OK -> "v pořádku"
-    Quality.ESTIMATED -> "orientační"
-    Quality.SUSPECT -> "podezřelé"
+    Quality.OK -> tr("v pořádku", "fine")
+    Quality.ESTIMATED -> tr("orientační", "approximate")
+    Quality.SUSPECT -> tr("podezřelé", "suspicious")
 }
 
 private fun warningText(w: MorningHrvWarning) = when (w) {
-    MorningHrvWarning.SHORTENED -> "Měření bylo kratší než nastavená délka."
-    MorningHrvWarning.CONTACT_LOST -> "Senzor během měření ztrácel kontakt s kůží."
-    MorningHrvWarning.ELEVATED_ARTIFACTS -> "Vyšší podíl rušení nebo výpadků (nad 5 %); výsledek berte s rezervou."
+    MorningHrvWarning.SHORTENED -> tr("Měření bylo kratší než nastavená délka.", "The measurement was shorter than the set duration.")
+    MorningHrvWarning.CONTACT_LOST -> tr("Senzor během měření ztrácel kontakt s kůží.", "The sensor kept losing skin contact during the measurement.")
+    MorningHrvWarning.ELEVATED_ARTIFACTS -> tr(
+        "Vyšší podíl rušení nebo výpadků (nad 5 %); výsledek berte s rezervou.",
+        "A higher share of noise or dropouts (above 5 %); treat the result with caution.",
+    )
 }
 
 private fun rejectText(r: MorningHrvRejectReason) = when (r) {
     MorningHrvRejectReason.NO_RR_INTERVALS ->
-        "Zařízení neposlalo žádné RR intervaly. Hodinky ve vysílání tepu je často neposílají; použijte hrudní pás."
-    MorningHrvRejectReason.TOO_FEW_BEATS -> "Příliš málo platných úderů. Měřte aspoň 1 minutu a nehýbejte se."
-    MorningHrvRejectReason.TOO_MANY_ARTIFACTS -> "Příliš mnoho rušení nebo výpadků (nad 20 %). Navlhčete pás, ležte v klidu a zkuste to znovu."
-    MorningHrvRejectReason.DISCONNECTED -> "Spojení se nepodařilo navázat nebo se přerušilo příliš brzy (důvod je u zařízení výše)."
-    MorningHrvRejectReason.CANCELLED -> "Měření bylo zrušeno."
+        tr(
+            "Zařízení neposlalo žádné RR intervaly. Hodinky ve vysílání tepu je často neposílají; použijte hrudní pás.",
+            "The device sent no RR intervals. Watches broadcasting heart rate often do not send them; use a chest strap.",
+        )
+    MorningHrvRejectReason.TOO_FEW_BEATS -> tr(
+        "Příliš málo platných úderů. Měřte aspoň 1 minutu a nehýbejte se.",
+        "Too few valid beats. Measure for at least 1 minute and keep still.",
+    )
+    MorningHrvRejectReason.TOO_MANY_ARTIFACTS -> tr(
+        "Příliš mnoho rušení nebo výpadků (nad 20 %). Navlhčete pás, ležte v klidu a zkuste to znovu.",
+        "Too much noise or too many dropouts (above 20 %). Moisten the strap, lie still and try again.",
+    )
+    MorningHrvRejectReason.DISCONNECTED -> tr(
+        "Spojení se nepodařilo navázat nebo se přerušilo příliš brzy (důvod je u zařízení výše).",
+        "The connection could not be made or was lost too soon (the reason is shown at the device above).",
+    )
+    MorningHrvRejectReason.CANCELLED -> tr("Měření bylo zrušeno.", "The measurement was cancelled.")
 }
 
 private fun fmt0(v: Double) = String.format(Locale.ROOT, "%.0f", v)
@@ -589,10 +641,10 @@ fun MorningHrvTodayEntry(sl: ServiceLocator, dateKey: String, revision: Any?, on
             Icon(Icons.Outlined.Bluetooth, contentDescription = null, tint = Accent, modifier = Modifier.size(20.dp))
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
-                Text("Ranní HRV", fontWeight = FontWeight.Bold, color = Color.White)
+                Text(tr("Ranní HRV", "Morning HRV"), fontWeight = FontWeight.Bold, color = Color.White)
                 Text(
-                    if (t != null) "Dnes změřeno" + (if (t.quality != Quality.OK) " · ${qualityLabel(t.quality)}" else "")
-                    else "Změřit vleže přes Bluetooth pás (2–5 min)",
+                    if (t != null) tr("Dnes změřeno", "Measured today") + (if (t.quality != Quality.OK) " · ${qualityLabel(t.quality)}" else "")
+                    else tr("Změřit vleže přes Bluetooth pás (2–5 min)", "Measure lying down with a Bluetooth strap (2–5 min)"),
                     style = MaterialTheme.typography.bodySmall,
                     color = Muted,
                 )
@@ -600,7 +652,7 @@ fun MorningHrvTodayEntry(sl: ServiceLocator, dateKey: String, revision: Any?, on
             if (t != null) {
                 Text("${fmt0(t.value)} ms", fontWeight = FontWeight.ExtraBold, color = Color.White, fontSize = 20.sp)
             } else {
-                Text("Změřit", fontWeight = FontWeight.Bold, color = Accent)
+                Text(tr("Změřit", "Measure"), fontWeight = FontWeight.Bold, color = Accent)
             }
         }
     }

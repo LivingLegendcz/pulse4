@@ -1,22 +1,14 @@
 package app.pulse4.android.ui
 
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import app.pulse4.analytics.NightDeviation
 import app.pulse4.analytics.NightDeviation.Compared
@@ -104,19 +96,10 @@ private fun DayContext(day: NightDeviation.Result.Day<MetricType>, readinessLowe
 
 @Suppress("FunctionNaming")
 @Composable
-private fun DifferingRow(item: Compared<MetricType>, onOpenMetric: (MetricType) -> Unit) {
-    Column(
-        Modifier.fillMaxWidth().clickable { onOpenMetric(item.key) }.heightIn(min = 48.dp).padding(vertical = 4.dp)
-    ) {
-        Text(dayMetricName(item.key), style = MaterialTheme.typography.labelMedium, color = DAY_QUIET)
-        Text(
-            stringResource(R.string.day_row, dayMetricValue(item.key, item.today), dayMetricValue(item.key, item.usual)),
-            style = MaterialTheme.typography.bodyLarge,
-            fontWeight = FontWeight.SemiBold,
-            color = Color.White,
-        )
+private fun DifferingRow(item: Compared<MetricType>, onOpenMetric: (MetricType) -> Unit) =
+    DayRow(dayMetricName(item.key), stringResource(R.string.day_row, dayMetricValue(item.key, item.today), dayMetricValue(item.key, item.usual))) {
+        onOpenMetric(item.key)
     }
-}
 
 @Suppress("FunctionNaming")
 @Composable
@@ -153,7 +136,7 @@ private fun names(items: List<Compared<MetricType>>): String {
 }
 
 @Composable
-private fun dayMetricName(type: MetricType): String = stringResource(
+internal fun dayMetricName(type: MetricType): String = stringResource(
     when (type) {
         MetricType.SLEEP_DURATION -> R.string.day_sleep
         MetricType.HRV -> R.string.day_hrv
@@ -164,7 +147,7 @@ private fun dayMetricName(type: MetricType): String = stringResource(
     }
 )
 
-private fun dayMetricValue(type: MetricType, value: Double): String = when (type) {
+internal fun dayMetricValue(type: MetricType, value: Double): String = when (type) {
     MetricType.SLEEP_DURATION -> fmt.sleep(value)
     MetricType.HRV -> "${fmt.number(value, 0)} ms"
     MetricType.RESTING_HEART_RATE -> "${fmt.number(value, 0)} bpm"

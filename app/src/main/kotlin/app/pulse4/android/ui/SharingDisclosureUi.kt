@@ -7,7 +7,7 @@ import app.pulse4.android.R
 import app.pulse4.ui.RevealedHistory
 import java.time.format.DateTimeFormatter
 
-private val disclosureDate: DateTimeFormatter = DateTimeFormatter.ofPattern("d. M. yyyy")
+private val disclosureDate: DateTimeFormatter get() = app.pulse4.ui.dates("d. M. yyyy", "d MMM yyyy")
 
 /** Věta pro potvrzovací dialog: které starší dny uložení příjemci [name] hned zpřístupní. */
 @Composable

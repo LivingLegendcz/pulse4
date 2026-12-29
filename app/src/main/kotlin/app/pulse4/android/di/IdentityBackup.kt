@@ -27,6 +27,7 @@ import app.pulse4.android.ui.CircleDrafts
 import app.pulse4.backup.ArchiveWriter
 import app.pulse4.backup.BackupException
 import app.pulse4.domain.runCatchingCancellable
+import app.pulse4.domain.tr
 import java.io.InputStream
 import java.io.OutputStream
 import java.util.Base64
@@ -449,7 +450,10 @@ internal class IdentityBackupReader(private val db: AppDatabase, private val tak
         when {
             name == IdentityBackupContent.BUNDLE -> readBundle(data)
             !takeOver -> Unit
-            bundle == null -> throw BackupException("Část zálohy s identitou je poškozená (chybí její popis)")
+            bundle == null -> throw BackupException(tr(
+                "Část zálohy s identitou je poškozená (chybí její popis)",
+                "The identity part of the backup is damaged (its description is missing)",
+            ))
             else -> readers[name]?.invoke(data)
         }
     }
@@ -457,7 +461,10 @@ internal class IdentityBackupReader(private val db: AppDatabase, private val tak
     private fun readBundle(data: InputStream) {
         bundle = decodeBackupItem(IdentityBundle.serializer(), data.readBytes().toString(Charsets.UTF_8))
             ?.takeIf { it.schema <= IdentityBackupContent.SCHEMA }
-            ?: throw BackupException("Část zálohy s identitou je poškozená nebo z novější verze aplikace")
+            ?: throw BackupException(tr(
+                "Část zálohy s identitou je poškozená nebo z novější verze aplikace",
+                "The identity part of the backup is damaged or from a newer app version",
+            ))
         if (takeOver) dropLocalIdentitySettings()
     }
 
@@ -476,7 +483,7 @@ internal class IdentityBackupReader(private val db: AppDatabase, private val tak
     private fun <T> lines(data: InputStream, serializer: DeserializationStrategy<T>, insert: (T) -> Long) {
         data.bufferedReader(Charsets.UTF_8).forEachLine { line ->
             if (line.isBlank()) return@forEachLine
-            val item = decodeBackupItem(serializer, line) ?: throw BackupException("Část zálohy s identitou je poškozená")
+            val item = decodeBackupItem(serializer, line) ?: throw BackupException(tr("Část zálohy s identitou je poškozená", "The identity part of the backup is damaged"))
             if (insert(item) >= 0) inserted++
         }
     }
@@ -513,11 +520,14 @@ internal class IdentityBackupReader(private val db: AppDatabase, private val tak
 
     /** The checked identity of a takeover: the seed has to belong to the identity the part names. */
     fun takenOver(): Pair<IdentityBundle, ByteArray> {
-        val b = bundle ?: throw BackupException("Záloha neobsahuje identitu")
+        val b = bundle ?: throw BackupException(tr("Záloha neobsahuje identitu", "The backup does not contain an identity"))
         val seed = runCatchingCancellable { Base64.getDecoder().decode(b.seedB64) }.getOrNull()?.takeIf { it.size == IdentityKeys.SEED_BYTES }
         val keys = seed?.let { IdentityKeys.of(it) }?.takeIf { it.id == b.identityId && it.publicKeyB64 == b.publicKeyB64 }
         if (seed == null || keys == null) {
-            throw BackupException("Klíč identity v záloze je poškozený nebo nepatří k identitě")
+            throw BackupException(tr(
+                "Klíč identity v záloze je poškozený nebo nepatří k identitě",
+                "The identity key in the backup is damaged or does not belong to the identity",
+            ))
         }
         return b to seed
     }

@@ -2,6 +2,7 @@
 
 package app.pulse4.garmin.ble
 
+import app.pulse4.domain.tr
 import java.io.ByteArrayOutputStream
 
 /** Chybná nebo zkrácená zpráva z hodinek. Hodinky jsou nedůvěryhodný vstup: nikdy nesmí shodit aplikaci. */
@@ -12,7 +13,10 @@ open class GarminProtocolException(message: String) : RuntimeException(message)
  * U GFDI to v praxi znamená připojený Garmin Connect: přenos souborů hodinky povolí jen jednomu klientovi naráz.
  */
 class GarminChannelBusyException(val service: Int, val tryOn: java.util.UUID? = null) :
-    GarminProtocolException("Kanál služby $service drží jiná aplikace (stav registrace ${MlRegisterStatus.ALREADY_IN_USE})")
+    GarminProtocolException(tr(
+        "Kanál služby $service drží jiná aplikace (stav registrace ${MlRegisterStatus.ALREADY_IN_USE})",
+        "Another app holds the channel of service $service (registration status ${MlRegisterStatus.ALREADY_IN_USE})",
+    ))
 
 /** Čtení little-endian hodnot s kontrolou mezí (zkrácená data vyhodí [GarminProtocolException], ne IndexOutOfBounds). */
 class LeReader(private val data: ByteArray, start: Int = 0, private val end: Int = data.size) {
@@ -22,7 +26,7 @@ class LeReader(private val data: ByteArray, start: Int = 0, private val end: Int
     val remaining: Int get() = end - position
 
     private fun need(n: Int) {
-        if (n < 0 || position + n > end) throw GarminProtocolException("Zkrácená data: chybí ${position + n - end} B")
+        if (n < 0 || position + n > end) throw GarminProtocolException(tr("Zkrácená data: chybí ${position + n - end} B", "Data cut short: ${position + n - end} B missing"))
     }
 
     fun u8(): Int {

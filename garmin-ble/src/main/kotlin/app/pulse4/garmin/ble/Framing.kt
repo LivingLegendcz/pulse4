@@ -2,6 +2,7 @@
 
 package app.pulse4.garmin.ble
 
+import app.pulse4.domain.tr
 import java.io.ByteArrayOutputStream
 
 /**
@@ -70,10 +71,10 @@ object Cobs {
         var i = 0
         while (i < data.size) {
             val code = data[i].toInt() and 0xFF
-            if (code == 0) throw GarminProtocolException("COBS: nečekaný nulový bajt")
+            if (code == 0) throw GarminProtocolException(tr("COBS: nečekaný nulový bajt", "COBS: unexpected zero byte"))
             i++
             val end = i + code - 1
-            if (end > data.size) throw GarminProtocolException("COBS: blok přesahuje data")
+            if (end > data.size) throw GarminProtocolException(tr("COBS: blok přesahuje data", "COBS: the block exceeds the data"))
             out.write(data, i, code - 1)
             i = end
             if (code < 0xFF && i < data.size) out.write(0)
@@ -107,7 +108,7 @@ class CobsFrameAssembler(private val maxFrameBytes: Int = 64 * 1024) {
                 if (buf.size() >= maxFrameBytes) {
                     buf.reset()
                     inFrame = false
-                    throw GarminProtocolException("Rámec delší než $maxFrameBytes B")
+                    throw GarminProtocolException(tr("Rámec delší než $maxFrameBytes B", "Frame longer than $maxFrameBytes B"))
                 }
                 buf.write(b.toInt())
             }

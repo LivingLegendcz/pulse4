@@ -6,13 +6,13 @@ import kotlinx.serialization.Serializable
 enum class Sport { RUNNING, CYCLING, WALKING, HIKING, SWIMMING, STRENGTH, OTHER }
 
 fun Sport.czechName(): String = when (this) {
-    Sport.RUNNING -> "Běh"
-    Sport.CYCLING -> "Cyklistika"
-    Sport.WALKING -> "Chůze"
-    Sport.HIKING -> "Turistika"
-    Sport.SWIMMING -> "Plavání"
-    Sport.STRENGTH -> "Silový trénink"
-    Sport.OTHER -> "Ostatní aktivita"
+    Sport.RUNNING -> tr("Běh", "Running")
+    Sport.CYCLING -> tr("Cyklistika", "Cycling")
+    Sport.WALKING -> tr("Chůze", "Walking")
+    Sport.HIKING -> tr("Turistika", "Hiking")
+    Sport.SWIMMING -> tr("Plavání", "Swimming")
+    Sport.STRENGTH -> tr("Silový trénink", "Strength training")
+    Sport.OTHER -> tr("Ostatní aktivita", "Other activity")
 }
 
 /** Bod trasy. Chybějící GPS je `null`, nikdy 0°/0°. */

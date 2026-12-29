@@ -126,6 +126,7 @@ import app.pulse4.ui.CircleLeaderboard
 import app.pulse4.ui.GrantEditor
 import app.pulse4.ui.QrEncoder
 import androidx.compose.ui.graphics.FilterQuality
+import app.pulse4.domain.tr
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -452,7 +453,7 @@ private fun GroupsTreeRootView(
                         listOf(
                             Triple("KRUHY", "${decodedGroups.size + 1}", Color(0xFF38BDF8)),
                             Triple("KONTAKTY", "${contacts.size}", Color(0xFF2DD4BF)),
-                            Triple("SDÍLENÁ DATA", "$activeCatsTotal/6", Color(0xFFA855F7))
+                            Triple(tr("SDÍLENÁ DATA", "SHARED DATA"), "$activeCatsTotal/6", Color(0xFFA855F7))
                         ).forEach { (lbl, valueStr, col) ->
                             Card(
                                 shape = RoundedCornerShape(14.dp),
@@ -566,7 +567,7 @@ private fun GroupsTreeRootView(
                 Icon(Icons.Outlined.Folder, contentDescription = null, tint = Color(0xFF38BDF8), modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(6.dp))
                 Text(
-                    "MOJE KRUHY (${decodedGroups.size + 1})",
+                    tr("MOJE KRUHY (${decodedGroups.size + 1})", "MY CIRCLES (${decodedGroups.size + 1})"),
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.ExtraBold,
                     color = Color(0xFFCBD5E1),
@@ -589,10 +590,10 @@ private fun GroupsTreeRootView(
         }
         GroupTreeFolderCard(
             icon = Icons.Outlined.Public,
-            title = "Všichni spárovaní přátelé",
-            subtitle = "Data od všech vašich kontaktů pohromadě",
+            title = tr("Všichni spárovaní přátelé", "All paired friends"),
+            subtitle = tr("Data od všech vašich kontaktů pohromadě", "Data from all your contacts together"),
             memberNames = allParticipantIds.map { id ->
-                if (id == meId) "Já" else contacts.firstOrNull { it.identity == id }?.displayName ?: id.take(8)
+                if (id == meId) tr("Já", "Me") else contacts.firstOrNull { it.identity == id }?.displayName ?: id.take(8)
             },
             sharedDailyCount = dailyAuthors.size,
             sharedActivitiesCount = receivedActs.size,
@@ -614,7 +615,7 @@ private fun GroupsTreeRootView(
             val color = groupPalettes[idx % groupPalettes.size]
             val bgRes = groupBgImages[idx % groupBgImages.size]
             val memberNames = g.members.map { id ->
-                if (id == meId) "Já" else contacts.firstOrNull { it.identity == id }?.displayName ?: id.take(8)
+                if (id == meId) tr("Já", "Me") else contacts.firstOrNull { it.identity == id }?.displayName ?: id.take(8)
             }
             val groupDailyAuthors = dailyAuthors.count { it in g.members }
             val groupActsCount = actsByAuthor.entries.sumOf { (author, count) -> if (author in g.members) count else 0 }
@@ -624,7 +625,7 @@ private fun GroupsTreeRootView(
             GroupTreeFolderCard(
                 icon = Icons.Outlined.Group,
                 title = g.name,
-                subtitle = "Šifrovaný kruh",
+                subtitle = tr("Šifrovaný kruh", "Encrypted circle"),
                 memberNames = memberNames,
                 sharedDailyCount = groupDailyAuthors,
                 sharedActivitiesCount = groupActsCount,
@@ -707,7 +708,7 @@ private fun GroupsTreeRootView(
                 Icon(Icons.Outlined.People, contentDescription = null, tint = Color(0xFF2DD4BF), modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(6.dp))
                 Text(
-                    "OVĚŘENÉ KONTAKTY (${contacts.size})",
+                    tr("OVĚŘENÉ KONTAKTY (${contacts.size})", "VERIFIED CONTACTS (${contacts.size})"),
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.ExtraBold,
                     color = Color(0xFFCBD5E1),
@@ -771,7 +772,7 @@ private fun GroupsTreeRootView(
                                     )
                                     Spacer(Modifier.width(4.dp))
                                     Text(
-                                        if (hasSentData) "Sdílíte" else "Ověřeno",
+                                        if (hasSentData) tr("Sdílíte", "You share") else tr("Ověřeno", "Verified"),
                                         style = MaterialTheme.typography.labelSmall,
                                         fontWeight = FontWeight.Bold,
                                         color = nodeAccent
@@ -783,7 +784,7 @@ private fun GroupsTreeRootView(
                                 ) {
                                     Icon(
                                         Icons.Outlined.DeleteOutline,
-                                        contentDescription = "Odebrat kontakt",
+                                        contentDescription = tr("Odebrat kontakt", "Remove contact"),
                                         tint = Color(0xFF94A3B8),
                                         modifier = Modifier.size(18.dp)
                                     )
@@ -814,7 +815,7 @@ private fun GroupsTreeRootView(
                                     color = Color.White
                                 )
                                 Text(
-                                    "Kontrolní kód: ${c.fingerprint}",
+                                    tr("Kontrolní kód: ${c.fingerprint}", "Check code: ${c.fingerprint}"),
                                     style = MaterialTheme.typography.labelSmall,
                                     fontFamily = JetBrainsMonoFamily,
                                     color = Color(0xFF94A3B8),
@@ -840,7 +841,7 @@ private fun GroupsTreeRootView(
                 containerColor = Color(0xFF0A101B),
                 titleContentColor = Color.White,
                 textContentColor = Color(0xFFCBD5E1),
-                title = { Text("Odebrat kontakt ${target.displayName}?", fontWeight = FontWeight.ExtraBold) },
+                title = { Text(tr("Odebrat kontakt ${target.displayName}?", "Remove contact ${target.displayName}?"), fontWeight = FontWeight.ExtraBold) },
                 text = {
                     DialogText(stringResource(R.string.ui_zrusi_se_aktivni_sdileni_pro_tento),
                         style = MaterialTheme.typography.bodySmall
@@ -857,10 +858,10 @@ private fun GroupsTreeRootView(
                                 }
                                 res.onSuccess {
                                     contactActionIsError = false
-                                    contactActionMessage = "Kontakt „${target.displayName}“ byl odebrán."
+                                    contactActionMessage = tr("Kontakt „${target.displayName}“ byl odebrán.", "Contact “${target.displayName}” was removed.")
                                 }.onFailure { err ->
                                     contactActionIsError = true
-                                    contactActionMessage = err.message ?: "Kontakt se nepodařilo odebrat."
+                                    contactActionMessage = err.message ?: tr("Kontakt se nepodařilo odebrat.", "The contact could not be removed.")
                                 }
                             }
                         }
@@ -1036,7 +1037,7 @@ private fun GroupTreeFolderCard(
                             Icon(Icons.Outlined.Equalizer, contentDescription = null, tint = Color(0xFF38BDF8), modifier = Modifier.size(13.dp))
                             Spacer(Modifier.width(4.dp))
                             Text(
-                                "Metriky: $sharedDailyCount přátel",
+                                tr("Metriky: $sharedDailyCount přátel", "Metrics: $sharedDailyCount friends"),
                                 style = MaterialTheme.typography.labelSmall,
                                 fontFamily = JetBrainsMonoFamily,
                                 color = Color(0xFF38BDF8),
@@ -1131,10 +1132,10 @@ private fun GroupDetailBranchView(
         }
     }
 
-    val groupTitle = currentGroup?.name ?: "Všichni spárovaní přátelé"
+    val groupTitle = currentGroup?.name ?: tr("Všichni spárovaní přátelé", "All paired friends")
     val memberNames = remember(participantIds, circleContacts, meId) {
         participantIds.map { id ->
-            if (id == meId) "Já" else circleContacts.firstOrNull { it.identity == id }?.displayName ?: id.take(8)
+            if (id == meId) tr("Já", "Me") else circleContacts.firstOrNull { it.identity == id }?.displayName ?: id.take(8)
         }
     }
     val headerBgRes = if (currentGroup == null) R.drawable.img_nordic_wellness_hero else R.drawable.img_alpine_trail_hero
@@ -1186,7 +1187,7 @@ private fun GroupDetailBranchView(
                         ) {
                             Icon(
                                 Icons.AutoMirrored.Outlined.ArrowBack,
-                                contentDescription = "Zpět na kruhy",
+                                contentDescription = tr("Zpět na kruhy", "Back to circles"),
                                 tint = Color(0xFF38BDF8),
                                 modifier = Modifier.size(16.dp)
                             )
@@ -1227,9 +1228,9 @@ private fun GroupDetailBranchView(
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         val branchTabs = listOf(
-                            Triple(0, "Metriky", Icons.Outlined.Equalizer),
-                            Triple(1, "Aktivity", Icons.AutoMirrored.Outlined.DirectionsRun),
-                            Triple(2, "Členové", Icons.Outlined.People)
+                            Triple(0, tr("Metriky", "Metrics"), Icons.Outlined.Equalizer),
+                            Triple(1, tr("Aktivity", "Activities"), Icons.AutoMirrored.Outlined.DirectionsRun),
+                            Triple(2, tr("Členové", "Members"), Icons.Outlined.People)
                         )
                         branchTabs.forEach { (idx, label, icon) ->
                             val selected = activeTab == idx
@@ -1401,7 +1402,7 @@ private fun GroupMetricsComparisonSection(
     val multiSeries = remember(participantIds, dailyFieldsByAuthor, myMap, datesAxis, activeField, contacts, meId, units) {
         participantIds.mapIndexed { idx, memberId ->
             val isMe = memberId == meId
-            val name = if (isMe) "Já" else contacts.firstOrNull { it.identity == memberId }?.displayName ?: memberId.take(8)
+            val name = if (isMe) tr("Já", "Me") else contacts.firstOrNull { it.identity == memberId }?.displayName ?: memberId.take(8)
             val color = palette[idx % palette.size]
 
             val valuesForDates: List<Double?> = if (isMe) {
@@ -1454,10 +1455,10 @@ private fun GroupMetricsComparisonSection(
         ) {
             listOf(
                 Triple(Field.HRV_DAILY, "HRV", PulseIcons.Hrv),
-                Triple(Field.SLEEP_DURATION, "Spánek", PulseIcons.Sleep),
+                Triple(Field.SLEEP_DURATION, tr("Spánek", "Sleep"), PulseIcons.Sleep),
                 Triple(Field.BB_LAST, "Body Battery", PulseIcons.BodyBattery),
-                Triple(Field.HR_DAILY, "Klidový tep", PulseIcons.HeartRate),
-                Triple(Field.WEIGHT, "Váha", PulseIcons.Weight)
+                Triple(Field.HR_DAILY, tr("Klidový tep", "Resting heart rate"), PulseIcons.HeartRate),
+                Triple(Field.WEIGHT, tr("Váha", "Weight"), PulseIcons.Weight)
             ).forEach { (f, label, icon) ->
                 FilterChip(
                     selected = activeField == f,
@@ -1500,8 +1501,8 @@ private fun GroupMetricsComparisonSection(
         Spacer(Modifier.height(10.dp))
         val isRanked = isRankedGroupField(activeField)
         SectionTitle(
-            if (isRanked) "Žebříček a statistiky členů kruhu (${participantIds.size})"
-            else "Přehled hodnot členů kruhu (${participantIds.size})",
+            if (isRanked) tr("Žebříček a statistiky členů kruhu (${participantIds.size})", "Ranking and statistics of circle members (${participantIds.size})")
+            else tr("Přehled hodnot členů kruhu (${participantIds.size})", "Overview of circle members' values (${participantIds.size})"),
             icon = if (isRanked) Icons.Outlined.EmojiEvents else Icons.Outlined.People
         )
 
@@ -1547,8 +1548,8 @@ private fun GroupMetricsComparisonSection(
             val memberId = entry.memberId
             val isMe = memberId == meId
             val contact = contacts.firstOrNull { it.identity == memberId }
-            val displayShort = if (isMe) "Já" else contact?.displayName ?: memberId.take(8)
-            val memberName = if (isMe) "Já (vlastník)" else contact?.displayName ?: (memberId.take(8) + "…")
+            val displayShort = if (isMe) tr("Já", "Me") else contact?.displayName ?: memberId.take(8)
+            val memberName = if (isMe) tr("Já (vlastník)", "Me (owner)") else contact?.displayName ?: (memberId.take(8) + "…")
             val memberColor = palette[origIdx % palette.size]
             val latestVal = entry.shown
             val avgVal = entry.average
@@ -1582,7 +1583,7 @@ private fun GroupMetricsComparisonSection(
                         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
                             val badgeText = when {
                                 isRanked -> entry.rank?.let { "#$it" } ?: "—"
-                                isMe -> "Já"
+                                isMe -> tr("Já", "Me")
                                 else -> memberInitials(displayShort)
                             }
                             Box(
@@ -1735,8 +1736,8 @@ private fun GroupSharedActivitiesSection(
                     UnifiedActivityItem(
                         key = row.id,
                         sport = sp,
-                        title = "${row.title} · Já",
-                        ownerName = "Já",
+                        title = tr("${row.title} · Já", "${row.title} · Me"),
+                        ownerName = tr("Já", "Me"),
                         isShared = false,
                         startUtcMs = row.startUtcMs,
                         localDate = Instant.ofEpochMilli(row.startUtcMs).atZone(zone).toLocalDate().toString(),
@@ -1756,8 +1757,8 @@ private fun GroupSharedActivitiesSection(
                     UnifiedActivityItem(
                         key = a.id,
                         sport = a.sport,
-                        title = "${a.title ?: a.sport.czechName()} · Já",
-                        ownerName = "Já",
+                        title = tr("${a.title ?: a.sport.czechName()} · Já", "${a.title ?: a.sport.czechName()} · Me"),
+                        ownerName = tr("Já", "Me"),
                         isShared = false,
                         startUtcMs = a.startUtcMs,
                         localDate = Instant.ofEpochMilli(a.startUtcMs).atZone(zone).toLocalDate().toString(),
@@ -1794,19 +1795,19 @@ private fun GroupSharedActivitiesSection(
             FilterChip(
                 selected = filterMode == 0,
                 onClick = { filterMode = 0 },
-                label = { Text("Vše (${allActivities.size})") }
+                label = { Text(tr("Vše (${allActivities.size})", "All (${allActivities.size})")) }
             )
             FilterChip(
                 selected = filterMode == 1,
                 onClick = { filterMode = 1 },
                 leadingIcon = { Icon(Icons.Outlined.Share, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                label = { Text("Od členů (${allActivities.count { it.isShared }})") }
+                label = { Text(tr("Od členů (${allActivities.count { it.isShared }})", "From members (${allActivities.count { it.isShared }})")) }
             )
             FilterChip(
                 selected = filterMode == 2,
                 onClick = { filterMode = 2 },
                 leadingIcon = { Icon(Icons.Outlined.Person, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                label = { Text("Moje (${allActivities.count { !it.isShared }})") }
+                label = { Text(tr("Moje (${allActivities.count { !it.isShared }})", "Mine (${allActivities.count { !it.isShared }})")) }
             )
         }
 
@@ -1823,7 +1824,7 @@ private fun GroupSharedActivitiesSection(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        "Vybráno ${selectedActsForCompare.size}/4",
+                        tr("Vybráno ${selectedActsForCompare.size}/4", "Selected ${selectedActsForCompare.size}/4"),
                         style = MaterialTheme.typography.bodyMedium,
                         fontWeight = FontWeight.Bold,
                         color = Color.White,
@@ -1841,7 +1842,7 @@ private fun GroupSharedActivitiesSection(
                         ) {
                             Icon(Icons.AutoMirrored.Outlined.CompareArrows, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(4.dp))
-                            Text("Porovnat (${selectedActsForCompare.size})", maxLines = 1, softWrap = false)
+                            Text(tr("Porovnat (${selectedActsForCompare.size})", "Compare (${selectedActsForCompare.size})"), maxLines = 1, softWrap = false)
                         }
                     }
                 }
@@ -1939,7 +1940,10 @@ private fun GroupBranchMembersAndSharingSection(
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        "Jste poslední správce kruhu '${currentGroup.name}'. Před odchodem vyberte nástupce, kterému předáte správu. Zůstáváte správcem, dokud nástupce převzetí nepotvrdí.",
+                        tr(
+                            "Jste poslední správce kruhu '${currentGroup.name}'. Před odchodem vyberte nástupce, kterému předáte správu. Zůstáváte správcem, dokud nástupce převzetí nepotvrdí.",
+                            "You are the last admin of the circle '${currentGroup.name}'. Before leaving, choose a successor to hand the management to. You stay admin until the successor confirms.",
+                        ),
                         style = MaterialTheme.typography.bodySmall
                     )
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -1965,9 +1969,12 @@ private fun GroupBranchMembersAndSharingSection(
                                 sl.shareService.initiateAdminHandover(currentGroup.id, targetId).fold(
                                     onSuccess = {
                                         val cName = nameOf(targetId)
-                                        "Žádost o předání správy kruhu odeslána členovi '$cName'. Zůstáváte správcem, dokud ji nepotvrdí."
+                                        tr(
+                                            "Žádost o předání správy kruhu odeslána členovi '$cName'. Zůstáváte správcem, dokud ji nepotvrdí.",
+                                            "A request to take over the circle was sent to '$cName'. You stay admin until they confirm it.",
+                                        )
                                     },
-                                    onFailure = { it.message ?: "Předání správy selhalo." }
+                                    onFailure = { it.message ?: tr("Předání správy selhalo.", "Handing over the management failed.") }
                                 )
                             }
                         }
@@ -1991,7 +1998,7 @@ private fun GroupBranchMembersAndSharingSection(
             containerColor = Color(0xFF0A101B),
             titleContentColor = Color.White,
             textContentColor = Color(0xFFCBD5E1),
-            title = { Text("Zrušit kruh '${currentGroup.name}'?", fontWeight = FontWeight.ExtraBold) },
+            title = { Text(tr("Zrušit kruh '${currentGroup.name}'?", "Dissolve circle '${currentGroup.name}'?"), fontWeight = FontWeight.ExtraBold) },
             text = {
                 DialogText(stringResource(R.string.ui_kruh_bude_rozpusten_a_vsechna_aktivni),
                     style = MaterialTheme.typography.bodySmall
@@ -2009,7 +2016,7 @@ private fun GroupBranchMembersAndSharingSection(
                             if (res.isSuccess) {
                                 onBackToTree()
                             } else {
-                                notice = res.exceptionOrNull()?.message ?: "Kruh se nepodařilo zrušit."
+                                notice = res.exceptionOrNull()?.message ?: tr("Kruh se nepodařilo zrušit.", "The circle could not be dissolved.")
                             }
                         }
                     }
@@ -2027,12 +2034,12 @@ private fun GroupBranchMembersAndSharingSection(
 
     // Popisek pod názvem se počítá z polí grantu (SharingCategoryText), aby říkal, co se opravdu sdílí.
     val categories = listOf(
-        Triple(Category.SLEEP, "Spánek", R.drawable.img_motif_sleep_night),
-        Triple(Category.HRV, "HRV a regenerace", R.drawable.img_motif_hrv_autonomic),
+        Triple(Category.SLEEP, tr("Spánek", "Sleep"), R.drawable.img_motif_sleep_night),
+        Triple(Category.HRV, tr("HRV a regenerace", "HRV and recovery"), R.drawable.img_motif_hrv_autonomic),
         Triple(Category.BODY_BATTERY, "Body Battery", R.drawable.img_motif_body_battery),
-        Triple(Category.HEART_RATE, "Klidový tep", R.drawable.img_motif_heart_pulse),
-        Triple(Category.ACTIVITY, "Aktivity & GPS trasy", R.drawable.img_alpine_trail_hero),
-        Triple(Category.BODY_COMPOSITION, "Váha & Tělo", R.drawable.img_motif_body_silhouette)
+        Triple(Category.HEART_RATE, tr("Klidový tep", "Resting heart rate"), R.drawable.img_motif_heart_pulse),
+        Triple(Category.ACTIVITY, tr("Aktivity & GPS trasy", "Activities & GPS routes"), R.drawable.img_alpine_trail_hero),
+        Triple(Category.BODY_COMPOSITION, tr("Váha & Tělo", "Weight & Body"), R.drawable.img_motif_body_silhouette)
     )
 
     val targetRecipients = remember(currentGroup, contacts, passedOn, meId) {
@@ -2084,7 +2091,7 @@ private fun GroupBranchMembersAndSharingSection(
                     }
                     Spacer(Modifier.height(4.dp))
                     Text(
-                        "Správce $initiatorName vám předává správu tohoto kruhu.",
+                        tr("Správce $initiatorName vám předává správu tohoto kruhu.", "Admin $initiatorName is handing the management of this circle to you."),
                         style = MaterialTheme.typography.bodySmall,
                         color = Color(0xFFFDE68A)
                     )
@@ -2094,8 +2101,11 @@ private fun GroupBranchMembersAndSharingSection(
                             scope.launch {
                                 notice = withContext(Dispatchers.IO) {
                                     sl.shareService.acceptAdminHandover(currentGroup.id).fold(
-                                        onSuccess = { "Správa kruhu '${currentGroup.name}' byla úspěšně převzata." },
-                                        onFailure = { it.message ?: "Převzetí správy selhalo." }
+                                        onSuccess = { tr(
+                                            "Správa kruhu '${currentGroup.name}' byla úspěšně převzata.",
+                                            "You have taken over the management of the circle '${currentGroup.name}'.",
+                                        ) },
+                                        onFailure = { it.message ?: tr("Převzetí správy selhalo.", "Taking over the management failed.") }
                                     )
                                 }
                             }
@@ -2163,7 +2173,7 @@ private fun GroupBranchMembersAndSharingSection(
                     Icon(Icons.Outlined.Share, contentDescription = null, tint = Color(0xFF2DD4BF), modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
                     Text(
-                        "Co sdílím do kruhu '${currentGroup.name}'",
+                        tr("Co sdílím do kruhu '${currentGroup.name}'", "What I share with the circle '${currentGroup.name}'"),
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.ExtraBold,
                         color = Color.White
@@ -2184,8 +2194,14 @@ private fun GroupBranchMembersAndSharingSection(
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Text(
-                            "Účet nezletilého: každé nové nebo rozšířené sdílení se odešle rodiči ke schválení a zapne se až po jeho souhlasu. " +
-                                "Zúžení a vypnutí se projeví hned. Data, která už byla doručena, nemusí jít vzít zpět.",
+                            tr(
+                                "Účet nezletilého: každé nové nebo rozšířené sdílení se odešle rodiči ke schválení a zapne se až po jeho souhlasu. ",
+                                "Minor's account: every new or extended sharing is sent to a parent for approval and turns on only with their consent. ",
+                            ) +
+                                tr(
+                                    "Zúžení a vypnutí se projeví hned. Data, která už byla doručena, nemusí jít vzít zpět.",
+                                    "Narrowing and turning off apply right away. Data already delivered may not be recoverable.",
+                                ),
                             Modifier.padding(10.dp),
                             style = MaterialTheme.typography.labelSmall,
                             color = Color(0xFFFDE68A)
@@ -2222,7 +2238,7 @@ private fun GroupBranchMembersAndSharingSection(
                         containerColor = Color(0xFF0A101B),
                         titleContentColor = Color.White,
                         textContentColor = Color(0xFFCBD5E1),
-                        title = { Text("Zapnout sdílení: $catTitle", fontWeight = FontWeight.ExtraBold) },
+                        title = { Text(tr("Zapnout sdílení: $catTitle", "Turn on sharing: $catTitle"), fontWeight = FontWeight.ExtraBold) },
                         text = {
                             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Text(stringResource(R.string.ui_zapnutim_sdileni_do_kruhu_se_clenum),
@@ -2285,13 +2301,13 @@ private fun GroupBranchMembersAndSharingSection(
                                         sl.shareService.saveGrantWithPolicy(preparedGrant).fold(
                                             onSuccess = {
                                                 sl.shareService.planAndEnqueue(now)
-                                                "Sdílení dat '$catTitle' do kruhu zapnuto.$unpairedNote"
+                                                tr("Sdílení dat '$catTitle' do kruhu zapnuto.$unpairedNote", "Sharing of '$catTitle' with the circle is on.$unpairedNote")
                                             },
-                                            onFailure = { it.message ?: "Aktivace sdílení selhala." }
+                                            onFailure = { it.message ?: tr("Aktivace sdílení selhala.", "Turning on sharing failed.") }
                                         )
                                     }
                                 }
-                            }) { Text(if (isMinorAccount) "Odeslat rodiči ke schválení" else "Potvrdit a zapnout") }
+                            }) { Text(if (isMinorAccount) tr("Odeslat rodiči ke schválení", "Send to parent for approval") else tr("Potvrdit a zapnout", "Confirm and turn on")) }
                         },
                         dismissButton = {
                             TextButton(onClick = { pendingGroupEnableCat = null }) { Text(stringResource(R.string.ui_zrusit)) }
@@ -2305,7 +2321,7 @@ private fun GroupBranchMembersAndSharingSection(
                         containerColor = Color(0xFF0A101B),
                         titleContentColor = Color.White,
                         textContentColor = Color(0xFFCBD5E1),
-                        title = { Text("Odvolat sdílení: $catTitle?", fontWeight = FontWeight.ExtraBold) },
+                        title = { Text(tr("Odvolat sdílení: $catTitle?", "Revoke sharing: $catTitle?"), fontWeight = FontWeight.ExtraBold) },
                         text = {
                             DialogText(stringResource(R.string.ui_budouci_synchronizace_teto_sekce_pro_kruh),
                                 style = MaterialTheme.typography.bodySmall
@@ -2335,18 +2351,18 @@ private fun GroupBranchMembersAndSharingSection(
                                                 sl.shareService.saveGrantWithPolicy(res.grant).fold(
                                                     onSuccess = {
                                                         sl.shareService.planAndEnqueue(now)
-                                                        "Sdílení dat '$catTitle' bylo zúženo."
+                                                        tr("Sdílení dat '$catTitle' bylo zúženo.", "Sharing of '$catTitle' was narrowed.")
                                                     },
-                                                    onFailure = { it.message ?: "Úprava sdílení selhala." }
+                                                    onFailure = { it.message ?: tr("Úprava sdílení selhala.", "Changing the sharing failed.") }
                                                 )
                                             }
                                             is GrantEditor.GroupToggleResult.Revoke -> {
                                                 sl.shareService.revoke(res.grantId, now)
                                                 sl.shareService.planAndEnqueue(now)
                                                 sl.shareService.scheduleShare()
-                                                "Sdílení dat '$catTitle' bylo odvoláno."
+                                                tr("Sdílení dat '$catTitle' bylo odvoláno.", "Sharing of '$catTitle' was revoked.")
                                             }
-                                            GrantEditor.GroupToggleResult.Noop -> "Žádná změna."
+                                            GrantEditor.GroupToggleResult.Noop -> tr("Žádná změna.", "No change.")
                                         }
                                     }
                                 }
@@ -2468,7 +2484,7 @@ private fun GroupBranchMembersAndSharingSection(
                         Icon(Icons.Outlined.People, contentDescription = null, tint = Color(0xFF38BDF8), modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
                         Text(
-                            "Členové kruhu (${participantIds.size})",
+                            tr("Členové kruhu (${participantIds.size})", "Circle members (${participantIds.size})"),
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.ExtraBold,
                             color = Color.White
@@ -2494,7 +2510,7 @@ private fun GroupBranchMembersAndSharingSection(
                     val isAdmin = memberId in effectiveAdmins
                     val contact = contacts.firstOrNull { it.identity == memberId }
                     val passedOnKey = passedOn[memberId]?.takeIf { contact == null }
-                    val name = if (isMe) "Já (vlastník zařízení)" else nameOf(memberId)
+                    val name = if (isMe) tr("Já (vlastník zařízení)", "Me (owner of this device)") else nameOf(memberId)
                     Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
                         ContentWithActions(
                             Modifier.fillMaxWidth(),
@@ -2504,15 +2520,18 @@ private fun GroupBranchMembersAndSharingSection(
                                     TextButton(
                                         onClick = {
                                             confirm.ask(
-                                                "Odebrat člena '$name'?",
-                                                "$name přestane vidět data sdílená v tomto kruhu a vy jeho.",
-                                                "Odebrat",
+                                                tr("Odebrat člena '$name'?", "Remove member '$name'?"),
+                                                tr(
+                                                    "$name přestane vidět data sdílená v tomto kruhu a vy jeho.",
+                                                    "$name will stop seeing data shared in this circle and you will stop seeing theirs.",
+                                                ),
+                                                tr("Odebrat", "Remove"),
                                             ) {
                                                 scope.launch {
                                                     notice = withContext(Dispatchers.IO) {
                                                         sl.shareService.removeMemberFromGroup(currentGroup, memberId).fold(
-                                                            onSuccess = { "Člen '$name' odebrán z kruhu." },
-                                                            onFailure = { it.message ?: "Člena se nepodařilo odebrat." },
+                                                            onSuccess = { tr("Člen '$name' odebrán z kruhu.", "Member '$name' was removed from the circle.") },
+                                                            onFailure = { it.message ?: tr("Člena se nepodařilo odebrat.", "The member could not be removed.") },
                                                         )
                                                     }
                                                 }
@@ -2552,10 +2571,10 @@ private fun GroupBranchMembersAndSharingSection(
                                         ) {
                                             Text(
                                                 when {
-                                                    isAdmin -> "Správce"
+                                                    isAdmin -> tr("Správce", "Admin")
                                                     // Review B-08: waits for its guardian; nothing is shared with it yet.
                                                     memberId in currentGroup.invited -> stringResource(R.string.consent_member_invited)
-                                                    else -> "Člen"
+                                                    else -> tr("Člen", "Member")
                                                 },
                                                 style = MaterialTheme.typography.labelSmall,
                                                 fontWeight = FontWeight.Bold,
@@ -2567,8 +2586,8 @@ private fun GroupBranchMembersAndSharingSection(
                                 }
                                 Text(
                                     when {
-                                        isMe -> "Toto zařízení"
-                                        contact != null -> "Kontrolní kód: ${contact.fingerprint}"
+                                        isMe -> tr("Toto zařízení", "This device")
+                                        contact != null -> tr("Kontrolní kód: ${contact.fingerprint}", "Check code: ${contact.fingerprint}")
                                         // Review H2-V01: reachable through the admin, or not reachable at all yet.
                                         passedOnKey != null -> stringResource(
                                             R.string.circles_member_key_from_admin, nameOf(passedOnKey.vouchedBy),
@@ -2594,8 +2613,8 @@ private fun GroupBranchMembersAndSharingSection(
                                             scope.launch {
                                                 notice = withContext(Dispatchers.IO) {
                                                     sl.shareService.promoteCircleAdmin(currentGroup.id, memberId).fold(
-                                                        onSuccess = { "Člen '$name' jmenován správcem kruhu." },
-                                                        onFailure = { it.message ?: "Nepodařilo se jmenovat správce." }
+                                                        onSuccess = { tr("Člen '$name' jmenován správcem kruhu.", "Member '$name' is now a circle admin.") },
+                                                        onFailure = { it.message ?: tr("Nepodařilo se jmenovat správce.", "The admin could not be appointed.") }
                                                     )
                                                 }
                                             }
@@ -2611,8 +2630,8 @@ private fun GroupBranchMembersAndSharingSection(
                                             scope.launch {
                                                 notice = withContext(Dispatchers.IO) {
                                                     sl.shareService.demoteCircleAdmin(currentGroup.id, memberId).fold(
-                                                        onSuccess = { "Členu '$name' bylo odebráno správcovství." },
-                                                        onFailure = { it.message ?: "Nepodařilo se odebrat správcovství." }
+                                                        onSuccess = { tr("Členu '$name' bylo odebráno správcovství.", "Admin rights were removed from '$name'.") },
+                                                        onFailure = { it.message ?: tr("Nepodařilo se odebrat správcovství.", "The admin rights could not be removed.") }
                                                     )
                                                 }
                                             }
@@ -2645,8 +2664,11 @@ private fun GroupBranchMembersAndSharingSection(
                                         scope.launch {
                                             notice = withContext(Dispatchers.IO) {
                                                 sl.shareService.addMemberToGroup(currentGroup.id, c.identity).fold(
-                                                    onSuccess = { "Kontakt '${c.displayName}' byl přidán do kruhu '${it.name}'." },
-                                                    onFailure = { it.message ?: "Kontakt se nepodařilo přidat." },
+                                                    onSuccess = { tr(
+                                                        "Kontakt '${c.displayName}' byl přidán do kruhu '${it.name}'.",
+                                                        "Contact '${c.displayName}' was added to the circle '${it.name}'.",
+                                                    ) },
+                                                    onFailure = { it.message ?: tr("Kontakt se nepodařilo přidat.", "The contact could not be added.") },
                                                 )
                                             }
                                         }
@@ -2677,9 +2699,12 @@ private fun GroupBranchMembersAndSharingSection(
                                 showDissolveConfirmDialog = true
                             } else {
                                 confirm.ask(
-                                    "Opustit kruh '${currentGroup.name}'?",
-                                    "Přestanete vidět data členů kruhu a oni vaše. Zpět se dostanete jen novou pozvánkou.",
-                                    "Opustit",
+                                    tr("Opustit kruh '${currentGroup.name}'?", "Leave the circle '${currentGroup.name}'?"),
+                                    tr(
+                                        "Přestanete vidět data členů kruhu a oni vaše. Zpět se dostanete jen novou pozvánkou.",
+                                        "You will stop seeing the circle members' data and they will stop seeing yours. You can return only with a new invitation.",
+                                    ),
+                                    tr("Opustit", "Leave"),
                                 ) {
                                     scope.launch {
                                         val res = withContext(Dispatchers.IO) {
@@ -2688,7 +2713,7 @@ private fun GroupBranchMembersAndSharingSection(
                                         if (res.isSuccess) {
                                             onBackToTree()
                                         } else {
-                                            notice = res.exceptionOrNull()?.message ?: "Kruh nelze opustit."
+                                            notice = res.exceptionOrNull()?.message ?: tr("Kruh nelze opustit.", "The circle cannot be left.")
                                         }
                                     }
                                 }
@@ -2710,7 +2735,7 @@ private fun GroupBranchMembersAndSharingSection(
                             border = BorderStroke(1.dp, Color(0xFFF43F5E).copy(alpha = 0.5f)),
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Text("Zrušit kruh '${currentGroup.name}'", fontWeight = FontWeight.Bold)
+                            Text(tr("Zrušit kruh '${currentGroup.name}'", "Dissolve circle '${currentGroup.name}'"), fontWeight = FontWeight.Bold)
                         }
                         ButtonNote(stringResource(R.string.note_circle_end))
                     }
@@ -2835,7 +2860,7 @@ internal fun PairingModalDialog(
                             Spacer(Modifier.height(8.dp))
                             Button(
                                 onClick = {
-                                    msg = sensitiveCopyMessage(ctx, R.string.ui2_pairing_code_copied, copySensitiveToClipboard(ctx, "Pulse4 párovací kód", text))
+                                    msg = sensitiveCopyMessage(ctx, R.string.ui2_pairing_code_copied, copySensitiveToClipboard(ctx, tr("Pulse4 párovací kód", "Pulse4 pairing code"), text))
                                 },
                                 modifier = Modifier.fillMaxWidth()
                             ) {

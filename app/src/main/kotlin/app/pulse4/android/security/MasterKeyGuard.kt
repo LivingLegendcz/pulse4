@@ -2,6 +2,7 @@ package app.pulse4.android.security
 
 import app.pulse4.domain.PLog
 import app.pulse4.domain.runCatchingCancellable
+import app.pulse4.domain.tr
 
 /**
  * Co hledání hlavního klíče potřebuje od Android Keystore; v testech model. [K] je klíč (v aplikaci `SecretKey`).
@@ -63,9 +64,15 @@ internal class MasterKeyGuard<K : Any>(
         val remembered = lastVerdict?.takeIf { now - lastVerdictAtMs in 0 until ttlMs(it) }
         val examined = if (remembered == null) examine(now) else null
         return when (remembered ?: examined?.verdict) {
-            Verdict.LOST -> throw MasterKeyMissingException("Hlavní klíč v Keystore chybí, ale existují zapečetěné soubory")
-            Verdict.UNAVAILABLE -> throw KeystoreUnavailableException("Android Keystore právě neodpovídá; hlavní klíč nejde ověřit")
-            null -> checkNotNull(examined?.key) { "Keystore vrátil hlavní klíč, ale ztratil se cestou" }
+            Verdict.LOST -> throw MasterKeyMissingException(tr(
+                "Hlavní klíč v Keystore chybí, ale existují zapečetěné soubory",
+                "The main key is missing from the Keystore but sealed files exist",
+            ))
+            Verdict.UNAVAILABLE -> throw KeystoreUnavailableException(tr(
+                "Android Keystore právě neodpovídá; hlavní klíč nejde ověřit",
+                "The Android Keystore is not responding right now; the main key cannot be verified",
+            ))
+            null -> checkNotNull(examined?.key) { tr("Keystore vrátil hlavní klíč, ale ztratil se cestou", "The Keystore returned the main key but it was lost on the way") }
         }
     }
 

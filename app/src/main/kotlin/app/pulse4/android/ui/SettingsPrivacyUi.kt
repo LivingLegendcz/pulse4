@@ -32,6 +32,7 @@ import app.pulse4.android.R
 import app.pulse4.android.di.ServiceLocator
 import app.pulse4.android.ui.theme.JetBrainsMonoFamily
 import app.pulse4.domain.runCatchingCancellable
+import app.pulse4.domain.tr
 import app.pulse4.sharing.PrivacyZone
 import app.pulse4.sync.Wire
 import kotlinx.coroutines.Dispatchers
@@ -75,7 +76,7 @@ internal fun HiddenPlacesSettings(sl: ServiceLocator) {
                         ) {
                             Column(Modifier.weight(1f)) {
                                 Text(
-                                    "Skrytý okruh #${idx + 1} (${fmt.elevation(z.radiusM)})",
+                                    tr("Skrytý okruh #${idx + 1} (${fmt.elevation(z.radiusM)})", "Hidden radius #${idx + 1} (${fmt.elevation(z.radiusM)})"),
                                     style = MaterialTheme.typography.bodyMedium,
                                     fontWeight = FontWeight.Bold,
                                     color = Color.White
@@ -90,7 +91,7 @@ internal fun HiddenPlacesSettings(sl: ServiceLocator) {
                             TextButton(onClick = {
                                 scope.launch(Dispatchers.IO) {
                                     sl.settings.privacyZones = (zones ?: emptyList()) - z
-                                    msg = "Skrytý okruh byl odebrán."
+                                    msg = tr("Skrytý okruh byl odebrán.", "The hidden radius was removed.")
                                     tick++
                                 }
                             }) {
@@ -125,10 +126,16 @@ internal fun HiddenPlacesSettings(sl: ServiceLocator) {
                             val r = radius.toDoubleOrNull()?.coerceAtLeast(50.0) ?: 200.0
                             sl.settings.privacyZones = (zones ?: emptyList()) + PrivacyZone(firstGps.lat!!, firstGps.lon!!, r)
                             runCatchingCancellable { sl.shareService.onPrivacyZonesChanged() }
-                            msg = "Nastaven skrytý okruh (${r.toInt()} m) podle startu vaší poslední aktivity."
+                            msg = tr(
+                                "Nastaven skrytý okruh (${r.toInt()} m) podle startu vaší poslední aktivity.",
+                                "Hidden radius (${r.toInt()} m) set around the start of your last activity.",
+                            )
                             tick++
                         } else {
-                            msg = "Nebyla nalezena žádná aktivita s GPS trasou. Zadejte polohu ručně níže."
+                            msg = tr(
+                                "Nebyla nalezena žádná aktivita s GPS trasou. Zadejte polohu ručně níže.",
+                                "No activity with a GPS route was found. Enter the position manually below.",
+                            )
                             showManualZoneCoords = true
                         }
                     }
@@ -143,7 +150,7 @@ internal fun HiddenPlacesSettings(sl: ServiceLocator) {
                 onClick = { showManualZoneCoords = !showManualZoneCoords },
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Text(if (showManualZoneCoords) "Skrýt ruční zadání GPS ▲" else "Zadat GPS souřadnice ručně ▼")
+                Text(if (showManualZoneCoords) tr("Skrýt ruční zadání GPS ▲", "Hide manual GPS entry ▲") else tr("Zadat GPS souřadnice ručně ▼", "Enter GPS coordinates manually ▼"))
             }
 
             if (showManualZoneCoords) {
@@ -159,14 +166,14 @@ internal fun HiddenPlacesSettings(sl: ServiceLocator) {
                         val lo = lon.replace(',', '.').toDoubleOrNull()
                         val r = radius.toDoubleOrNull()
                         if (la == null || lo == null || r == null || la !in -90.0..90.0 || lo !in -180.0..180.0 || r < 50) {
-                            msg = "Zadejte platné GPS souřadnice a okruh alespoň 50 m."
+                            msg = tr("Zadejte platné GPS souřadnice a okruh alespoň 50 m.", "Enter valid GPS coordinates and a radius of at least 50 m.")
                         } else {
                             scope.launch(Dispatchers.IO) {
                                 sl.settings.privacyZones = (zones ?: emptyList()) + PrivacyZone(la, lo, r)
                                 runCatchingCancellable { sl.shareService.onPrivacyZonesChanged() }
                                 lat = ""; lon = ""; tick++
                             }
-                            msg = "Skrytý okruh soukromí přidán."
+                            msg = tr("Skrytý okruh soukromí přidán.", "Hidden privacy radius added.")
                         }
                     },
                     modifier = Modifier.fillMaxWidth()

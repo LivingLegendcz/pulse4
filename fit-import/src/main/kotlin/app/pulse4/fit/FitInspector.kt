@@ -2,6 +2,7 @@
 
 package app.pulse4.fit
 
+import app.pulse4.domain.tr
 import com.garmin.fit.Decode
 import com.garmin.fit.FileIdMesg
 import com.garmin.fit.FitRuntimeException
@@ -87,7 +88,7 @@ object FitInspector {
                 ByteArrayInputStream(bytes),
                 MesgListener { m: Mesg ->
                     if (out.size >= maxMessages) throw LimitHit()
-                    val name = m.name?.takeIf { it.isNotBlank() && it != UNKNOWN } ?: "zpráva ${m.num}"
+                    val name = m.name?.takeIf { it.isNotBlank() && it != UNKNOWN } ?: tr("zpráva ${m.num}", "message ${m.num}")
                     out += m.fields.joinToString(prefix = "$name: ") { f ->
                         val label = f.name?.takeIf { it.isNotBlank() && it != UNKNOWN } ?: "f${f.num}"
                         val values = (0 until f.numValues).map { i ->
@@ -103,9 +104,9 @@ object FitInspector {
                 },
             )
         } catch (_: LimitHit) {
-            out += "… výpis zkrácen na $maxMessages zpráv"
+            out += tr("… výpis zkrácen na $maxMessages zpráv", "… list shortened to $maxMessages messages")
         } catch (e: RuntimeException) {
-            out += "… zbytek souboru nejde přečíst (${e.javaClass.simpleName})"
+            out += tr("… zbytek souboru nejde přečíst (${e.javaClass.simpleName})", "… the rest of the file cannot be read (${e.javaClass.simpleName})")
         }
         return out
     }

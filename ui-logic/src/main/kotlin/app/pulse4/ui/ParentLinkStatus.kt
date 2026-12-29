@@ -1,5 +1,6 @@
 package app.pulse4.ui
 
+import app.pulse4.domain.tr
 import app.pulse4.sharing.FamilyLinkStatus
 
 /** Co se děje s jednou vazbou dítěte na rodiče; čistá logika pro obrazovku "Moji rodiče" / čekací obrazovku. */
@@ -39,16 +40,25 @@ object ParentLinkStatus {
     }
 
     fun label(p: ParentLinkPhase) = when (p) {
-        ParentLinkPhase.WAITING_FOR_PARENT -> "Odesláno – čeká na potvrzení rodiče"
-        ParentLinkPhase.WAITING_FOR_EXISTING_GUARDIAN -> "Rodič potvrdil – čeká na schválení stávajícím rodičem"
-        ParentLinkPhase.WAITING_FOR_PARENT_AND_GUARDIAN -> "Čeká na potvrzení rodiče a na schválení stávajícím rodičem"
-        ParentLinkPhase.INVITED_BY_PARENT -> "Rodič vás vyzval k propojení – potvrďte nebo odmítněte"
-        ParentLinkPhase.VERIFIED -> "Propojeno"
-        ParentLinkPhase.REJECTED -> "Odmítnuto"
-        ParentLinkPhase.REMOVED -> "Odebráno"
+        ParentLinkPhase.WAITING_FOR_PARENT -> tr("Odesláno – čeká na potvrzení rodiče", "Sent – waiting for the parent to confirm")
+        ParentLinkPhase.WAITING_FOR_EXISTING_GUARDIAN -> tr(
+            "Rodič potvrdil – čeká na schválení stávajícím rodičem",
+            "The parent confirmed – waiting for approval by the current parent",
+        )
+        ParentLinkPhase.WAITING_FOR_PARENT_AND_GUARDIAN -> tr(
+            "Čeká na potvrzení rodiče a na schválení stávajícím rodičem",
+            "Waiting for the parent to confirm and for approval by the current parent",
+        )
+        ParentLinkPhase.INVITED_BY_PARENT -> tr("Rodič vás vyzval k propojení – potvrďte nebo odmítněte", "A parent asked you to link – confirm or decline")
+        ParentLinkPhase.VERIFIED -> tr("Propojeno", "Connected")
+        ParentLinkPhase.REJECTED -> tr("Odmítnuto", "Declined")
+        ParentLinkPhase.REMOVED -> tr("Odebráno", "Removed")
     }
 
     /** Potvrzenou vazbu dítě odebrat nemůže; odebrat ji může jen rodič (každý jen svou). */
-    const val VERIFIED_REMOVAL_HINT: String =
-        "Potvrzenou vazbu může odebrat jen rodič. Dítě může zrušit jen žádost, kterou rodič ještě nepřijal."
+    val VERIFIED_REMOVAL_HINT: String get() =
+        tr(
+            "Potvrzenou vazbu může odebrat jen rodič. Dítě může zrušit jen žádost, kterou rodič ještě nepřijal.",
+            "Only the parent can remove a confirmed link. The child can cancel only a request the parent has not accepted yet.",
+        )
 }

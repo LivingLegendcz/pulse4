@@ -10,6 +10,7 @@ import app.pulse4.android.data.Settings
 import app.pulse4.android.data.toDomain
 import app.pulse4.android.di.ImportService
 import app.pulse4.domain.Activity
+import app.pulse4.domain.MetricType
 import app.pulse4.domain.WatchWindows
 import app.pulse4.domain.runCatchingCancellable
 import app.pulse4.provider.SyncArea
@@ -20,6 +21,7 @@ import app.pulse4.ui.DaySummaries
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
+import kotlin.math.roundToInt
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.Dispatchers
@@ -59,9 +61,13 @@ internal object DailyTrainingLoader {
     fun load(db: AppDatabase, settings: Settings, zone: ZoneId, nowMs: Long): DailyTraining.Result {
         val birthDate = BirthDatePolicy.fromStored(settings.getRaw(KEY_BIRTH_DATE))
         val today = Instant.ofEpochMilli(nowMs).atZone(zone).toLocalDate()
+        val from = DaySummaries.firstDay(today).toString()
+        val rows = (DaySummaries.TYPES + MetricType.STRESS).flatMap { db.observations().forTypeInRange(it.name, from, today.toString()) }.map { it.toDomain() }
+        val hrMax = settings.hrMaxReference(today)?.bpm
+        val resting = db.observations().latest(MetricType.RESTING_HEART_RATE.name)?.value?.roundToInt()
         val sessions = db.activities().since(nowMs - DailyTraining.HISTORY_DAYS * DAY_MS).mapNotNull { row ->
             val activity = runCatchingCancellable { Wire.json.decodeFromString(Activity.serializer(), row.json) }.getOrNull()
-            activity?.takeUnless { isMultisportLeg(it) }?.let { SessionEffort.rate(it, settings.hrMaxReference(today)?.bpm) }
+            activity?.takeUnless { isMultisportLeg(it) }?.let { SessionEffort.rate(it, hrMax, resting) }
         }
         return DailyTraining.evaluate(
             DailyTraining.Input(
@@ -69,18 +75,13 @@ internal object DailyTrainingLoader {
                 zone = zone,
                 sessions = sessions,
                 readiness = Readiness.evaluate(loadReadinessInputs(db, today)).verdict,
-                nightBelow = nightBelow(db, today),
+                nightBelow = (DaySummaries.of(rows, today).night as? NightDeviation.Result.Day)?.below,
+                recovery = DaySummaries.recovery(rows, today),
                 lastDataMs = dataMs(db).filter { it <= nowMs }.maxOrNull()?.takeIf { nowMs - it < SOURCE_ABANDONED_DAYS * DAY_MS },
                 adult = birthDate != null && BirthDatePolicy.ageYears(birthDate, today) >= ADULT_AGE,
                 planned = planned(db, settings, today),
             )
         )
-    }
-
-    private fun nightBelow(db: AppDatabase, today: LocalDate): Boolean? {
-        val from = DaySummaries.firstDay(today).toString()
-        val rows = DaySummaries.TYPES.flatMap { db.observations().forTypeInRange(it.name, from, today.toString()) }.map { it.toDomain() }
-        return (DaySummaries.of(rows, today).night as? NightDeviation.Result.Day)?.below
     }
 
     /** Kdy naposledy přišla data ze zdrojů, které se stahují samy: stažení účtu a měření přečtená přímo z hodinek. */

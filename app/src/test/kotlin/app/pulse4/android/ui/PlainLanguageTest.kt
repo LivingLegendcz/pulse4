@@ -38,4 +38,124 @@ class PlainLanguageTest {
         }.toList()
         assertEquals(emptyList(), bad)
     }
+
+    /**
+     * Anglická verze nemá obsahovat češtinu. Český text v kódu proto patří do `tr("česky", "anglicky")` (nebo do
+     * tvarů po číslovce) a anglická strana nesmí mít českou diakritiku. Mimo zůstávají záznamy pro vývojáře.
+     */
+    @Test
+    fun czechTextsInCodeHaveAnEnglishSide() {
+        val sources = File("..").listFiles { m -> File(m, "src/main/kotlin").isDirectory }.orEmpty()
+            .flatMap { m -> File(m, "src/main/kotlin").walk().filter { it.extension == "kt" && it.name !in DEVELOPER_FILES } }
+        assertTrue(sources.size > 300, "only ${sources.size} sources found")
+        val bad = sources.flatMap { f -> CzechLiterals(f.readText()).untranslated().filter { t -> SEARCHED_WORDS.none { it in t } }.map { "${f.name}:$it" } }
+        assertTrue(bad.isEmpty(), "write these texts as tr(\"česky\", \"English\"):\n" + bad.joinToString("\n"))
+    }
+
+    @Test
+    fun theScannerFindsAForgottenText() {
+        fun lines(code: String) = CzechLiterals(code).untranslated().size
+        assertEquals(1, lines("""Text("Spánek")"""))
+        assertEquals(0, lines("""Text(tr("Spánek ${'$'}{if (a) "é" else ""}", "Sleep")) // "Spánek" """))
+        assertEquals(1, lines("""Text(tr("Spánek", "Spánek"))"""))
+        assertEquals(1, lines("""Text(tr("Noc", "Night") + "${'$'}{f(1)} měření")"""))
+        assertEquals(0, lines("""PLog.w(TAG) { "Selhání ${'$'}x" }; word(n, "měření", "měření", "měření", "one", "many")"""))
+    }
+
+    private companion object {
+        /** Zprávy a nástroje pro vývojáře, důvody v kódu a hledaná česká slova; uživatel je v aplikaci nečte. */
+        val DEVELOPER_FILES = setOf(
+            "BackupContent.kt", "DiagnosticsService.kt", "Capture.kt", "DiagnosticBundle.kt", "BundlePrivacy.kt", "FakeGarminWatch.kt",
+            "SharedLinkListener.kt", "Journeys.kt", "ReticulumBridge.kt", "TextFit.kt", "MsgPack.kt",
+            // Poznámky ve sdílených datech: nikde se neukazují a s jazykem telefonu by se měnil otisk obsahu.
+            "ActivityShare.kt",
+        )
+
+        /** Slova, podle kterých aplikace poznává cizí texty (názvy aktivit, odpovědi serveru). */
+        val SEARCHED_WORDS = listOf("\"dých\"", "\"protaž\"", "\"příliš mnoho pokusů\"")
+    }
+}
+
+/** Projde zdrojový kód a najde české řetězce, které nejsou českou stranou překladu ani záznamem pro vývojáře. */
+private class CzechLiterals(private val code: String) {
+    private val found = mutableListOf<String>()
+
+    /** Otevřené závorky: jméno volání a pořadí argumentu, ve kterém se čtení právě nachází. */
+    private class Call(val name: String, var argument: Int = 0)
+
+    private val calls = ArrayDeque<Call>()
+
+    fun untranslated(): List<String> {
+        read(0, false)
+        return found
+    }
+
+    private fun read(from: Int, inTemplate: Boolean): Int {
+        var i = from
+        val depth = calls.size
+        while (i < code.length) {
+            when {
+                code.startsWith("//", i) -> i = code.indexOf('\n', i).let { if (it < 0) code.length else it }
+                code.startsWith("/*", i) -> i = code.indexOf("*/", i) + 2
+                code[i] == '\'' -> i = CHAR.matchAt(code, i)?.range?.last?.plus(1) ?: (i + 1)
+                code[i] == '"' -> i = literal(i)
+                code[i] in "([{" -> {
+                    calls.addLast(Call(nameBefore(i)))
+                    i++
+                }
+                code[i] in ")]}" -> {
+                    if (inTemplate && calls.size == depth) return i + 1
+                    calls.removeLastOrNull()
+                    i++
+                }
+                else -> {
+                    if (code[i] == ',') calls.lastOrNull()?.let { it.argument++ }
+                    i++
+                }
+            }
+        }
+        return i
+    }
+
+    private fun nameBefore(at: Int): String {
+        val before = code.substring(maxOf(0, at - NAME_WINDOW), at)
+        return CALL.find(before)?.groupValues?.get(1).orEmpty()
+    }
+
+    private fun literal(from: Int): Int {
+        val quote = if (code.startsWith("\"\"\"", from)) "\"\"\"" else "\""
+        val text = StringBuilder()
+        var i = from + quote.length
+        while (!code.startsWith(quote, i)) {
+            when {
+                code[i] == '\\' && quote.length == 1 -> i += 2
+                code.startsWith("\${", i) -> i = read(i + 2, true)
+                else -> text.append(code[i++])
+            }
+        }
+        if (CZECH.containsMatchIn(text) && !allowed()) found += "${code.substring(0, from).count { it == '\n' } + 1} \"$text\""
+        while (code.startsWith("$quote\"", i)) i++
+        return i + quote.length
+    }
+
+    private fun allowed(): Boolean = calls.any { c ->
+        when (c.name.substringAfterLast('.')) {
+            "tr", "Tr" -> c.argument == 0
+            "word", "count" -> c.argument <= CZECH_FORMS
+            in DEVELOPER_CALLS -> true
+            else -> LOG.containsMatchIn(c.name)
+        }
+    }
+
+    private companion object {
+        const val NAME_WINDOW = 200
+        const val CZECH_FORMS = 3
+        val CZECH = Regex("[ěščřžýáíéúůťďňĚŠČŘŽÝÁÍÉÚŮŤĎŇ]")
+        val CHAR = Regex("""'(\\u[0-9a-fA-F]{4}|\\.|[^'\\])'""")
+
+        /** `volání(`, `volání(…) {` i `volání {`. */
+        val CALL = Regex("""([\w.]+)\s*(?:\([^(){}]*\)\s*)?$""")
+        val LOG = Regex("""Log\.\w+$""")
+        val DEVELOPER_CALLS = setOf("note", "require", "check", "contains", "Suppress", "Deprecated")
+    }
 }

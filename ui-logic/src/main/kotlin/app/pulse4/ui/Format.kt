@@ -1,6 +1,8 @@
 package app.pulse4.ui
 
 import app.pulse4.domain.MetricType
+import app.pulse4.domain.AppLanguage
+import app.pulse4.domain.tr
 import java.time.Clock
 import java.time.DateTimeException
 import java.time.Instant
@@ -11,6 +13,9 @@ import java.time.format.DateTimeFormatter
 import java.time.format.DateTimeParseException
 import java.util.Locale
 
+/** Formát data v jazyce aplikace: „19. 3. 2025“, anglicky „19 Mar 2025“ (číselný zápis by se pletl s měsícem na prvním místě). */
+fun dates(cs: String, en: String): DateTimeFormatter = DateTimeFormatter.ofPattern(tr(cs, en), AppLanguage.locale)
+
 enum class UnitSystem { METRIC, IMPERIAL }
 
 /**
@@ -19,14 +24,14 @@ enum class UnitSystem { METRIC, IMPERIAL }
  */
 class Fmt(
     private val zone: ZoneId = ZoneId.systemDefault(),
-    private val locale: Locale = Locale.forLanguageTag("cs-CZ"),
+    private val locale: Locale = AppLanguage.locale,
     val units: UnitSystem = UnitSystem.METRIC,
     private val clock: Clock = Clock.systemUTC(),
 ) {
-    private val dt = DateTimeFormatter.ofPattern("d. M. HH:mm")
-    private val dtYear = DateTimeFormatter.ofPattern("d. M. yyyy HH:mm")
-    private val dm = DateTimeFormatter.ofPattern("d. M.")
-    private val dmYear = DateTimeFormatter.ofPattern("d. M. yyyy")
+    private val dt = dates("d. M. HH:mm", "d MMM HH:mm")
+    private val dtYear = dates("d. M. yyyy HH:mm", "d MMM yyyy HH:mm")
+    private val dm = dates("d. M.", "d MMM")
+    private val dmYear = dates("d. M. yyyy", "d MMM yyyy")
     private val hm = DateTimeFormatter.ofPattern("HH:mm")
 
     val isImperial: Boolean get() = units == UnitSystem.IMPERIAL
@@ -186,16 +191,16 @@ class Fmt(
         if (thenMs == null) return "—"
         val d = (nowMs - thenMs) / 1000
         return when {
-            d < 0 -> "v budoucnu (špatné hodiny?)"
-            d < 60 -> "právě teď"
-            d < 3600 -> "před ${d / 60} min"
-            d < 86_400 -> "před ${d / 3600} h"
-            else -> "před ${d / 86_400} d"
+            d < 0 -> tr("v budoucnu (špatné hodiny?)", "in the future (wrong clock?)")
+            d < 60 -> tr("právě teď", "just now")
+            d < 3600 -> tr("před ${d / 60} min", "${d / 60} min ago")
+            d < 86_400 -> tr("před ${d / 3600} h", "${d / 3600} h ago")
+            else -> tr("před ${d / 86_400} d", "${d / 86_400} d ago")
         }
     }
 
     companion object {
-        val default = Fmt()
+        val default: Fmt get() = Fmt()
         private const val MI_KM = 1.609344
         private const val M_PER_KM = 1000.0
         private const val MPS_TO_KMH = 3.6

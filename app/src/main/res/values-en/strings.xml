@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- English UI strings (bod 32 analyzy). Generated keys: scripts/l10n_extract.py -->
 <resources>
+    <!-- Kód podle ní pozná, který jazyk Android vybral (app.pulse4.domain.tr). -->
+    <string name="app_language">en</string>
     <string name="ui_adresa_ip_uzlu">Server address</string>
     <string name="ui_aktivita">ACTIVITY</string>
     <string name="ui_aktivity_trasy">Activities &amp; Routes</string>

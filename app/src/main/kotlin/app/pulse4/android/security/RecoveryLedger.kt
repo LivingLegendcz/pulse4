@@ -1,6 +1,7 @@
 package app.pulse4.android.security
 
 import app.pulse4.domain.runCatchingLogged
+import app.pulse4.domain.tr
 import java.io.File
 import java.io.FileOutputStream
 import java.util.UUID
@@ -130,7 +131,7 @@ internal class RecoveryLedger(
             }
             if (!tmp.renameTo(file)) {
                 file.delete()
-                check(tmp.renameTo(file)) { "Zápis evidence obnovy selhal" }
+                check(tmp.renameTo(file)) { tr("Zápis evidence obnovy selhal", "Writing the recovery record failed") }
             }
         }
     }

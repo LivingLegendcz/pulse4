@@ -7,6 +7,7 @@ import app.pulse4.domain.MetricType
 import app.pulse4.domain.Reading
 import app.pulse4.domain.SleepWindows
 import app.pulse4.domain.WatchWindows
+import app.pulse4.domain.tr
 import app.pulse4.provider.SyncArea
 import java.time.LocalDate
 
@@ -74,13 +75,13 @@ data class Card(val key: String, val title: String, val reading: Reading<String>
 object TodayCards {
     private class Spec(val key: String, val title: String, val type: MetricType, val area: SyncArea, val fmt: (Fmt, Double) -> String)
 
-    private val specs = listOf(
-        Spec("sleep", "Spánek", MetricType.SLEEP_DURATION, SyncArea.SLEEP) { f, v -> f.sleep(v) },
+    private val specs get() = listOf(
+        Spec("sleep", tr("Spánek", "Sleep"), MetricType.SLEEP_DURATION, SyncArea.SLEEP) { f, v -> f.sleep(v) },
         Spec("bb", "Body Battery", MetricType.BODY_BATTERY, SyncArea.BODY_BATTERY) { f, v -> f.number(v) },
-        Spec("rhr", "Klidový tep", MetricType.RESTING_HEART_RATE, SyncArea.HEART_RATE) { f, v -> f.number(v) + " bpm" },
+        Spec("rhr", tr("Klidový tep", "Resting heart rate"), MetricType.RESTING_HEART_RATE, SyncArea.HEART_RATE) { f, v -> f.number(v) + " bpm" },
         Spec("hrv", "HRV", MetricType.HRV, SyncArea.HRV) { f, v -> f.number(v) + " ms" },
-        Spec("stress", "Stres", MetricType.STRESS, SyncArea.STEPS_STRESS) { f, v -> f.number(v) },
-        Spec("steps", "Kroky", MetricType.STEPS, SyncArea.STEPS_STRESS) { f, v -> f.number(v) },
+        Spec("stress", tr("Stres", "Stress"), MetricType.STRESS, SyncArea.STEPS_STRESS) { f, v -> f.number(v) },
+        Spec("steps", tr("Kroky", "Steps"), MetricType.STEPS, SyncArea.STEPS_STRESS) { f, v -> f.number(v) },
     )
 
     fun build(day: List<MetricObservation>, lastSuccessMs: Map<SyncArea, Long?>, fmt: Fmt = Fmt.default): List<Card> =
@@ -100,7 +101,10 @@ object TodayCards {
             val label = when {
                 current == null -> MeasuredAt.dayLabel(sp.type, samples, fmt)
                 dayValue == null -> MeasuredAt.label(current, fmt)
-                else -> "${MeasuredAt.label(current, fmt)} · nejvíc dnes ${sp.fmt(fmt, dayValue)}"
+                else -> tr(
+                    "${MeasuredAt.label(current, fmt)} · nejvíc dnes ${sp.fmt(fmt, dayValue)}",
+                    "${MeasuredAt.label(current, fmt)} · highest today ${sp.fmt(fmt, dayValue)}",
+                )
             }
             Card(sp.key, sp.title, reading, label)
         }

@@ -33,7 +33,6 @@ import app.pulse4.android.di.ServiceLocator
 import app.pulse4.android.map.OfflineMaps
 import app.pulse4.ui.MapArea
 import app.pulse4.ui.OpenFreeMap
-import java.util.Locale
 import kotlin.math.abs
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -147,5 +146,5 @@ internal fun OfflineMapSettings(sl: ServiceLocator) {
 /** Jména míst aplikace nezná (dotaz na ně by prozradil polohu), proto souřadnice středu. */
 private fun MapArea.label(): String {
     val (lat, lon) = center()
-    return String.format(Locale.getDefault(), "%.1f° %s, %.1f° %s", abs(lat), if (lat >= 0) "N" else "S", abs(lon), if (lon >= 0) "E" else "W")
+    return String.format(app.pulse4.domain.AppLanguage.locale, "%.1f° %s, %.1f° %s", abs(lat), if (lat >= 0) "N" else "S", abs(lon), if (lon >= 0) "E" else "W")
 }

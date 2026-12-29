@@ -1,6 +1,7 @@
 package app.pulse4.garmin.ble.tools
 
 import app.pulse4.domain.runCatchingCancellable
+import app.pulse4.domain.tr
 import app.pulse4.fit.FitInspector
 import java.io.OutputStream
 import java.util.zip.ZipEntry
@@ -87,7 +88,7 @@ object DiagnosticBundle {
     private fun decodeLog(data: ByteArray): ByteArray {
         val decoded = StringBuilder()
         runCatchingCancellable { CaptureDecoder.decode(GfdiLogRecorder.parse(String(data, Charsets.UTF_8)), decoded, contents = false) }
-            .onFailure { decoded.append("Rozbor selhal: ${it.javaClass.simpleName}\n") }
+            .onFailure { decoded.append(tr("Rozbor selhal: ${it.javaClass.simpleName}\n", "Decoding failed: ${it.javaClass.simpleName}\n")) }
         return decoded.toString().toByteArray()
     }
 

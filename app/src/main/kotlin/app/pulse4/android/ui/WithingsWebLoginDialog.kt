@@ -89,6 +89,7 @@ import app.pulse4.android.di.ServiceLocator
 import app.pulse4.android.di.WithingsAuthFailureKind
 import app.pulse4.android.di.WithingsCodeKind
 import app.pulse4.android.di.WithingsLoginResult
+import app.pulse4.domain.tr
 import app.pulse4.withings.WithingsProfiles
 import app.pulse4.withings.WithingsUserProfile
 import kotlinx.coroutines.Dispatchers
@@ -106,19 +107,25 @@ internal const val WITHINGS_PASSWORD_FEEDBACK_TAG = "withings_password_feedback"
 internal const val WITHINGS_CODE_FEEDBACK_TAG = "withings_code_feedback"
 internal const val WITHINGS_CODE_FIELD_TAG = "withings_code_field"
 
-internal const val WITHINGS_WAITING_TEXT = "Čekám na dokončení synchronizace…"
-internal const val WITHINGS_DISCONNECTING_TEXT = "Odpojuji Withings…"
-internal const val WITHINGS_DISCONNECT_BUSY_TEXT =
-    "Synchronizace Withings na pozadí se nestihla přerušit. Zkuste odpojení za chvíli znovu."
+internal val WITHINGS_WAITING_TEXT get() = tr("Čekám na dokončení synchronizace…", "Waiting for the sync to finish…")
+internal val WITHINGS_DISCONNECTING_TEXT get() = tr("Odpojuji Withings…", "Disconnecting Withings…")
+internal val WITHINGS_DISCONNECT_BUSY_TEXT get() =
+    tr(
+        "Synchronizace Withings na pozadí se nestihla přerušit. Zkuste odpojení za chvíli znovu.",
+        "The background Withings sync could not be interrupted in time. Try disconnecting again in a moment.",
+    )
 
 internal fun WithingsLoginResult.toFeedback(): WithingsFeedback = when (this) {
-    is WithingsLoginResult.Ok -> WithingsFeedback("Přihlášeno k Withings. Stahuji data…", WithingsFeedbackKind.Success)
+    is WithingsLoginResult.Ok -> WithingsFeedback(tr("Přihlášeno k Withings. Stahuji data…", "Signed in to Withings. Downloading data…"), WithingsFeedbackKind.Success)
     is WithingsLoginResult.NeedsMfa -> WithingsFeedback(message, WithingsFeedbackKind.Info)
     is WithingsLoginResult.Error -> WithingsFeedback(message, WithingsFeedbackKind.Error)
 }
 
-internal const val WITHINGS_PASSWORD_INFO_TEXT =
-    "Pulse4 se přihlašuje jako webový prohlížeč. Heslo se ukládá šifrovaně a jen v telefonu a slouží k automatickému obnovení spojení, když přihlášení vyprší; lze vypnout. Pokud se k Withings přihlašujete přes Google nebo Apple, založte si nejdřív heslo přes „Zapomenuté heslo“ na account.withings.com."
+internal val WITHINGS_PASSWORD_INFO_TEXT get() =
+    tr(
+        "Pulse4 se přihlašuje jako webový prohlížeč. Heslo se ukládá šifrovaně a jen v telefonu a slouží k automatickému obnovení spojení, když přihlášení vyprší; lze vypnout. Pokud se k Withings přihlašujete přes Google nebo Apple, založte si nejdřív heslo přes „Zapomenuté heslo“ na account.withings.com.",
+        "Pulse4 signs in as a web browser. The password is stored encrypted on the phone only and is used to restore the connection automatically when the sign-in expires; you can turn this off. If you sign in to Withings with Google or Apple, first create a password with “Forgot password” at account.withings.com.",
+    )
 
 /** „Očičko“ pro zobrazení / skrytí hesla v poli hesla Withings. */
 @Composable
@@ -126,7 +133,7 @@ internal fun WithingsPasswordVisibilityToggle(visible: Boolean, onChange: (Boole
     IconButton(onClick = { onChange(!visible) }) {
         Icon(
             imageVector = if (visible) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
-            contentDescription = if (visible) "Skrýt heslo" else "Zobrazit heslo",
+            contentDescription = if (visible) tr("Skrýt heslo", "Hide password") else tr("Zobrazit heslo", "Show password"),
             tint = Color(0xFF94A3B8)
         )
     }
@@ -159,11 +166,14 @@ internal fun isPlausibleEmail(email: String): Boolean {
     return e.length >= 3 && e.contains('@') && !e.startsWith('@') && !e.endsWith('@')
 }
 
-internal const val WITHINGS_STORED_PASSWORD_TEXT = "Použije se uložené heslo"
-internal const val WITHINGS_CHANGE_PASSWORD_TEXT = "Změnit heslo"
-internal const val WITHINGS_USE_STORED_PASSWORD_TEXT = "Použít uložené heslo"
-internal const val WITHINGS_SECURE_STORE_ERROR =
-    "Zabezpečené úložiště telefonu je dočasně nedostupné. Odemkněte telefon a zkuste to znovu."
+internal val WITHINGS_STORED_PASSWORD_TEXT get() = tr("Použije se uložené heslo", "The saved password will be used")
+internal val WITHINGS_CHANGE_PASSWORD_TEXT get() = tr("Změnit heslo", "Change password")
+internal val WITHINGS_USE_STORED_PASSWORD_TEXT get() = tr("Použít uložené heslo", "Use the saved password")
+internal val WITHINGS_SECURE_STORE_ERROR get() =
+    tr(
+        "Zabezpečené úložiště telefonu je dočasně nedostupné. Odemkněte telefon a zkuste to znovu.",
+        "The phone's secure storage is temporarily unavailable. Unlock the phone and try again.",
+    )
 
 /**
  * Stav pole hesla (R4-9). Uložené heslo se do pole nikdy nenačítá: pokud existuje, formulář jen
@@ -194,15 +204,15 @@ internal fun sanitizeWithingsCode(input: String, kind: WithingsCodeKind): String
     input.filter { it.isDigit() }.take(kind.maxDigits)
 
 internal fun withingsCodeLabel(kind: WithingsCodeKind): String = when (kind) {
-    WithingsCodeKind.EMAIL -> "8místný kód z e-mailu"
-    WithingsCodeKind.TOTP -> "6místný kód z ověřovací aplikace (TOTP)"
-    WithingsCodeKind.SMS -> "Kód z SMS"
+    WithingsCodeKind.EMAIL -> tr("8místný kód z e-mailu", "8-digit code from the email")
+    WithingsCodeKind.TOTP -> tr("6místný kód z ověřovací aplikace (TOTP)", "6-digit code from the authenticator app (TOTP)")
+    WithingsCodeKind.SMS -> tr("Kód z SMS", "Code from the SMS")
 }
 
 internal fun withingsCodeHeader(kind: WithingsCodeKind): String = when (kind) {
-    WithingsCodeKind.EMAIL -> "Withings vyžaduje ověřovací kód z e-mailu"
-    WithingsCodeKind.TOTP -> "Withings vyžaduje kód z ověřovací aplikace (TOTP)"
-    WithingsCodeKind.SMS -> "Withings vyžaduje ověřovací kód z SMS"
+    WithingsCodeKind.EMAIL -> tr("Withings vyžaduje ověřovací kód z e-mailu", "Withings asks for a verification code from the email")
+    WithingsCodeKind.TOTP -> tr("Withings vyžaduje kód z ověřovací aplikace (TOTP)", "Withings asks for a code from the authenticator app (TOTP)")
+    WithingsCodeKind.SMS -> tr("Withings vyžaduje ověřovací kód z SMS", "Withings asks for a verification code from the SMS")
 }
 
 /** Volání služby z dialogu: výjimka (např. Keystore) se převede na chybu místo pádu korutiny. */
@@ -259,7 +269,7 @@ internal fun WithingsPasswordSection(
             value = state.typed,
             onValueChange = { onStateChange(state.copy(typed = it)) },
             label = { Text(stringResource(R.string.ui_heslo_withings)) },
-            placeholder = { Text(if (state.hasStoredPassword) "Zadejte nové heslo" else "Zadejte heslo k účtu Withings") },
+            placeholder = { Text(if (state.hasStoredPassword) tr("Zadejte nové heslo", "Enter a new password") else tr("Zadejte heslo k účtu Withings", "Enter your Withings account password")) },
             visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
             trailingIcon = if (state.showsEyeToggle) {
                 { WithingsPasswordVisibilityToggle(passwordVisible) { passwordVisible = it } }
@@ -419,7 +429,7 @@ fun WithingsNativeLoginForm(
                         accountPickerLauncher.launch(
                             AccountManager.newChooseAccountIntent(null, null, null, null, null, null, null)
                         )
-                    }.onFailure { onNotice("Výběr účtu z telefonu nelze otevřít.") }
+                    }.onFailure { onNotice(tr("Výběr účtu z telefonu nelze otevřít.", "The phone's account picker cannot be opened.")) }
                 }
             ) {
                 Text(stringResource(R.string.ui_vybrat_e_mail_z_telefonu), style = MaterialTheme.typography.bodySmall)
@@ -429,7 +439,7 @@ fun WithingsNativeLoginForm(
         val doLogin: () -> Unit = doLogin@{
             if (busy || !pwState.canSubmit) return@doLogin
             if (!isPlausibleEmail(email)) {
-                loginFeedback = WithingsFeedback("Zadejte platný e-mail účtu Withings.", WithingsFeedbackKind.Error)
+                loginFeedback = WithingsFeedback(tr("Zadejte platný e-mail účtu Withings.", "Enter a valid Withings account email."), WithingsFeedbackKind.Error)
                 return@doLogin
             }
             keyboard?.hide()
@@ -437,7 +447,7 @@ fun WithingsNativeLoginForm(
             loggingIn = true
             waitingForSync = false
             codeFeedback = null
-            loginFeedback = WithingsFeedback("Přihlašuji se k Withings…", WithingsFeedbackKind.Progress)
+            loginFeedback = WithingsFeedback(tr("Přihlašuji se k Withings…", "Signing in to Withings…"), WithingsFeedbackKind.Progress)
             val em = email.trim()
             val pw = pwState.passwordForSubmit()
             val keep = rememberPassword
@@ -491,7 +501,7 @@ fun WithingsNativeLoginForm(
             onClick = doLogin,
             containerColor = Color(0xFF0284C7),
             label = stringResource(R.string.ui_prihlasit_se_heslem),
-            progressLabel = if (!loggingIn) null else if (waitingForSync) WITHINGS_WAITING_TEXT else "Přihlašuji se k Withings…",
+            progressLabel = if (!loggingIn) null else if (waitingForSync) WITHINGS_WAITING_TEXT else tr("Přihlašuji se k Withings…", "Signing in to Withings…"),
         )
 
         // Výsledek přihlášení přímo pod tlačítkem (chyba / výzva k zadání kódu / průběh)
@@ -500,14 +510,14 @@ fun WithingsNativeLoginForm(
         val doVerifyMfa: () -> Unit = doVerify@{
             if (busy || !codeKind.accepts(code)) return@doVerify
             if (!isPlausibleEmail(email)) {
-                codeFeedback = WithingsFeedback("Zadejte platný e-mail účtu Withings.", WithingsFeedbackKind.Error)
+                codeFeedback = WithingsFeedback(tr("Zadejte platný e-mail účtu Withings.", "Enter a valid Withings account email."), WithingsFeedbackKind.Error)
                 return@doVerify
             }
             keyboard?.hide()
             focusManager.clearFocus()
             verifying = true
             waitingForSync = false
-            codeFeedback = WithingsFeedback("Ověřuji kód u Withings…", WithingsFeedbackKind.Progress)
+            codeFeedback = WithingsFeedback(tr("Ověřuji kód u Withings…", "Checking the code with Withings…"), WithingsFeedbackKind.Progress)
             val em = email.trim()
             val c = code
             val pw = pwState.passwordForSubmit()
@@ -554,7 +564,7 @@ fun WithingsNativeLoginForm(
                 busy = busy,
                 onVerify = doVerifyMfa,
                 label = stringResource(R.string.ui_potvrdit_overovaci_kod),
-                progressLabel = if (!verifying) null else if (waitingForSync) WITHINGS_WAITING_TEXT else "Ověřuji kód…",
+                progressLabel = if (!verifying) null else if (waitingForSync) WITHINGS_WAITING_TEXT else tr("Ověřuji kód…", "Checking the code…"),
                 feedback = codeFeedback,
                 spacing = 8.dp,
             )
@@ -573,7 +583,7 @@ private fun WithingsPausedNotice(pausedMsg: String?) {
             modifier = Modifier.fillMaxWidth()
         ) {
             Text(
-                text = "Automatické obnovení bylo pozastaveno: $pausedMsg",
+                text = tr("Automatické obnovení bylo pozastaveno: $pausedMsg", "Automatic renewal was paused: $pausedMsg"),
                 style = MaterialTheme.typography.bodySmall,
                 color = Color(0xFFFCA5A5),
                 modifier = Modifier.padding(12.dp)
@@ -821,7 +831,7 @@ fun WithingsReconnectForm(
         val doPasswordLogin: () -> Unit = doLogin@{
             if (busy || !pwState.canSubmit) return@doLogin
             if (!isPlausibleEmail(email)) {
-                loginFeedback = WithingsFeedback("Zadejte platný e-mail účtu Withings.", WithingsFeedbackKind.Error)
+                loginFeedback = WithingsFeedback(tr("Zadejte platný e-mail účtu Withings.", "Enter a valid Withings account email."), WithingsFeedbackKind.Error)
                 return@doLogin
             }
             keyboard?.hide()
@@ -829,7 +839,7 @@ fun WithingsReconnectForm(
             loggingInByPassword = true
             waitingForSync = false
             codeFeedback = null
-            loginFeedback = WithingsFeedback("Obnovuji spojení heslem…", WithingsFeedbackKind.Progress)
+            loginFeedback = WithingsFeedback(tr("Obnovuji spojení heslem…", "Restoring the connection with the password…"), WithingsFeedbackKind.Progress)
             val em = email.trim()
             val pw = pwState.passwordForSubmit()
             val keep = rememberPassword
@@ -878,7 +888,7 @@ fun WithingsReconnectForm(
             onClick = doPasswordLogin,
             containerColor = Color(0xFF0284C7),
             label = stringResource(R.string.ui_obnovit_spojeni_heslem),
-            progressLabel = if (!loggingInByPassword) null else if (waitingForSync) WITHINGS_WAITING_TEXT else "Obnovuji spojení heslem…",
+            progressLabel = if (!loggingInByPassword) null else if (waitingForSync) WITHINGS_WAITING_TEXT else tr("Obnovuji spojení heslem…", "Restoring the connection with the password…"),
         )
 
         // Výsledek přihlášení přímo pod tlačítkem (chyba / výzva k zadání kódu / průběh)
@@ -887,14 +897,14 @@ fun WithingsReconnectForm(
         val doVerifyCode: () -> Unit = doVerify@{
             if (busy || !codeKind.accepts(code)) return@doVerify
             if (!isPlausibleEmail(email)) {
-                codeFeedback = WithingsFeedback("Zadejte platný e-mail účtu Withings.", WithingsFeedbackKind.Error)
+                codeFeedback = WithingsFeedback(tr("Zadejte platný e-mail účtu Withings.", "Enter a valid Withings account email."), WithingsFeedbackKind.Error)
                 return@doVerify
             }
             keyboard?.hide()
             focusManager.clearFocus()
             verifyingCode = true
             waitingForSync = false
-            codeFeedback = WithingsFeedback("Ověřuji kód u Withings…", WithingsFeedbackKind.Progress)
+            codeFeedback = WithingsFeedback(tr("Ověřuji kód u Withings…", "Checking the code with Withings…"), WithingsFeedbackKind.Progress)
             val em = email.trim()
             val c = code
             val pw = pwState.passwordForSubmit()
@@ -938,7 +948,7 @@ fun WithingsReconnectForm(
                 busy = busy,
                 onVerify = doVerifyCode,
                 label = stringResource(R.string.ui_potvrdit_kod_a_obnovit),
-                progressLabel = if (!verifyingCode) null else if (waitingForSync) WITHINGS_WAITING_TEXT else "Ověřuji kód u Withings…",
+                progressLabel = if (!verifyingCode) null else if (waitingForSync) WITHINGS_WAITING_TEXT else tr("Ověřuji kód u Withings…", "Checking the code with Withings…"),
                 feedback = codeFeedback,
                 spacing = 10.dp,
                 labelColor = Color.White,
@@ -1010,7 +1020,10 @@ fun WithingsWebLoginDialog(
                     NativeDialogStage.LoginForm
                 }
             } catch (e: Exception) {
-                stage = NativeDialogStage.Error("Nepodařilo se načíst profily z Withings. Zkuste to prosím znovu.")
+                stage = NativeDialogStage.Error(tr(
+                    "Nepodařilo se načíst profily z Withings. Zkuste to prosím znovu.",
+                    "The Withings profiles could not be loaded. Please try again.",
+                ))
             }
         }
     }
@@ -1049,9 +1062,9 @@ fun WithingsWebLoginDialog(
                     Column(Modifier.weight(1f)) {
                         Text(
                             when (stage) {
-                                is NativeDialogStage.SelectProfiles -> "Výběr profilu Withings"
-                                is NativeDialogStage.ReconnectForm -> "Obnovení spojení Withings"
-                                else -> "Přihlášení k Withings"
+                                is NativeDialogStage.SelectProfiles -> tr("Výběr profilu Withings", "Choose a Withings profile")
+                                is NativeDialogStage.ReconnectForm -> tr("Obnovení spojení Withings", "Restore the Withings connection")
+                                else -> tr("Přihlášení k Withings", "Sign in to Withings")
                             },
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
@@ -1060,7 +1073,7 @@ fun WithingsWebLoginDialog(
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(
                                 imageVector = Icons.Default.Lock,
-                                contentDescription = "Zabezpečeno",
+                                contentDescription = tr("Zabezpečeno", "Secured"),
                                 tint = Color(0xFF10B981),
                                 modifier = Modifier.size(12.dp)
                             )
@@ -1078,7 +1091,7 @@ fun WithingsWebLoginDialog(
                     ) {
                         Icon(
                             imageVector = Icons.Default.Close,
-                            contentDescription = "Zavřít",
+                            contentDescription = tr("Zavřít", "Close"),
                             tint = Color(0xFF94A3B8)
                         )
                     }
@@ -1219,7 +1232,7 @@ fun WithingsWebLoginDialog(
                             // listed or selectable here. Only the current primary profile is shown.
                             cur.profiles.filter { it.id == selectedPrimaryId }.forEach { p ->
                                 val isSelected = true
-                                val roleBadge = " (Hlavní účet)"
+                                val roleBadge = tr(" (Hlavní účet)", " (Main account)")
                                 Card(
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -1347,7 +1360,7 @@ fun WithingsWebLoginDialog(
                                                 Column {
                                                     Text(cp.displayName, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold, color = Color.White)
                                                     Text(
-                                                        "Dětský profil · ID: ${cp.id}",
+                                                        tr("Dětský profil · ID: ${cp.id}", "Child profile · ID: ${cp.id}"),
                                                         style = MaterialTheme.typography.labelSmall,
                                                         color = Color(0xFF94A3B8)
                                                     )
@@ -1473,11 +1486,11 @@ fun WithingsDiagnosticsCard(sl: ServiceLocator, refreshKey: Any? = null) {
                         color = Color(0xFF94A3B8)
                     )
                 }
-                Text(if (expanded) "Skrýt" else "Zobrazit", style = MaterialTheme.typography.labelMedium, color = Color(0xFF38BDF8))
+                Text(if (expanded) tr("Skrýt", "Hide") else tr("Zobrazit", "Show"), style = MaterialTheme.typography.labelMedium, color = Color(0xFF38BDF8))
             }
             if (expanded) {
                 Text(
-                    text.ifBlank { "Načítám…" },
+                    text.ifBlank { tr("Načítám…", "Loading…") },
                     style = MaterialTheme.typography.labelSmall,
                     fontFamily = FontFamily.Monospace,
                     color = Color(0xFFCBD5E1)
@@ -1488,13 +1501,13 @@ fun WithingsDiagnosticsCard(sl: ServiceLocator, refreshKey: Any? = null) {
                 ) {
                     OutlinedButton(
                         onClick = {
-                            copied = text.isNotBlank() && copySensitiveToClipboard(ctx, "Diagnostika Withings", text)
+                            copied = text.isNotBlank() && copySensitiveToClipboard(ctx, tr("Diagnostika Withings", "Withings diagnostics"), text)
                         },
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                     ) {
                         Icon(Icons.Outlined.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text(if (copied) "Zkopírováno" else "Zkopírovat", maxLines = 1, softWrap = false)
+                        Text(if (copied) tr("Zkopírováno", "Copied") else tr("Zkopírovat", "Copy"), maxLines = 1, softWrap = false)
                     }
                     TextButton(
                         enabled = !refreshing,
@@ -1507,7 +1520,7 @@ fun WithingsDiagnosticsCard(sl: ServiceLocator, refreshKey: Any? = null) {
                                 refreshing = false
                             }
                         }
-                    ) { Text(if (refreshing) "Obnovuji…" else "Obnovit", maxLines = 1, softWrap = false) }
+                    ) { Text(if (refreshing) tr("Obnovuji…", "Restoring…") else tr("Obnovit", "Restore"), maxLines = 1, softWrap = false) }
                     TextButton(
                         enabled = !refreshing,
                         onClick = {
@@ -1529,7 +1542,7 @@ fun WithingsDiagnosticsCard(sl: ServiceLocator, refreshKey: Any? = null) {
                 }
                 refreshedAt?.let { ts ->
                     Text(
-                        "Obnoveno $ts (místní čas)",
+                        tr("Obnoveno $ts (místní čas)", "Renewed $ts (local time)"),
                         style = MaterialTheme.typography.labelSmall,
                         color = Color(0xFF94A3B8),
                     )

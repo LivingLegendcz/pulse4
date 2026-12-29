@@ -1,6 +1,7 @@
 package app.pulse4.android.di
 
 import app.pulse4.domain.runCatchingCancellable
+import app.pulse4.domain.tr
 import app.pulse4.withings.WithingsSessionCheck
 import app.pulse4.withings.WithingsWebSession
 
@@ -591,16 +592,31 @@ class WithingsSessionCoordinator(
         /** Legacy (6 h throttle of the old design); only deleted now. */
         const val KEY_LAST_PASSWORD_ATTEMPT_MS = "withings.auth.last_password_attempt_ms"
 
-        const val MSG_FALLBACK_MFA =
-            "Withings při automatickém přihlášení uloženým heslem vyžaduje ověřovací kód. Přihlaste se prosím ručně a zadejte kód."
-        const val MSG_FALLBACK_INVALID =
-            "Withings odmítl uložené heslo. Uložené heslo bylo smazáno – přihlaste se prosím ručně."
-        const val MSG_FALLBACK_UNCLEAR =
-            "Withings přihlášení uloženým heslem nepřijal. Přihlaste se prosím ručně."
-        const val MSG_NO_PASSWORD =
-            "Přihlášení k Withings vypršelo a není uložené heslo, kterým by se samo obnovilo. Přihlaste se prosím a ponechte zapnuté „Pamatovat heslo“."
-        const val MSG_REPEATED_FAILURES =
-            "Přihlášení k Withings se opakovaně nepodařilo samo obnovit. Aplikace to zkouší dál sama, můžete se také přihlásit ručně."
+        val MSG_FALLBACK_MFA get() =
+            tr(
+                "Withings při automatickém přihlášení uloženým heslem vyžaduje ověřovací kód. Přihlaste se prosím ručně a zadejte kód.",
+                "Withings asks for a verification code when signing in with the saved password. Please sign in manually and enter the code.",
+            )
+        val MSG_FALLBACK_INVALID get() =
+            tr(
+                "Withings odmítl uložené heslo. Uložené heslo bylo smazáno – přihlaste se prosím ručně.",
+                "Withings rejected the saved password. The saved password was deleted – please sign in manually.",
+            )
+        val MSG_FALLBACK_UNCLEAR get() =
+            tr(
+                "Withings přihlášení uloženým heslem nepřijal. Přihlaste se prosím ručně.",
+                "Withings did not accept the sign-in with the saved password. Please sign in manually.",
+            )
+        val MSG_NO_PASSWORD get() =
+            tr(
+                "Přihlášení k Withings vypršelo a není uložené heslo, kterým by se samo obnovilo. Přihlaste se prosím a ponechte zapnuté „Pamatovat heslo“.",
+                "The Withings sign-in expired and there is no saved password to renew it with. Please sign in and leave “Remember password” on.",
+            )
+        val MSG_REPEATED_FAILURES get() =
+            tr(
+                "Přihlášení k Withings se opakovaně nepodařilo samo obnovit. Aplikace to zkouší dál sama, můžete se také přihlásit ručně.",
+                "The Withings sign-in repeatedly failed to renew automatically. The app keeps trying, or you can sign in manually.",
+            )
 
         const val REASON_INVALID_CREDENTIALS = "INVALID_CREDENTIALS"
         const val REASON_RATE_LIMITED = "RATE_LIMITED"

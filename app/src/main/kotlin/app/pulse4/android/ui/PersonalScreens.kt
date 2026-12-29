@@ -144,8 +144,10 @@ import app.pulse4.domain.PLog
 import app.pulse4.domain.Provider
 import app.pulse4.domain.Reading
 import app.pulse4.domain.Sport
+import app.pulse4.domain.Tr
 import app.pulse4.domain.TrackPoint
 import app.pulse4.domain.WatchWindows
+import app.pulse4.domain.tr
 import app.pulse4.provider.SyncArea
 import app.pulse4.sharing.ActivityProjection
 import app.pulse4.sharing.receivedBestEfforts
@@ -257,46 +259,55 @@ data class MetricUiConfig(
 fun getMetricUiConfig(type: MetricType): MetricUiConfig = when (type) {
     MetricType.HRV -> MetricUiConfig(
         icon = PulseIcons.Hrv,
-        title = "Variabilita tepu (HRV)",
+        title = tr("Variabilita tepu (HRV)", "Heart rate variability (HRV)"),
         shortLabel = "HRV",
         unit = "ms",
         color = MetricPalette.of(type),
-        explanation = "Noční HRV (proměnlivost tepu) odráží rovnováhu autonomního nervového systému. Vyšší hodnoty v rámci vašeho pásma značí vysokou připravenost na zátěž a efektivní regeneraci."
+        explanation = tr(
+            "Noční HRV (proměnlivost tepu) odráží rovnováhu autonomního nervového systému. Vyšší hodnoty v rámci vašeho pásma značí vysokou připravenost na zátěž a efektivní regeneraci.",
+            "Nightly HRV (heart rate variability) reflects the balance of the autonomic nervous system. Higher values within your range mean high readiness for load and effective recovery.",
+        )
     )
     MetricType.HRV_MORNING -> MetricUiConfig(
         icon = PulseIcons.Hrv,
-        title = "Ranní HRV (Bluetooth)",
-        shortLabel = "Ranní HRV",
+        title = tr("Ranní HRV (Bluetooth)", "Morning HRV (Bluetooth)"),
+        shortLabel = tr("Ranní HRV", "Morning HRV"),
         unit = "ms",
         color = MetricPalette.of(type),
-        explanation = "Krátký ranní test vleže (2–5 min) z RR intervalů hrudního pásu nebo hodinek ve vysílání tepu. Hodnotí se 7denní průměr RMSSD vůči osobnímu pásmu z posledních 60 dní, jedno ráno je jen orientační; s noční HRV ho přímo nesrovnávejte."
+        explanation = tr(
+            "Krátký ranní test vleže (2–5 min) z RR intervalů hrudního pásu nebo hodinek ve vysílání tepu. Hodnotí se 7denní průměr RMSSD vůči osobnímu pásmu z posledních 60 dní, jedno ráno je jen orientační; s noční HRV ho přímo nesrovnávejte.",
+            "A short morning test lying down (2–5 min) from the RR intervals of a chest strap or a watch broadcasting heart rate. The 7-day RMSSD average is compared with your personal range from the last 60 days, a single morning is only approximate; do not compare it directly with nightly HRV.",
+        )
     )
     MetricType.RESTING_HEART_RATE, MetricType.HEART_RATE -> MetricUiConfig(
         icon = PulseIcons.HeartRate,
-        title = if (type == MetricType.HEART_RATE) "Srdeční frekvence" else "Klidový tep (RHR)",
-        shortLabel = if (type == MetricType.HEART_RATE) "Tep" else "Klidový tep",
+        title = if (type == MetricType.HEART_RATE) tr("Srdeční frekvence", "Heart rate") else tr("Klidový tep (RHR)", "Resting heart rate (RHR)"),
+        shortLabel = if (type == MetricType.HEART_RATE) tr("Tep", "Heart rate") else tr("Klidový tep", "Resting heart rate"),
         unit = "bpm",
         color = MetricPalette.of(type),
-        explanation = "Klidová srdeční frekvence tak, jak ji určil zdroj (u Garminu nejnižší klidový průměr dne). Dlouhodobý pokles obvykle provází růst aerobní kondice; výrazný vzestup proti vašemu pásmu může souviset s únavou, nemocí či alkoholem."
+        explanation = tr(
+            "Klidová srdeční frekvence tak, jak ji určil zdroj (u Garminu nejnižší klidový průměr dne). Dlouhodobý pokles obvykle provází růst aerobní kondice; výrazný vzestup proti vašemu pásmu může souviset s únavou, nemocí či alkoholem.",
+            "Resting heart rate as determined by the source (for Garmin the lowest resting average of the day). A long-term drop usually goes with growing aerobic fitness; a marked rise above your range may be related to fatigue, illness or alcohol.",
+        )
     )
     MetricType.SLEEP_DURATION, MetricType.SLEEP_SCORE,
     MetricType.SLEEP_DEEP, MetricType.SLEEP_LIGHT, MetricType.SLEEP_REM,
     MetricType.SLEEP_AWAKE, MetricType.SLEEP_AWAKE_COUNT, MetricType.SLEEP_NAP -> MetricUiConfig(
         icon = PulseIcons.Sleep,
         title = when (type) {
-            MetricType.SLEEP_SCORE -> "Skóre spánku"
-            MetricType.SLEEP_DEEP -> "Hluboký spánek"
-            MetricType.SLEEP_LIGHT -> "Lehký spánek"
-            MetricType.SLEEP_REM -> "REM spánek"
-            MetricType.SLEEP_AWAKE -> "Doba bdění v noci"
-            MetricType.SLEEP_AWAKE_COUNT -> "Probuzení v noci"
-            MetricType.SLEEP_NAP -> "Zdřímnutí"
-            else -> "Doba spánku"
+            MetricType.SLEEP_SCORE -> tr("Skóre spánku", "Sleep score")
+            MetricType.SLEEP_DEEP -> tr("Hluboký spánek", "Deep sleep")
+            MetricType.SLEEP_LIGHT -> tr("Lehký spánek", "Light sleep")
+            MetricType.SLEEP_REM -> tr("REM spánek", "REM sleep")
+            MetricType.SLEEP_AWAKE -> tr("Doba bdění v noci", "Time awake at night")
+            MetricType.SLEEP_AWAKE_COUNT -> tr("Probuzení v noci", "Awakenings at night")
+            MetricType.SLEEP_NAP -> tr("Zdřímnutí", "Nap")
+            else -> tr("Doba spánku", "Sleep duration")
         },
         shortLabel = when (type) {
-            MetricType.SLEEP_SCORE -> "Skóre spánku"
-            MetricType.SLEEP_AWAKE_COUNT -> "Probuzení"
-            else -> "Spánek"
+            MetricType.SLEEP_SCORE -> tr("Skóre spánku", "Sleep score")
+            MetricType.SLEEP_AWAKE_COUNT -> tr("Probuzení", "Awakenings")
+            else -> tr("Spánek", "Sleep")
         },
         unit = when (type) {
             MetricType.SLEEP_SCORE -> "/ 100"
@@ -304,7 +315,10 @@ fun getMetricUiConfig(type: MetricType): MetricUiConfig = when (type) {
             else -> "hod"
         },
         color = MetricPalette.of(type),
-        explanation = "Celková doba nočního spánku. Dlouhodobý spánek 7–9 hodin je klíčový pro buněčnou a svalovou obnovu, syntézu růstového hormonu a konsolidaci paměti."
+        explanation = tr(
+            "Celková doba nočního spánku. Dlouhodobý spánek 7–9 hodin je klíčový pro buněčnou a svalovou obnovu, syntézu růstového hormonu a konsolidaci paměti.",
+            "Total length of night sleep. Sleeping 7–9 hours in the long term is key to cell and muscle repair, growth hormone synthesis and memory consolidation.",
+        )
     )
     MetricType.BODY_BATTERY -> MetricUiConfig(
         icon = PulseIcons.BodyBattery,
@@ -312,191 +326,257 @@ fun getMetricUiConfig(type: MetricType): MetricUiConfig = when (type) {
         shortLabel = "B.Battery",
         unit = "/ 100",
         color = MetricPalette.of(type),
-        explanation = "Energetické skóre Garminu (0–100) počítané z HRV, stresu, spánku a aktivity. Jako hodnota dne se ukládá denní maximum, obvykle nabití po nočním spánku; graf i obvyklé pásmo tedy srovnávají rána, ne zbytek energie před usnutím."
+        explanation = tr(
+            "Energetické skóre Garminu (0–100) počítané z HRV, stresu, spánku a aktivity. Jako hodnota dne se ukládá denní maximum, obvykle nabití po nočním spánku; graf i obvyklé pásmo tedy srovnávají rána, ne zbytek energie před usnutím.",
+            "Garmin's energy score (0–100) calculated from HRV, stress, sleep and activity. The daily maximum is stored as the value of the day, usually the charge after a night's sleep; the chart and the usual range therefore compare mornings, not the energy left before you fall asleep.",
+        )
     )
     MetricType.STRESS -> MetricUiConfig(
         icon = PulseIcons.Stress,
-        title = "Hladina stresu",
-        shortLabel = "Stres",
+        title = tr("Hladina stresu", "Stress level"),
+        shortLabel = tr("Stres", "Stress"),
         unit = "/ 100",
         color = MetricPalette.of(type),
-        explanation = "Fyziologický stres měřený z odchylek intervalů tepu (0–25 odpočinek, 26–50 mírný, 51–75 střední, 76–100 vysoký stres). Zobrazuje aktivaci sympatiku."
+        explanation = tr(
+            "Fyziologický stres měřený z odchylek intervalů tepu (0–25 odpočinek, 26–50 mírný, 51–75 střední, 76–100 vysoký stres). Zobrazuje aktivaci sympatiku.",
+            "Physiological stress measured from variations in heartbeat intervals (0–25 rest, 26–50 mild, 51–75 medium, 76–100 high stress). Shows sympathetic activation.",
+        )
     )
     MetricType.STEPS -> MetricUiConfig(
         icon = PulseIcons.Steps,
-        title = "Denní kroky",
-        shortLabel = "Kroky",
-        unit = "kroků",
+        title = tr("Denní kroky", "Daily steps"),
+        shortLabel = tr("Kroky", "Steps"),
+        unit = tr("kroků", "steps"),
         color = MetricPalette.of(type),
-        explanation = "Počet kroků za den jako ukazatel spontánní neúmyslné fyzické aktivity (NEAT). Pravidelný pohyb podporuje kardiovaskulární zdraví a inzulinovou senzitivitu."
+        explanation = tr(
+            "Počet kroků za den jako ukazatel spontánní neúmyslné fyzické aktivity (NEAT). Pravidelný pohyb podporuje kardiovaskulární zdraví a inzulinovou senzitivitu.",
+            "Number of steps per day as an indicator of spontaneous everyday activity (NEAT). Regular movement supports cardiovascular health and insulin sensitivity.",
+        )
     )
     MetricType.CALORIES -> MetricUiConfig(
         icon = Icons.Outlined.LocalFireDepartment,
-        title = "Spálené kalorie",
-        shortLabel = "Kalorie",
+        title = tr("Spálené kalorie", "Calories burned"),
+        shortLabel = tr("Kalorie", "Calories"),
         unit = "kcal",
         color = MetricPalette.of(type),
-        explanation = "Celkový výdej energie od půlnoci: klidový výdej i pohyb. Je to odhad hodinek podle tepu, pohybu a údajů o vašem těle."
+        explanation = tr(
+            "Celkový výdej energie od půlnoci: klidový výdej i pohyb. Je to odhad hodinek podle tepu, pohybu a údajů o vašem těle.",
+            "Total energy burned since midnight: at rest and by moving. It is the watch's estimate based on heart rate, movement and your body details.",
+        )
     )
     MetricType.ACTIVE_CALORIES -> MetricUiConfig(
         icon = Icons.Outlined.Whatshot,
-        title = "Aktivní kalorie",
-        shortLabel = "Aktivní kcal",
+        title = tr("Aktivní kalorie", "Active calories"),
+        shortLabel = tr("Aktivní kcal", "Active kcal"),
         unit = "kcal",
         color = MetricPalette.of(type),
-        explanation = "Energie spálená pohybem od půlnoci, bez klidového výdeje. Je to odhad hodinek podle tepu, pohybu a údajů o vašem těle."
+        explanation = tr(
+            "Energie spálená pohybem od půlnoci, bez klidového výdeje. Je to odhad hodinek podle tepu, pohybu a údajů o vašem těle.",
+            "Energy burned by moving since midnight, without resting burn. It is the watch's estimate based on heart rate, movement and your body details.",
+        )
     )
     MetricType.DISTANCE -> MetricUiConfig(
         icon = Icons.Outlined.Straighten,
-        title = "Vzdálenost",
-        shortLabel = "Vzdálenost",
+        title = tr("Vzdálenost", "Distance"),
+        shortLabel = tr("Vzdálenost", "Distance"),
         unit = fmt.distanceUnit(),
         color = MetricPalette.of(type),
-        explanation = "Kolik jste od půlnoci ušli a uběhli. Zařízení ji počítá z kroků, délky kroku a z tréninků s GPS."
+        explanation = tr(
+            "Kolik jste od půlnoci ušli a uběhli. Zařízení ji počítá z kroků, délky kroku a z tréninků s GPS.",
+            "How far you have walked and run since midnight. The device calculates it from steps, stride length and GPS workouts.",
+        )
     )
     MetricType.ASCENT -> MetricUiConfig(
         icon = Icons.Outlined.Landscape,
-        title = "Nastoupané metry",
-        shortLabel = "Nastoupáno",
+        title = tr("Nastoupané metry", "Metres climbed"),
+        shortLabel = tr("Nastoupáno", "Climbed"),
         unit = fmt.elevationUnit(),
         color = MetricPalette.of(type),
-        explanation = "Součet výškových metrů, které jste od půlnoci vystoupali, podle výškoměru hodinek."
+        explanation = tr(
+            "Součet výškových metrů, které jste od půlnoci vystoupali, podle výškoměru hodinek.",
+            "Total metres climbed since midnight according to the watch altimeter.",
+        )
     )
     MetricType.ALTITUDE -> MetricUiConfig(
         icon = Icons.Outlined.Terrain,
-        title = "Nadmořská výška",
-        shortLabel = "Výška",
+        title = tr("Nadmořská výška", "Elevation"),
+        shortLabel = tr("Výška", "Elevation"),
         unit = fmt.elevationUnit(),
         color = MetricPalette.of(type),
-        explanation = "Nadmořská výška podle výškoměru hodinek. Vychází z tlaku vzduchu, a tak se může trochu měnit i s počasím."
+        explanation = tr(
+            "Nadmořská výška podle výškoměru hodinek. Vychází z tlaku vzduchu, a tak se může trochu měnit i s počasím.",
+            "Elevation above sea level according to the watch altimeter. It is based on air pressure, so it may change a little with the weather.",
+        )
     )
     MetricType.FLOORS -> MetricUiConfig(
         icon = Icons.Outlined.Stairs,
-        title = "Vystoupaná patra",
-        shortLabel = "Patra",
+        title = tr("Vystoupaná patra", "Floors climbed"),
+        shortLabel = tr("Patra", "Floors"),
         unit = "",
         color = MetricPalette.of(type),
-        explanation = "Kolik pater jste od půlnoci vyšli. Zařízení je počítá z výškoměru, jedno patro jsou asi 3 metry chůze nahoru."
+        explanation = tr(
+            "Kolik pater jste od půlnoci vyšli. Zařízení je počítá z výškoměru, jedno patro jsou asi 3 metry chůze nahoru.",
+            "How many floors you have climbed since midnight. The device counts them with its altimeter, one floor is about 3 metres of walking up.",
+        )
     )
     MetricType.INTENSITY_MINUTES -> MetricUiConfig(
         icon = Icons.Outlined.Timer,
-        title = "Minuty intenzity tento týden",
-        shortLabel = "Minuty intenzity",
+        title = tr("Minuty intenzity tento týden", "Intensity minutes this week"),
+        shortLabel = tr("Minuty intenzity", "Intensity minutes"),
         unit = "min",
         color = MetricPalette.of(type),
-        explanation = "Součet minut s vyšší zátěží od pondělí, jak ho ukazuje vaše zařízení. V grafu proto během týdne roste a v pondělí začíná znovu od nuly."
+        explanation = tr(
+            "Součet minut s vyšší zátěží od pondělí, jak ho ukazuje vaše zařízení. V grafu proto během týdne roste a v pondělí začíná znovu od nuly.",
+            "Total minutes of higher load since Monday as shown by your device. In the chart it therefore grows during the week and starts from zero again on Monday.",
+        )
     )
     MetricType.WEIGHT -> MetricUiConfig(
         icon = PulseIcons.Weight,
-        title = "Tělesná hmotnost",
-        shortLabel = "Váha",
+        title = tr("Tělesná hmotnost", "Body weight"),
+        shortLabel = tr("Váha", "Weight"),
         unit = fmt.weightUnit(),
         color = MetricPalette.of(type),
-        explanation = "Dlouhodobý trend tělesné hmotnosti sloučený ze všech připojených zdrojů a ručních zápisů. Jednotlivá vážení se nevyhlazují, krátkodobé výkyvy vody jsou v grafu vidět."
+        explanation = tr(
+            "Dlouhodobý trend tělesné hmotnosti sloučený ze všech připojených zdrojů a ručních zápisů. Jednotlivá vážení se nevyhlazují, krátkodobé výkyvy vody jsou v grafu vidět.",
+            "Long-term body weight trend merged from all connected sources and manual entries. Individual weigh-ins are not smoothed, short-term water swings are visible in the chart.",
+        )
     )
     MetricType.BODY_FAT -> MetricUiConfig(
         icon = PulseIcons.BodyFat,
-        title = "Tělesný tuk",
-        shortLabel = "Tuk",
+        title = tr("Tělesný tuk", "Body fat"),
+        shortLabel = tr("Tuk", "Fat"),
         unit = "%",
         color = MetricPalette.of(type),
-        explanation = "Procentuální podíl tělesné tukové tkáně. Pro sledování sportovní formy a složení těla je spolehlivějším ukazatelem než samotné BMI."
+        explanation = tr(
+            "Procentuální podíl tělesné tukové tkáně. Pro sledování sportovní formy a složení těla je spolehlivějším ukazatelem než samotné BMI.",
+            "Percentage of body fat. A more reliable indicator than BMI alone for following athletic form and body composition.",
+        )
     )
     MetricType.MUSCLE_MASS -> MetricUiConfig(
         icon = PulseIcons.Muscle,
-        title = "Svalová hmota",
-        shortLabel = "Svaly",
+        title = tr("Svalová hmota", "Muscle mass"),
+        shortLabel = tr("Svaly", "Muscle"),
         unit = fmt.weightUnit(),
         color = MetricPalette.of(type),
-        explanation = "Svalová hmota podle Withings (odhad z bioimpedance: beztuková hmota bez kostí). Vhodná ke sledování vlastního dlouhodobého trendu."
+        explanation = tr(
+            "Svalová hmota podle Withings (odhad z bioimpedance: beztuková hmota bez kostí). Vhodná ke sledování vlastního dlouhodobého trendu.",
+            "Muscle mass according to Withings (bioimpedance estimate: fat-free mass without bone). Suitable for following your own long-term trend.",
+        )
     )
     MetricType.BODY_WATER -> MetricUiConfig(
         icon = PulseIcons.BodyWater,
-        title = "Tělesná voda",
-        shortLabel = "Voda",
+        title = tr("Tělesná voda", "Body water"),
+        shortLabel = tr("Voda", "Water"),
         unit = "%",
         color = MetricPalette.of(type),
-        explanation = "Procentuální podíl vody v těle odrážející celkovou hydrataci organismu. Zdravé rozmezí u dospělých je obvykle 50–65 %."
+        explanation = tr(
+            "Procentuální podíl vody v těle odrážející celkovou hydrataci organismu. Zdravé rozmezí u dospělých je obvykle 50–65 %.",
+            "Percentage of water in the body, reflecting overall hydration. The healthy range for adults is usually 50–65 %.",
+        )
     )
     MetricType.BONE_MASS -> MetricUiConfig(
         icon = PulseIcons.BoneMass,
-        title = "Kostní hmota",
-        shortLabel = "Kosti",
+        title = tr("Kostní hmota", "Bone mass"),
+        shortLabel = tr("Kosti", "Bone"),
         unit = fmt.weightUnit(),
         color = MetricPalette.of(type),
-        explanation = "Minerální hmotnost kosterní soustavy. Pomáhá sledovat stabilitu a denzitu kostní tkáně v průběhu času."
+        explanation = tr(
+            "Minerální hmotnost kosterní soustavy. Pomáhá sledovat stabilitu a denzitu kostní tkáně v průběhu času.",
+            "Mineral mass of the skeleton. Helps follow the stability and density of bone tissue over time.",
+        )
     )
     MetricType.FAT_FREE_MASS -> MetricUiConfig(
         icon = PulseIcons.FatFreeMass,
-        title = "Beztuková hmota (FFM)",
+        title = tr("Beztuková hmota (FFM)", "Fat-free mass (FFM)"),
         shortLabel = "FFM",
         unit = fmt.weightUnit(),
         color = MetricPalette.of(type),
-        explanation = "Celková beztuková tělesná hmota (Lean Body Mass) zahrnující svalstvo, vnitřní orgány, kosti a tělesnou tekutinu."
+        explanation = tr(
+            "Celková beztuková tělesná hmota (Lean Body Mass) zahrnující svalstvo, vnitřní orgány, kosti a tělesnou tekutinu.",
+            "Total fat-free body mass (Lean Body Mass) including muscles, internal organs, bones and body fluids.",
+        )
     )
     MetricType.VISCERAL_FAT -> MetricUiConfig(
         icon = PulseIcons.VisceralFat,
-        title = "Viscerální tuk",
-        shortLabel = "Viscerální tuk",
+        title = tr("Viscerální tuk", "Visceral fat"),
+        shortLabel = tr("Viscerální tuk", "Visceral fat"),
         unit = "index",
         color = MetricPalette.of(type),
-        explanation = "Tuk obklopující vnitřní orgány v dutině břišní. Withings jej udává jako index 0–20 a hodnoty 0–5 včetně označuje za normální, vyšší za vysoké. Jde o odhad z bioimpedance, ne o lékařskou diagnózu."
+        explanation = tr(
+            "Tuk obklopující vnitřní orgány v dutině břišní. Withings jej udává jako index 0–20 a hodnoty 0–5 včetně označuje za normální, vyšší za vysoké. Jde o odhad z bioimpedance, ne o lékařskou diagnózu.",
+            "Fat surrounding the internal organs in the abdominal cavity. Withings gives it as an index of 0–20 and calls values of 0–5 inclusive normal and higher ones high. It is a bioimpedance estimate, not a medical diagnosis.",
+        )
     )
     MetricType.VASCULAR_AGE -> MetricUiConfig(
         icon = PulseIcons.VascularAge,
-        title = "Cévní věk",
-        shortLabel = "Cévní věk",
+        title = tr("Cévní věk", "Vascular age"),
+        shortLabel = tr("Cévní věk", "Vascular age"),
         unit = "let",
         color = MetricPalette.of(type),
-        explanation = "Orientační biologické stáří tepen vypočtené z rychlosti pulzní vlny v porovnání s vaší věkovou skupinou."
+        explanation = tr(
+            "Orientační biologické stáří tepen vypočtené z rychlosti pulzní vlny v porovnání s vaší věkovou skupinou.",
+            "Approximate biological age of your arteries calculated from pulse wave velocity compared with your age group.",
+        )
     )
     MetricType.PULSE_WAVE_VELOCITY -> MetricUiConfig(
         icon = PulseIcons.PulseWaveVelocity,
-        title = "Rychlost pulzní vlny (PWV)",
+        title = tr("Rychlost pulzní vlny (PWV)", "Pulse wave velocity (PWV)"),
         shortLabel = "PWV",
         unit = "m/s",
         color = MetricPalette.of(type),
-        explanation = "Rychlost šíření pulzní vlny v cévách (m/s). Nižší hodnoty ukazují na pružné, zdravé cévy."
+        explanation = tr(
+            "Rychlost šíření pulzní vlny v cévách (m/s). Nižší hodnoty ukazují na pružné, zdravé cévy.",
+            "The speed at which the pulse wave travels through the arteries (m/s). Lower values point to elastic, healthy arteries.",
+        )
     )
     MetricType.BMR -> MetricUiConfig(
         icon = PulseIcons.Bmr,
-        title = "Bazální metabolismus (BMR)",
+        title = tr("Bazální metabolismus (BMR)", "Basal metabolic rate (BMR)"),
         shortLabel = "BMR",
         unit = "kcal",
         color = MetricPalette.of(type),
-        explanation = "Denní energetický výdej organismu v úplném klidovém stavu."
+        explanation = tr("Denní energetický výdej organismu v úplném klidovém stavu.", "The body's daily energy expenditure at complete rest.")
     )
     MetricType.METABOLIC_AGE -> MetricUiConfig(
         icon = PulseIcons.MetabolicAge,
-        title = "Metabolický věk",
-        shortLabel = "Metab. věk",
+        title = tr("Metabolický věk", "Metabolic age"),
+        shortLabel = tr("Metab. věk", "Metab. age"),
         unit = "let",
         color = MetricPalette.of(type),
-        explanation = "Srovnání vašeho bazálního metabolismu s průměrnými hodnotami populace stejného věku."
+        explanation = tr(
+            "Srovnání vašeho bazálního metabolismu s průměrnými hodnotami populace stejného věku.",
+            "Your basal metabolism compared with the average values of people of the same age.",
+        )
     )
     MetricType.SPO2 -> MetricUiConfig(
         icon = PulseIcons.SpO2,
-        title = "Okysličení krve (SpO2)",
+        title = tr("Okysličení krve (SpO2)", "Blood oxygen (SpO2)"),
         shortLabel = "SpO2",
         unit = "%",
         color = MetricPalette.of(type),
-        explanation = "Procento nasycení periferní krve kyslíkem. Běžné noční hodnoty u zdravého člověka se pohybují v rozmezí 95–100 %."
+        explanation = tr(
+            "Procento nasycení periferní krve kyslíkem. Běžné noční hodnoty u zdravého člověka se pohybují v rozmezí 95–100 %.",
+            "Percentage of oxygen saturation in peripheral blood. Normal nightly values in a healthy person are 95–100 %.",
+        )
     )
     MetricType.RESPIRATION -> MetricUiConfig(
         icon = PulseIcons.Respiration,
-        title = "Dechová frekvence",
-        shortLabel = "Dech",
+        title = tr("Dechová frekvence", "Respiration rate"),
+        shortLabel = tr("Dech", "Breathing"),
         unit = "d/min",
         color = MetricPalette.of(type),
-        explanation = "Průměrná dechová frekvence za minutu během spánku a klidového režimu."
+        explanation = tr("Průměrná dechová frekvence za minutu během spánku a klidového režimu.", "Average breaths per minute during sleep and rest.")
     )
     MetricType.ECG -> MetricUiConfig(
         icon = PulseIcons.Ecg,
-        title = "Elektrokardiogram (ECG)",
+        title = tr("Elektrokardiogram (ECG)", "Electrocardiogram (ECG)"),
         shortLabel = "ECG",
         unit = "ms",
         color = MetricPalette.of(type),
-        explanation = "Orientační záznam elektrické aktivity srdce ze zařízení, které umí EKG (některé váhy a hodinky). Sleduje rytmus, může upozornit na podezření na fibrilaci síní (AFib) a měří korigovaný interval QTc. Aplikace ukazuje klasifikaci a hodnoty přístroje a sama je neposuzuje. Nevylučuje arytmie ani srdeční onemocnění a nenahrazuje lékařské vyšetření."
+        explanation = tr(
+            "Orientační záznam elektrické aktivity srdce ze zařízení, které umí EKG (některé váhy a hodinky). Sleduje rytmus, může upozornit na podezření na fibrilaci síní (AFib) a měří korigovaný interval QTc. Aplikace ukazuje klasifikaci a hodnoty přístroje a sama je neposuzuje. Nevylučuje arytmie ani srdeční onemocnění a nenahrazuje lékařské vyšetření.",
+            "An indicative recording of the heart's electrical activity from a device that can do ECG (some scales and watches). It follows the rhythm, can flag suspected atrial fibrillation (AFib) and measures the corrected QTc interval. The app shows the device's classification and values and does not assess them itself. It does not rule out arrhythmia or heart disease and does not replace a medical examination.",
+        )
     )
     else -> MetricUiConfig(
         icon = Icons.Outlined.Timeline,
@@ -504,7 +584,7 @@ fun getMetricUiConfig(type: MetricType): MetricUiConfig = when (type) {
         shortLabel = type.name.lowercase().replace('_', ' '),
         unit = type.unit,
         color = MetricPalette.of(type),
-        explanation = "Hodnota naměřená vaším zařízením."
+        explanation = tr("Hodnota naměřená vaším zařízením.", "A value measured by your device.")
     )
 }
 
@@ -631,32 +711,32 @@ private fun WidgetOrderReorderDialog(
     onDismiss: () -> Unit
 ) {
     val widgetMeta = mapOf(
-        "sleep" to ("Spánek" to "Doba spánku a noční skóre regenerace"),
-        "bb" to ("Body Battery" to "Denní maximum tělesné energie (nabití po spánku)"),
-        "hrv" to ("HRV Status" to "Noční proměnlivost tepu"),
-        "rhr" to ("Klidový tep" to "Klidová tepová frekvence (RHR)"),
-        "stress" to ("Stres" to "Jak moc je tělo ve stresu"),
-        "steps" to ("Denní kroky" to "Kroky a celková denní aktivita"),
-        "calories" to ("Spálené kalorie" to "Klidový výdej i pohyb od půlnoci"),
-        "active_calories" to ("Aktivní kalorie" to "Jen pohyb od půlnoci, bez klidového výdeje"),
-        "distance" to ("Vzdálenost" to "Kolik jste dnes ušli a uběhli"),
-        "ascent" to ("Nastoupané metry" to "Výškové metry nahoru od půlnoci"),
-        "altitude" to ("Nadmořská výška" to "Podle výškoměru zařízení"),
-        "floors" to ("Vystoupaná patra" to "Kolik pater jste dnes vyšli"),
-        "intensity" to ("Minuty intenzity" to "Součet od pondělí, jak ho ukazuje vaše zařízení"),
-        "spo2" to ("Okysličení krve (SpO2)" to "Kyslík v krvi během noci"),
-        "respiration" to ("Dechová frekvence" to "Průměrný počet dechů za minutu"),
-        "weight" to ("Hmotnost & Tělo" to "Váha a složení tělesných tkání"),
-        "body_fat" to ("Tělesný tuk" to "Procentuální podíl tukové tkáně"),
-        "muscle" to ("Svalová hmota" to "Hmotnost kosterního svalstva"),
-        "body_water" to ("Tělesná voda" to "Kolik vody je v těle"),
-        "bone" to ("Kostní hmota" to "Minerální hmotnost kostí"),
-        "visceral_fat" to ("Viscerální tuk" to "Tuk kolem vnitřních orgánů"),
-        "pwv" to ("Rychlost pulzní vlny (PWV)" to "Pružnost tepen a cévní zdraví"),
-        "vascular_age" to ("Cévní věk" to "Biologické stáří cév"),
-        "bmr" to ("Bazální metabolismus (BMR)" to "Klidový denní energetický výdej"),
-        "metabolic_age" to ("Metabolický věk" to "Věk podle klidového výdeje energie"),
-        "ecg" to ("EKG" to "Srdeční rytmus ze záznamu EKG")
+        "sleep" to (tr("Spánek", "Sleep") to tr("Doba spánku a noční skóre regenerace", "Sleep duration and nightly recovery score")),
+        "bb" to ("Body Battery" to tr("Denní maximum tělesné energie (nabití po spánku)", "Daily maximum of body energy (charge after sleep)")),
+        "hrv" to ("HRV Status" to tr("Noční proměnlivost tepu", "Nightly heart rate variability")),
+        "rhr" to (tr("Klidový tep", "Resting heart rate") to tr("Klidová tepová frekvence (RHR)", "Resting heart rate (RHR)")),
+        "stress" to (tr("Stres", "Stress") to tr("Jak moc je tělo ve stresu", "How stressed your body is")),
+        "steps" to (tr("Denní kroky", "Daily steps") to tr("Kroky a celková denní aktivita", "Steps and total daily activity")),
+        "calories" to (tr("Spálené kalorie", "Calories burned") to tr("Klidový výdej i pohyb od půlnoci", "Resting and active burn since midnight")),
+        "active_calories" to (tr("Aktivní kalorie", "Active calories") to tr("Jen pohyb od půlnoci, bez klidového výdeje", "Only movement since midnight, without resting burn")),
+        "distance" to (tr("Vzdálenost", "Distance") to tr("Kolik jste dnes ušli a uběhli", "How far you have walked and run today")),
+        "ascent" to (tr("Nastoupané metry", "Metres climbed") to tr("Výškové metry nahoru od půlnoci", "Metres climbed since midnight")),
+        "altitude" to (tr("Nadmořská výška", "Elevation") to tr("Podle výškoměru zařízení", "According to the device's altimeter")),
+        "floors" to (tr("Vystoupaná patra", "Floors climbed") to tr("Kolik pater jste dnes vyšli", "How many floors you have climbed today")),
+        "intensity" to (tr("Minuty intenzity", "Intensity minutes") to tr("Součet od pondělí, jak ho ukazuje vaše zařízení", "Total since Monday as shown by your device")),
+        "spo2" to (tr("Okysličení krve (SpO2)", "Blood oxygen (SpO2)") to tr("Kyslík v krvi během noci", "Blood oxygen during the night")),
+        "respiration" to (tr("Dechová frekvence", "Respiration rate") to tr("Průměrný počet dechů za minutu", "Average number of breaths per minute")),
+        "weight" to (tr("Hmotnost & Tělo", "Weight & Body") to tr("Váha a složení tělesných tkání", "Weight and body tissue composition")),
+        "body_fat" to (tr("Tělesný tuk", "Body fat") to tr("Procentuální podíl tukové tkáně", "Percentage of fat tissue")),
+        "muscle" to (tr("Svalová hmota", "Muscle mass") to tr("Hmotnost kosterního svalstva", "Skeletal muscle mass")),
+        "body_water" to (tr("Tělesná voda", "Body water") to tr("Kolik vody je v těle", "How much water is in the body")),
+        "bone" to (tr("Kostní hmota", "Bone mass") to tr("Minerální hmotnost kostí", "Mineral mass of bones")),
+        "visceral_fat" to (tr("Viscerální tuk", "Visceral fat") to tr("Tuk kolem vnitřních orgánů", "Fat around internal organs")),
+        "pwv" to (tr("Rychlost pulzní vlny (PWV)", "Pulse wave velocity (PWV)") to tr("Pružnost tepen a cévní zdraví", "Artery elasticity and vascular health")),
+        "vascular_age" to (tr("Cévní věk", "Vascular age") to tr("Biologické stáří cév", "Biological age of the arteries")),
+        "bmr" to (tr("Bazální metabolismus (BMR)", "Basal metabolic rate (BMR)") to tr("Klidový denní energetický výdej", "Resting daily energy expenditure")),
+        "metabolic_age" to (tr("Metabolický věk", "Metabolic age") to tr("Věk podle klidového výdeje energie", "Age based on resting energy expenditure")),
+        "ecg" to ("EKG" to tr("Srdeční rytmus ze záznamu EKG", "Heart rhythm from an ECG recording"))
     )
     var currentOrder by remember {
         mutableStateOf(normalizeTodayWidgetOrder(initialOrder))
@@ -772,7 +852,7 @@ private fun WidgetOrderReorderDialog(
                                 ) {
                                     Icon(
                                         Icons.Outlined.ArrowUpward,
-                                        contentDescription = "Posunout nahoru",
+                                        contentDescription = tr("Posunout nahoru", "Move up"),
                                         tint = if (idx > 0) Color(0xFF38BDF8) else Color(0xFF475569),
                                         modifier = Modifier.size(18.dp)
                                     )
@@ -791,7 +871,7 @@ private fun WidgetOrderReorderDialog(
                                 ) {
                                     Icon(
                                         Icons.Outlined.ArrowDownward,
-                                        contentDescription = "Posunout dolů",
+                                        contentDescription = tr("Posunout dolů", "Move down"),
                                         tint = if (idx < currentOrder.size - 1) Color(0xFF38BDF8) else Color(0xFF475569),
                                         modifier = Modifier.size(18.dp)
                                     )
@@ -885,7 +965,7 @@ fun TodayScreen(
                     syncing = false
                     syncTriggeredAtMs = null
                     syncMessageIsError = true
-                    syncMessage = "Synchronizace selhala."
+                    syncMessage = tr("Synchronizace selhala.", "Sync failed.")
                 }
                 androidx.work.WorkInfo.State.SUCCEEDED -> {
                     syncing = false
@@ -893,7 +973,10 @@ fun TodayScreen(
                     syncDoneTick++
                     val recentError = states.firstOrNull { (it.lastAttemptMs ?: 0L) >= triggeredAt && !it.lastError.isNullOrBlank() }?.lastError
                     syncMessageIsError = recentError != null
-                    syncMessage = if (recentError != null) "Synchronizace s chybou: ${app.pulse4.ui.Labels.syncError(recentError)}" else "Synchronizace dokončena."
+                    syncMessage = if (recentError != null) tr(
+                        "Synchronizace s chybou: ${app.pulse4.ui.Labels.syncError(recentError)}",
+                        "Sync finished with an error: ${app.pulse4.ui.Labels.syncError(recentError)}",
+                    ) else tr("Synchronizace dokončena.", "Sync finished.")
                 }
                 else -> Unit
             }
@@ -1047,7 +1130,7 @@ fun TodayScreen(
             onSuccess = { profile ->
                 showWithingsLoginDialogOnToday = false
                 syncMessageIsError = false
-                syncMessage = "Withings spojení obnoveno (${profile.displayName})."
+                syncMessage = tr("Withings spojení obnoveno (${profile.displayName}).", "Withings connection restored (${profile.displayName}).")
                 app.pulse4.android.work.Scheduler.importNow(ctx)
                 app.pulse4.android.work.HealthConnectManualSync.start(sl)
             }
@@ -1217,13 +1300,13 @@ fun TodayScreen(
                             .clickable {
                                 ctx.sendBroadcast(android.content.Intent("app.pulse4.debug.SEED_DEMO").setPackage(ctx.packageName))
                                 syncMessageIsError = false
-                                syncMessage = "Požadavek na ukázková data odeslán."
+                                syncMessage = tr("Požadavek na ukázková data odeslán.", "Demo data request sent.")
                             },
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             imageVector = Icons.Outlined.PlayArrow,
-                            contentDescription = "Nahrát demo data",
+                            contentDescription = tr("Nahrát demo data", "Load demo data"),
                             tint = Color(0xFF2DD4BF),
                             modifier = Modifier.size(18.dp)
                         )
@@ -1241,7 +1324,7 @@ fun TodayScreen(
                     ) {
                         Icon(
                             imageVector = Icons.Outlined.Tune,
-                            contentDescription = "Uspořádání karet",
+                            contentDescription = tr("Uspořádání karet", "Arrange cards"),
                             tint = Color(0xFF38BDF8),
                             modifier = Modifier.size(17.dp)
                         )
@@ -1268,7 +1351,7 @@ fun TodayScreen(
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(
                                 imageVector = Icons.Outlined.Sync,
-                                contentDescription = "Synchronizovat",
+                                contentDescription = tr("Synchronizovat", "Sync"),
                                 tint = Color(0xFF2DD4BF),
                                 modifier = Modifier.size(15.dp)
                             )
@@ -1315,7 +1398,7 @@ fun TodayScreen(
                             )
                             val failReason = (wState as? app.pulse4.android.di.WithingsUiState.Failed)?.message?.takeIf { it.isNotBlank() }
                             Text(
-                                failReason?.let { "$it Klepněte pro přihlášení." } ?: "Klepněte a přihlaste se znovu heslem",
+                                failReason?.let { tr("$it Klepněte pro přihlášení.", "$it Tap to sign in.") } ?: tr("Klepněte a přihlaste se znovu heslem", "Tap and sign in again with your password"),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = Color(0xFFFCA5A5),
                                 maxLines = 4
@@ -1423,7 +1506,7 @@ fun TodayScreen(
                                 .padding(horizontal = 9.dp, vertical = 5.dp)
                         ) {
                             Text(
-                                "Graf ${bgWindowDays}d ↻",
+                                tr("Graf ${bgWindowDays}d ↻", "Chart ${bgWindowDays}d ↻"),
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.SemiBold,
                                 color = Color(0xFF94A3B8)
@@ -1441,7 +1524,7 @@ fun TodayScreen(
                                 .padding(horizontal = 10.dp, vertical = 5.dp)
                         ) {
                             Text(
-                                if (showAllWidgets) "Jen tato oblast (${pillarVisibleKeys.size})" else "Vše (${allVisibleKeys.size})",
+                                if (showAllWidgets) tr("Jen tato oblast (${pillarVisibleKeys.size})", "This area only (${pillarVisibleKeys.size})") else tr("Vše (${allVisibleKeys.size})", "All (${allVisibleKeys.size})"),
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Bold,
                                 color = if (showAllWidgets) selectedPillar.primaryColor else Color(0xFF38BDF8)
@@ -1452,8 +1535,8 @@ fun TodayScreen(
             ) {
                 Column {
                     Text(
-                        if (showAllWidgets) "VŠECHNY KARTY"
-                        else "OBLAST: ${selectedPillar.title.uppercase()}",
+                        if (showAllWidgets) tr("VŠECHNY KARTY", "ALL CARDS")
+                        else tr("OBLAST: ${selectedPillar.title.uppercase()}", "AREA: ${selectedPillar.title.uppercase()}"),
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Bold,
                         color = selectedPillar.primaryColor,
@@ -1461,11 +1544,11 @@ fun TodayScreen(
                     )
                     val syncParts = buildList {
                         loaded.garminLastSyncMs?.let { add("Garmin ${fmt.time(it)}") }
-                        loaded.withingsLastSyncMs?.let { add("${if (loaded.withingsAccount) "Withings" else "Váha"} ${fmt.time(it)}") }
+                        loaded.withingsLastSyncMs?.let { add("${if (loaded.withingsAccount) "Withings" else tr(tr("Váha", "Weight"), "Weight")} ${fmt.time(it)}") }
                     }
                     Text(
-                        if (syncParts.isNotEmpty()) "Načteno: ${syncParts.joinToString(" · ")}"
-                        else "Klepnutím otevřete detail",
+                        if (syncParts.isNotEmpty()) tr("Načteno: ${syncParts.joinToString(" · ")}", "Loaded: ${syncParts.joinToString(" · ")}")
+                        else tr("Klepnutím otevřete detail", "Tap to open detail"),
                         style = MaterialTheme.typography.labelSmall,
                         color = Color(0xFF94A3B8),
                         fontSize = 10.sp
@@ -1487,20 +1570,26 @@ fun TodayScreen(
                         val isEcgToday = latestEcg.localDate == today.toString()
                         val ecgDet = parseEcgOrigin(latestEcg.origin, latestEcg.value)
                         val ecgStatusBadge = when (ecgDet.afibClassification) {
-                            0 -> if (isEcgToday) "AFib nezjištěna" else "AFib nezjištěna · ${formatShortLocalDate(latestEcg.localDate) ?: ""}"
-                            1 -> "AFib detekována"
-                            2 -> "Neprůkazný záznam"
-                            else -> if (isEcgToday) "Dnes" else "Poslední (${formatShortLocalDate(latestEcg.localDate) ?: fmt.time(latestEcg.startUtcMs)})"
+                            0 -> if (isEcgToday) tr("AFib nezjištěna", "No AFib detected") else tr(
+                                "AFib nezjištěna · ${formatShortLocalDate(latestEcg.localDate) ?: ""}",
+                                "No AFib detected · ${formatShortLocalDate(latestEcg.localDate) ?: ""}",
+                            )
+                            1 -> tr("AFib detekována", "AFib detected")
+                            2 -> tr("Neprůkazný záznam", "Inconclusive recording")
+                            else -> if (isEcgToday) tr("Dnes", "Today") else tr(
+                                "Poslední (${formatShortLocalDate(latestEcg.localDate) ?: fmt.time(latestEcg.startUtcMs)})",
+                                "Latest (${formatShortLocalDate(latestEcg.localDate) ?: fmt.time(latestEcg.startUtcMs)})",
+                            )
                         }
                         val ecgValFormatted = when (latestEcg.type.name) {
                             "ECG_HR" -> "${fmt.number(latestEcg.value, 0)} bpm"
                             "ECG_QTC" -> "${fmt.number(latestEcg.value, 0)} ms QTc"
                             "ECG_QRS" -> "${fmt.number(latestEcg.value, 0)} ms QRS"
                             "ECG_AFIB" -> when (latestEcg.value.toInt()) {
-                                0 -> "AFib nezjištěna"
-                                1 -> "AFib detekována"
-                                2 -> "Neprůkazný"
-                                else -> "Neznámý"
+                                0 -> tr("AFib nezjištěna", "No AFib detected")
+                                1 -> tr("AFib detekována", "AFib detected")
+                                2 -> tr("Neprůkazný", "Inconclusive")
+                                else -> tr("Neznámý", "Unknown")
                             }
                             else -> {
                                 val parts = buildList {
@@ -1590,9 +1679,12 @@ fun TodayScreen(
 
                     val statusBadge = when {
                         reading !is Reading.Value -> null
-                        mType == MetricType.SLEEP_DURATION && isToday && sleepScore != null -> "Skóre ${sleepScore.toInt()}/100"
-                        isToday -> "Dnes"
-                        else -> "Poslední (${formatShortLocalDate(latestObs?.localDate) ?: fmt.time(reading.measuredAtUtcMs)})"
+                        mType == MetricType.SLEEP_DURATION && isToday && sleepScore != null -> tr("Skóre ${sleepScore.toInt()}/100", "Score ${sleepScore.toInt()}/100")
+                        isToday -> tr("Dnes", "Today")
+                        else -> tr(
+                            "Poslední (${formatShortLocalDate(latestObs?.localDate) ?: fmt.time(reading.measuredAtUtcMs)})",
+                            "Latest (${formatShortLocalDate(latestObs?.localDate) ?: fmt.time(reading.measuredAtUtcMs)})",
+                        )
                     }
                     val valueCol = if (reading is Reading.Value && !isToday) Color(0xFFF59E0B) else Color.White
 
@@ -1652,7 +1744,7 @@ fun MetricInfoIconButton(
     ) {
         Icon(
             imageVector = Icons.Outlined.Info,
-            contentDescription = "Informace o metrice",
+            contentDescription = tr("Informace o metrice", "About this metric"),
             tint = tint,
             modifier = Modifier.size(16.dp)
         )
@@ -1705,23 +1797,71 @@ fun MetricInfoPopupDialog(
                         Spacer(Modifier.height(4.dp))
                         Text(
                             when (type.name) {
-                                "ECG", "ECG_HR", "ECG_QTC", "ECG_QRS", "ECG_AFIB" -> "Klasifikace přístroje (AFib nezjištěna / AFib detekována / Neprůkazný záznam). Hodnoty QTc a QRS jsou zobrazeny tak, jak je přístroj změřil; aplikace je neposuzuje. Není lékařská diagnóza, výsledek případně proberte s lékařem."
-                                "VISCERAL_FAT" -> "Index viscerálního tuku 0–20 (bioimpedance Withings). Zařazení výrobce: 0–5 včetně normální, nad 5 vysoký. Není lékařská diagnóza."
+                                "ECG", "ECG_HR", "ECG_QTC", "ECG_QRS", "ECG_AFIB" -> tr(
+                                    "Klasifikace přístroje (AFib nezjištěna / AFib detekována / Neprůkazný záznam). Hodnoty QTc a QRS jsou zobrazeny tak, jak je přístroj změřil; aplikace je neposuzuje. Není lékařská diagnóza, výsledek případně proberte s lékařem.",
+                                    "Device classification (No AFib detected / AFib detected / Inconclusive recording). QTc and QRS values are shown as the device measured them; the app does not assess them. Not a medical diagnosis, discuss the result with a doctor if needed.",
+                                )
+                                "VISCERAL_FAT" -> tr(
+                                    "Index viscerálního tuku 0–20 (bioimpedance Withings). Zařazení výrobce: 0–5 včetně normální, nad 5 vysoký. Není lékařská diagnóza.",
+                                    "Visceral fat index 0–20 (Withings bioimpedance). Manufacturer's classification: 0–5 inclusive normal, above 5 high. Not a medical diagnosis.",
+                                )
                                 else -> when (type) {
-                                MetricType.HRV -> "Proměnlivost tepu v milisekundách. Stav se hodnotí vůči vašemu osobnímu pásmu z posledních 60 dní; v grafu je vyznačeno běžné rozmezí (P25–P75) zobrazeného období."
-                                MetricType.RESTING_HEART_RATE -> "Klidový tep v bpm tak, jak jej určil zdroj (Garmin: nejnižší klidový průměr dne; jiné zdroje se mohou lišit). Sledujte hlavně vlastní trend."
-                                MetricType.SLEEP_DURATION -> "Doporučené rozmezí pro dospělého je 7 až 9 hodin kvalitního spánku za noc."
-                                MetricType.BODY_BATTERY -> "Skóre 0–100, v grafech je hodnotou dne denní maximum. Pásma Garminu: 76–100 vysoká rezerva, 51–75 střední, 26–50 nízká, 0–25 velmi nízká."
-                                MetricType.STRESS -> "Skóre 0–100 z variability tepu. 0–25 klid/regenerace, 26–50 nízký stres, 51–75 střední, 76–100 vysoký stres."
-                                MetricType.BODY_FAT -> "Podíl tuku v těle (%), odhad z bioimpedance. Mezi dny kolísá s hydratací; sledujte hlavně vlastní dlouhodobý trend."
-                                MetricType.MUSCLE_MASS -> "Svalová hmota podle Withings (odhad z bioimpedance: beztuková hmota bez kostí). Sledujte hlavně vlastní dlouhodobý trend."
-                                MetricType.BODY_WATER -> "Celková tělesná voda. Zdravé referenční rozmezí je přibližně 50–65 % tělesné hmotnosti."
-                                MetricType.BONE_MASS -> "Minerální kostní hmota. Obvykle 2,5–4,0 kg u dospělého člověka."
-                                MetricType.VASCULAR_AGE -> "Cévní věk odvozený z rychlosti pulzní vlny (PWV). Ideální stav je cévní věk nižší nebo rovný chronologickému věku."
-                                MetricType.PULSE_WAVE_VELOCITY -> "Rychlost šíření pulzní vlny v m/s. S věkem přirozeně roste a Withings ji hodnotí vůči věku; nižší hodnota znamená pružnější tepny. Sledujte hlavně vlastní trend."
-                                MetricType.BMR -> "Klidový energetický výdej v kcal bez započtení fyzické aktivity. Závisí přímo na množství svalové tkáně."
-                                MetricType.SPO2 -> "Nasycení krve kyslíkem v %. Normální hodnoty jsou 95–100 %."
-                                else -> "Jednotka: ${cfg.unit.ifBlank { "bezrozměrná" }}. Sledováno v kontextu dlouhodobých trendů a osobního optima."
+                                MetricType.HRV -> tr(
+                                    "Proměnlivost tepu v milisekundách. Stav se hodnotí vůči vašemu osobnímu pásmu z posledních 60 dní; v grafu je vyznačeno běžné rozmezí (P25–P75) zobrazeného období.",
+                                    "Heart rate variability in milliseconds. The state is assessed against your personal range from the last 60 days; the chart marks the usual range (P25–P75) of the period shown.",
+                                )
+                                MetricType.RESTING_HEART_RATE -> tr(
+                                    "Klidový tep v bpm tak, jak jej určil zdroj (Garmin: nejnižší klidový průměr dne; jiné zdroje se mohou lišit). Sledujte hlavně vlastní trend.",
+                                    "Resting heart rate in bpm as determined by the source (Garmin: the lowest resting average of the day; other sources may differ). Follow mainly your own trend.",
+                                )
+                                MetricType.SLEEP_DURATION -> tr(
+                                    "Doporučené rozmezí pro dospělého je 7 až 9 hodin kvalitního spánku za noc.",
+                                    "The recommended range for an adult is 7 to 9 hours of good sleep per night.",
+                                )
+                                MetricType.BODY_BATTERY -> tr(
+                                    "Skóre 0–100, v grafech je hodnotou dne denní maximum. Pásma Garminu: 76–100 vysoká rezerva, 51–75 střední, 26–50 nízká, 0–25 velmi nízká.",
+                                    "Score 0–100, in charts the value of the day is the daily maximum. Garmin ranges: 76–100 high reserve, 51–75 medium, 26–50 low, 0–25 very low.",
+                                )
+                                MetricType.STRESS -> tr(
+                                    "Skóre 0–100 z variability tepu. 0–25 klid/regenerace, 26–50 nízký stres, 51–75 střední, 76–100 vysoký stres.",
+                                    "Score 0–100 from heart rate variability. 0–25 calm/recovery, 26–50 low stress, 51–75 medium, 76–100 high stress.",
+                                )
+                                MetricType.BODY_FAT -> tr(
+                                    "Podíl tuku v těle (%), odhad z bioimpedance. Mezi dny kolísá s hydratací; sledujte hlavně vlastní dlouhodobý trend.",
+                                    "Share of body fat (%), a bioimpedance estimate. It varies between days with hydration; follow mainly your own long-term trend.",
+                                )
+                                MetricType.MUSCLE_MASS -> tr(
+                                    "Svalová hmota podle Withings (odhad z bioimpedance: beztuková hmota bez kostí). Sledujte hlavně vlastní dlouhodobý trend.",
+                                    "Muscle mass according to Withings (bioimpedance estimate: fat-free mass without bone). Follow mainly your own long-term trend.",
+                                )
+                                MetricType.BODY_WATER -> tr(
+                                    "Celková tělesná voda. Zdravé referenční rozmezí je přibližně 50–65 % tělesné hmotnosti.",
+                                    "Total body water. The healthy reference range is about 50–65 % of body weight.",
+                                )
+                                MetricType.BONE_MASS -> tr(
+                                    "Minerální kostní hmota. Obvykle 2,5–4,0 kg u dospělého člověka.",
+                                    "Mineral bone mass. Usually 2.5–4.0 kg in an adult.",
+                                )
+                                MetricType.VASCULAR_AGE -> tr(
+                                    "Cévní věk odvozený z rychlosti pulzní vlny (PWV). Ideální stav je cévní věk nižší nebo rovný chronologickému věku.",
+                                    "Vascular age derived from pulse wave velocity (PWV). Ideally it is lower than or equal to your actual age.",
+                                )
+                                MetricType.PULSE_WAVE_VELOCITY -> tr(
+                                    "Rychlost šíření pulzní vlny v m/s. S věkem přirozeně roste a Withings ji hodnotí vůči věku; nižší hodnota znamená pružnější tepny. Sledujte hlavně vlastní trend.",
+                                    "Pulse wave velocity in m/s. It naturally rises with age and Withings rates it relative to age; a lower value means more elastic arteries. Follow mainly your own trend.",
+                                )
+                                MetricType.BMR -> tr(
+                                    "Klidový energetický výdej v kcal bez započtení fyzické aktivity. Závisí přímo na množství svalové tkáně.",
+                                    "Resting energy expenditure in kcal without physical activity. It depends directly on the amount of muscle tissue.",
+                                )
+                                MetricType.SPO2 -> tr(
+                                    "Nasycení krve kyslíkem v %. Normální hodnoty jsou 95–100 %.",
+                                    "Blood oxygen saturation in %. Normal values are 95–100 %.",
+                                )
+                                else -> tr(
+                                    "Jednotka: ${cfg.unit.ifBlank { "bezrozměrná" }}. Sledováno v kontextu dlouhodobých trendů a osobního optima.",
+                                    "Unit: ${cfg.unit.ifBlank { "unitless" }}. Followed in the context of long-term trends and your personal optimum.",
+                                )
                             }
                             },
                             style = MaterialTheme.typography.bodySmall,
@@ -1828,7 +1968,7 @@ internal fun formatMetricValue(type: MetricType, v: Double): String {
         MetricType.RESTING_HEART_RATE -> "${fmt.number(v, 0)} bpm"
         MetricType.BODY_BATTERY -> fmt.number(v, 0)
         MetricType.STRESS -> fmt.number(v, 0)
-        MetricType.STEPS -> "${fmt.number(v, 0)} ${app.pulse4.ui.CzechPlural.word(kotlin.math.round(v).toLong(), "krok", "kroky", "kroků")}"
+        MetricType.STEPS -> "${fmt.number(v, 0)} ${app.pulse4.ui.CzechPlural.word(kotlin.math.round(v).toLong(), "krok", "kroky", "kroků", "step", "steps")}"
         MetricType.WEIGHT, MetricType.MUSCLE_MASS, MetricType.FAT_FREE_MASS -> fmt.weight(v, 1)
         MetricType.BONE_MASS -> fmt.weight(v, 2)
         MetricType.BODY_FAT, MetricType.BODY_WATER -> "${fmt.number(v, 1)} %"
@@ -1840,17 +1980,17 @@ internal fun formatMetricValue(type: MetricType, v: Double): String {
         MetricType.DISTANCE -> fmt.km(v)
         MetricType.ASCENT, MetricType.ALTITUDE -> fmt.elevation(v)
         MetricType.INTENSITY_MINUTES -> "${fmt.number(v, 0)} min"
-        MetricType.FLOORS -> "${fmt.number(v, 0)} ${app.pulse4.ui.CzechPlural.word(kotlin.math.round(v).toLong(), "patro", "patra", "pater")}"
+        MetricType.FLOORS -> "${fmt.number(v, 0)} ${app.pulse4.ui.CzechPlural.word(kotlin.math.round(v).toLong(), "patro", "patra", "pater", "floor", "floors")}"
         MetricType.RESPIRATION -> "${fmt.number(v, 1)} brpm"
         else -> when (type.name) {
             "ECG_HR" -> "${fmt.number(v, 0)} bpm"
             "ECG_QTC" -> "${fmt.number(v, 0)} ms (QTc)"
             "ECG_QRS" -> "${fmt.number(v, 0)} ms (QRS)"
             "ECG_AFIB" -> when (v.toInt()) {
-                0 -> "AFib nezjištěna"
-                1 -> "AFib detekována"
-                2 -> "Neprůkazný"
-                else -> "Neznámý"
+                0 -> tr("AFib nezjištěna", "No AFib detected")
+                1 -> tr("AFib detekována", "AFib detected")
+                2 -> tr("Neprůkazný", "Inconclusive")
+                else -> tr("Neznámý", "Unknown")
             }
             "ECG" -> fmt.number(v, 0)
             else -> "${fmt.number(v, 1)} ${cfg.unit}"
@@ -1904,12 +2044,12 @@ data class SegmentalBodySnapshot(
 
 // Segments are always drawn together: pairwise CIEDE2000 >= SeriesColorAllocator.MIN_DELTA_E
 // (left/right limbs used to be near-identical sky/cyan and purple/pink).
-internal val BODY_SEGMENT_DEFS = listOf(
-    Triple(2, "Pravá ruka", Color(0xFF38BDF8)),
-    Triple(3, "Levá ruka", Color(0xFFEF4444)),
-    Triple(12, "Trup (hrudník a břicho)", Color(0xFF10B981)),
-    Triple(app.pulse4.ui.Body3DModel.SEG_RIGHT_LEG, "Pravá noha", Color(0xFFA855F7)),
-    Triple(app.pulse4.ui.Body3DModel.SEG_LEFT_LEG, "Levá noha", Color(0xFFFCD34D)),
+internal val BODY_SEGMENT_DEFS get() = listOf(
+    Triple(2, tr("Pravá ruka", "Right arm"), Color(0xFF38BDF8)),
+    Triple(3, tr("Levá ruka", "Left arm"), Color(0xFFEF4444)),
+    Triple(12, tr("Trup (hrudník a břicho)", "Trunk (chest and abdomen)"), Color(0xFF10B981)),
+    Triple(app.pulse4.ui.Body3DModel.SEG_RIGHT_LEG, tr("Pravá noha", "Right leg"), Color(0xFFA855F7)),
+    Triple(app.pulse4.ui.Body3DModel.SEG_LEFT_LEG, tr("Levá noha", "Left leg"), Color(0xFFFCD34D)),
 )
 
 internal val HealthGreen = Color(0xFF10B981)
@@ -1920,7 +2060,7 @@ internal fun isDateInMetricsWindow(dateLabel: String?, today: LocalDate, daysCou
     app.pulse4.ui.DayWindow.containsLastDays(app.pulse4.ui.DayWindow.parse(dateLabel), today, daysCount)
 
 internal fun metricsPeriodLabel(daysCount: Int): String = when {
-    daysCount >= 365 -> "1 rok"
+    daysCount >= 365 -> tr("1 rok", "1 year")
     else -> app.pulse4.ui.CzechPlural.days(daysCount.coerceAtLeast(1))
 }
 
@@ -2027,8 +2167,11 @@ fun BodyCompositionStackedBar(
                             letterSpacing = 1.1.sp
                         )
                         Text(
-                            if (unitMode == BodyUnitMode.KG) "Všechny složky těla přepočteny na kilogramy (${fmt.weightUnit()})"
-                            else "Všechny složky těla přepočteny na procenta celkové váhy (%)",
+                            if (unitMode == BodyUnitMode.KG) tr(
+                                "Všechny složky těla přepočteny na kilogramy (${fmt.weightUnit()})",
+                                "All body components converted to kilograms (${fmt.weightUnit()})",
+                            )
+                            else tr("Všechny složky těla přepočteny na procenta celkové váhy (%)", "All body components converted to a percentage of total weight (%)"),
                             style = MaterialTheme.typography.labelSmall,
                             color = Color(0xFFCBD5E1)
                         )
@@ -2263,9 +2406,9 @@ fun SegmentalBodyCompositionSection(
                         letterSpacing = 1.0.sp
                     )
                     Text(
-                        "Celotělový 3D model (${activeWhole.dateLabel}) · " +
-                            if (effectiveGender == 1) "ženská silueta (boky & stehna)"
-                            else "mužská silueta (trup & břicho)",
+                        tr("Celotělový 3D model (${activeWhole.dateLabel}) · ", "Whole-body 3D model (${activeWhole.dateLabel}) · ") +
+                            if (effectiveGender == 1) tr("ženská silueta (boky & stehna)", "female figure (hips & thighs)")
+                            else tr("mužská silueta (trup & břicho)", "male figure (trunk & abdomen)"),
                         style = MaterialTheme.typography.labelSmall,
                         color = Color(0xFFCBD5E1)
                     )
@@ -2327,9 +2470,9 @@ fun SegmentalBodyCompositionSection(
             Column(Modifier.weight(1f)) {
                 Text(
                     when (viewMode) {
-                        Body3DViewMode.FAT -> "TUK V ČÁSTECH TĚLA"
-                        Body3DViewMode.COMPOSITE -> "3D POSTAVA · SVALY A TUK"
-                        Body3DViewMode.MUSCLE -> "SVALY V ČÁSTECH TĚLA"
+                        Body3DViewMode.FAT -> tr("TUK V ČÁSTECH TĚLA", "FAT BY BODY PART")
+                        Body3DViewMode.COMPOSITE -> tr("3D POSTAVA · SVALY A TUK", "3D FIGURE · MUSCLE AND FAT")
+                        Body3DViewMode.MUSCLE -> tr("SVALY V ČÁSTECH TĚLA", "MUSCLE BY BODY PART")
                     },
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.Bold,
@@ -2337,9 +2480,9 @@ fun SegmentalBodyCompositionSection(
                     letterSpacing = 1.0.sp
                 )
                 Text(
-                    "Měření ${latest.dateLabel} · " +
-                        if (activeUnitMode == BodyUnitMode.KG) "hodnoty v ${fmt.weightUnit()}"
-                        else "podíl v % dané části těla",
+                    tr("Měření ${latest.dateLabel} · ", "Measurement ${latest.dateLabel} · ") +
+                        if (activeUnitMode == BodyUnitMode.KG) tr("hodnoty v ${fmt.weightUnit()}", "values in ${fmt.weightUnit()}")
+                        else tr("podíl v % dané části těla", "share in % of the body part"),
                     style = MaterialTheme.typography.labelSmall,
                     color = Color(0xFFCBD5E1)
                 )
@@ -2381,7 +2524,7 @@ fun SegmentalBodyCompositionSection(
             ) {
         Text(stringResource(R.string.ui_cast_tela), Modifier.weight(1.35f), style = MaterialTheme.typography.labelSmall, color = Color(0xFF94A3B8))
         Text(
-            if (activeUnitMode == BodyUnitMode.KG) "Hmotnost (${fmt.weightUnit()})" else "Zastoupení (%)",
+            if (activeUnitMode == BodyUnitMode.KG) tr("Hmotnost (${fmt.weightUnit()})", "Weight (${fmt.weightUnit()})") else tr("Zastoupení (%)", "Share (%)"),
             Modifier.weight(1.0f),
             style = MaterialTheme.typography.labelSmall,
             color = Color(0xFF94A3B8)
@@ -2482,7 +2625,7 @@ fun SegmentalBodyCompositionSection(
                         )
                     }
                     Text(
-                        "${fmt.number(shareOfTotalPct, 1)} % z celku",
+                        tr("${fmt.number(shareOfTotalPct, 1)} % z celku", "${fmt.number(shareOfTotalPct, 1)} % of the total"),
                         style = MaterialTheme.typography.labelSmall,
                         color = Color(0xFF94A3B8)
                     )
@@ -2513,8 +2656,8 @@ fun SegmentalBodyCompositionSection(
             Column(Modifier.padding(8.dp)) {
                 Text(stringResource(R.string.ui_symetrie_rukou_p_vs_l), style = MaterialTheme.typography.labelSmall, color = Color(0xFF94A3B8))
                 Text(
-                    if (armBalanced) "Vyvážené (${fmt.number(kotlin.math.abs(armDiffPct), 1)} %)"
-                    else "Rozdíl ${fmt.number(kotlin.math.abs(armDiffPct), 1)} %",
+                    if (armBalanced) tr("Vyvážené (${fmt.number(kotlin.math.abs(armDiffPct), 1)} %)", "Balanced (${fmt.number(kotlin.math.abs(armDiffPct), 1)} %)")
+                    else tr("Rozdíl ${fmt.number(kotlin.math.abs(armDiffPct), 1)} %", "Difference ${fmt.number(kotlin.math.abs(armDiffPct), 1)} %"),
                     style = MaterialTheme.typography.bodySmall,
                     fontWeight = FontWeight.Bold,
                     color = if (armBalanced) HealthGreen else HealthAmber
@@ -2529,8 +2672,8 @@ fun SegmentalBodyCompositionSection(
             Column(Modifier.padding(8.dp)) {
                 Text(stringResource(R.string.ui_symetrie_nohou_p_vs_l), style = MaterialTheme.typography.labelSmall, color = Color(0xFF94A3B8))
                 Text(
-                    if (legBalanced) "Vyvážené (${fmt.number(kotlin.math.abs(legDiffPct), 1)} %)"
-                    else "Rozdíl ${fmt.number(kotlin.math.abs(legDiffPct), 1)} %",
+                    if (legBalanced) tr("Vyvážené (${fmt.number(kotlin.math.abs(legDiffPct), 1)} %)", "Balanced (${fmt.number(kotlin.math.abs(legDiffPct), 1)} %)")
+                    else tr("Rozdíl ${fmt.number(kotlin.math.abs(legDiffPct), 1)} %", "Difference ${fmt.number(kotlin.math.abs(legDiffPct), 1)} %"),
                     style = MaterialTheme.typography.bodySmall,
                     fontWeight = FontWeight.Bold,
                     color = if (legBalanced) HealthGreen else HealthAmber
@@ -2582,7 +2725,10 @@ fun SegmentalBodyCompositionSection(
         val med = if (sortedVals.isNotEmpty()) sortedVals[sortedVals.size / 2] else 1.0
         val filteredPairs = rawPairs.filter { it.second in (med * 0.55)..(med * 1.45) }.ifEmpty { rawPairs }
         Text(
-            "Vývoj – $label (${if (showFatMode) "Tuk" else "Svaly"} v $chartUnitStr · ${filteredPairs.size} měření)",
+            tr(
+                "Vývoj – $label (${if (showFatMode) "Tuk" else "Svaly"} v $chartUnitStr · ${filteredPairs.size} měření)",
+                "Trend – $label (${if (showFatMode) "Fat" else "Muscle"} in $chartUnitStr · ${filteredPairs.size} measurements)",
+            ),
             style = MaterialTheme.typography.labelMedium,
             fontWeight = FontWeight.Bold,
             color = segColor
@@ -2621,8 +2767,8 @@ fun SegmentalBodyCompositionSection(
         MultiSeriesLineChart(
             series = multiSeries,
             xLabels = xLabels,
-            title = if (showFatMode) "Porovnání tuku v částech těla ($chartUnitStr)"
-            else "Porovnání svalů v částech těla ($chartUnitStr)",
+            title = if (showFatMode) tr("Porovnání tuku v částech těla ($chartUnitStr)", "Fat by body part compared ($chartUnitStr)")
+            else tr("Porovnání svalů v částech těla ($chartUnitStr)", "Muscle by body part compared ($chartUnitStr)"),
             showInfo = false,
             embedded = true,
             defaultIndependentScale = false,
@@ -2775,7 +2921,7 @@ fun DedicatedMetricDetailScreen(
                 TextButton(onClick = onBack) {
                     Icon(
                         Icons.AutoMirrored.Outlined.ArrowBack,
-                        contentDescription = "Zpět",
+                        contentDescription = tr("Zpět", "Back"),
                         tint = Color(0xFF38BDF8),
                         modifier = Modifier.size(18.dp)
                     )
@@ -2866,7 +3012,7 @@ fun DedicatedMetricDetailScreen(
                 shape = RoundedCornerShape(16.dp),
                 colors = CardDefaults.cardColors(containerColor = Color(0xFF131722))
             ) {
-                Text("Načítání dat: ${cfg.title}…", modifier = Modifier.padding(16.dp))
+                Text(tr("Načítání dat: ${cfg.title}…", "Loading data: ${cfg.title}…"), modifier = Modifier.padding(16.dp))
             }
             return@Column
         }
@@ -2910,10 +3056,10 @@ fun DedicatedMetricDetailScreen(
             MetricType.ECG, MetricType.ECG_HR, MetricType.ECG_QTC, MetricType.ECG_QRS, MetricType.ECG_AFIB -> {
                 val ecgDetails = parseEcgOrigin(latestObs.origin, latestObs.value)
                 val rhythmTitle = when (ecgDetails.afibClassification) {
-                    0 -> "AFib nezjištěna"
-                    1 -> "Fibrilace síní (AFib detekována)"
-                    2 -> "Neprůkazný záznam"
-                    else -> "Záznam ECG pořízen"
+                    0 -> tr("AFib nezjištěna", "No AFib detected")
+                    1 -> tr("Fibrilace síní (AFib detekována)", "Atrial fibrillation (AFib detected)")
+                    2 -> tr("Neprůkazný záznam", "Inconclusive recording")
+                    else -> tr("Záznam ECG pořízen", "ECG recording taken")
                 }
                 val rhythmColor = when (ecgDetails.afibClassification) {
                     0 -> Color(0xFF10B981)
@@ -2922,10 +3068,19 @@ fun DedicatedMetricDetailScreen(
                     else -> Color(0xFF38BDF8)
                 }
                 val rhythmDesc = when (ecgDetails.afibClassification) {
-                    0 -> "Přístroj v tomto záznamu nedetekoval fibrilaci síní (AFib). Výsledek není lékařská diagnóza."
-                    1 -> "Přístroj detekoval známky fibrilace síní (AFib). Výsledek není lékařská diagnóza – pokud pociťujete obtíže, kontaktujte lékaře."
-                    2 -> "Signál obsahoval rušení pohybem nebo byl kontakt s elektrodami nestabilní. Není lékařská diagnóza."
-                    else -> "Měření elektrické aktivity srdce. Není lékařská diagnóza."
+                    0 -> tr(
+                        "Přístroj v tomto záznamu nedetekoval fibrilaci síní (AFib). Výsledek není lékařská diagnóza.",
+                        "The device did not detect atrial fibrillation (AFib) in this recording. The result is not a medical diagnosis.",
+                    )
+                    1 -> tr(
+                        "Přístroj detekoval známky fibrilace síní (AFib). Výsledek není lékařská diagnóza – pokud pociťujete obtíže, kontaktujte lékaře.",
+                        "The device detected signs of atrial fibrillation (AFib). The result is not a medical diagnosis – if you feel unwell, contact a doctor.",
+                    )
+                    2 -> tr(
+                        "Signál obsahoval rušení pohybem nebo byl kontakt s elektrodami nestabilní. Není lékařská diagnóza.",
+                        "The signal contained movement noise or the contact with the electrodes was unstable. Not a medical diagnosis.",
+                    )
+                    else -> tr("Měření elektrické aktivity srdce. Není lékařská diagnóza.", "Measurement of the heart's electrical activity. Not a medical diagnosis.")
                 }
                 val rhythmIcon = when (ecgDetails.afibClassification) {
                     0 -> Icons.Outlined.CheckCircle
@@ -2949,7 +3104,10 @@ fun DedicatedMetricDetailScreen(
                         ) {
                             Column {
                                 Text(stringResource(R.string.ui_vysledek_elektrokardiogramu_ecg), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = Color(0xFFF43F5E))
-                                Text("Měřeno ${fmt.time(latestObs.startUtcMs, latestObs.zoneId)}", style = MaterialTheme.typography.bodySmall, color = Color(0xFF94A3B8))
+                                Text(tr(
+                                    "Měřeno ${fmt.time(latestObs.startUtcMs, latestObs.zoneId)}",
+                                    "Measured ${fmt.time(latestObs.startUtcMs, latestObs.zoneId)}",
+                                ), style = MaterialTheme.typography.bodySmall, color = Color(0xFF94A3B8))
                             }
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
@@ -3067,11 +3225,11 @@ fun DedicatedMetricDetailScreen(
                 val sleepEndStr = latestObs.endUtcMs?.let { fmt.hourMinute(it, latestObs.zoneId) } ?: "—"
 
                 val (scoreQualifier, qualifierColor) = when {
-                    latestScore == null -> "Měřeno" to Color(0xFF94A3B8)
-                    latestScore >= 85 -> "Vynikající spánek" to Color(0xFF10B981)
-                    latestScore >= 75 -> "Dobrý spánek" to Color(0xFF10B981)
-                    latestScore >= 60 -> "Slušný spánek" to Color(0xFFF59E0B)
-                    else -> "Krátký / Neklidný" to Color(0xFFEF4444)
+                    latestScore == null -> tr("Měřeno", "Measured") to Color(0xFF94A3B8)
+                    latestScore >= 85 -> tr("Vynikající spánek", "Excellent sleep") to Color(0xFF10B981)
+                    latestScore >= 75 -> tr("Dobrý spánek", "Good sleep") to Color(0xFF10B981)
+                    latestScore >= 60 -> tr("Slušný spánek", "Decent sleep") to Color(0xFFF59E0B)
+                    else -> tr("Krátký / Neklidný", "Short / Restless") to Color(0xFFEF4444)
                 }
 
                 // Hero Karta Spánku
@@ -3085,7 +3243,10 @@ fun DedicatedMetricDetailScreen(
                         FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, itemVerticalAlignment = Alignment.CenterVertically) {
                             Column {
                                 Text(stringResource(R.string.ui_posledni_zaznamenany_spanek), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = Color(0xFFBAE6FD))
-                                Text("Noc ${latestObs.localDate?.let(fmt::date) ?: fmt.time(latestObs.startUtcMs, latestObs.zoneId)}", style = MaterialTheme.typography.bodySmall, color = Color(0xFF94A3B8))
+                                Text(tr(
+                                    "Noc ${latestObs.localDate?.let(fmt::date) ?: fmt.time(latestObs.startUtcMs, latestObs.zoneId)}",
+                                    "Night ${latestObs.localDate?.let(fmt::date) ?: fmt.time(latestObs.startUtcMs, latestObs.zoneId)}",
+                                ), style = MaterialTheme.typography.bodySmall, color = Color(0xFF94A3B8))
                             }
                             Text(
                                 scoreQualifier,
@@ -3105,13 +3266,13 @@ fun DedicatedMetricDetailScreen(
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Icon(Icons.Outlined.Bedtime, contentDescription = null, tint = Color(0xFFBAE6FD), modifier = Modifier.size(13.dp))
                                     Spacer(Modifier.width(3.dp))
-                                    Text("Usnutí $sleepStartStr", style = MaterialTheme.typography.bodySmall, color = Color(0xFFBAE6FD))
+                                    Text(tr("Usnutí $sleepStartStr", "Asleep $sleepStartStr"), style = MaterialTheme.typography.bodySmall, color = Color(0xFFBAE6FD))
                                     Spacer(Modifier.width(8.dp))
                                     Text("→", style = MaterialTheme.typography.bodySmall, color = MutedText)
                                     Spacer(Modifier.width(8.dp))
                                     Icon(Icons.Outlined.WbSunny, contentDescription = null, tint = Color(0xFFFBBF24), modifier = Modifier.size(13.dp))
                                     Spacer(Modifier.width(3.dp))
-                                    Text("Probuzení $sleepEndStr", style = MaterialTheme.typography.bodySmall, color = Color(0xFFBAE6FD))
+                                    Text(tr("Probuzení $sleepEndStr", "Awake $sleepEndStr"), style = MaterialTheme.typography.bodySmall, color = Color(0xFFBAE6FD))
                                 }
                             }
                             if (latestScore != null) {
@@ -3131,11 +3292,14 @@ fun DedicatedMetricDetailScreen(
                         )
                         Spacer(Modifier.height(4.dp))
                         FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text("Plnění doporučeného cíle (8 h): ${(goalPct * 100).toInt()} %", style = MaterialTheme.typography.labelSmall, color = Color(0xFF94A3B8))
+                            Text(tr(
+                                "Plnění doporučeného cíle (8 h): ${(goalPct * 100).toInt()} %",
+                                "Recommended goal (8 h) reached: ${(goalPct * 100).toInt()} %",
+                            ), style = MaterialTheme.typography.labelSmall, color = Color(0xFF94A3B8))
                             series.usual?.let { u ->
                                 val diffMin = ((latestObs.value - u.median) / 60.0).toLong()
                                 val sign = if (diffMin >= 0) "+" else ""
-                                Text("$sign$diffMin min vs osobní medián", style = MaterialTheme.typography.labelSmall, color = cfg.color)
+                                Text(tr("$sign$diffMin min vs osobní medián", "$sign$diffMin min vs personal median"), style = MaterialTheme.typography.labelSmall, color = cfg.color)
                             }
                         }
                     }
@@ -3187,19 +3351,19 @@ fun DedicatedMetricDetailScreen(
                             }
                             Spacer(Modifier.height(10.dp))
                             Row(Modifier.fillMaxWidth()) {
-                                StatBox("Probuzení v noci", latestSleepDetails.awakeCount?.let { "${it}×" } ?: "—", Modifier.weight(1f))
-                                StatBox("Hluboký spánek", latestSleepDetails.deepS?.let { fmt.sleep(it) } ?: "—", Modifier.weight(1f))
+                                StatBox(tr("Probuzení v noci", "Awakenings at night"), latestSleepDetails.awakeCount?.let { "${it}×" } ?: "—", Modifier.weight(1f))
+                                StatBox(tr("Hluboký spánek", "Deep sleep"), latestSleepDetails.deepS?.let { fmt.sleep(it) } ?: "—", Modifier.weight(1f))
                             }
                             Spacer(Modifier.height(10.dp))
                             Row(Modifier.fillMaxWidth()) {
-                                StatBox("REM spánek", latestSleepDetails.remS?.let { fmt.sleep(it) } ?: "—", Modifier.weight(1f))
-                                StatBox("Lehký spánek", latestSleepDetails.lightS?.let { fmt.sleep(it) } ?: "—", Modifier.weight(1f))
+                                StatBox(tr("REM spánek", "REM sleep"), latestSleepDetails.remS?.let { fmt.sleep(it) } ?: "—", Modifier.weight(1f))
+                                StatBox(tr("Lehký spánek", "Light sleep"), latestSleepDetails.lightS?.let { fmt.sleep(it) } ?: "—", Modifier.weight(1f))
                             }
                             Spacer(Modifier.height(10.dp))
                             Row(Modifier.fillMaxWidth()) {
-                                StatBox("Doba bdění v noci", latestSleepDetails.awakeS?.let { fmt.sleep(it) } ?: "—", Modifier.weight(1f))
+                                StatBox(tr("Doba bdění v noci", "Time awake at night"), latestSleepDetails.awakeS?.let { fmt.sleep(it) } ?: "—", Modifier.weight(1f))
                                 StatBox(
-                                    "Zdřímnutí (den)",
+                                    tr("Zdřímnutí (den)", "Nap (daytime)"),
                                     latestSleepDetails.napS?.takeIf { it > 0.0 }?.let { fmt.sleep(it) } ?: "0 min",
                                     Modifier.weight(1f)
                                 )
@@ -3223,22 +3387,22 @@ fun DedicatedMetricDetailScreen(
                     colors = CardDefaults.cardColors(containerColor = Color(0xFF131722))
                 ) {
                     Column(Modifier.padding(14.dp)) {
-                        Text("SOUHRN SPÁNKU ZA ${daysCount} DNÍ", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = Color(0xFF94A3B8))
+                        Text(tr("SOUHRN SPÁNKU ZA ${daysCount} DNÍ", "SLEEP SUMMARY FOR $daysCount DAYS"), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = Color(0xFF94A3B8))
                         Spacer(Modifier.height(10.dp))
                         Row(Modifier.fillMaxWidth()) {
-                            StatBox("Průměrná doba spánku", fmt.sleep(avgSleepS), Modifier.weight(1f))
-                            StatBox("Medián období", series.usual?.let { fmt.sleep(it.median) } ?: fmt.sleep(avgSleepS), Modifier.weight(1f))
+                            StatBox(tr("Průměrná doba spánku", "Average sleep duration"), fmt.sleep(avgSleepS), Modifier.weight(1f))
+                            StatBox(tr("Medián období", "Period median"), series.usual?.let { fmt.sleep(it.median) } ?: fmt.sleep(avgSleepS), Modifier.weight(1f))
                         }
                         Spacer(Modifier.height(10.dp))
                         Row(Modifier.fillMaxWidth()) {
-                            StatBox("Nejkratší – Nejdelší noc", app.pulse4.ui.TextFit.range(fmt.sleep(minSleepS), fmt.sleep(maxSleepS)), Modifier.weight(1f))
-                            StatBox("Průměrné skóre spánku", avgScore?.let { "${it.toInt()} / 100" } ?: "—", Modifier.weight(1f))
+                            StatBox(tr("Nejkratší – Nejdelší noc", "Shortest – Longest night"), app.pulse4.ui.TextFit.range(fmt.sleep(minSleepS), fmt.sleep(maxSleepS)), Modifier.weight(1f))
+                            StatBox(tr("Průměrné skóre spánku", "Average sleep score"), avgScore?.let { "${it.toInt()} / 100" } ?: "—", Modifier.weight(1f))
                         }
                     }
                 }
 
                 // Graf 1: Doba spánku v hodinách
-                SectionTitle("Vývoj délky spánku (hodiny · ${daysCount}d)", icon = Icons.Outlined.Bedtime)
+                SectionTitle(tr("Vývoj délky spánku (hodiny · ${daysCount}d)", "Sleep length trend (hours · ${daysCount}d)"), icon = Icons.Outlined.Bedtime)
                 LineChart(
                     values = series.values.map { it?.div(3600.0) },
                     band = series.usual?.let { (it.low / 3600.0)..(it.high / 3600.0) },
@@ -3250,7 +3414,7 @@ fun DedicatedMetricDetailScreen(
                 // Graf 2: Skóre spánku (pokud existuje)
                 val scSeries = b.sleepScoreSeries
                 if (scSeries != null && scSeries.hasData) {
-                    SectionTitle("Vývoj skóre kvality spánku (0–100 · ${daysCount}d)", icon = Icons.Outlined.Star)
+                    SectionTitle(tr("Vývoj skóre kvality spánku (0–100 · ${daysCount}d)", "Sleep quality score trend (0–100 · ${daysCount}d)"), icon = Icons.Outlined.Star)
                     LineChart(
                         values = scSeries.values,
                         band = scSeries.usual?.let { it.low..it.high },
@@ -3294,7 +3458,10 @@ fun DedicatedMetricDetailScreen(
                         FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, itemVerticalAlignment = Alignment.Bottom) {
                             Column {
                                 Text(fmt.weight(latestObs.value), style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.ExtraBold, color = Color.White)
-                                Text("Měřeno ${fmt.time(latestObs.startUtcMs, latestObs.zoneId)} · zdroj: ${sourceName(latestObs.provider)}", style = MaterialTheme.typography.labelSmall, color = Color(0xFF94A3B8))
+                                Text(tr(
+                                    "Měřeno ${fmt.time(latestObs.startUtcMs, latestObs.zoneId)} · zdroj: ${sourceName(latestObs.provider)}",
+                                    "Measured ${fmt.time(latestObs.startUtcMs, latestObs.zoneId)} · source: ${sourceName(latestObs.provider)}",
+                                ), style = MaterialTheme.typography.labelSmall, color = Color(0xFF94A3B8))
                             }
                             if (latestBf != null) {
                                 Column(horizontalAlignment = Alignment.End) {
@@ -3307,7 +3474,10 @@ fun DedicatedMetricDetailScreen(
                             Spacer(Modifier.height(8.dp))
                             val sign = if (deltaPeriod >= 0) "+" else ""
                             Text(
-                                "Změna za ${daysCount}d: $sign${fmt.number(deltaPeriod, 1)} ${fmt.weightUnit()}",
+                                tr(
+                                    "Změna za ${daysCount}d: $sign${fmt.number(deltaPeriod, 1)} ${fmt.weightUnit()}",
+                                    "Change over ${daysCount}d: $sign${fmt.number(deltaPeriod, 1)} ${fmt.weightUnit()}",
+                                ),
                                 style = MaterialTheme.typography.bodySmall,
                                 fontWeight = FontWeight.SemiBold,
                                 color = cfg.color
@@ -3383,7 +3553,7 @@ fun DedicatedMetricDetailScreen(
                                             }
                                             manualWeightInput = ""
                                             weightInputError = null
-                                            weightSavedMsg = "Váha ${fmt.weight(kg)} uložena."
+                                            weightSavedMsg = tr("Váha ${fmt.weight(kg)} uložena.", "Weight ${fmt.weight(kg)} saved.")
                                             refreshTick++
                                         }
                                     }
@@ -3397,7 +3567,10 @@ fun DedicatedMetricDetailScreen(
                     }
                 }
 
-                SectionTitle("Vývoj tělesné hmotnosti (${fmt.weightUnit()} · ${daysCount}d)", icon = Icons.Outlined.Scale)
+                SectionTitle(tr(
+                    "Vývoj tělesné hmotnosti (${fmt.weightUnit()} · ${daysCount}d)",
+                    "Body weight trend (${fmt.weightUnit()} · ${daysCount}d)",
+                ), icon = Icons.Outlined.Scale)
                 LineChart(
                     values = series.values.map { it?.let(fmt::convertWeight) },
                     band = series.usual?.let { fmt.convertWeight(it.low)..fmt.convertWeight(it.high) },
@@ -3408,7 +3581,7 @@ fun DedicatedMetricDetailScreen(
 
                 val bfSeries = b.bodyFatSeries
                 if (bfSeries != null && bfSeries.hasData) {
-                    SectionTitle("Vývoj tělesného tuku (% · ${daysCount}d)", icon = Icons.Outlined.WaterDrop)
+                    SectionTitle(tr("Vývoj tělesného tuku (% · ${daysCount}d)", "Body fat trend (% · ${daysCount}d)"), icon = Icons.Outlined.WaterDrop)
                     LineChart(
                         values = bfSeries.values,
                         band = bfSeries.usual?.let { it.low..it.high },
@@ -3419,7 +3592,10 @@ fun DedicatedMetricDetailScreen(
                 }
 
                 if (b.suspectWeights.isNotEmpty()) {
-                    SectionTitle("Nejednoznačná vážení (Dítě / Jiný člen rodiny)", icon = Icons.Outlined.FamilyRestroom)
+                    SectionTitle(tr(
+                        "Nejednoznačná vážení (Dítě / Jiný člen rodiny)",
+                        "Unclear weigh-ins (Child / Another family member)",
+                    ), icon = Icons.Outlined.FamilyRestroom)
                     Card(
                         modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
                         shape = RoundedCornerShape(14.dp),
@@ -3446,7 +3622,7 @@ fun DedicatedMetricDetailScreen(
                                             color = Color(0xFFF59E0B)
                                         )
                                         Text(
-                                            "Zdroj: ${sourceName(sObs.provider)}",
+                                            tr("Zdroj: ${sourceName(sObs.provider)}", "Source: ${sourceName(sObs.provider)}"),
                                             style = MaterialTheme.typography.labelSmall,
                                             color = Color(0xFF94A3B8)
                                         )
@@ -3463,7 +3639,13 @@ fun DedicatedMetricDetailScreen(
                                         TextButton(onClick = {
                                             scope.launch(Dispatchers.IO) {
                                                 val ok = sl.withings.forwardSingleWeightToChild(sObs, System.currentTimeMillis(), excludeFromParent = true)
-                                                weightSavedMsg = if (ok) "Váha ${fmt.weight(sObs.value)} odeslána do telefonu dítěte." else "Nejprve vyberte kontakt dítěte v Nastavení → Váha."
+                                                weightSavedMsg = if (ok) tr(
+                                                    "Váha ${fmt.weight(sObs.value)} odeslána do telefonu dítěte.",
+                                                    "Weight ${fmt.weight(sObs.value)} was sent to the child's phone.",
+                                                ) else tr(
+                                                    "Nejprve vyberte kontakt dítěte v Nastavení → Váha.",
+                                                    "First choose the child's contact in Settings → Weight.",
+                                                )
                                                 refreshTick++
                                             }
                                         }) {
@@ -3593,7 +3775,7 @@ fun DedicatedMetricDetailScreen(
                                 )
                                 Spacer(Modifier.height(4.dp))
                                 Text(
-                                    "Denní cíl 10 000 kroků: ${(pct * 100).toInt()} %",
+                                    tr("Denní cíl 10 000 kroků: ${(pct * 100).toInt()} %", "Daily goal of 10,000 steps: ${(pct * 100).toInt()} %"),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = Color(0xFFE2E8F0)
                                 )
@@ -3611,10 +3793,10 @@ fun DedicatedMetricDetailScreen(
                             } else if (type == MetricType.STRESS) {
                                 Spacer(Modifier.height(8.dp))
                                 val stressZone = when {
-                                    latestVal <= 25 -> "Pásmo Garminu 0–25: klidový stav"
-                                    latestVal <= 50 -> "Pásmo Garminu 26–50: nízký stres"
-                                    latestVal <= 75 -> "Pásmo Garminu 51–75: střední stres"
-                                    else -> "Pásmo Garminu 76–100: vysoký stres"
+                                    latestVal <= 25 -> tr("Pásmo Garminu 0–25: klidový stav", "Garmin range 0–25: rest")
+                                    latestVal <= 50 -> tr("Pásmo Garminu 26–50: nízký stres", "Garmin range 26–50: low stress")
+                                    latestVal <= 75 -> tr("Pásmo Garminu 51–75: střední stres", "Garmin range 51–75: medium stress")
+                                    else -> tr("Pásmo Garminu 76–100: vysoký stres", "Garmin range 76–100: high stress")
                                 }
                                 Text(stressZone, style = MaterialTheme.typography.labelSmall, color = Color(0xFFE2E8F0))
                             }
@@ -3634,17 +3816,17 @@ fun DedicatedMetricDetailScreen(
                     colors = CardDefaults.cardColors(containerColor = Color(0xFF0A101D))
                 ) {
                     Column(Modifier.padding(14.dp)) {
-                        Text("STATISTIKA OBDOBÍ (${daysCount} DNÍ)", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = cfg.color)
+                        Text(tr("STATISTIKA OBDOBÍ (${daysCount} DNÍ)", "PERIOD STATISTICS ($daysCount DAYS)"), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = cfg.color)
                         Spacer(Modifier.height(10.dp))
                         Row(Modifier.fillMaxWidth()) {
-                            StatBox("Průměr období", periodStats.average, Modifier.weight(1f))
-                            StatBox("Medián období", usual?.let { formatMetricValue(type, it.median) } ?: "—", Modifier.weight(1f))
+                            StatBox(tr("Průměr období", "Period average"), periodStats.average, Modifier.weight(1f))
+                            StatBox(tr("Medián období", "Period median"), usual?.let { formatMetricValue(type, it.median) } ?: "—", Modifier.weight(1f))
                         }
                         Spacer(Modifier.height(10.dp))
                         Row(Modifier.fillMaxWidth()) {
-                            StatBox("Rozpětí Min – Max", periodStats.range, Modifier.weight(1f))
+                            StatBox(tr("Rozpětí Min – Max", "Range Min – Max"), periodStats.range, Modifier.weight(1f))
                             StatBox(
-                                if (type == MetricType.STEPS) "Celkem za období" else "Obvyklé pásmo P25–P75",
+                                if (type == MetricType.STEPS) tr("Celkem za období", "Total for the period") else tr("Obvyklé pásmo P25–P75", "Usual range P25–P75"),
                                 if (type == MetricType.STEPS) formatMetricValue(type, finite.sum())
                                 else usual?.let { app.pulse4.ui.TextFit.range(formatMetricValue(type, it.low), formatMetricValue(type, it.high)) } ?: "—",
                                 Modifier.weight(1f)
@@ -3653,7 +3835,10 @@ fun DedicatedMetricDetailScreen(
                     }
                 }
 
-                SectionTitle("Vývoj v čase (${metricsPeriodLabel(daysCount)})", icon = Icons.AutoMirrored.Outlined.ShowChart)
+                SectionTitle(tr(
+                    "Vývoj v čase (${metricsPeriodLabel(daysCount)})",
+                    "Trend over time (${metricsPeriodLabel(daysCount)})",
+                ), icon = Icons.AutoMirrored.Outlined.ShowChart)
                 val isWeightType = type in listOf(MetricType.WEIGHT, MetricType.MUSCLE_MASS, MetricType.BONE_MASS, MetricType.FAT_FREE_MASS)
                 val chartValues = if (type == MetricType.BODY_FAT) {
                     if (bodyUnitMode == BodyUnitMode.KG) {
@@ -3861,10 +4046,10 @@ fun LazyMetricHistoryListCard(
     }
 
     val sectionTitleText = when (type) {
-        MetricType.SLEEP_DURATION -> "Deník spánku"
-        MetricType.WEIGHT -> "Historie vážení"
-        MetricType.ECG -> "Historie záznamů EKG"
-        else -> "Seznam naměřených hodnot"
+        MetricType.SLEEP_DURATION -> tr("Deník spánku", "Sleep diary")
+        MetricType.WEIGHT -> tr("Historie vážení", "Weigh-in history")
+        MetricType.ECG -> tr("Historie záznamů EKG", "ECG recording history")
+        else -> tr("Seznam naměřených hodnot", "List of measured values")
     }
 
     val sectionIcon = when (type) {
@@ -3927,9 +4112,9 @@ fun LazyMetricHistoryListCard(
                         )
                         Text(
                             text = when {
-                                !isExpanded -> "Jednotlivé hodnoty"
-                                isInitialLoading && loadedItems.isEmpty() -> "Načítání záznamů…"
-                                hasMore -> "Zobrazeno ${shownItems.size} z $totalCount · rolujte pro starší"
+                                !isExpanded -> tr("Jednotlivé hodnoty", "Individual values")
+                                isInitialLoading && loadedItems.isEmpty() -> tr("Načítání záznamů…", "Loading records…")
+                                hasMore -> tr("Zobrazeno ${shownItems.size} z $totalCount · rolujte pro starší", "Showing ${shownItems.size} of $totalCount · scroll for older")
                                 shownItems.isEmpty() -> stringResource(R.string.ui_zatim_zadne_historicke_hodnoty)
                                 else -> pluralStringResource(R.plurals.ui2_all_records_loaded, shownItems.size, shownItems.size)
                             },
@@ -3953,7 +4138,7 @@ fun LazyMetricHistoryListCard(
                             .padding(horizontal = 10.dp, vertical = 5.dp)
                     ) {
                         Text(
-                            text = if (isExpanded) "Skrýt ▲" else "Rozbalit ▼",
+                            text = if (isExpanded) tr("Skrýt ▲", "Hide ▲") else tr("Rozbalit ▼", "Expand ▼"),
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold,
                             color = if (isExpanded) cfg.color else Color(0xFFE2E8F0)
@@ -4034,7 +4219,7 @@ fun LazyMetricHistoryListCard(
                                     val en = obs.endUtcMs?.let { fmt.hourMinute(it, obs.zoneId) } ?: "—"
                                     val sc = sleepScoresByDate[obs.localDate ?: ""]
                                     val det = sleepDetailsByDate[obs.localDate ?: ""]
-                                    val awakeText = det?.awakeCount?.let { " · Probuzení: ${it}×" }.orEmpty()
+                                    val awakeText = det?.awakeCount?.let { tr(" · Probuzení: ${it}×", " · Awakenings: $it×") }.orEmpty()
                                     FlowRow(
                                         Modifier
                                             .fillMaxWidth()
@@ -4058,7 +4243,7 @@ fun LazyMetricHistoryListCard(
                                         Row(verticalAlignment = Alignment.CenterVertically) {
                                             if (sc != null) {
                                                 Text(
-                                                    "Skóre ${sc.toInt()}",
+                                                    tr("Skóre ${sc.toInt()}", "Score ${sc.toInt()}"),
                                                     style = MaterialTheme.typography.labelSmall,
                                                     color = Color(0xFFA855F7),
                                                     modifier = Modifier
@@ -4088,8 +4273,14 @@ fun LazyMetricHistoryListCard(
                                                     scope.launch(Dispatchers.IO) {
                                                         val ok = sl.withings.forwardSingleWeightToChild(obs, System.currentTimeMillis(), excludeFromParent = true)
                                                         onStatusMessage?.invoke(
-                                                            if (ok) "Váha ${fmt.weight(obs.value)} odeslána do telefonu dítěte."
-                                                            else "Nejprve vyberte kontakt dítěte v Nastavení → Váha."
+                                                            if (ok) tr(
+                                                                "Váha ${fmt.weight(obs.value)} odeslána do telefonu dítěte.",
+                                                                "Weight ${fmt.weight(obs.value)} was sent to the child's phone.",
+                                                            )
+                                                            else tr(
+                                                                "Nejprve vyberte kontakt dítěte v Nastavení → Váha.",
+                                                                "First choose the child's contact in Settings → Weight.",
+                                                            )
                                                         )
                                                         onRefreshRequested?.invoke()
                                                     }
@@ -4183,10 +4374,10 @@ fun LazyMetricHistoryListCard(
                                                 if (type in ECG_METRIC_TYPES) {
                                                     val det = parseEcgOrigin(obs.origin, obs.value)
                                                     val rhythm = when (det.afibClassification) {
-                                                        0 -> "AFib nezjištěna"
-                                                        1 -> "AFib detekována"
-                                                        2 -> "Neprůkazný záznam"
-                                                        else -> "Záznam EKG"
+                                                        0 -> tr("AFib nezjištěna", "No AFib detected")
+                                                        1 -> tr("AFib detekována", "AFib detected")
+                                                        2 -> tr("Neprůkazný záznam", "Inconclusive recording")
+                                                        else -> tr("Záznam EKG", "ECG recording")
                                                     }
                                                     val hrPart = det.heartRate?.takeIf { it > 0 }?.let { " · $it bpm" } ?: ""
                                                     Text(
@@ -4477,8 +4668,8 @@ fun MetricsScreen(sl: ServiceLocator, initialType: MetricType? = null) {
     val correlationPresets = remember {
         listOf(
             CorrelationPresetCardDef(
-                title = "Regenerace",
-                subtitle = "HRV · Klidový tep",
+                title = tr("Regenerace", "Recovery"),
+                subtitle = tr("HRV · Klidový tep", "HRV · Resting HR"),
                 icon = PulseIcons.Hrv,
                 types = linkedSetOf(MetricType.HRV, MetricType.RESTING_HEART_RATE),
                 artworkRes = R.drawable.img_nordic_wellness_hero,
@@ -4486,8 +4677,8 @@ fun MetricsScreen(sl: ServiceLocator, initialType: MetricType? = null) {
                 secondaryColor = MetricPalette.RestingHeartRate
             ),
             CorrelationPresetCardDef(
-                title = "Noční obnova",
-                subtitle = "Spánek · HRV · B.Battery",
+                title = tr("Noční obnova", "Nightly recovery"),
+                subtitle = tr("Spánek · HRV · B.Battery", "Sleep · HRV · B.Battery"),
                 icon = PulseIcons.Sleep,
                 types = linkedSetOf(MetricType.SLEEP_DURATION, MetricType.HRV, MetricType.BODY_BATTERY),
                 artworkRes = R.drawable.img_motif_sleep_night,
@@ -4495,8 +4686,8 @@ fun MetricsScreen(sl: ServiceLocator, initialType: MetricType? = null) {
                 secondaryColor = MetricPalette.Hrv
             ),
             CorrelationPresetCardDef(
-                title = "Složení těla",
-                subtitle = "Váha · Svaly · Tuk",
+                title = tr("Složení těla", "Body composition"),
+                subtitle = tr("Váha · Svaly · Tuk", "Weight · Muscle · Fat"),
                 icon = PulseIcons.BodyComposition,
                 types = linkedSetOf(MetricType.WEIGHT, MetricType.MUSCLE_MASS, MetricType.BODY_FAT),
                 artworkRes = R.drawable.img_motif_body_silhouette,
@@ -4504,8 +4695,8 @@ fun MetricsScreen(sl: ServiceLocator, initialType: MetricType? = null) {
                 secondaryColor = MetricPalette.Fat
             ),
             CorrelationPresetCardDef(
-                title = "Srdce & EKG",
-                subtitle = "Klidový tep · EKG QTc",
+                title = tr("Srdce & EKG", "Heart & ECG"),
+                subtitle = tr("Klidový tep · EKG QTc", "Resting HR · ECG QTc"),
                 icon = PulseIcons.Ecg,
                 types = linkedSetOf(MetricType.RESTING_HEART_RATE, MetricType.ECG_QTC),
                 artworkRes = R.drawable.img_motif_ecg_signal,
@@ -4513,8 +4704,8 @@ fun MetricsScreen(sl: ServiceLocator, initialType: MetricType? = null) {
                 secondaryColor = MetricPalette.EcgQtc
             ),
             CorrelationPresetCardDef(
-                title = "Energie & Stres",
-                subtitle = "Body Battery · Stres",
+                title = tr("Energie & Stres", "Energy & Stress"),
+                subtitle = tr("Body Battery · Stres", "Body Battery · Stress"),
                 icon = PulseIcons.BodyBattery,
                 types = linkedSetOf(MetricType.BODY_BATTERY, MetricType.STRESS),
                 artworkRes = R.drawable.img_motif_body_battery,
@@ -4522,8 +4713,8 @@ fun MetricsScreen(sl: ServiceLocator, initialType: MetricType? = null) {
                 secondaryColor = MetricPalette.Stress
             ),
             CorrelationPresetCardDef(
-                title = "Hydratace & Kosti",
-                subtitle = "Voda v těle · Kostní hmota",
+                title = tr("Hydratace & Kosti", "Hydration & Bones"),
+                subtitle = tr("Voda v těle · Kostní hmota", "Body water · Bone mass"),
                 icon = PulseIcons.BodyWater,
                 types = linkedSetOf(MetricType.BODY_WATER, MetricType.BONE_MASS),
                 artworkRes = R.drawable.img_motif_body_water,
@@ -4531,8 +4722,8 @@ fun MetricsScreen(sl: ServiceLocator, initialType: MetricType? = null) {
                 secondaryColor = MetricPalette.Bone
             ),
             CorrelationPresetCardDef(
-                title = "Váha & Pohyb",
-                subtitle = "Hmotnost · Denní kroky",
+                title = tr("Váha & Pohyb", "Weight & Movement"),
+                subtitle = tr("Hmotnost · Denní kroky", "Weight · Daily steps"),
                 icon = PulseIcons.Steps,
                 types = linkedSetOf(MetricType.WEIGHT, MetricType.STEPS),
                 artworkRes = R.drawable.img_alpine_trail_hero,
@@ -4691,7 +4882,7 @@ fun MetricsScreen(sl: ServiceLocator, initialType: MetricType? = null) {
                             Text(
                                 text = when {
                                     matchingPreset != null -> matchingPreset.title
-                                    selectedTypes.size > 1 -> "Porovnání ${selectedTypes.size} metrik"
+                                    selectedTypes.size > 1 -> tr("Porovnání ${selectedTypes.size} metrik", "Comparing ${selectedTypes.size} metrics")
                                     else -> primaryCfg.title
                                 },
                                 style = MaterialTheme.typography.headlineSmall,
@@ -4700,7 +4891,7 @@ fun MetricsScreen(sl: ServiceLocator, initialType: MetricType? = null) {
                             )
                             Text(
                                 text = when {
-                                    matchingPreset != null -> "Srovnání: ${matchingPreset.subtitle}"
+                                    matchingPreset != null -> tr("Srovnání: ${matchingPreset.subtitle}", "Comparison: ${matchingPreset.subtitle}")
                                     selectedTypes.size > 1 -> selectedTypes.joinToString(" · ") { getMetricUiConfig(it).shortLabel }
                                     else -> primaryCfg.explanation.substringBefore(". ").removeSuffix(".") + "."
                                 },
@@ -4737,7 +4928,7 @@ fun MetricsScreen(sl: ServiceLocator, initialType: MetricType? = null) {
                         )
                         if (selectedTypes.size > 1) {
                             Text(
-                                text = "Zrušit porovnání ✕",
+                                text = tr("Zrušit porovnání ✕", "Clear comparison ✕"),
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Bold,
                                 color = Color(0xFF38BDF8),
@@ -4916,7 +5107,7 @@ fun MetricsScreen(sl: ServiceLocator, initialType: MetricType? = null) {
                                     )
                                     Spacer(Modifier.width(5.dp))
                                     Text(
-                                        "Vybrat hodnoty (${selectedTypes.size})",
+                                        tr("Vybrat hodnoty (${selectedTypes.size})", "Choose values (${selectedTypes.size})"),
                                         maxLines = 1,
                                         style = MaterialTheme.typography.labelSmall,
                                         fontWeight = FontWeight.Bold,
@@ -5060,11 +5251,11 @@ fun MetricsScreen(sl: ServiceLocator, initialType: MetricType? = null) {
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         listOf(
-                            7 to "7 dní",
-                            14 to "14 dní",
-                            30 to "30 dní",
-                            90 to "90 dní",
-                            365 to "1 rok"
+                            7 to tr("7 dní", "7 days"),
+                            14 to tr("14 dní", "14 days"),
+                            30 to tr("30 dní", "30 days"),
+                            90 to tr("90 dní", "90 days"),
+                            365 to tr("1 rok", "1 year")
                         ).forEach { (d, label) ->
                             val isSel = daysCount == d
                             Box(
@@ -5118,7 +5309,7 @@ fun MetricsScreen(sl: ServiceLocator, initialType: MetricType? = null) {
                             Icon(c.icon, contentDescription = null, tint = seriesStyles[t]?.color ?: c.color, modifier = Modifier.size(14.dp))
                         },
                         trailingIcon = {
-                            Icon(Icons.Outlined.Close, contentDescription = "Odebrat", modifier = Modifier.size(14.dp))
+                            Icon(Icons.Outlined.Close, contentDescription = tr("Odebrat", "Remove"), modifier = Modifier.size(14.dp))
                         },
                         label = { Text(c.shortLabel, style = MaterialTheme.typography.labelSmall) }
                     )
@@ -5157,7 +5348,7 @@ fun MetricsScreen(sl: ServiceLocator, initialType: MetricType? = null) {
                         bodyUnitMode = BodyUnitMode.KG
                     },
                     leadingIcon = { Icon(PulseIcons.UnitPhysical, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                    label = { Text("Skutečné hodnoty (${fmt.weightUnit()}, bpm)", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    label = { Text(tr("Skutečné hodnoty (${fmt.weightUnit()}, bpm)", "Actual values (${fmt.weightUnit()}, bpm)"), maxLines = 1, overflow = TextOverflow.Ellipsis) },
                     modifier = Modifier.fillMaxWidth()
                 )
                 FilterChip(
@@ -5204,9 +5395,9 @@ fun MetricsScreen(sl: ServiceLocator, initialType: MetricType? = null) {
                 artworkRes = heroArtworkRes,
                 motifKind = heroMotifKind,
                 title = if (normalizeMultiChart) {
-                    "Porovnání změn (0–100 %)"
+                    tr("Porovnání změn (0–100 %)", "Changes compared (0–100 %)")
                 } else {
-                    "Porovnání vývoje (${metricsPeriodLabel(daysCount)})"
+                    tr("Porovnání vývoje (${metricsPeriodLabel(daysCount)})", "Trends compared (${metricsPeriodLabel(daysCount)})")
                 },
                 infoKey = if (normalizeMultiChart) ChartKey.METRICS_CORRELATION_NORMALIZED else ChartKey.METRICS_CORRELATION
             )
@@ -5247,7 +5438,7 @@ fun MetricsScreen(sl: ServiceLocator, initialType: MetricType? = null) {
             }
 
             Spacer(Modifier.height(8.dp))
-            SectionTitle("Podrobné grafy (${entries.size})", icon = Icons.Outlined.FormatListBulleted)
+            SectionTitle(tr("Podrobné grafy (${entries.size})", "Detailed charts (${entries.size})"), icon = Icons.Outlined.FormatListBulleted)
 
             val wEntry = entries.firstOrNull { it.type == MetricType.WEIGHT }
             val mEntry = entries.firstOrNull { it.type == MetricType.MUSCLE_MASS }
@@ -5366,7 +5557,10 @@ fun MetricsScreen(sl: ServiceLocator, initialType: MetricType? = null) {
                                 horizontalArrangement = Arrangement.End
                             ) {
                                 Text(
-                                    text = if (showSeparateCards) "Skrýt samostatné karty složek ▲" else "Zobrazit samostatné karty složek (váha, svaly, tuk) ▼",
+                                    text = if (showSeparateCards) tr("Skrýt samostatné karty složek ▲", "Hide separate component cards ▲") else tr(
+                                        "Zobrazit samostatné karty složek (váha, svaly, tuk) ▼",
+                                        "Show separate component cards (weight, muscle, fat) ▼",
+                                    ),
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.SemiBold,
                                     color = Color(0xFF2DD4BF),
@@ -5425,19 +5619,22 @@ fun MetricsScreen(sl: ServiceLocator, initialType: MetricType? = null) {
                 }
 
                 val medianText = if (usual == null) {
-                    "Sběr osobního pásma"
+                    tr("Sběr osobního pásma", "Collecting your personal range")
                 } else if (entry.type == MetricType.BODY_FAT) {
                     if (showKg && rw != null) {
                         val medKg = rw * (usual.median / 100.0)
-                        "Medián (${daysCount}d): ${fmt.weight(medKg)} (${fmt.number(usual.median, 1)} %)"
+                        tr(
+                            "Medián (${daysCount}d): ${fmt.weight(medKg)} (${fmt.number(usual.median, 1)} %)",
+                            "Median (${daysCount}d): ${fmt.weight(medKg)} (${fmt.number(usual.median, 1)} %)",
+                        )
                     } else {
-                        "Medián (${daysCount}d): ${fmt.number(usual.median, 1)} %"
+                        tr("Medián (${daysCount}d): ${fmt.number(usual.median, 1)} %", "Median (${daysCount}d): ${fmt.number(usual.median, 1)} %")
                     }
                 } else if (entry.type in setOf(MetricType.MUSCLE_MASS, MetricType.FAT_FREE_MASS, MetricType.BONE_MASS) && !showKg && rw != null) {
                     val medPct = (usual.median / rw) * 100.0
-                    "Medián (${daysCount}d): ${fmt.number(medPct, 1)} %"
+                    tr("Medián (${daysCount}d): ${fmt.number(medPct, 1)} %", "Median (${daysCount}d): ${fmt.number(medPct, 1)} %")
                 } else {
-                    "Medián (${daysCount}d): ${formatMetricValue(entry.type, usual.median)}"
+                    tr("Medián (${daysCount}d): ${formatMetricValue(entry.type, usual.median)}", "Median (${daysCount}d): ${formatMetricValue(entry.type, usual.median)}")
                 }
 
                 val datesLabelsEntry = entry.series.dates.map { it.toString().takeLast(5) }
@@ -5718,7 +5915,7 @@ fun MetricsScreen(sl: ServiceLocator, initialType: MetricType? = null) {
                     } else {
                         app.pulse4.ui.TextFit.range(formatMetricValue(type, usual.low), formatMetricValue(type, usual.high))
                     }
-                } else "Méně než 7 dní"
+                } else tr("Méně než 7 dní", "Fewer than 7 days")
 
                 // AMBICIÓZNÍ FOTOGRAFICKÁ A CHRONOGRAFICKÁ KARTA METRIKY (2v1: Hero + 4 Statistické Dlaždice)
                 Card(
@@ -5912,7 +6109,7 @@ fun MetricsScreen(sl: ServiceLocator, initialType: MetricType? = null) {
                                         .background(Color(0xB3050912))
                                         .padding(10.dp)
                                 ) {
-                                    StatBox(title = "Medián (${daysCount}d)", value = medianFormatted)
+                                    StatBox(title = tr("Medián (${daysCount}d)", "Median (${daysCount}d)"), value = medianFormatted)
                                 }
                                 Box(
                                     modifier = Modifier
@@ -5921,7 +6118,7 @@ fun MetricsScreen(sl: ServiceLocator, initialType: MetricType? = null) {
                                         .background(Color(0xB3050912))
                                         .padding(10.dp)
                                 ) {
-                                    StatBox(title = "Osobní pásmo P25–P75", value = usualFormatted)
+                                    StatBox(title = tr("Osobní pásmo P25–P75", "Personal range P25–P75"), value = usualFormatted)
                                 }
                             }
                             Spacer(Modifier.height(8.dp))
@@ -5936,7 +6133,7 @@ fun MetricsScreen(sl: ServiceLocator, initialType: MetricType? = null) {
                                         .background(Color(0xB3050912))
                                         .padding(10.dp)
                                 ) {
-                                    StatBox(title = "Rozpětí Min – Max", value = minMaxFormatted)
+                                    StatBox(title = tr("Rozpětí Min – Max", "Range Min – Max"), value = minMaxFormatted)
                                 }
                                 Box(
                                     modifier = Modifier
@@ -5945,14 +6142,17 @@ fun MetricsScreen(sl: ServiceLocator, initialType: MetricType? = null) {
                                         .background(Color(0xB3050912))
                                         .padding(10.dp)
                                 ) {
-                                    StatBox(title = "Počet měření (${daysCount}d)", value = pluralStringResource(R.plurals.ui2_records, finite.size, finite.size))
+                                    StatBox(title = tr("Počet měření (${daysCount}d)", "Measurements (${daysCount}d)"), value = pluralStringResource(R.plurals.ui2_records, finite.size, finite.size))
                                 }
                             }
                         }
                     }
                 }
 
-                SectionTitle("Historický průběh (${metricsPeriodLabel(daysCount)})", icon = Icons.AutoMirrored.Outlined.ShowChart)
+                SectionTitle(tr(
+                    "Historický průběh (${metricsPeriodLabel(daysCount)})",
+                    "History (${metricsPeriodLabel(daysCount)})",
+                ), icon = Icons.AutoMirrored.Outlined.ShowChart)
                 val isWeightType = type in listOf(MetricType.WEIGHT, MetricType.MUSCLE_MASS, MetricType.BONE_MASS, MetricType.FAT_FREE_MASS)
                 val chartValues = if (type == MetricType.BODY_FAT) {
                     if (bodyUnitMode == BodyUnitMode.KG) {
@@ -6045,13 +6245,13 @@ fun MetricsScreen(sl: ServiceLocator, initialType: MetricType? = null) {
 }
 
 fun Sport.czechName(): String = when (this) {
-    Sport.RUNNING -> "Běh"
-    Sport.CYCLING -> "Cyklistika"
-    Sport.WALKING -> "Chůze"
-    Sport.HIKING -> "Turistika"
-    Sport.SWIMMING -> "Plavání"
-    Sport.STRENGTH -> "Silový trénink"
-    Sport.OTHER -> "Ostatní aktivita"
+    Sport.RUNNING -> tr("Běh", "Running")
+    Sport.CYCLING -> tr("Cyklistika", "Cycling")
+    Sport.WALKING -> tr("Chůze", "Walking")
+    Sport.HIKING -> tr("Turistika", "Hiking")
+    Sport.SWIMMING -> tr("Plavání", "Swimming")
+    Sport.STRENGTH -> tr("Silový trénink", "Strength training")
+    Sport.OTHER -> tr("Ostatní aktivita", "Other activity")
 }
 
 fun Sport.icon(): String = ""
@@ -6071,50 +6271,50 @@ fun Sport.atmosphere(title: String = ""): SportAtmosphere {
             artworkRes = R.drawable.img_motif_running_stride,
             primaryColor = Color(0xFFFF6B4A),
             secondaryColor = Color(0xFFF59E0B),
-            disciplineTag = if ("trail" in lower || "les" in lower) "TRAIL BĚH" else if ("vtp" in lower || "interval" in lower || "tempo" in lower) "TEMPOVÝ BĚH" else "BĚH",
-            worldSubtitle = "Krok, kadence a tepové zóny"
+            disciplineTag = if ("trail" in lower || "les" in lower) tr("TRAIL BĚH", "TRAIL RUN") else if ("vtp" in lower || "interval" in lower || "tempo" in lower) tr("TEMPOVÝ BĚH", "TEMPO RUN") else tr("BĚH", "RUN"),
+            worldSubtitle = tr("Krok, kadence a tepové zóny", "Stride, cadence and heart rate zones")
         )
         Sport.CYCLING -> SportAtmosphere(
             artworkRes = R.drawable.img_sport_cycling_hero,
             primaryColor = Color(0xFF00C3FF),
             secondaryColor = Color(0xFF2DD4BF),
-            disciplineTag = if ("gravel" in lower) "GRAVEL" else if ("mtb" in lower || "horsk" in lower) "MTB" else "CYKLISTIKA",
-            worldSubtitle = "Výkon ve wattech, kadence a rychlost"
+            disciplineTag = if ("gravel" in lower) "GRAVEL" else if ("mtb" in lower || "horsk" in lower) "MTB" else tr("CYKLISTIKA", "CYCLING"),
+            worldSubtitle = tr("Výkon ve wattech, kadence a rychlost", "Power in watts, cadence and speed")
         )
         Sport.WALKING -> SportAtmosphere(
             artworkRes = R.drawable.img_motif_steps_trail,
             primaryColor = Color(0xFF10B981),
             secondaryColor = Color(0xFF34D399),
-            disciplineTag = "CHŮZE",
-            worldSubtitle = "Tempo, krok a vytrvalost"
+            disciplineTag = tr("CHŮZE", "WALK"),
+            worldSubtitle = tr("Tempo, krok a vytrvalost", "Pace, stride and endurance")
         )
         Sport.HIKING -> SportAtmosphere(
             artworkRes = R.drawable.img_alpine_trail_hero,
             primaryColor = Color(0xFF84CC16),
             secondaryColor = Color(0xFFFBBF24),
-            disciplineTag = "HORSKÁ TURISTIKA",
-            worldSubtitle = "Výškový profil, stoupání a vytrvalost"
+            disciplineTag = tr("HORSKÁ TURISTIKA", "MOUNTAIN HIKING"),
+            worldSubtitle = tr("Výškový profil, stoupání a vytrvalost", "Elevation profile, ascent and endurance")
         )
         Sport.SWIMMING -> SportAtmosphere(
             artworkRes = R.drawable.img_sport_swimming_hero,
             primaryColor = Color(0xFF38BDF8),
             secondaryColor = Color(0xFF06B6D4),
-            disciplineTag = if ("open" in lower || "jezer" in lower) "VOLNÁ VODA" else "PLAVÁNÍ",
-            worldSubtitle = "Tempo, záběry a jejich účinnost"
+            disciplineTag = if ("open" in lower || "jezer" in lower) tr("VOLNÁ VODA", "OPEN WATER") else tr("PLAVÁNÍ", "SWIMMING"),
+            worldSubtitle = tr("Tempo, záběry a jejich účinnost", "Pace, strokes and their efficiency")
         )
         Sport.STRENGTH -> SportAtmosphere(
             artworkRes = R.drawable.img_sport_strength_hero,
             primaryColor = Color(0xFFF59E0B),
             secondaryColor = Color(0xFFF43F5E),
-            disciplineTag = if ("hiit" in lower) "HIIT & KONDICE" else "SILOVÝ TRÉNINK",
-            worldSubtitle = "Série, opakování a zvednutá váha"
+            disciplineTag = if ("hiit" in lower) tr("HIIT & KONDICE", "HIIT & FITNESS") else tr("SILOVÝ TRÉNINK", "STRENGTH TRAINING"),
+            worldSubtitle = tr("Série, opakování a zvednutá váha", "Sets, reps and weight lifted")
         )
         Sport.OTHER -> SportAtmosphere(
             artworkRes = R.drawable.img_sport_tactical_hero,
             primaryColor = Color(0xFFA855F7),
             secondaryColor = Color(0xFF2DD4BF),
-            disciplineTag = if ("taktic" in lower) "TAKTICKÁ AKCE" else "MULTISPORT",
-            worldSubtitle = "Trasa v terénu a celková zátěž"
+            disciplineTag = if ("taktic" in lower) tr("TAKTICKÁ AKCE", "TACTICAL ACTION") else "MULTISPORT",
+            worldSubtitle = tr("Trasa v terénu a celková zátěž", "Route in terrain and total load")
         )
     }
 }
@@ -6284,20 +6484,26 @@ data class UnifiedActivityItem(
     val zoneId: String? = null,
 )
 
-enum class ActivityDateFilter(val label: String) {
-    ALL("Vše"),
-    LAST_7D("7 dní"),
-    LAST_30D("30 dní"),
-    THIS_MONTH("Tento měsíc"),
-    THIS_YEAR("Tento rok"),
-    CUSTOM_DATE("Kalendář…")
+enum class ActivityDateFilter(private val labelText: Tr) {
+    ALL(Tr("Vše", "All")),
+    LAST_7D(Tr("7 dní", "7 days")),
+    LAST_30D(Tr("30 dní", "30 days")),
+    THIS_MONTH(Tr("Tento měsíc", "This month")),
+    THIS_YEAR(Tr("Tento rok", "This year")),
+    CUSTOM_DATE(Tr("Kalendář…", "Calendar…")),
+    ;
+
+    val label: String get() = labelText()
 }
 
-enum class SummaryPeriod(val label: String) {
-    WEEK("Týden"),
-    MONTH("Měsíc"),
-    YEAR("Rok"),
-    ALL("Celkem")
+enum class SummaryPeriod(private val labelText: Tr) {
+    WEEK(Tr("Týden", "Week")),
+    MONTH(Tr("Měsíc", "Month")),
+    YEAR(Tr("Rok", "Year")),
+    ALL(Tr("Celkem", "Total")),
+    ;
+
+    val label: String get() = labelText()
 }
 
 @Composable
@@ -6369,10 +6575,10 @@ fun ActivitiesScreen(
         scope.launch {
             msg = withContext(Dispatchers.IO) {
                 val bytes = ctx.contentResolver.openInputStream(uri)?.use { it.readAtMost(app.pulse4.fit.FitImporter.MAX_BYTES) }
-                    ?: return@withContext "Soubor nelze přečíst nebo je příliš velký"
+                    ?: return@withContext tr("Soubor nelze přečíst nebo je příliš velký", "The file cannot be read or is too large")
                 when (val r = sl.importService.importFit(bytes, System.currentTimeMillis())) {
-                    is FitImportResult.Imported -> "Soubor FIT byl úspěšně importován"
-                    is FitImportResult.Rejected -> "Soubor odmítnut: ${r.reason}"
+                    is FitImportResult.Imported -> tr("Soubor FIT byl úspěšně importován", "The FIT file was imported")
+                    is FitImportResult.Rejected -> tr("Soubor odmítnut: ${r.reason}", "File rejected: ${r.reason}")
                 }
             }
         }
@@ -6402,7 +6608,7 @@ fun ActivitiesScreen(
                     sport = sportEnum,
                     title = title,
                     locationName = null,
-                    ownerName = "Já",
+                    ownerName = tr("Já", "Me"),
                     isShared = false,
                     startUtcMs = row.startUtcMs,
                     localDate = localDateStr,
@@ -6565,7 +6771,7 @@ fun ActivitiesScreen(
                                         val count = withContext(Dispatchers.IO) { downloadActivities(sl) }
                                         msg = if (count == null) resources.getString(R.string.activities_no_source)
                                         else if (count > 0) ctx.resources.getQuantityString(R.plurals.ui2_activities_downloaded, count, count)
-                                        else "Aktivity jsou aktuální."
+                                        else tr("Aktivity jsou aktuální.", "Activities are up to date.")
                                         syncing = false
                                     }
                                 }
@@ -6573,7 +6779,7 @@ fun ActivitiesScreen(
                             contentAlignment = Alignment.Center
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.Outlined.Sync, contentDescription = "Načíst aktivity", tint = Color(0xFF2DD4BF), modifier = Modifier.size(15.dp))
+                                Icon(Icons.Outlined.Sync, contentDescription = tr("Načíst aktivity", "Load activities"), tint = Color(0xFF2DD4BF), modifier = Modifier.size(15.dp))
                                 Spacer(Modifier.width(5.dp))
                                 Text(
                                     if (syncing) "…" else stringResource(R.string.activities_load),
@@ -6621,7 +6827,10 @@ fun ActivitiesScreen(
                                 .background(Color(0xFFF59E0B), CircleShape)
                         )
                         Text(
-                            "MOJE:\u00A0${aggregates.myCount} · OD BLÍZKÝCH:\u00A0${aggregates.sharedCount}",
+                            tr(
+                                "MOJE:\u00A0${aggregates.myCount} · OD BLÍZKÝCH:\u00A0${aggregates.sharedCount}",
+                                "MINE:\u00A0${aggregates.myCount} · FROM MY PEOPLE:\u00A0${aggregates.sharedCount}",
+                            ),
                             style = MaterialTheme.typography.labelSmall.copy(
                                 fontFamily = app.pulse4.android.ui.theme.JetBrainsMonoFamily
                             ),
@@ -6668,14 +6877,14 @@ fun ActivitiesScreen(
                     ) {
                         Column(Modifier.weight(1f)) {
                             Text(
-                                "Vybráno k porovnání: ${selectedForCompare.size}",
+                                tr("Vybráno k porovnání: ${selectedForCompare.size}", "Selected for comparison: ${selectedForCompare.size}"),
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.Bold,
                                 color = Color.White
                             )
                             Text(
-                                if (selectedForCompare.size < 2) "Zaškrtněte ještě alespoň 1 aktivitu"
-                                else "Připraveno k porovnání metrik, křivek a tras",
+                                if (selectedForCompare.size < 2) tr("Zaškrtněte ještě alespoň 1 aktivitu", "Tick at least 1 more activity")
+                                else tr("Připraveno k porovnání metrik, křivek a tras", "Ready to compare metrics, curves and routes"),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = Color(0xFF93C5FD)
                             )
@@ -6691,7 +6900,7 @@ fun ActivitiesScreen(
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Icon(Icons.AutoMirrored.Outlined.CompareArrows, contentDescription = null, modifier = Modifier.size(16.dp))
                                     Spacer(Modifier.width(4.dp))
-                                    Text("Porovnat (${selectedForCompare.size})")
+                                    Text(tr("Porovnat (${selectedForCompare.size})", "Compare (${selectedForCompare.size})"))
                                 }
                             }
                         }
@@ -6762,7 +6971,7 @@ fun ActivitiesScreen(
                                             .background(heroPrimary, CircleShape)
                                     )
                                     Text(
-                                        heroAtmo?.disciplineTag ?: "PŘEHLED AKTIVIT",
+                                        heroAtmo?.disciplineTag ?: tr("PŘEHLED AKTIVIT", "ACTIVITY OVERVIEW"),
                                         style = MaterialTheme.typography.labelSmall,
                                         fontWeight = FontWeight.ExtraBold,
                                         color = heroPrimary,
@@ -6772,7 +6981,11 @@ fun ActivitiesScreen(
                                 }
                                 Spacer(Modifier.height(2.dp))
                                 Text(
-                                    "${summaryActivities.size} ${if (summaryActivities.size == 1) "zaznamenaná aktivita" else if (summaryActivities.size in 2..4) "zaznamenané aktivity" else "zaznamenaných aktivit"}",
+                                    app.pulse4.ui.CzechPlural.count(
+                                        summaryActivities.size,
+                                        "zaznamenaná aktivita", "zaznamenané aktivity", "zaznamenaných aktivit",
+                                        "recorded activity", "recorded activities",
+                                    ),
                                     style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.ExtraBold,
                                     color = Color.White
@@ -6882,7 +7095,7 @@ fun ActivitiesScreen(
                         )
                         if (sportsFilter.isNotEmpty()) {
                             Text(
-                                "Zobrazit vše (${unifiedList.size})",
+                                tr("Zobrazit vše (${unifiedList.size})", "Show all (${unifiedList.size})"),
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Bold,
                                 color = Color(0xFF38BDF8),
@@ -6999,9 +7212,9 @@ fun ActivitiesScreen(
                         label = {
                             Text(
                                 when {
-                                    sourcesFilter == setOf("MINE") -> "Moje (${aggregates.myCount})"
-                                    sourcesFilter == setOf("SHARED") -> "Sdílené se mnou (${aggregates.sharedCount})"
-                                    else -> "Zdroj: Vše (${unifiedList.size})"
+                                    sourcesFilter == setOf("MINE") -> tr("Moje (${aggregates.myCount})", "Mine (${aggregates.myCount})")
+                                    sourcesFilter == setOf("SHARED") -> tr("Sdílené se mnou (${aggregates.sharedCount})", "Shared with me (${aggregates.sharedCount})")
+                                    else -> tr("Zdroj: Vše (${unifiedList.size})", "Source: All (${unifiedList.size})")
                                 }
                             )
                         }
@@ -7011,12 +7224,12 @@ fun ActivitiesScreen(
                         onDismissRequest = { sourceMenuExpanded = false }
                     ) {
                         DropdownMenuItem(
-                            text = { Text("Všechny zdroje (${unifiedList.size})") },
+                            text = { Text(tr("Všechny zdroje (${unifiedList.size})", "All sources (${unifiedList.size})")) },
                             onClick = { sourcesFilter = emptySet(); sourceMenuExpanded = false }
                         )
                         Box(Modifier.fillMaxWidth().height(1.dp).background(Color(0xFF232A3B)))
                         DropdownMenuItem(
-                            text = { Text("Moje aktivity (${aggregates.myCount})") },
+                            text = { Text(tr("Moje aktivity (${aggregates.myCount})", "My activities (${aggregates.myCount})")) },
                             leadingIcon = {
                                 Checkbox(
                                     checked = "MINE" in sourcesFilter,
@@ -7029,7 +7242,7 @@ fun ActivitiesScreen(
                             }
                         )
                         DropdownMenuItem(
-                            text = { Text("Sdílené se mnou (${aggregates.sharedCount})") },
+                            text = { Text(tr("Sdílené se mnou (${aggregates.sharedCount})", "Shared with me (${aggregates.sharedCount})")) },
                             leadingIcon = {
                                 Checkbox(
                                     checked = "SHARED" in sourcesFilter,
@@ -7072,9 +7285,9 @@ fun ActivitiesScreen(
                         label = {
                             Text(
                                 when {
-                                    sportsFilter.isEmpty() -> "Sport: Vše"
+                                    sportsFilter.isEmpty() -> tr("Sport: Vše", "Sport: All")
                                     onlySport != null -> "${onlySport.czechName()} (${aggregates.sportCounts[onlySport] ?: 0})"
-                                    else -> "Vybrané sporty (${sportsFilter.size})"
+                                    else -> tr("Vybrané sporty (${sportsFilter.size})", "Selected sports (${sportsFilter.size})")
                                 }
                             )
                         }
@@ -7084,7 +7297,7 @@ fun ActivitiesScreen(
                         onDismissRequest = { sportMenuExpanded = false }
                     ) {
                         DropdownMenuItem(
-                            text = { Text("Všechny sporty (${unifiedList.size})") },
+                            text = { Text(tr("Všechny sporty (${unifiedList.size})", "All sports (${unifiedList.size})")) },
                             onClick = { sportsFilter = emptySet(); sportMenuExpanded = false }
                         )
                         Box(Modifier.fillMaxWidth().height(1.dp).background(Color(0xFF232A3B)))
@@ -7133,7 +7346,7 @@ fun ActivitiesScreen(
                             Icon(Icons.Outlined.ArrowDropDown, contentDescription = null, modifier = Modifier.size(18.dp))
                         },
                         label = {
-                            Text(if (isCustom) customDate.toString() else "Období: ${dateFilter.label}")
+                            Text(if (isCustom) customDate.toString() else tr("Období: ${dateFilter.label}", "Period: ${dateFilter.label}"))
                         }
                     )
                     DropdownMenu(
@@ -7161,7 +7374,7 @@ fun ActivitiesScreen(
                             onClick = { dateFilter = ActivityDateFilter.THIS_YEAR; dateMenuExpanded = false }
                         )
                         DropdownMenuItem(
-                            text = { Text(if (customDate != null) "Den: $customDate" else "Zvolit den v kalendáři…") },
+                            text = { Text(if (customDate != null) tr("Den: $customDate", "Day: $customDate") else tr("Zvolit den v kalendáři…", "Pick a day in the calendar…")) },
                             onClick = {
                                 dateMenuExpanded = false
                                 showDatePicker()
@@ -7332,7 +7545,7 @@ internal fun ActivityCardItem(
                                 modifier = Modifier.clickable { onToggleCompare(!isChecked) }
                             ) {
                                 Text(
-                                    text = if (isChecked) "✓ Porovnat" else "Porovnat",
+                                    text = if (isChecked) tr("✓ Porovnat", "✓ Compare") else tr("Porovnat", "Compare"),
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.Bold,
                                     fontSize = 10.sp,
@@ -7380,7 +7593,7 @@ internal fun ActivityCardItem(
                                 border = BorderStroke(1.dp, Color(0xFF10B981).copy(alpha = 0.6f))
                             ) {
                                 Text(
-                                    "Od: ${a.ownerName}",
+                                    tr("Od: ${a.ownerName}", "From: ${a.ownerName}"),
                                     style = MaterialTheme.typography.labelSmall,
                                     fontSize = 10.sp,
                                     color = Color(0xFF34D399),
@@ -7466,7 +7679,7 @@ internal fun ActivityCardItem(
                                         fontWeight = FontWeight.ExtraBold,
                                         color = Color(0xFFE2E8F0)
                                     )
-                                    Text(if (a.maxHeartRate != null) "Max tep" else "Zátěž", style = MaterialTheme.typography.labelSmall, color = Color(0xFF94A3B8))
+                                    Text(if (a.maxHeartRate != null) tr("Max tep", "Max HR") else tr("Zátěž", "Load"), style = MaterialTheme.typography.labelSmall, color = Color(0xFF94A3B8))
                                 }
                             }
                             Sport.CYCLING -> {
@@ -7504,7 +7717,7 @@ internal fun ActivityCardItem(
                                         fontWeight = FontWeight.ExtraBold,
                                         color = if (a.avgPowerW != null) Color(0xFF2DD4BF) else Color(0xFFFB7185)
                                     )
-                                    Text(if (a.avgPowerW != null) "Výkon" else "Prům. tep", style = MaterialTheme.typography.labelSmall, color = Color(0xFF94A3B8))
+                                    Text(if (a.avgPowerW != null) tr("Výkon", "Power") else tr("Prům. tep", "Avg. HR"), style = MaterialTheme.typography.labelSmall, color = Color(0xFF94A3B8))
                                 }
                             }
                             else -> {
@@ -7584,7 +7797,7 @@ internal fun ActivityCardItem(
                         }
                         a.trainingLoad?.let { tl ->
                             TelemetryPillBadge(
-                                text = "Zátěž ${tl.toInt()}",
+                                text = tr("Zátěž ${tl.toInt()}", "Load ${tl.toInt()}"),
                                 color = Color(0xFFC084FC)
                             )
                         }
@@ -7757,7 +7970,7 @@ fun loadUnifiedActivity(sl: ServiceLocator, key: String): LoadedActivityDetail? 
             key = key,
             sport = a.sport,
             title = a.title?.takeIf { it.isNotBlank() } ?: a.sport.czechName(),
-            ownerName = "Já",
+            ownerName = tr("Já", "Me"),
             isShared = false,
             startUtcMs = a.startUtcMs,
             localDate = localDay.toString(),
@@ -7779,25 +7992,25 @@ fun loadUnifiedActivity(sl: ServiceLocator, key: String): LoadedActivityDetail? 
 }
 
 internal fun formatTrainingEffectLabel(raw: String?): String = when (raw?.uppercase()) {
-    "RECOVERY" -> "Regenerační přínos"
-    "AEROBIC_BASE" -> "Základní vytrvalost"
-    "TEMPO" -> "Zlepšení tempové vytrvalosti"
-    "LACTATE_THRESHOLD" -> "Delší výdrž v rychlém tempu"
-    "VO2MAX" -> "Rozvoj VO2 Max"
-    "ANAEROBIC_CAPACITY" -> "Rozvoj rychlosti a síly"
-    "SPEED" -> "Rozvoj maximální rychlosti"
-    else -> raw?.replace('_', ' ') ?: "Celkový tréninkový efekt"
+    "RECOVERY" -> tr("Regenerační přínos", "Recovery benefit")
+    "AEROBIC_BASE" -> tr("Základní vytrvalost", "Base endurance")
+    "TEMPO" -> tr("Zlepšení tempové vytrvalosti", "Improving tempo endurance")
+    "LACTATE_THRESHOLD" -> tr("Delší výdrž v rychlém tempu", "Longer stamina at a fast pace")
+    "VO2MAX" -> tr("Rozvoj VO2 Max", "Building VO2 Max")
+    "ANAEROBIC_CAPACITY" -> tr("Rozvoj rychlosti a síly", "Building speed and power")
+    "SPEED" -> tr("Rozvoj maximální rychlosti", "Building top speed")
+    else -> raw?.replace('_', ' ') ?: tr("Celkový tréninkový efekt", "Overall training effect")
 }
 
 private fun formatSplitTypeLabel(raw: String): String = when (raw.uppercase()) {
-    "RWD_RUN" -> "Běh (rozpoznáno hodinkami)"
-    "RWD_WALK" -> "Chůze (rozpoznáno hodinkami)"
-    "RWD_STAND" -> "Stání / Pauza"
-    "INTERVAL_ACTIVE" -> "Aktivní interval"
-    "INTERVAL_WARMUP" -> "Rozklusání / Zahřátí"
-    "INTERVAL_COOLDOWN" -> "Výklus / Zklidnění"
-    "INTERVAL_RECOVERY" -> "Odpočinkový meziklus"
-    "INTERVAL_REST" -> "Pauza mezi intervaly"
+    "RWD_RUN" -> tr("Běh (rozpoznáno hodinkami)", "Running (detected by the watch)")
+    "RWD_WALK" -> tr("Chůze (rozpoznáno hodinkami)", "Walking (detected by the watch)")
+    "RWD_STAND" -> tr("Stání / Pauza", "Standing / Pause")
+    "INTERVAL_ACTIVE" -> tr("Aktivní interval", "Active interval")
+    "INTERVAL_WARMUP" -> tr("Rozklusání / Zahřátí", "Warm-up")
+    "INTERVAL_COOLDOWN" -> tr("Výklus / Zklidnění", "Cool-down")
+    "INTERVAL_RECOVERY" -> tr("Odpočinkový meziklus", "Recovery interval")
+    "INTERVAL_REST" -> tr("Pauza mezi intervaly", "Pause between intervals")
     else -> raw.replace('_', ' ')
 }
 
@@ -7990,7 +8203,7 @@ fun ActivityDetailScreen(sl: ServiceLocator, id: String, onBack: () -> Unit = {}
                                     border = BorderStroke(1.dp, Color(0xFF10B981).copy(alpha = 0.6f))
                                 ) {
                                     Text(
-                                        "Od: ${act.ownerName}",
+                                        tr("Od: ${act.ownerName}", "From: ${act.ownerName}"),
                                         style = MaterialTheme.typography.labelSmall,
                                         fontWeight = FontWeight.ExtraBold,
                                         color = Color(0xFF34D399),
@@ -8084,7 +8297,7 @@ fun ActivityDetailScreen(sl: ServiceLocator, id: String, onBack: () -> Unit = {}
                                         color = Color.White
                                     )
                                     Text(
-                                        if (act.sport == Sport.STRENGTH && (dist == null || dist <= 0.0)) "Kroky / Opak." else "Vzdálenost",
+                                        if (act.sport == Sport.STRENGTH && (dist == null || dist <= 0.0)) tr("Kroky / Opak.", "Steps / Reps") else tr("Vzdálenost", "Distance"),
                                         style = MaterialTheme.typography.labelSmall,
                                         color = Color(0xFF94A3B8)
                                     )
@@ -8097,7 +8310,7 @@ fun ActivityDetailScreen(sl: ServiceLocator, id: String, onBack: () -> Unit = {}
                                         color = Color.White
                                     )
                                     Text(
-                                        if (movingOnly) "Čas pohybu" else "Celkový čas",
+                                        if (movingOnly) tr("Čas pohybu", "Moving time") else tr("Celkový čas", "Total time"),
                                         style = MaterialTheme.typography.labelSmall,
                                         color = Color(0xFF94A3B8)
                                     )
@@ -8109,9 +8322,9 @@ fun ActivityDetailScreen(sl: ServiceLocator, id: String, onBack: () -> Unit = {}
                                         else -> fmt.pace(pace)
                                     }
                                     val thirdLabel = when (act.sport) {
-                                        Sport.CYCLING -> "Prům. rychlost"
-                                        Sport.STRENGTH -> if (dom?.avgPowerW != null) "Prům. výkon" else "Zátěž"
-                                        else -> "Prům. tempo"
+                                        Sport.CYCLING -> tr("Prům. rychlost", "Avg. speed")
+                                        Sport.STRENGTH -> if (dom?.avgPowerW != null) tr("Prům. výkon", "Avg. power") else tr("Zátěž", "Load")
+                                        else -> tr("Prům. tempo", "Avg. pace")
                                     }
                                     Text(
                                         thirdValue,
@@ -8142,7 +8355,7 @@ fun ActivityDetailScreen(sl: ServiceLocator, id: String, onBack: () -> Unit = {}
                                         color = Color(0xFFFB7185)
                                     )
                                     Text(
-                                        "Prům. tep (max ${act.maxHeartRate ?: "—"})",
+                                        tr("Prům. tep (max ${act.maxHeartRate ?: "—"})", "Avg. HR (max ${act.maxHeartRate ?: "—"})"),
                                         style = MaterialTheme.typography.labelSmall,
                                         color = Color(0xFF94A3B8)
                                     )
@@ -8155,7 +8368,7 @@ fun ActivityDetailScreen(sl: ServiceLocator, id: String, onBack: () -> Unit = {}
                                         color = Color(0xFFFBBF24)
                                     )
                                     Text(
-                                        "Stoupání (${app.pulse4.ui.ActivityClimb.down(descent, fmt)})",
+                                        tr("Stoupání (${app.pulse4.ui.ActivityClimb.down(descent, fmt)})", "Ascent (${app.pulse4.ui.ActivityClimb.down(descent, fmt)})"),
                                         style = MaterialTheme.typography.labelSmall,
                                         color = Color(0xFF94A3B8)
                                     )
@@ -8189,25 +8402,25 @@ fun ActivityDetailScreen(sl: ServiceLocator, id: String, onBack: () -> Unit = {}
                             aeValHero?.let { ae ->
                                 val an = anValHero ?: 0.0
                                 TelemetryPillBadge(
-                                    text = "Tréninkový efekt ${fmt.number(ae, 1)} / ${fmt.number(an, 1)}",
+                                    text = tr("Tréninkový efekt ${fmt.number(ae, 1)} / ${fmt.number(an, 1)}", "Training effect ${fmt.number(ae, 1)} / ${fmt.number(an, 1)}"),
                                     color = Color(0xFF34D399)
                                 )
                             }
                             dom?.trainingLoad?.let { tl ->
                                 TelemetryPillBadge(
-                                    text = "Zátěž ${tl.toInt()}",
+                                    text = tr("Zátěž ${tl.toInt()}", "Load ${tl.toInt()}"),
                                     color = Color(0xFF38BDF8)
                                 )
                             }
                             dom?.avgPowerW?.let { pwr ->
                                 TelemetryPillBadge(
-                                    text = "Výkon ${pwr.toInt()} W",
+                                    text = tr("Výkon ${pwr.toInt()} W", "Power ${pwr.toInt()} W"),
                                     color = Color(0xFFFBBF24)
                                 )
                             }
                             if (stravaEffort != null && stravaEffort > 0) {
                                 TelemetryPillBadge(
-                                    text = "Kardio úsilí $stravaEffort (odhad)",
+                                    text = tr("Kardio úsilí $stravaEffort (odhad)", "Cardio effort $stravaEffort (estimate)"),
                                     color = Color(0xFFFB7185)
                                 )
                             }
@@ -8239,10 +8452,10 @@ fun ActivityDetailScreen(sl: ServiceLocator, id: String, onBack: () -> Unit = {}
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             listOf(
-                0 to "Přehled a mapa",
-                1 to "Grafy a zóny",
-                2 to "Technika a data",
-                3 to "Mezičasy a kola"
+                0 to tr("Přehled a mapa", "Overview and map"),
+                1 to tr("Grafy a zóny", "Charts and zones"),
+                2 to tr("Technika a data", "Technique and data"),
+                3 to tr("Mezičasy a kola", "Laps and splits")
             ).forEach { (idx, label) ->
                 val isSelected = detailSectionTab == idx
                 androidx.compose.material3.Surface(
@@ -8328,7 +8541,10 @@ fun ActivityDetailScreen(sl: ServiceLocator, id: String, onBack: () -> Unit = {}
                             border = BorderStroke(1.dp, Color.White.copy(alpha = 0.1f))
                         ) {
                             Text(
-                                if (pts.isNotEmpty()) "${pts.size} GPS bodů · ${mapProvider.shortLabel}" else "Uvnitř / bez GPS",
+                                if (pts.isNotEmpty()) tr(
+                                    "${pts.size} GPS bodů · ${mapProvider.shortLabel}",
+                                    "${pts.size} GPS points · ${mapProvider.shortLabel}",
+                                ) else tr("Uvnitř / bez GPS", "Indoors / no GPS"),
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Bold,
                                 color = if (pts.isNotEmpty()) Color(0xFF38BDF8) else Color(0xFF94A3B8),
@@ -8435,7 +8651,7 @@ fun ActivityDetailScreen(sl: ServiceLocator, id: String, onBack: () -> Unit = {}
                 ) {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(
-                            "ÚSEKY MULTISPORTU (${legs.size})",
+                            tr("ÚSEKY MULTISPORTU (${legs.size})", "MULTISPORT LEGS (${legs.size})"),
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.ExtraBold,
                             color = Color(0xFF38BDF8),
@@ -8674,7 +8890,7 @@ fun ActivityDetailScreen(sl: ServiceLocator, id: String, onBack: () -> Unit = {}
                                 Box(Modifier.size(8.dp).background(detailAtmo.primaryColor, CircleShape))
                                 Spacer(Modifier.width(8.dp))
                                 Text(
-                                    "GRAFY PRŮBĚHU (${availableChannels.size})",
+                                    tr("GRAFY PRŮBĚHU (${availableChannels.size})", "CHARTS (${availableChannels.size})"),
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.ExtraBold,
                                     color = detailAtmo.secondaryColor,
@@ -8686,8 +8902,8 @@ fun ActivityDetailScreen(sl: ServiceLocator, id: String, onBack: () -> Unit = {}
                             }
                             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 listOf(
-                                    Axis.TIME to "Podle času",
-                                    Axis.DISTANCE to "Podle vzdálenosti"
+                                    Axis.TIME to tr("Podle času", "By time"),
+                                    Axis.DISTANCE to tr("Podle vzdálenosti", "By distance")
                                 ).forEach { (ax, lbl) ->
                                     val sel = axis == ax
                                     androidx.compose.material3.Surface(
@@ -8717,8 +8933,8 @@ fun ActivityDetailScreen(sl: ServiceLocator, id: String, onBack: () -> Unit = {}
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             listOf(
-                                true to "Všechny křivky pod sebou",
-                                false to "Přiblížit úsek"
+                                true to tr("Všechny křivky pod sebou", "All curves stacked"),
+                                false to tr("Přiblížit úsek", "Zoom into a section")
                             ).forEach { (mode, lbl) ->
                                 val sel = showAllChartsStacked == mode
                                 androidx.compose.material3.Surface(
@@ -8764,21 +8980,51 @@ fun ActivityDetailScreen(sl: ServiceLocator, id: String, onBack: () -> Unit = {}
                                         val maxVal = finite.max()
                                         val minVal = finite.min()
                                         when (ch) {
-                                            Channel.HEART_RATE -> "Průměr ${fmt.number(avgVal, 0)} bpm · Max ${fmt.number(maxVal, 0)} bpm"
+                                            Channel.HEART_RATE -> tr(
+                                                "Průměr ${fmt.number(avgVal, 0)} bpm · Max ${fmt.number(maxVal, 0)} bpm",
+                                                "Average ${fmt.number(avgVal, 0)} bpm · Max ${fmt.number(maxVal, 0)} bpm",
+                                            )
                                             Channel.SPEED -> {
                                                 val avgPace = if (avgVal > 0.2) 1000.0 / avgVal else null
-                                                "Prům. ${fmt.pace(avgPace)} · Max ${fmt.speed(maxVal)}"
+                                                tr("Prům. ${fmt.pace(avgPace)} · Max ${fmt.speed(maxVal)}", "Avg. ${fmt.pace(avgPace)} · Max ${fmt.speed(maxVal)}")
                                             }
                                             Channel.ELEVATION -> "Min ${fmt.elevation(minVal)} · Max ${fmt.elevation(maxVal)}"
-                                            Channel.CADENCE -> "Průměr ${fmt.number(avgVal, 0)} spm · Max ${fmt.number(maxVal, 0)} spm"
-                                            Channel.POWER -> "Průměr ${fmt.number(avgVal, 0)} W · Max ${fmt.number(maxVal, 0)} W"
-                                            Channel.STRIDE_LENGTH -> "Průměr ${fmt.stride(avgVal)} · Max ${fmt.stride(maxVal)}"
-                                            Channel.GROUND_CONTACT_TIME -> "Průměr ${fmt.number(avgVal, 0)} ms · Min ${fmt.number(minVal, 0)} ms"
-                                            Channel.GROUND_CONTACT_BALANCE -> "Průměr ${fmt.number(avgVal, 1)} % L / ${fmt.number(100.0 - avgVal, 1)} % P"
-                                            Channel.VERTICAL_OSCILLATION -> "Průměr ${fmt.number(avgVal, 1)} cm · Max ${fmt.number(maxVal, 1)} cm"
-                                            Channel.VERTICAL_RATIO -> "Průměr ${fmt.number(avgVal, 1)} % · Min ${fmt.number(minVal, 1)} %"
-                                            Channel.STAMINA -> "Konec ${fmt.number(finite.last(), 0)} % · Min ${fmt.number(minVal, 0)} %"
-                                            Channel.PERFORMANCE_CONDITION -> "Start ${fmt.number(finite.first(), 0)} · Konec ${fmt.number(finite.last(), 0)}"
+                                            Channel.CADENCE -> tr(
+                                                "Průměr ${fmt.number(avgVal, 0)} spm · Max ${fmt.number(maxVal, 0)} spm",
+                                                "Average ${fmt.number(avgVal, 0)} spm · Max ${fmt.number(maxVal, 0)} spm",
+                                            )
+                                            Channel.POWER -> tr(
+                                                "Průměr ${fmt.number(avgVal, 0)} W · Max ${fmt.number(maxVal, 0)} W",
+                                                "Average ${fmt.number(avgVal, 0)} W · Max ${fmt.number(maxVal, 0)} W",
+                                            )
+                                            Channel.STRIDE_LENGTH -> tr(
+                                                "Průměr ${fmt.stride(avgVal)} · Max ${fmt.stride(maxVal)}",
+                                                "Average ${fmt.stride(avgVal)} · Max ${fmt.stride(maxVal)}",
+                                            )
+                                            Channel.GROUND_CONTACT_TIME -> tr(
+                                                "Průměr ${fmt.number(avgVal, 0)} ms · Min ${fmt.number(minVal, 0)} ms",
+                                                "Average ${fmt.number(avgVal, 0)} ms · Min ${fmt.number(minVal, 0)} ms",
+                                            )
+                                            Channel.GROUND_CONTACT_BALANCE -> tr(
+                                                "Průměr ${fmt.number(avgVal, 1)} % L / ${fmt.number(100.0 - avgVal, 1)} % P",
+                                                "Average ${fmt.number(avgVal, 1)} % L / ${fmt.number(100.0 - avgVal, 1)} % R",
+                                            )
+                                            Channel.VERTICAL_OSCILLATION -> tr(
+                                                "Průměr ${fmt.number(avgVal, 1)} cm · Max ${fmt.number(maxVal, 1)} cm",
+                                                "Average ${fmt.number(avgVal, 1)} cm · Max ${fmt.number(maxVal, 1)} cm",
+                                            )
+                                            Channel.VERTICAL_RATIO -> tr(
+                                                "Průměr ${fmt.number(avgVal, 1)} % · Min ${fmt.number(minVal, 1)} %",
+                                                "Average ${fmt.number(avgVal, 1)} % · Min ${fmt.number(minVal, 1)} %",
+                                            )
+                                            Channel.STAMINA -> tr(
+                                                "Konec ${fmt.number(finite.last(), 0)} % · Min ${fmt.number(minVal, 0)} %",
+                                                "End ${fmt.number(finite.last(), 0)} % · Min ${fmt.number(minVal, 0)} %",
+                                            )
+                                            Channel.PERFORMANCE_CONDITION -> tr(
+                                                "Start ${fmt.number(finite.first(), 0)} · Konec ${fmt.number(finite.last(), 0)}",
+                                                "Start ${fmt.number(finite.first(), 0)} · End ${fmt.number(finite.last(), 0)}",
+                                            )
                                         }
                                     }
                                 }
@@ -8847,7 +9093,7 @@ fun ActivityDetailScreen(sl: ServiceLocator, id: String, onBack: () -> Unit = {}
                                                 unit = ch.unitLabel(),
                                                 channel = ch,
                                                 secondaryValues = secVals,
-                                                secondaryLabel = if (ch == Channel.STAMINA) "Potenciální" else "",
+                                                secondaryLabel = if (ch == Channel.STAMINA) tr("Potenciální", "Potential") else "",
                                                 showInfo = false, // the channel header has its own (i) + the card-level chart (i)
                                                 embedded = true,
                                                 onCursor = { cursor = it }
@@ -8951,7 +9197,7 @@ fun ActivityDetailScreen(sl: ServiceLocator, id: String, onBack: () -> Unit = {}
                                 unit = channel.unitLabel(),
                                 channel = channel,
                                 secondaryValues = secValsSingle,
-                                secondaryLabel = if (channel == Channel.STAMINA) "Potenciální" else "",
+                                secondaryLabel = if (channel == Channel.STAMINA) tr("Potenciální", "Potential") else "",
                                 showInfo = false, // the channel header has its own (i) + the card-level chart (i)
                                 embedded = true,
                                 onCursor = { cursor = it },
@@ -8986,10 +9232,10 @@ fun ActivityDetailScreen(sl: ServiceLocator, id: String, onBack: () -> Unit = {}
                                             color = channel.color()
                                         )
                                         Spacer(Modifier.height(4.dp))
-                                        LabeledRow("Čas úseku", fmt.duration(summary.timeS))
-                                        LabeledRow("Vzdálenost úseku", fmt.km(summary.distanceM))
-                                        LabeledRow("Tempo úseku", fmt.pace(summary.paceSPerKm))
-                                        LabeledRow("Převýšení", "${app.pulse4.ui.ActivityClimb.up(ascent, fmt)} / ${app.pulse4.ui.ActivityClimb.down(descent, fmt)}")
+                                        LabeledRow(tr("Čas úseku", "Section time"), fmt.duration(summary.timeS))
+                                        LabeledRow(tr("Vzdálenost úseku", "Section distance"), fmt.km(summary.distanceM))
+                                        LabeledRow(tr("Tempo úseku", "Section pace"), fmt.pace(summary.paceSPerKm))
+                                        LabeledRow(tr("Převýšení", "Elevation change"), "${app.pulse4.ui.ActivityClimb.up(ascent, fmt)} / ${app.pulse4.ui.ActivityClimb.down(descent, fmt)}")
                                     }
                                 }
                             }
@@ -9006,11 +9252,11 @@ fun ActivityDetailScreen(sl: ServiceLocator, id: String, onBack: () -> Unit = {}
             if (hrZones.size == 5 && hrZones.sum() > 0.0) {
                 val totalZ = hrZones.sum().coerceAtLeast(1.0)
                 val zoneConfigs = listOf(
-                    Triple("Zóna 5 · Maximum (>90 %)", hrZones[4], Color(0xFFEF4444)),
-                    Triple("Zóna 4 · Práh (80–90 %)", hrZones[3], Color(0xFFF97316)),
-                    Triple("Zóna 3 · Aerobní (70–80 %)", hrZones[2], Color(0xFF10B981)),
-                    Triple("Zóna 2 · Vytrvalost (60–70 %)", hrZones[1], Color(0xFF38BDF8)),
-                    Triple("Zóna 1 · Regenerace (50–60 %)", hrZones[0], Color(0xFF94A3B8))
+                    Triple(tr("Zóna 5 · Maximum (>90 %)", "Zone 5 · Maximum (>90 %)"), hrZones[4], Color(0xFFEF4444)),
+                    Triple(tr("Zóna 4 · Práh (80–90 %)", "Zone 4 · Threshold (80–90 %)"), hrZones[3], Color(0xFFF97316)),
+                    Triple(tr("Zóna 3 · Aerobní (70–80 %)", "Zone 3 · Aerobic (70–80 %)"), hrZones[2], Color(0xFF10B981)),
+                    Triple(tr("Zóna 2 · Vytrvalost (60–70 %)", "Zone 2 · Endurance (60–70 %)"), hrZones[1], Color(0xFF38BDF8)),
+                    Triple(tr("Zóna 1 · Regenerace (50–60 %)", "Zone 1 · Recovery (50–60 %)"), hrZones[0], Color(0xFF94A3B8))
                 )
                 Card(
                     shape = RoundedCornerShape(24.dp),
@@ -9133,11 +9379,11 @@ fun ActivityDetailScreen(sl: ServiceLocator, id: String, onBack: () -> Unit = {}
             if (pwrZones.size == 5 && pwrZones.sum() > 0.0) {
                 val totalP = pwrZones.sum().coerceAtLeast(1.0)
                 val pwrConfigs = listOf(
-                    Triple("Zóna 5 · Anaerobní výkon", pwrZones[4], Color(0xFFEC4899)),
-                    Triple("Zóna 4 · Prahový výkon (FTP)", pwrZones[3], Color(0xFFF59E0B)),
-                    Triple("Zóna 3 · Tempový výkon", pwrZones[2], Color(0xFF10B981)),
-                    Triple("Zóna 2 · Vytrvalostní výkon", pwrZones[1], Color(0xFF38BDF8)),
-                    Triple("Zóna 1 · Aktivní regenerace", pwrZones[0], Color(0xFF94A3B8))
+                    Triple(tr("Zóna 5 · Anaerobní výkon", "Zone 5 · Anaerobic power"), pwrZones[4], Color(0xFFEC4899)),
+                    Triple(tr("Zóna 4 · Prahový výkon (FTP)", "Zone 4 · Threshold power (FTP)"), pwrZones[3], Color(0xFFF59E0B)),
+                    Triple(tr("Zóna 3 · Tempový výkon", "Zone 3 · Tempo power"), pwrZones[2], Color(0xFF10B981)),
+                    Triple(tr("Zóna 2 · Vytrvalostní výkon", "Zone 2 · Endurance power"), pwrZones[1], Color(0xFF38BDF8)),
+                    Triple(tr("Zóna 1 · Aktivní regenerace", "Zone 1 · Active recovery"), pwrZones[0], Color(0xFF94A3B8))
                 )
                 Card(
                     shape = RoundedCornerShape(24.dp),
@@ -9370,7 +9616,7 @@ fun ActivityDetailScreen(sl: ServiceLocator, id: String, onBack: () -> Unit = {}
                                     Box(Modifier.size(9.dp).background(detailAtmo.primaryColor, CircleShape))
                                     Spacer(Modifier.width(8.dp))
                                     Text(
-                                        "MEZIČASY A KOLA (${laps.size}×)",
+                                        tr("MEZIČASY A KOLA (${laps.size}×)", "LAPS AND SPLITS (${laps.size}×)"),
                                         style = MaterialTheme.typography.labelSmall,
                                         fontWeight = FontWeight.ExtraBold,
                                         color = detailAtmo.secondaryColor,
@@ -9494,14 +9740,17 @@ fun ActivityDetailScreen(sl: ServiceLocator, id: String, onBack: () -> Unit = {}
                                 Column(Modifier.padding(12.dp)) {
                                     FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                         Text(formatSplitTypeLabel(sp.splitType), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.ExtraBold, color = Color.White)
-                                        Text("${sp.noOfSplits}× úsek · ${fmt.duration(sp.durationS)}", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = Color(0xFF38BDF8))
+                                        Text(tr(
+                                            "${sp.noOfSplits}× úsek · ${fmt.duration(sp.durationS)}",
+                                            "${sp.noOfSplits}× segment · ${fmt.duration(sp.durationS)}",
+                                        ), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = Color(0xFF38BDF8))
                                     }
                                     Spacer(Modifier.height(4.dp))
                                     FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                        Text("Vzdál.: ${fmt.km(sp.distanceM)}", style = MaterialTheme.typography.labelSmall, color = Color(0xFFCBD5E1))
-                                        Text("Tempo: ${fmt.pace(spPace)}", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = Color(0xFF34D399))
+                                        Text(tr("Vzdál.: ${fmt.km(sp.distanceM)}", "Dist.: ${fmt.km(sp.distanceM)}"), style = MaterialTheme.typography.labelSmall, color = Color(0xFFCBD5E1))
+                                        Text(tr("Tempo: ${fmt.pace(spPace)}", "Pace: ${fmt.pace(spPace)}"), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = Color(0xFF34D399))
                                         sp.avgCadence?.takeIf { it > 0 }?.let {
-                                            Text("Kadence: ${fmt.number(it, 0)} spm", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = Color(0xFFC084FC))
+                                            Text(tr("Kadence: ${fmt.number(it, 0)} spm", "Cadence: ${fmt.number(it, 0)} spm"), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = Color(0xFFC084FC))
                                         }
                                     }
                                 }
@@ -9600,7 +9849,7 @@ fun ActivityDetailScreen(sl: ServiceLocator, id: String, onBack: () -> Unit = {}
                                             color = Color.White
                                         )
                                         Text(
-                                            effMaxCad?.let { "Max ${fmt.number(it, 0)} spm" } ?: "Frekvence kroků",
+                                            effMaxCad?.let { "Max ${fmt.number(it, 0)} spm" } ?: tr("Frekvence kroků", "Step rate"),
                                             style = MaterialTheme.typography.labelSmall,
                                             color = Color(0xFF94A3B8)
                                         )
@@ -9622,7 +9871,7 @@ fun ActivityDetailScreen(sl: ServiceLocator, id: String, onBack: () -> Unit = {}
                                             color = Color.White
                                         )
                                         Text(
-                                            effStrideM?.let { "${fmt.number(it * 100.0, 0)} cm na odraz" } ?: "Vzdálenost došlapu",
+                                            effStrideM?.let { tr("${fmt.number(it * 100.0, 0)} cm na odraz", "${fmt.number(it * 100.0, 0)} cm per step") } ?: tr("Vzdálenost došlapu", "Distance per step"),
                                             style = MaterialTheme.typography.labelSmall,
                                             color = Color(0xFF94A3B8)
                                         )
@@ -9667,7 +9916,7 @@ fun ActivityDetailScreen(sl: ServiceLocator, id: String, onBack: () -> Unit = {}
                                             color = Color.White
                                         )
                                         Text(
-                                            effVr?.let { "Vert. poměr ${fmt.number(it, 1)} %" } ?: "Posun těžiště",
+                                            effVr?.let { tr("Vert. poměr ${fmt.number(it, 1)} %", "Vert. ratio ${fmt.number(it, 1)} %") } ?: tr("Posun těžiště", "Vertical movement"),
                                             style = MaterialTheme.typography.labelSmall,
                                             color = Color(0xFF94A3B8)
                                         )
@@ -9692,13 +9941,16 @@ fun ActivityDetailScreen(sl: ServiceLocator, id: String, onBack: () -> Unit = {}
                             ) {
                                 Column(Modifier.padding(12.dp)) {
                                     if (stamVals.isNotEmpty()) {
-                                        LabeledRow("Stamina (Zbývající výdrž)", "Start 100 % → Konec ${fmt.number(stamVals.last(), 0)} % (min ${fmt.number(stamVals.min(), 0)} %)")
+                                        LabeledRow(tr("Stamina (Zbývající výdrž)", "Stamina (remaining)"), tr(
+                                            "Start 100 % → Konec ${fmt.number(stamVals.last(), 0)} % (min ${fmt.number(stamVals.min(), 0)} %)",
+                                            "Start 100 % → End ${fmt.number(stamVals.last(), 0)} % (min ${fmt.number(stamVals.min(), 0)} %)",
+                                        ))
                                     }
                                     if (condVals.isNotEmpty()) {
                                         val lastC = condVals.last()
-                                        LabeledRow("Zhodnocení kondice", if (lastC > 0) "+$lastC" else "$lastC")
+                                        LabeledRow(tr("Zhodnocení kondice", "Performance condition"), if (lastC > 0) "+$lastC" else "$lastC")
                                     }
-                                    dom?.steps?.let { LabeledRow("Celkový počet kroků v aktivitě", pluralStringResource(R.plurals.ui2_steps, it, it)) }
+                                    dom?.steps?.let { LabeledRow(tr("Celkový počet kroků v aktivitě", "Total steps in the activity"), pluralStringResource(R.plurals.ui2_steps, it, it)) }
                                 }
                             }
                         }
@@ -9846,22 +10098,22 @@ fun ActivityDetailScreen(sl: ServiceLocator, id: String, onBack: () -> Unit = {}
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Column(Modifier.padding(12.dp)) {
-                                LabeledRow("Průměrné tempo", fmt.pace(pace))
+                                LabeledRow(tr("Průměrné tempo", "Average pace"), fmt.pace(pace))
                                 dom?.avgGradeAdjustedSpeedMps?.takeIf { it > 0.2 }?.let { gapSpd ->
-                                    LabeledRow("Tempo upravené o sklon (GAP)", fmt.pace(1000.0 / gapSpd))
+                                    LabeledRow(tr("Tempo upravené o sklon (GAP)", "Grade adjusted pace (GAP)"), fmt.pace(1000.0 / gapSpd))
                                 }
-                                dom?.avgSpeedMps?.let { LabeledRow("Průměrná rychlost", fmt.speed(it)) }
+                                dom?.avgSpeedMps?.let { LabeledRow(tr("Průměrná rychlost", "Average speed"), fmt.speed(it)) }
                                 dom?.maxSpeedMps?.let {
                                     val bestPace = if (it > 0.3) 1000.0 / it else null
-                                    LabeledRow("Maximální rychlost / Nejlepší tempo", "${fmt.speed(it)} (${fmt.pace(bestPace)})")
+                                    LabeledRow(tr("Maximální rychlost / Nejlepší tempo", "Maximum speed / Best pace"), "${fmt.speed(it)} (${fmt.pace(bestPace)})")
                                 }
-                                LabeledRow("Čas v pohybu", fmt.duration(act.movingTimeS))
-                                LabeledRow("Celkový uplynulý čas", fmt.duration(act.totalTimeS))
-                                LabeledRow("Celkové stoupání", app.pulse4.ui.ActivityClimb.up(ascent, fmt))
-                                LabeledRow("Celkové klesání", app.pulse4.ui.ActivityClimb.down(descent, fmt))
-                                dom?.minElevationM?.let { LabeledRow("Minimální nadmořská výška", fmt.elevation(it)) }
-                                dom?.maxElevationM?.let { LabeledRow("Maximální nadmořská výška", fmt.elevation(it)) }
-                                dom?.avgElevationM?.let { LabeledRow("Průměrná nadmořská výška", fmt.elevation(it)) }
+                                LabeledRow(tr("Čas v pohybu", "Moving time"), fmt.duration(act.movingTimeS))
+                                LabeledRow(tr("Celkový uplynulý čas", "Total elapsed time"), fmt.duration(act.totalTimeS))
+                                LabeledRow(tr("Celkové stoupání", "Total ascent"), app.pulse4.ui.ActivityClimb.up(ascent, fmt))
+                                LabeledRow(tr("Celkové klesání", "Total descent"), app.pulse4.ui.ActivityClimb.down(descent, fmt))
+                                dom?.minElevationM?.let { LabeledRow(tr("Minimální nadmořská výška", "Minimum elevation"), fmt.elevation(it)) }
+                                dom?.maxElevationM?.let { LabeledRow(tr("Maximální nadmořská výška", "Maximum elevation"), fmt.elevation(it)) }
+                                dom?.avgElevationM?.let { LabeledRow(tr("Průměrná nadmořská výška", "Average elevation"), fmt.elevation(it)) }
                             }
                         }
                     }
@@ -9919,12 +10171,12 @@ fun ActivityDetailScreen(sl: ServiceLocator, id: String, onBack: () -> Unit = {}
                             ) {
                                 Column(Modifier.padding(12.dp)) {
                                     if (bmrCal > 0) {
-                                        LabeledRow("Aktivní spálené kalorie", "${activeCal.toInt()} kcal")
-                                        LabeledRow("Klidový metabolismus (BMR)", "${bmrCal.toInt()} kcal")
+                                        LabeledRow(tr("Aktivní spálené kalorie", "Active calories burned"), "${activeCal.toInt()} kcal")
+                                        LabeledRow(tr("Klidový metabolismus (BMR)", "Resting metabolism (BMR)"), "${bmrCal.toInt()} kcal")
                                     }
-                                    LabeledRow("Celkem spálené kalorie", "${totalCal.toInt()} kcal")
-                                    dom.waterEstimatedMl?.let { LabeledRow("Odhad ztráty tekutin (pocení)", "${it.toInt()} ml (${fmt.number(it / 1000.0, 2)} l)") }
-                                    dom.bodyBatteryImpact?.let { LabeledRow("Změna Body Battery", pluralStringResource(R.plurals.ui2_points, kotlin.math.abs(it), it)) }
+                                    LabeledRow(tr("Celkem spálené kalorie", "Total calories burned"), "${totalCal.toInt()} kcal")
+                                    dom.waterEstimatedMl?.let { LabeledRow(tr("Odhad ztráty tekutin (pocení)", "Estimated fluid loss (sweat)"), "${it.toInt()} ml (${fmt.number(it / 1000.0, 2)} l)") }
+                                    dom.bodyBatteryImpact?.let { LabeledRow(tr("Změna Body Battery", "Body Battery change"), pluralStringResource(R.plurals.ui2_points, kotlin.math.abs(it), it)) }
                                 }
                             }
                         }
@@ -10039,7 +10291,7 @@ fun ActivityCompareScreen(
                             border = BorderStroke(1.dp, Color(0xFF38BDF8).copy(alpha = 0.55f))
                         ) {
                             Text(
-                                "POROVNÁNÍ AKTIVIT (${items.size})",
+                                tr("POROVNÁNÍ AKTIVIT (${items.size})", "ACTIVITY COMPARISON (${items.size})"),
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.ExtraBold,
                                 color = Color(0xFF38BDF8),
@@ -10137,26 +10389,26 @@ fun ActivityCompareScreen(
                     }
                 }
 
-                CompareRow("Vzdálenost", items.map { fmt.km(it.distanceM) })
-                CompareRow("Pohybový čas", items.map { fmt.duration(it.movingTimeS) })
-                CompareRow("Prům. tempo", items.map { a ->
+                CompareRow(tr("Vzdálenost", "Distance"), items.map { fmt.km(it.distanceM) })
+                CompareRow(tr("Pohybový čas", "Moving time"), items.map { fmt.duration(it.movingTimeS) })
+                CompareRow(tr("Prům. tempo", "Avg. pace"), items.map { a ->
                     val d = a.distanceM
                     val p = if (d != null && d > 0) a.movingTimeS / (d / 1000.0) else null
                     fmt.pace(p)
                 })
-                CompareRow("Prům. tep", items.map { it.avgHeartRate?.let { hr -> "$hr bpm" } ?: "—" })
-                CompareRow("Max. tep", items.map { it.maxHeartRate?.let { hr -> "$hr bpm" } ?: "—" })
-                CompareRow("Stoupání", items.map { app.pulse4.ui.ActivityClimb.up(it.ascentM, fmt) })
-                CompareRow("Kalorie", items.map { it.domainActivity?.caloriesKcal?.let { c -> "${c.toInt()} kcal" } ?: "—" })
-                CompareRow("Prům. výkon", items.map { it.domainActivity?.avgPowerW?.let { w -> "${w.toInt()} W" } ?: "—" })
-                CompareRow("Kadence", items.map { it.domainActivity?.avgCadence?.let { c -> "${c.toInt()} spm" } ?: "—" })
+                CompareRow(tr("Prům. tep", "Avg. HR"), items.map { it.avgHeartRate?.let { hr -> "$hr bpm" } ?: "—" })
+                CompareRow(tr("Max. tep", "Max. HR"), items.map { it.maxHeartRate?.let { hr -> "$hr bpm" } ?: "—" })
+                CompareRow(tr("Stoupání", "Ascent"), items.map { app.pulse4.ui.ActivityClimb.up(it.ascentM, fmt) })
+                CompareRow(tr("Kalorie", "Calories"), items.map { it.domainActivity?.caloriesKcal?.let { c -> "${c.toInt()} kcal" } ?: "—" })
+                CompareRow(tr("Prům. výkon", "Avg. power"), items.map { it.domainActivity?.avgPowerW?.let { w -> "${w.toInt()} W" } ?: "—" })
+                CompareRow(tr("Kadence", "Cadence"), items.map { it.domainActivity?.avgCadence?.let { c -> "${c.toInt()} spm" } ?: "—" })
             }
         }
 
         Spacer(Modifier.height(14.dp))
 
         // Společný překryvný graf křivek (Grafana styl)
-        SectionTitle("Překryvné porovnání křivek")
+        SectionTitle(tr("Překryvné porovnání křivek", "Curves overlaid"))
         FlowRow(
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -10206,7 +10458,7 @@ fun ActivityCompareScreen(
 
         MultiSeriesLineChart(
             series = compareSeries,
-            title = "Porovnání: ${channel.label()}",
+            title = tr("Porovnání: ${channel.label()}", "Comparison: ${channel.label()}"),
             infoKey = ChartKey.ACTIVITY_COMPARE_CHANNEL,
             // Jeden kanál = jedna jednotka: společná osa, aby byl vidět rozdíl úrovní mezi aktivitami (H1-V05).
             defaultIndependentScale = false,
@@ -10233,7 +10485,7 @@ fun ActivityCompareScreen(
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Box(Modifier.size(8.dp).background(Color(0xFF38BDF8), CircleShape))
                         Text(
-                            "PŘEKRYVNÉ POROVNÁNÍ GPS TRAS (${mapProvider.shortLabel})",
+                            tr("PŘEKRYVNÉ POROVNÁNÍ GPS TRAS (${mapProvider.shortLabel})", "GPS ROUTES OVERLAID (${mapProvider.shortLabel})"),
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.ExtraBold,
                             color = Color(0xFF38BDF8),

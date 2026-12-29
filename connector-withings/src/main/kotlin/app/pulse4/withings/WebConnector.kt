@@ -14,6 +14,7 @@ import app.pulse4.domain.Quality
 import app.pulse4.domain.Reconcile
 import app.pulse4.domain.TimeRules
 import app.pulse4.domain.Weighings
+import app.pulse4.domain.tr
 import app.pulse4.provider.AreaFetcher
 import app.pulse4.provider.Batch
 import app.pulse4.provider.HttpGateway
@@ -759,7 +760,7 @@ class WithingsWebFetcher(
 ) : AreaFetcher {
     override fun fetch(area: SyncArea, sinceMs: Long?): Batch {
         if (area != SyncArea.WEIGHT) return Batch(emptyList(), sinceMs ?: nowMs())
-        val s = sessionProvider() ?: throw ProviderError.NotConfigured("Withings webová relace není připojena")
+        val s = sessionProvider() ?: throw ProviderError.NotConfigured(tr("Withings webová relace není připojena", "The Withings web session is not connected"))
         if (!s.isConnected()) throw ProviderError.Unauthorized()
 
         val now = nowMs()

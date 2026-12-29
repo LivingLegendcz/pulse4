@@ -123,8 +123,8 @@ data class MetricObservation(
     val origin: String? = null,
 ) {
     init {
-        require(value.isFinite()) { "Hodnota měření musí být konečné číslo" }
-        endUtcMs?.let { require(it >= startUtcMs) { "Konec před začátkem" } }
+        require(value.isFinite()) { tr("Hodnota měření musí být konečné číslo", "The measured value must be a finite number") }
+        endUtcMs?.let { require(it >= startUtcMs) { tr("Konec před začátkem", "The end is before the start") } }
     }
 }
 

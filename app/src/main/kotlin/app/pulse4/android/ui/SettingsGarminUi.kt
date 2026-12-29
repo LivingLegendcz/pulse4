@@ -44,6 +44,7 @@ import app.pulse4.android.di.ServiceLocator
 import app.pulse4.android.reticulum.LoginResult
 import app.pulse4.android.security.SecretStore
 import app.pulse4.domain.runCatchingCancellable
+import app.pulse4.domain.tr
 import app.pulse4.provider.ProviderError
 import app.pulse4.provider.SyncArea
 import app.pulse4.ui.Labels
@@ -55,13 +56,13 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /** Oblasti stahované z Garminu a jejich názvy na stránce Garmin Connect; váha chodí z Withings. */
-private val garminAreas = listOf(
-    SyncArea.SLEEP to "Spánek",
-    SyncArea.HRV to "Variabilita tepu (HRV)",
+private val garminAreas get() = listOf(
+    SyncArea.SLEEP to tr("Spánek", "Sleep"),
+    SyncArea.HRV to tr("Variabilita tepu (HRV)", "Heart rate variability (HRV)"),
     SyncArea.BODY_BATTERY to "Body Battery",
-    SyncArea.HEART_RATE to "Tep",
-    SyncArea.STEPS_STRESS to "Kroky a stres",
-    SyncArea.ACTIVITIES to "Sportovní aktivity",
+    SyncArea.HEART_RATE to tr("Tep", "Heart rate"),
+    SyncArea.STEPS_STRESS to tr("Kroky a stres", "Steps and stress"),
+    SyncArea.ACTIVITIES to tr("Sportovní aktivity", "Sports activities"),
 )
 
 /** Všechno od Garminu na jedné stránce: účet Garmin Connect a čtení přímo z hodinek. */
@@ -180,11 +181,11 @@ private fun GarminAccountCards(sl: ServiceLocator) {
                 }
             },
             modifier = Modifier.fillMaxWidth(),
-        ) { Text(if (syncing) "Stahuji…" else "Synchronizovat Garmin nyní") }
+        ) { Text(if (syncing) tr("Stahuji…", "Downloading…") else tr("Synchronizovat Garmin nyní", "Sync Garmin now")) }
         ButtonNote(stringResource(R.string.settings_garmin_sync_note))
     }
 
-    SettingsCard("Přihlášení Garmin Connect", if (garminLoggedIn == true) "Přihlášeno" else null) {
+    SettingsCard(tr("Přihlášení Garmin Connect", "Garmin Connect sign-in"), if (garminLoggedIn == true) tr("Přihlášeno", "Signed in") else null) {
         Text(stringResource(R.string.ui_pro_prime_stahovani_metrik_aktivit_a),
             style = MaterialTheme.typography.bodySmall,
             color = Color(0xFF94A3B8)
@@ -197,7 +198,7 @@ private fun GarminAccountCards(sl: ServiceLocator) {
             ) {
                 Column(Modifier.weight(1f)) {
                     Text(
-                        email.ifBlank { "Garmin Connect účet" },
+                        email.ifBlank { tr("Garmin Connect účet", "Garmin Connect account") },
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                         color = Color.White
@@ -226,7 +227,7 @@ private fun GarminAccountCards(sl: ServiceLocator) {
                             sl.importService.clearUnconfiguredGarminErrors()
                             tick++
                         }
-                        notice = "Odhlášeno z Garmin Connect."
+                        notice = tr("Odhlášeno z Garmin Connect.", "Signed out of Garmin Connect.")
                     }
                 }) { Text(logoutLabel, color = MaterialTheme.colorScheme.error) }
             }
@@ -250,7 +251,7 @@ private fun GarminAccountCards(sl: ServiceLocator) {
                         accountPickerLauncher.launch(
                             android.accounts.AccountManager.newChooseAccountIntent(null, null, null, null, null, null, null)
                         )
-                    }.onFailure { notice = "Výběr účtu nelze otevřít." }
+                    }.onFailure { notice = tr("Výběr účtu nelze otevřít.", "The account picker cannot be opened.") }
                 }
             ) { Text(stringResource(R.string.ui_vyplnit_e_mail_z_uctu_v), maxLines = 1, softWrap = false) }
             OutlinedTextField(
@@ -294,7 +295,10 @@ private fun GarminAccountCards(sl: ServiceLocator) {
                                     }
                                     LoginResult.NeedsMfa -> {
                                         needMfa = true
-                                        "Zadejte ověřovací kód z e-mailu, SMS nebo ověřovací aplikace (TOTP) do pole výše a klikněte na Potvrdit kód."
+                                        tr(
+                                            "Zadejte ověřovací kód z e-mailu, SMS nebo ověřovací aplikace (TOTP) do pole výše a klikněte na Potvrdit kód.",
+                                            "Enter the verification code from your email, SMS or authenticator app (TOTP) in the field above and tap Confirm code.",
+                                        )
                                     }
                                 }
                             } catch (e: ProviderError.MfaRequired) {
@@ -322,11 +326,11 @@ private fun GarminAccountCards(sl: ServiceLocator) {
                                 syncing = false
                                 return@launch
                             }
-                            notice = "Přihlášeno do Garmin Connect ($email). Probíhá synchronizace dat…"
+                            notice = tr("Přihlášeno do Garmin Connect ($email). Probíhá synchronizace dat…", "Signed in to Garmin Connect ($email). Syncing data…")
                             val syncRes = withContext(Dispatchers.IO) {
                                 runCatchingCancellable { sl.importService.runAll(System.currentTimeMillis()) }.getOrNull()
                             }
-                            notice = "Přihlášeno do Garmin Connect. " + summarizeGarminSync(syncRes)
+                            notice = tr("Přihlášeno do Garmin Connect. ", "Signed in to Garmin Connect. ") + summarizeGarminSync(syncRes)
                         } else {
                             notice = loginMsg
                         }
@@ -335,7 +339,7 @@ private fun GarminAccountCards(sl: ServiceLocator) {
                     }
                 },
                 modifier = Modifier.fillMaxWidth()
-            ) { Text(if (syncing) "Přihlašuji a synchronizuji…" else if (needMfa || mfa.isNotBlank()) "Potvrdit kód a přihlásit" else "Přihlásit") }
+            ) { Text(if (syncing) tr("Přihlašuji a synchronizuji…", "Signing in and syncing…") else if (needMfa || mfa.isNotBlank()) tr("Potvrdit kód a přihlásit", "Confirm code and sign in") else tr("Přihlásit", "Sign in")) }
             ButtonNote(stringResource(R.string.settings_garmin_login_note))
             if (garminLoggedIn == true && editingGarminLogin) {
                 TextButton(onClick = { editingGarminLogin = false }) {
@@ -348,7 +352,7 @@ private fun GarminAccountCards(sl: ServiceLocator) {
     SyncIntervalCard(SyncProvider.GARMIN, sl)
 
     SettingsExpandableCard(
-        "Osobní API klíč",
+        tr("Osobní API klíč", "Personal API key"),
         stringResource(if (hasGarminKey) R.string.ui_ulozen else R.string.settings_api_key_optional),
         if (hasGarminKey) SettingsGood else SettingsMuted,
     ) {
@@ -359,9 +363,9 @@ private fun GarminAccountCards(sl: ServiceLocator) {
         if (showKeyHelp) {
             HelpBox(
                 listOf(
-                    "Přihlaste se na Garmin Developer Portal.",
-                    "V sekci Personal API vygenerujte klíč (začíná GCDC_).",
-                    "Vložte ho sem a klikněte na Uložit a synchronizovat.",
+                    tr("Přihlaste se na Garmin Developer Portal.", "Sign in to the Garmin Developer Portal."),
+                    tr("V sekci Personal API vygenerujte klíč (začíná GCDC_).", "Generate a key in the Personal API section (it starts with GCDC_)."),
+                    tr("Vložte ho sem a klikněte na Uložit a synchronizovat.", "Paste it here and tap Save and sync."),
                     stringResource(R.string.ui2_garmin_key_expiry_help),
                 )
             ) {
@@ -375,7 +379,7 @@ private fun GarminAccountCards(sl: ServiceLocator) {
         if (hasGarminKey && !editingGarminKey) {
             val maskedKey = remember(savedGarminKey) {
                 val k = savedGarminKey.orEmpty().trim()
-                if (k.length > 10) "${k.take(6)}••••••••${k.takeLast(4)}" else "Bezpečně uložen v telefonu"
+                if (k.length > 10) "${k.take(6)}••••••••${k.takeLast(4)}" else tr("Bezpečně uložen v telefonu", "Stored safely on the phone")
             }
             Row(
                 Modifier.fillMaxWidth().padding(vertical = 4.dp),
@@ -420,15 +424,18 @@ private fun GarminAccountCards(sl: ServiceLocator) {
                 TextButton(
                     onClick = {
                         confirm.ask(
-                            "Odebrat Garmin klíč?",
-                            "Synchronizace z Garminu se zastaví, dokud nezadáte nový osobní API klíč. Už stažená data zůstanou.",
-                            "Odebrat klíč",
+                            tr("Odebrat Garmin klíč?", "Remove the Garmin key?"),
+                            tr(
+                                "Synchronizace z Garminu se zastaví, dokud nezadáte nový osobní API klíč. Už stažená data zůstanou.",
+                                "Garmin sync stops until you enter a new personal API key. Data already downloaded stays.",
+                            ),
+                            tr("Odebrat klíč", "Remove key"),
                         ) {
                             scope.launch(Dispatchers.IO) {
                                 sl.secrets.delete(SecretStore.GARMIN_API_KEY)
                                 sl.secrets.delete(SecretStore.GARMIN_API_KEY_EXPIRES)
                                 sl.importService.clearUnconfiguredGarminErrors()
-                                notice = "Osobní API klíč byl odebrán."
+                                notice = tr("Osobní API klíč byl odebrán.", "The personal API key was removed.")
                                 tick++
                             }
                         }
@@ -462,14 +469,14 @@ private fun GarminAccountCards(sl: ServiceLocator) {
                                         apiKey = ""
                                         editingGarminKey = false
                                         val res = runCatchingCancellable { sl.importService.runAll(System.currentTimeMillis()) }.getOrNull()
-                                        "Přihlášení ke Garminu je uložené. " + summarizeGarminSync(res)
+                                        tr("Přihlášení ke Garminu je uložené. ", "The Garmin sign-in is saved. ") + summarizeGarminSync(res)
                                     } else {
                                         sl.secrets.putString(SecretStore.GARMIN_API_KEY, trimmed)
                                         sl.secrets.delete(SecretStore.GARMIN_API_KEY_EXPIRES)
                                         apiKey = ""
                                         editingGarminKey = false
                                         val res = runCatchingCancellable { sl.importService.runAll(System.currentTimeMillis()) }.getOrNull()
-                                        "Klíč uložen. " + summarizeGarminSync(res)
+                                        tr("Klíč uložen. ", "Key saved. ") + summarizeGarminSync(res)
                                     }
                                 } else {
                                     sl.secrets.putString(SecretStore.GARMIN_API_KEY, trimmed)
@@ -478,7 +485,7 @@ private fun GarminAccountCards(sl: ServiceLocator) {
                                     apiKey = ""
                                     editingGarminKey = false
                                     val res = runCatchingCancellable { sl.importService.runAll(System.currentTimeMillis()) }.getOrNull()
-                                    "Klíč uložen. " + summarizeGarminSync(res)
+                                    tr("Klíč uložen. ", "Key saved. ") + summarizeGarminSync(res)
                                 }
                             }
                             syncing = false
@@ -486,7 +493,7 @@ private fun GarminAccountCards(sl: ServiceLocator) {
                         }
                     },
                     modifier = Modifier.weight(1f)
-                ) { Text(if (syncing) "Ověřuji a stahuji…" else "Uložit a synchronizovat", maxLines = 1, softWrap = false) }
+                ) { Text(if (syncing) tr("Ověřuji a stahuji…", "Checking and downloading…") else tr("Uložit a synchronizovat", "Save and sync"), maxLines = 1, softWrap = false) }
                 if (hasGarminKey && editingGarminKey) {
                     OutlinedButton(
                         onClick = {
@@ -514,7 +521,7 @@ private fun GarminSyncStatusCard(states: List<AreaStateRow>) {
             val error = st?.lastError?.takeIf { it.isNotBlank() }
             SettingsValueRow(
                 label,
-                st?.lastSuccessMs?.let { fmt.time(it) } ?: if (error != null) "Selhalo" else "Zatím nestaženo",
+                st?.lastSuccessMs?.let { fmt.time(it) } ?: if (error != null) tr("Selhalo", "Failed") else tr("Zatím nestaženo", "Nothing downloaded yet"),
                 valueColor = if (error != null) errorColor(error) else if (st?.lastSuccessMs != null) SettingsGood else SettingsMuted,
                 error = error?.let { if (SourceHealth.onlyNetwork(it)) stringResource(R.string.settings_area_offline) else "Chyba: ${Labels.syncError(it)}" },
                 errorColor = errorColor(error.orEmpty()),

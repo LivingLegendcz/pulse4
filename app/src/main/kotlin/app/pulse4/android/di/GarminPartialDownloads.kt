@@ -1,6 +1,7 @@
 package app.pulse4.android.di
 
 import app.pulse4.domain.runCatchingLogged
+import app.pulse4.domain.tr
 import app.pulse4.garmin.ble.PartialDownload
 import app.pulse4.garmin.ble.PartialDownloadStore
 import java.io.ByteArrayInputStream
@@ -38,7 +39,7 @@ internal class GarminPartialDownloads(
             dir.mkdirs()
             val tmp = File(dir, encodeName(key) + ".tmp")
             tmp.writeBytes(seal(encode(partial)))
-            check(tmp.renameTo(fileFor(key))) { "Uložení rozpracovaného stažení selhalo" }
+            check(tmp.renameTo(fileFor(key))) { tr("Uložení rozpracovaného stažení selhalo", "Saving the unfinished download failed") }
         }
     }
 
@@ -74,12 +75,12 @@ internal class GarminPartialDownloads(
         }.toByteArray()
 
         fun decode(raw: ByteArray): PartialDownload = DataInputStream(ByteArrayInputStream(raw)).use { input ->
-            check(input.readUnsignedByte() == FORMAT_VERSION) { "Neznámý formát rozpracovaného stažení" }
+            check(input.readUnsignedByte() == FORMAT_VERSION) { tr("Neznámý formát rozpracovaného stažení", "Unknown format of the unfinished download") }
             val fileSize = input.readLong()
             val crc = input.readInt()
             val stalledResumes = input.readUnsignedByte()
             val length = input.readInt()
-            check(length in 0 until fileSize) { "Neplatná délka rozpracovaného stažení" }
+            check(length in 0 until fileSize) { tr("Neplatná délka rozpracovaného stažení", "Invalid length of the unfinished download") }
             PartialDownload(fileSize, crc, ByteArray(length).also(input::readFully), stalledResumes)
         }
 

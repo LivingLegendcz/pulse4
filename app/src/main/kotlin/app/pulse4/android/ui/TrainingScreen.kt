@@ -24,6 +24,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -131,7 +133,7 @@ private val WorkoutDraftSaver: Saver<WorkoutDraft, String> = Saver(
 )
 
 @Composable
-fun TrainingScreen(sl: ServiceLocator) {
+fun TrainingScreen(sl: ServiceLocator, onOpenActivity: (String) -> Unit) {
     val scope = rememberCoroutineScope()
     val stepUndoScope = scope
     val stepSnackbar = LocalPulseSnackbar.current
@@ -165,6 +167,9 @@ fun TrainingScreen(sl: ServiceLocator) {
         draft = WorkoutPreset.retarget(draft, appliedThresholds, thresholds)
         appliedThresholds = thresholds
     }
+
+    val dailyTraining by vm.dailyTraining.collectAsStateWithLifecycle()
+    val editorPosition = remember { BringIntoViewRequester() }
 
     val activeHeroArt = if (draft.workout.sport == Sport.CYCLING) {
         R.drawable.img_sport_cycling_hero
@@ -365,6 +370,16 @@ fun TrainingScreen(sl: ServiceLocator) {
 
         Spacer(Modifier.height(14.dp))
 
+        // „Dnešní trénink“: návrh podle poslední aktivity, času od ní a stavu po noci
+        dailyTraining?.let { training ->
+            DailyTrainingCard(training, java.time.ZoneId.of(sl.settings.zoneId), today, onOpenActivity) { suggested ->
+                draft = WorkoutPreset.retarget(suggested, AthleteThresholds.NONE, thresholds)
+                dateText = today.toString()
+                scope.launch { editorPosition.bringIntoView() }
+            }
+            Spacer(Modifier.height(14.dp))
+        }
+
         // 2. Fotografické rychlé šablony (1-Tap Presets)
         Row(
             Modifier.fillMaxWidth(),
@@ -516,7 +531,7 @@ fun TrainingScreen(sl: ServiceLocator) {
                     )
                 )
             ),
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier.fillMaxWidth().bringIntoViewRequester(editorPosition)
         ) {
             Column(Modifier.padding(16.dp)) {
                 Row(

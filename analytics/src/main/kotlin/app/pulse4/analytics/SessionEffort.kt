@@ -1,0 +1,115 @@
+package app.pulse4.analytics
+
+import app.pulse4.domain.Activity
+import app.pulse4.domain.Sport
+
+/** Jak moc jedna aktivita zatížila: podle toho se počítá, za jak dlouho dává smysl další náročnější trénink. */
+enum class Strain { LIGHT, MODERATE, HARD }
+
+/**
+ * Aktivita s odhadnutou náročností. [measured] je `false`, když chybí tep, zóny i vlastní hodnocení a náročnost je
+ * odhad jen z druhu a délky; text to pak musí říct.
+ */
+data class RatedSession(
+    val id: String,
+    val sport: Sport,
+    val startMs: Long,
+    val endMs: Long,
+    val minutes: Double,
+    val distanceM: Double?,
+    val strain: Strain,
+    val measured: Boolean,
+) {
+    /** Minuty vážené náročností 1/2/3, obdoba třízónového součtu zátěže (Foster et al. 2001, Lucía et al. 2003). */
+    val load: Double get() = minutes * (strain.ordinal + 1)
+
+    /** Procházka se psem není trénink: krátká lehká chůze se nepočítá do počtu tréninků ani do obvyklé délky. */
+    val isTraining: Boolean get() = sport != Sport.WALKING || strain != Strain.LIGHT
+}
+
+/**
+ * Náročnost aktivity ve třech stupních. Vlastní hodnocení 1–10 má přednost, s hranicemi 5 a 7 (Seiler & Kjerland 2006,
+ * Scand J Med Sci Sports 16:49). Bez něj platí nejvyšší z dostupných údajů: čas v tepových zónách, tréninkový efekt
+ * hodinek, a teprve když chybí oba, průměrný tep proti osobnímu maximu. Bez jakéhokoli údaje zbývá druh sportu.
+ *
+ * Hranice zón, efektu a délky jsou naše pravidla od oka, ne výsledek studie. Dlouhá aktivita se posune o stupeň výš,
+ * protože i volné tempo po hodinách unaví.
+ */
+object SessionEffort {
+    private const val MIN_MINUTES = 10.0
+    private const val MS_PER_MIN = 60_000.0
+    private const val MS_PER_S = 1000.0
+    private const val S_PER_MIN = 60.0
+
+    private const val RPE_MODERATE = 5
+    private const val RPE_HARD = 7
+
+    private const val ZONES = 5
+    private const val ZONE_3 = 2
+    private const val HIGH_ZONES_HARD_S = 600.0
+    private const val HIGH_ZONES_MODERATE_S = 180.0
+    private const val MIDDLE_ZONES_MODERATE_S = 1200.0
+
+    private const val TE_MODERATE = 3.0
+    private const val TE_HARD = 4.0
+    private const val ANAEROBIC_TE_MODERATE = 2.0
+    private const val ANAEROBIC_TE_HARD = 3.0
+
+    private const val HR_SHARE_MODERATE = 0.75
+    private const val HR_SHARE_HARD = 0.85
+
+    private const val LONG_MIN = 90.0
+    private const val LONG_WALK_MIN = 180.0
+    private const val VERY_LONG_MIN = 240.0
+
+    /** Kratší než [MIN_MINUTES] je omyl nebo přesun, ne aktivita; do doporučení nevstupuje. */
+    fun rate(a: Activity, hrMaxBpm: Int?): RatedSession? {
+        val minutes = (a.movingTimeS?.takeIf { it > 0.0 } ?: a.totalTimeS) / S_PER_MIN
+        if (!minutes.isFinite() || minutes < MIN_MINUTES) return null
+        val measured = measured(a, hrMaxBpm)
+        val byKind = measured ?: byKind(a.sport)
+        // Tep silový trénink podceňuje: svaly potřebují pauzu, i když srdce běželo zvolna.
+        val base = if (a.sport == Sport.STRENGTH && a.perceivedEffort == null) maxOf(byKind, Strain.MODERATE) else byKind
+        val elapsedMs = maxOf(a.totalTimeS * MS_PER_S, minutes * MS_PER_MIN).toLong()
+        return RatedSession(
+            a.id, a.sport, a.startUtcMs, a.startUtcMs + elapsedMs, minutes, a.distanceM, lengthened(base, minutes, a.sport), measured != null,
+        )
+    }
+
+    private fun measured(a: Activity, hrMaxBpm: Int?): Strain? =
+        a.perceivedEffort?.let { grade(it.toDouble(), RPE_MODERATE.toDouble(), RPE_HARD.toDouble()) }
+            ?: listOfNotNull(
+                zones(a.hrZoneTimesS),
+                a.aerobicTrainingEffect?.takeIf { it > 0.0 }?.let { grade(it, TE_MODERATE, TE_HARD) },
+                a.anaerobicTrainingEffect?.takeIf { it > 0.0 }?.let { grade(it, ANAEROBIC_TE_MODERATE, ANAEROBIC_TE_HARD) },
+            ).maxOrNull()
+            ?: a.avgHeartRate?.takeIf { it > 0 }?.let { hr -> hrMaxBpm?.let { grade(hr.toDouble() / it, HR_SHARE_MODERATE, HR_SHARE_HARD) } }
+
+    private fun grade(value: Double, moderate: Double, hard: Double): Strain = when {
+        value >= hard -> Strain.HARD
+        value >= moderate -> Strain.MODERATE
+        else -> Strain.LIGHT
+    }
+
+    private fun zones(seconds: List<Double>): Strain? {
+        if (seconds.size != ZONES || seconds.none { it > 0.0 }) return null
+        val high = seconds.drop(ZONE_3 + 1).sum()
+        return when {
+            high >= HIGH_ZONES_HARD_S -> Strain.HARD
+            high >= HIGH_ZONES_MODERATE_S || high + seconds[ZONE_3] >= MIDDLE_ZONES_MODERATE_S -> Strain.MODERATE
+            else -> Strain.LIGHT
+        }
+    }
+
+    private fun byKind(sport: Sport): Strain = when (sport) {
+        Sport.WALKING, Sport.HIKING -> Strain.LIGHT
+        Sport.RUNNING, Sport.CYCLING, Sport.SWIMMING, Sport.STRENGTH, Sport.OTHER -> Strain.MODERATE
+    }
+
+    private fun lengthened(base: Strain, minutes: Double, sport: Sport): Strain = when {
+        minutes >= VERY_LONG_MIN -> Strain.HARD
+        minutes < (if (sport == Sport.WALKING) LONG_WALK_MIN else LONG_MIN) -> base
+        base == Strain.LIGHT -> Strain.MODERATE
+        else -> Strain.HARD
+    }
+}

@@ -346,6 +346,7 @@ private fun DeviceCard(
         "Nejpřesnější je hrudní pás. U hodinek zapněte vysílání tepu (na Garminu „Vysílat tep“); " +
             "některé modely posílají jen tep bez RR intervalů a HRV z nich spočítat nejde. " +
             "Hodinky už spárované s telefonem najdete v seznamu jako připojené k telefonu.",
+        modifier = Modifier.padding(top = 8.dp),
         style = MaterialTheme.typography.bodySmall,
         color = Muted,
     )

@@ -17,6 +17,7 @@ import app.pulse4.domain.Sport
 import app.pulse4.domain.runCatchingCancellable
 import app.pulse4.provider.ProviderError
 import app.pulse4.sync.Wire
+import app.pulse4.training.ExportOutcome
 import app.pulse4.training.ExportRecord
 import app.pulse4.training.PlanOp
 import app.pulse4.training.PlanRevision
@@ -62,6 +63,11 @@ class TrainingViewModel(private val sl: ServiceLocator) : ViewModel() {
     val proposals: StateFlow<List<ProposalRow>> =
         combine(sl.db.plans().openProposals(), _planId) { rows, id -> rows.filter { it.planId == id } }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    private val _sendProblem = MutableStateFlow<String?>(null)
+
+    /** Proč se trénink z karty „Dnešní trénink“ nepodařilo poslat; `null`, když není co hlásit. */
+    val sendProblem: StateFlow<String?> = _sendProblem.asStateFlow()
 
     private val _busy = MutableStateFlow(false)
 
@@ -146,18 +152,23 @@ class TrainingViewModel(private val sl: ServiceLocator) : ViewModel() {
      * Úprava vlastního plánu v jedné transakci s čtením jeho hlavy ([OwnPlanEditor]); nová verze se hned porovná
      * s tím, co mají diváci plánu, a rozdíl se zařadí k odeslání (A-02).
      */
-    private fun editPlan(message: (SubmitResult) -> PlanMessage, ops: (self: String) -> List<PlanOp>) {
+    private fun editPlan(message: (SubmitResult) -> PlanMessage, ops: (self: String) -> List<PlanOp>) =
+        act { id -> message(edit(id, ops)).text(sl.context) }
+
+    private fun edit(planId: String, ops: (self: String) -> List<PlanOp>): SubmitResult {
+        val self = sl.bridge.ensureStarted().deliveryHash
+        val now = System.currentTimeMillis()
+        return OwnPlanEditor.edit(sl.db, sl.planService, planId, self, ops(self), now)
+            .also { if (it is SubmitResult.Accepted) sl.shareService.flushPlanNotifications(now) }
+    }
+
+    /** Jedna akce s plánem najednou: dvojí klepnutí nic nezdvojí. Výsledek [work] se ukáže v [into]. */
+    private fun act(into: MutableStateFlow<String?> = _status, work: (planId: String) -> String?) {
         val id = _planId.value ?: return
         if (!_busy.compareAndSet(expect = false, update = true)) return
         viewModelScope.launch {
             try {
-                _status.value = withContext(Dispatchers.IO) {
-                    val self = sl.bridge.ensureStarted().deliveryHash
-                    val now = System.currentTimeMillis()
-                    val result = OwnPlanEditor.edit(sl.db, sl.planService, id, self, ops(self), now)
-                    if (result is SubmitResult.Accepted) sl.shareService.flushPlanNotifications(now)
-                    message(result).text(sl.context)
-                }
+                into.value = withContext(Dispatchers.IO) { work(id) }
             } finally {
                 _busy.value = false
             }
@@ -180,46 +191,41 @@ class TrainingViewModel(private val sl: ServiceLocator) : ViewModel() {
         viewModelScope.launch { withContext(Dispatchers.IO) { sl.db.plans().deleteTemplate(id) } }
     }
 
-    fun export(sw: ScheduledWorkout) {
-        val id = _planId.value
-        val revision = _head.value?.revision
-        if (id == null || revision == null || !_busy.compareAndSet(expect = false, update = true)) return
-        viewModelScope.launch {
-            try {
-                _status.value = withContext(Dispatchers.IO) {
-                    try {
-                        PlanMessages.exported(sl.exportService.run(id, revision, sw.id, sw.date, sw.workout)).text(sl.context)
-                    } catch (e: ProviderError) {
-                        Labels.error(e)
-                    }
-                }
-            } finally {
-                _busy.value = false
-            }
-            reload()
+    fun export(sw: ScheduledWorkout) = act { id -> send(id, sw).let { (_, text) -> text } }
+
+    /** Karta „Dnešní trénink“: uloží [workout] do plánu na [today] a pošle ho do hodinek přes Garmin Connect. */
+    fun sendToday(workout: Workout, today: LocalDate) = act(_sendProblem) { id ->
+        // Druhé klepnutí dřív, než se karta přepočítá, pošle trénink uložený prvním; nezaloží další.
+        fun saved() = RoomPlanStore(sl.db).head(id)?.workouts?.firstOrNull { it.date == today.toString() && it.workout.signature() == workout.signature() }
+        val result = if (saved() != null) null else edit(id) { self ->
+            listOf(PlanOp.Add(ScheduledWorkout(UUID.randomUUID().toString(), workout.copy(ownerId = self), self, today.toString())))
         }
+        saved()?.let { problem(id, it) } ?: result?.takeUnless { it is SubmitResult.Accepted }?.let { PlanMessages.saved(it).text(sl.context) }
+    }
+
+    /** Pošle do hodinek trénink, který už v plánu na dnešek je. */
+    fun sendPlanned(sw: ScheduledWorkout) = act(_sendProblem) { id -> problem(id, sw) }
+
+    /** `null` po úspěchu: to, že je trénink odeslaný, karta pozná ze záznamu exportu. */
+    private fun problem(planId: String, sw: ScheduledWorkout): String? = send(planId, sw).let { (done, text) -> text.takeUnless { done } }
+
+    private fun send(planId: String, sw: ScheduledWorkout): Pair<Boolean, String> = try {
+        val out = sl.exportService.run(planId, RoomPlanStore(sl.db).head(planId)?.revision ?: 0, sw.id, sw.date, sw.workout)
+        (out is ExportOutcome.Finished) to PlanMessages.exported(out).text(sl.context)
+    } catch (e: ProviderError) {
+        false to Labels.error(e)
     }
 
     /**
      * Rozhodnutí o návrhu spolupracovníka. Výsledek se vlastníkovi vždy řekne: přijetí se nemusí povést (autor
      * mezitím přišel o právo, plán se změnil, změnu nejde použít) a návrh pak z čekajících zmizí jako zamítnutý.
      */
-    fun decide(proposalId: String, accept: Boolean) {
-        if (!_busy.compareAndSet(expect = false, update = true)) return
-        viewModelScope.launch {
-            try {
-                _status.value = withContext(Dispatchers.IO) {
-                    val now = System.currentTimeMillis()
-                    val result = OwnPlanEditor.decide(sl.db, sl.planService, proposalId, accept, sl.bridge.ensureStarted().deliveryHash, now)
-                    // Odpověď autorovi i nová verze pro diváky vzniknou ze stavu plánu (A-02).
-                    sl.shareService.flushPlanNotifications(now)
-                    PlanMessages.decided(result).text(sl.context)
-                }
-            } finally {
-                _busy.value = false
-            }
-            reload()
-        }
+    fun decide(proposalId: String, accept: Boolean) = act {
+        val now = System.currentTimeMillis()
+        val result = OwnPlanEditor.decide(sl.db, sl.planService, proposalId, accept, sl.bridge.ensureStarted().deliveryHash, now)
+        // Odpověď autorovi i nová verze pro diváky vzniknou ze stavu plánu (A-02).
+        sl.shareService.flushPlanNotifications(now)
+        PlanMessages.decided(result).text(sl.context)
     }
 
     companion object {

@@ -1,0 +1,63 @@
+package app.pulse4.android.ui
+
+import androidx.compose.material3.Button
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.res.stringResource
+import app.pulse4.analytics.DailyTraining
+import app.pulse4.android.R
+import app.pulse4.training.ScheduledWorkout
+import app.pulse4.training.TargetSpec
+import app.pulse4.training.Workout
+import app.pulse4.ui.AthleteThresholds
+import app.pulse4.ui.SuggestedWorkout
+import app.pulse4.ui.WorkoutDraft
+import app.pulse4.ui.WorkoutPreset
+
+/** Odeslání dnešního tréninku do hodinek přes účet Garmin; bez připojeného účtu se nenabízí. */
+internal class WatchDelivery(
+    val connected: Boolean,
+    val busy: Boolean,
+    val problem: String?,
+    /** Dnešní trénink z vlastního plánu; [sent] = už je v kalendáři Garmin Connect. */
+    val planned: ScheduledWorkout?,
+    val sent: Boolean,
+    val onSend: (Workout) -> Unit,
+    val onSendPlanned: (ScheduledWorkout) -> Unit,
+)
+
+/** Co jde s návrhem udělat: poslat do hodinek, nebo si ho nejdřív upravit v editoru. */
+@Suppress("FunctionNaming")
+@Composable
+internal fun DailyTrainingActions(advice: DailyTraining.Result.Advice, thresholds: AthleteThresholds, watch: WatchDelivery, onPrepare: (WorkoutDraft) -> Unit) {
+    val draft = SuggestedWorkout.of(advice, stringResource(R.string.daily_easy_workout), thresholds)
+    val planned = watch.planned?.takeUnless { advice.doneToday }
+    if (watch.connected && (draft != null || planned != null)) {
+        if (watch.sent) DayDetail(stringResource(R.string.daily_sent))
+        WithNote(stringResource(if (planned == null) R.string.daily_send_note else R.string.daily_send_planned_note)) {
+            Button(enabled = !watch.busy, onClick = { if (planned != null) watch.onSendPlanned(planned) else draft?.let { watch.onSend(it.workout) } }) {
+                Text(stringResource(if (watch.sent) R.string.daily_send_again else R.string.daily_send))
+            }
+        }
+        watch.problem?.let { DayDetail(it) }
+    }
+    if (draft != null) {
+        WithNote(stringResource(R.string.daily_prepare_note)) {
+            OutlinedButton(onClick = { onPrepare(draft) }) { Text(stringResource(R.string.daily_prepare)) }
+        }
+    }
+}
+
+/** Konkrétní běh v tempu: z čeho se skládá a odkud je cílové tempo. */
+@Suppress("FunctionNaming")
+@Composable
+internal fun TempoRun(minutes: Int, thresholds: AthleteThresholds) {
+    val target = WorkoutPreset.TEMPO_RUN.target(thresholds) as? TargetSpec.Pace
+    if (target == null) {
+        DayDetail(stringResource(R.string.daily_tempo_feel, minutes))
+        return
+    }
+    val from = fmt.pace(target.minSecPerKm.toDouble()).substringBefore(" ")
+    DayDetail(stringResource(R.string.daily_tempo, minutes, from, fmt.pace(target.maxSecPerKm.toDouble())))
+    DayDetail(stringResource(if (thresholds.pace?.manual == true) R.string.daily_tempo_manual else R.string.daily_tempo_estimate))
+}

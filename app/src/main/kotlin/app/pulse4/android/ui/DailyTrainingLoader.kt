@@ -15,9 +15,9 @@ import app.pulse4.domain.WatchWindows
 import app.pulse4.domain.runCatchingCancellable
 import app.pulse4.provider.SyncArea
 import app.pulse4.sync.Wire
-import app.pulse4.training.WorkoutNode
 import app.pulse4.ui.BirthDatePolicy
 import app.pulse4.ui.DaySummaries
+import app.pulse4.ui.SuggestedWorkout
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -93,12 +93,12 @@ internal object DailyTrainingLoader {
     private fun isMultisportLeg(a: Activity) =
         ImportService.isMultisportLegId(a.id) || "multisport-leg" in a.tags || a.tags.any { it.startsWith("parent:") }
 
-    /** Trénink z vlastního plánu na dnešek; při více trénincích ten s intervaly. Bez založeného plánu nic nevytváří. */
+    /** Trénink z vlastního plánu na dnešek; při více trénincích ten náročnější. Bez založeného plánu nic nevytváří. */
     private fun planned(db: AppDatabase, settings: Settings, today: LocalDate): DailyTraining.Planned? {
         val planId = settings.getRaw(Settings.KEY_OWN_PLAN_ID)?.takeIf { it.isNotBlank() }
         val workouts = planId?.let { runCatchingCancellable { RoomPlanStore(db).head(it) }.getOrNull() }?.workouts.orEmpty()
         return workouts.filter { it.date == today.toString() }
-            .map { sw -> DailyTraining.Planned(sw.workout.name, intervals = sw.workout.nodes.any { it is WorkoutNode.Repeat }) }
-            .maxByOrNull { it.intervals }
+            .map { sw -> DailyTraining.Planned(sw.id, sw.workout.name, SuggestedWorkout.isDemanding(sw.workout)) }
+            .maxByOrNull { it.demanding }
     }
 }

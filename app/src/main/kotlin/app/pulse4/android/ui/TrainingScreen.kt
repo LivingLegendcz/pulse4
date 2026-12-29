@@ -2,9 +2,6 @@
 
 package app.pulse4.android.ui
 
-import app.pulse4.domain.runCatchingCancellable
-import androidx.compose.ui.res.pluralStringResource
-import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -55,9 +52,9 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.Saver
@@ -74,15 +71,21 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.pulse4.analytics.DailyTraining
 import app.pulse4.android.R
 import app.pulse4.android.di.ServiceLocator
-import app.pulse4.android.ui.theme.MutedText
+import app.pulse4.android.security.SecretStore
 import app.pulse4.android.ui.theme.JetBrainsMonoFamily
+import app.pulse4.android.ui.theme.MutedText
 import app.pulse4.domain.Sport
+import app.pulse4.domain.runCatchingCancellable
 import app.pulse4.domain.tr
 import app.pulse4.training.ExportLevel
 import app.pulse4.training.ExportRunner
@@ -99,7 +102,9 @@ import app.pulse4.ui.StepForm
 import app.pulse4.ui.WorkoutDraft
 import app.pulse4.ui.WorkoutPreset
 import app.pulse4.ui.WorkoutText
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** Vzhled rychlé předvolby; obsah a cíle počítá [WorkoutPreset]. */
 private data class WorkoutTemplatePreset(
@@ -115,6 +120,7 @@ private data class WorkoutTemplatePreset(
 private val WORKOUT_TEMPLATES get() = listOf(
     WorkoutTemplatePreset(WorkoutPreset.THRESHOLD_RUN, tr("Prahové 4×1 km", "Threshold 4×1 km"), tr("Běh · Svižně, ale udržitelně", "Running · Brisk but sustainable"), "4×1000m · Z4", Color(0xFF2DD4BF), R.drawable.img_motif_running_stride),
     WorkoutTemplatePreset(WorkoutPreset.VO2MAX_RUN, "VO2max 6×400 m", tr("Běh · Rychlé úseky", "Running · Fast segments"), "6×400m · Z5", Color(0xFFF59E0B), R.drawable.img_alpine_trail_hero),
+    WorkoutTemplatePreset(WorkoutPreset.TEMPO_RUN, tr("Běh v tempu", "Tempo run"), tr("Běh · 20 min svižně", "Running · 20 min brisk"), "20 MIN · Z3–Z4", Color(0xFF34D399), R.drawable.img_motif_running_stride),
     WorkoutTemplatePreset(WorkoutPreset.EASY_RUN, tr("Regenerační Z2", "Recovery Z2"), tr("Běh · 45 min souvisle", "Running · 45 min continuous"), "45 MIN · Z2", Color(0xFF38BDF8), R.drawable.img_nordic_wellness_hero),
     WorkoutTemplatePreset(WorkoutPreset.SWEETSPOT_RIDE, "Sweetspot 3×10 min", tr("Kolo · Těsně pod hranicí", "Cycling · Just below the limit"), "3×10m · FTP", Color(0xFFA855F7), R.drawable.img_sport_cycling_hero),
 )
@@ -170,6 +176,10 @@ fun TrainingScreen(sl: ServiceLocator, onOpenActivity: (String) -> Unit) {
     }
 
     val dailyTraining by vm.dailyTraining.collectAsStateWithLifecycle()
+    val sendProblem by vm.sendProblem.collectAsStateWithLifecycle()
+    val garminConnected by produceState(false, dailyTraining) {
+        value = withContext(Dispatchers.IO) { sl.secrets.getString(SecretStore.GARMIN_EXT_TOKENS) != null }
+    }
     val editorPosition = remember { BringIntoViewRequester() }
 
     val activeHeroArt = if (draft.workout.sport == Sport.CYCLING) {
@@ -373,8 +383,14 @@ fun TrainingScreen(sl: ServiceLocator, onOpenActivity: (String) -> Unit) {
 
         // „Dnešní trénink“: návrh podle poslední aktivity, času od ní a stavu po noci
         dailyTraining?.let { training ->
-            DailyTrainingCard(training, java.time.ZoneId.of(sl.settings.zoneId), today, onOpenActivity) { suggested ->
-                draft = WorkoutPreset.retarget(suggested, AthleteThresholds.NONE, thresholds)
+            val planned = scheduledList.firstOrNull { it.id == (training as? DailyTraining.Result.Advice)?.planned?.id }
+            val watch = WatchDelivery(
+                connected = garminConnected && planId != null, busy = busy, problem = sendProblem, planned = planned,
+                sent = planned?.let { exportRecords[it.id]?.movedTo(it.date) }?.let { it.level >= ExportLevel.SCHEDULED } == true,
+                onSend = { vm.sendToday(it, today) }, onSendPlanned = vm::sendPlanned,
+            )
+            DailyTrainingCard(training, java.time.ZoneId.of(sl.settings.zoneId), today, thresholds, watch, onOpenActivity) { suggested ->
+                draft = suggested
                 dateText = today.toString()
                 scope.launch { editorPosition.bringIntoView() }
             }

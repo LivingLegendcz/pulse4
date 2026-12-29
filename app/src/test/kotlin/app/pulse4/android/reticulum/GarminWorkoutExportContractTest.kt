@@ -54,6 +54,9 @@ import kotlinx.serialization.json.put
  *  - kalendář se čte přes `GET /workout-service/schedule/workoutScheduleByPeriod`, plánuje přes
  *    `POST /workout-service/schedule/{workoutId}` s `{"date": "YYYY-MM-DD"}`.
  */
+/** Kalendář do hodinek: posílá se celý, opakování nic nezdvojí. */
+private const val SEND = "PUT /workout-service/schedule/sendtodevices"
+
 class GarminWorkoutExportContractTest {
 
     private data class Seen(val method: String, val path: String, val body: String)
@@ -164,6 +167,7 @@ class GarminWorkoutExportContractTest {
                     }
                     else -> 405 to "{}"
                 }
+                path == "/workout-service/schedule/sendtodevices" && method == "PUT" -> 204 to ""
                 path == "/workout-service/workouts" && method == "GET" -> {
                     val start = query["start"]?.toIntOrNull() ?: 0
                     val limit = query["limit"]?.toIntOrNull() ?: 20
@@ -299,13 +303,13 @@ class GarminWorkoutExportContractTest {
 
         assertIs<ExportOutcome.Finished>(out, "steps ${out.record.steps}, message '${out.record.message}'")
         val r = out.record
-        assertEquals(ExportLevel.SCHEDULED, r.level)
+        assertEquals(ExportLevel.DEVICE_REQUESTED, r.level)
         assertEquals("4242", r.garminWorkoutId)
         assertEquals("777", r.garminCalendarId)
         assertEquals(StepState.DONE, r.steps[ExportStep.VERIFY_STORED])
-        assertEquals(ExportRunner.DEVICE_SYNC_HINT, r.message)
+        assertEquals(null, r.message)
         assertEquals(PlanMessage(R.string.plans_export_finished), PlanMessages.exported(out))
-        assertEquals(listOf("POST /workout-service/workout", "POST /workout-service/schedule/4242"), g.mutations().map { "${it.method} ${it.path}" })
+        assertEquals(listOf("POST /workout-service/workout", "POST /workout-service/schedule/4242", SEND), g.mutations().map { "${it.method} ${it.path}" })
         assertTrue(
             g.seen.any { it.method == "GET" && it.path == "/workout-service/schedule/workoutScheduleByPeriod?startDate=2026-12-20&endDate=2026-12-20" },
             "calendar must be read through workoutScheduleByPeriod; seen ${g.seen.map { it.method + " " + it.path }}",
@@ -322,7 +326,7 @@ class GarminWorkoutExportContractTest {
         val again = ExportRunner(g.api).run(first, workout)
 
         assertIs<ExportOutcome.Finished>(again)
-        assertEquals(before, g.mutations().size, "no create, update or schedule on the second run")
+        assertEquals(listOf(SEND), g.mutations().drop(before).map { "${it.method} ${it.path}" }, "no create, update or schedule on the second run")
         assertEquals(1, g.workouts.size)
         assertEquals(1, g.schedule.size)
     }
@@ -335,7 +339,7 @@ class GarminWorkoutExportContractTest {
         val out = ExportRunner(g.api).run(first, edited)
 
         assertIs<ExportOutcome.Finished>(out, "message '${out.record.message}'")
-        assertEquals(listOf("POST", "POST", "PUT"), g.mutations().map { it.method })
+        assertEquals(listOf("POST", "POST", "PUT", "PUT", "PUT"), g.mutations().map { it.method })
         assertEquals(1, g.workouts.size)
         assertEquals(1, g.schedule.size)
         assertEquals(edited.signature(), g.api.getWorkout("4242")?.signature)
@@ -376,10 +380,10 @@ class GarminWorkoutExportContractTest {
         assertIs<ExportOutcome.Finished>(out, "message '${out.record.message}'")
         assertEquals(listOf("2026-12-20", "2026-12-22"), g.schedule.map { it.getValue("calendarDate").jsonPrimitive.content })
         assertEquals("778", out.record.garminCalendarId)
-        assertEquals(ExportLevel.SCHEDULED, out.record.level)
+        assertEquals(ExportLevel.DEVICE_REQUESTED, out.record.level)
         // Neoficiální konektor položky kalendáře neodebírá (rozhodnutí I-05: konektory beze změny); den zůstane v záznamu.
         assertEquals(listOf("2026-12-20"), out.record.staleDates)
-        assertEquals(listOf("POST", "POST", "POST"), g.mutations().map { it.method })
+        assertEquals(listOf("POST", "POST", "POST"), g.mutations().map { it.method }.filter { it == "POST" })
     }
 
     @Test

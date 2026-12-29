@@ -84,7 +84,16 @@
     <string name="daily_planned_hard">V plánu máte dnes „%1$s“. Je to náročnější než dnešní návrh, zvažte lehčí verzi nebo jiný den.</string>
     <string name="daily_prepare">Připravit trénink</string>
     <string name="daily_prepare_note">Vyplní editor níže místo toho, co v něm teď je. Trénink si tam můžete upravit. Do plánu se uloží, až to sami potvrdíte.</string>
+    <string name="daily_send">Poslat do hodinek na dnešek</string>
+    <string name="daily_send_again">Poslat do hodinek znovu</string>
+    <string name="daily_send_note">Uloží trénink do plánu na dnešek a zapíše ho do kalendáře Garmin Connect. V hodinkách se objeví po jejich příští synchronizaci.</string>
+    <string name="daily_send_planned_note">Zapíše dnešní trénink z plánu do kalendáře Garmin Connect. V hodinkách se objeví po jejich příští synchronizaci. Opakované odeslání ho nezdvojí.</string>
+    <string name="daily_sent">Trénink je v kalendáři Garmin Connect. Když ho v hodinkách nevidíte, synchronizujte je.</string>
+    <string name="daily_tempo">Běh v tempu: 10 min volně, %1$d min tempem %2$s až %3$s, 10 min volně.</string>
+    <string name="daily_tempo_feel">Běh v tempu: 10 min volně, %1$d min svižně, ale tak, abyste zvládli říct pár slov, a 10 min volně.</string>
+    <string name="daily_tempo_estimate">Tempo je odhad z vašich běhů za posledních 90 dní. Vlastní hodnotu zadáte níže pod hotovými tréninky.</string>
+    <string name="daily_tempo_manual">Tempo vychází z prahového tempa, které jste zadali.</string>
     <string name="daily_easy_workout">Volný trénink</string>
-    <string name="daily_how_text">Zátěž každé aktivity počítáme z tepových zón, z údaje hodinek nebo z délky a průměrného tepu a srovnáváme ji s vašimi aktivitami za posledních 60 dní. Vysoká je, když byla ostrá, nebo když výrazně přesáhla to, co obvykle děláte. Po vysoké zátěži navrhujeme 48 hodin jen lehký pohyb, po střední 24 hodin. Spánek, HRV, klidový tep, Body Battery, dech a včerejší stres srovnáváme s vašimi předchozími týdny a při zhoršení ubereme. Ubereme i po náročném týdnu nebo po šesti dnech zátěže v řadě. Náročnější trénink navrhujeme jen dospělým, kteří trénují pravidelně, a nejvýš dvakrát za 7 dní.</string>
+    <string name="daily_how_text">Zátěž každé aktivity počítáme z tepových zón, z údaje hodinek nebo z délky a průměrného tepu a srovnáváme ji s vašimi aktivitami za posledních 60 dní. Vysoká je, když byla ostrá, nebo když výrazně přesáhla to, co obvykle děláte. Po vysoké zátěži navrhujeme 48 hodin jen lehký pohyb, po střední 24 hodin. Spánek, HRV, klidový tep, Body Battery, dech a včerejší stres srovnáváme s vašimi předchozími týdny a při zhoršení ubereme. Ubereme i po náročném týdnu nebo po šesti dnech zátěže v řadě. Náročnější trénink navrhujeme jen dospělým, kteří trénují pravidelně, a nejvýš dvakrát za 7 dní. Běh v tempu má 15 nebo 20 svižných minut, nanejvýš v tempu, které byste při závodě vydrželi asi hodinu.</string>
     <string name="daily_how_sources">Doby zotavení vycházejí z přehledu studií (Stanley a kol., 2013), mez pro běh ze sledování 5 205 běžců (Frandsen a kol., 2025). Vliv krátkého spánku dokládá souhrn studií z roku 2022. O kolik musí zátěž přesáhnout vaši obvyklou, jsme zvolili sami. Je to obecné vodítko, ne lékařská rada: při bolesti, nemoci nebo pokynech lékaře mají přednost ony.</string>
 </resources>

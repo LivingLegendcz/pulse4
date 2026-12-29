@@ -65,7 +65,7 @@ class DailyTrainingLoaderTest {
         settings.put(Settings.KEY_OWN_PLAN_ID, "p1")
         val advice = assertIs<DailyTraining.Result.Advice>(db.load(settings))
         assertEquals(Triple("tempo", Strain.HARD, TrainingLevel.LIGHT), Triple(advice.last.id, advice.last.strain, advice.level))
-        assertEquals(DailyTraining.Planned(workout.name, intervals = true) to true, advice.planned to advice.planTooHard)
+        assertEquals(DailyTraining.Planned("w1", workout.name, demanding = true) to true, advice.planned to advice.planTooHard)
     }
 
     @Test

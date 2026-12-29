@@ -39,7 +39,7 @@ class RequestNotifierWiringTest {
         fun text(path: String) = File(root, "app/src/main/kotlin/app/pulse4/android/$path").readText()
         assertTrue("sl.shareService.flushPlanNotifications(nowMs)" in text("work/ExchangeLoop.kt"))
         assertTrue("sl.shareService.flushPlanNotifications(System.currentTimeMillis())" in text("work/Workers.kt"))
-        val decide = text("ui/TrainingViewModel.kt").substringAfter("fun decide(proposalId: String, accept: Boolean) {").substringBefore("\n    }\n")
+        val decide = text("ui/TrainingViewModel.kt").substringAfter("fun decide(proposalId: String, accept: Boolean) = act {").substringBefore("\n    }\n")
         assertTrue("sl.shareService.flushPlanNotifications(now)" in decide, "the owner's decision does not flush: its notification would stay")
     }
 

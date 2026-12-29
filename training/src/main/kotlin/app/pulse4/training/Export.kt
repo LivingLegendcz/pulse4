@@ -306,12 +306,16 @@ class ExportRunner(
     private fun requestDevice(p: Progress): ExportOutcome = try {
         api.requestDeviceSync()
         ExportOutcome.Finished(p.r.with(ExportStep.REQUEST_DEVICE, StepState.DONE, null))
-    } catch (e: ProviderError) {
-        ExportOutcome.Failed(p.r.with(ExportStep.REQUEST_DEVICE, StepState.FAILED, e.message))
+    } catch (@Suppress("SwallowedException") e: ProviderError) {
+        onlyScheduled(p)
     } catch (@Suppress("SwallowedException") e: UnsupportedOperationException) {
-        // Konektor požadavek na zařízení neumí. Trénink je uložený a naplánovaný, takže export je hotový na úrovni
+        onlyScheduled(p)
+    }
+
+    private fun onlyScheduled(p: Progress): ExportOutcome {
+        // Požadavek na zařízení neprošel, nebo ho konektor neumí. Trénink je uložený a naplánovaný, takže export je hotový na úrovni
         // „naplánováno“; do hodinek jej přenese jejich příští synchronizace s Garmin Connect. Není to chyba.
-        ExportOutcome.Finished(p.r.with(ExportStep.REQUEST_DEVICE, StepState.PENDING, DEVICE_SYNC_HINT))
+        return ExportOutcome.Finished(p.r.with(ExportStep.REQUEST_DEVICE, StepState.PENDING, DEVICE_SYNC_HINT))
     }
 
     /**

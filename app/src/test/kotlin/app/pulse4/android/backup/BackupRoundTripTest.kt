@@ -10,6 +10,7 @@ import app.pulse4.android.backup.BackupFixtures.putActivity
 import app.pulse4.android.backup.BackupFixtures.restoreBlob
 import app.pulse4.android.backup.BackupFixtures.service
 import app.pulse4.android.backup.BackupFixtures.trackSerializer
+import app.pulse4.android.data.ActivityEditRow
 import app.pulse4.android.data.AppDatabase
 import app.pulse4.android.data.ExcludedRow
 import app.pulse4.android.data.ExportRow
@@ -56,6 +57,7 @@ class BackupRoundTripTest {
             "excluded_measurement" to dao.exclusionsAfter("", 1_000),
             "activity" to dao.activitiesAfter("", 1_000),
             "track" to tracks,
+            "activity_edit" to db.activityEdits().idsAfter("", 1_000).map { db.activityEdits().get(it)!! },
             "plan_revision" to db.plans().allRevisions(),
             "workout_template" to dao.templatesAfter("", 1_000),
             "export_record" to dao.exportsAfter("", 1_000),
@@ -93,6 +95,8 @@ class BackupRoundTripTest {
         val longTrack = (0 until 600).map { i -> TrackPoint(tMs = NOW + i * 1_000L, lat = 50.08 + i * 1e-5, lon = 14.42 + i * 1e-5, heartRate = 120 + i % 40) }
         db.activities().upsertTrack(TrackRow("garmin-1", Wire.json.encodeToString(trackSerializer, longTrack)))
         db.activities().upsertTrack(TrackRow("garmin-2", "[]"))
+        db.activityEdits().save(ActivityEditRow("garmin-1", """{"title":"Kopce"}""", true, NOW - 60_000, """{"id":"garmin-1"}""", "gz1:trasa"))
+        db.activityEdits().save(ActivityEditRow("garmin-2", """{"title":"Vyjížďka s Honzou"}""", false))
         assertTrue(db.activities().trackStored("garmin-1")!!.json.startsWith("gz1:"), "dlouhá trasa je v databázi komprimovaná")
 
         BackupPlans.seedPlan(db, "plan-a1b2c3d4", OLD_IDENTITY, revisions = 3)

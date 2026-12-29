@@ -6,6 +6,7 @@ import app.pulse4.android.data.toRow
 import app.pulse4.domain.Activity
 import app.pulse4.domain.Provider
 import app.pulse4.domain.Sport
+import app.pulse4.domain.TrimWindow
 import app.pulse4.domain.runCatchingCancellable
 import app.pulse4.sync.Wire
 import kotlinx.serialization.json.JsonArray
@@ -44,6 +45,10 @@ internal object GarminActivityReconcile {
     /** Od kolika místních aktivit v okně bereme „v seznamu není ani jedna z nich“ jako cizí účet, ne jako mazání. */
     private const val SUSPICIOUS_FROM = 3
 
+    /** Jak daleko dozadu může začínat soubor z hodinek, ze kterého Garmin ponechal jen část. */
+    private const val LONGEST_ACTIVITY_MS = 86_400_000L
+    private const val MS_PER_S = 1000
+
     private val CLOUD_ID = Regex("garmin-\\d+")
     private val json = Wire.json
 
@@ -70,11 +75,21 @@ internal object GarminActivityReconcile {
 
     /** Jiný záznam nejvyšší úrovně se stejným začátkem (±2 s). Cloudová kopie má přednost před souborem. */
     fun twin(store: ActivityImportStore, startMs: Long, excludeId: String, onlyFileCopies: Boolean = false): ActivityRow? =
-        store.between(startMs - TWIN_TOLERANCE_MS, startMs + TWIN_TOLERANCE_MS)
+        around(store, startMs - TWIN_TOLERANCE_MS, startMs + TWIN_TOLERANCE_MS)
             .filter { it.id != excludeId && !ImportService.isMultisportLegId(it.id) && !isLeg(it) }
             .filter { !onlyFileCopies || it.id.startsWith("fit-") }
             .sortedWith(compareBy<ActivityRow> { if (CLOUD_ID.matches(it.id)) 0 else 1 }.thenBy { abs(it.startUtcMs - startMs) })
             .firstOrNull()
+
+    /** Aktivity se začátkem v rozmezí; u oříznuté se počítá i začátek před ořezem, jinak by se tentýž trénink uložil znovu. */
+    private fun around(store: ActivityImportStore, fromMs: Long, toMs: Long): List<ActivityRow> =
+        (store.between(fromMs, toMs) + store.trimmedStartingBetween(fromMs, toMs).mapNotNull(store::get)).distinctBy { it.id }
+
+    /** Soubory z hodinek, uvnitř kterých aktivita začíná: kandidáti na tentýž trénink oříznutý v Garmin Connect. */
+    fun fileCopiesContaining(store: ActivityImportStore, startMs: Long): List<ActivityRow> =
+        store.between(startMs - LONGEST_ACTIVITY_MS, startMs - TWIN_TOLERANCE_MS)
+            .filter { it.id.startsWith("fit-") && !ImportService.isMultisportLegId(it.id) && !isLeg(it) }
+            .filter { row -> decode(row)?.let { startMs < it.startUtcMs + it.totalTimeS * MS_PER_S } == true }
 
     private fun isLeg(row: ActivityRow): Boolean = decode(row)?.tags?.contains("multisport-leg") == true
 
@@ -83,11 +98,13 @@ internal object GarminActivityReconcile {
      * (souhrn z cloudu, detaily a stopa z hodinek) a kopie `fit-…` včetně úseků zmizí.
      */
     fun adoptFileCopy(store: ActivityImportStore, fileCopy: ActivityRow, cloud: Activity) {
-        val base = decode(fileCopy)?.copy(id = cloud.id, provider = cloud.provider, externalId = cloud.externalId, accountId = cloud.accountId)
+        val edit = store.edit(fileCopy.id)
+        val base = (edit?.let(ActivityEditing::original) ?: decode(fileCopy))?.copy(id = cloud.id, provider = cloud.provider, externalId = cloud.externalId, accountId = cloud.accountId)
         val merged = if (base != null) overlay(base, cloud) else cloud
         store.inTransaction {
-            store.upsert(merged.toRow(json.encodeToString(Activity.serializer(), merged)))
-            store.track(fileCopy.id)?.let { store.upsertTrack(TrackRow(cloud.id, it.json)) }
+            // Úpravy udělané dřív, než trénink dostal číslo z účtu, jdou s ním (a teď je bude možné odeslat).
+            edit?.let { store.saveEdit(it.copy(activityId = cloud.id)) }
+            ActivityEditing.put(store, merged, edit?.originalTrack ?: store.track(fileCopy.id)?.json)
             for (legId in legIds(store, fileCopy.id)) {
                 val suffix = legId.removePrefix(fileCopy.id)
                 val leg = store.get(legId)?.let(::decode) ?: continue
@@ -102,6 +119,18 @@ internal object GarminActivityReconcile {
             }
             remove(store, fileCopy.id)
         }
+    }
+
+    /**
+     * Garmin z tréninku ponechal jen část [window]: soubor z hodinek přejde pod cloudové id jako celek a ořízne se
+     * stejně, takže místo dvou aktivit je jedna a trasa odpovídá souhrnu z účtu.
+     */
+    fun adoptTrimmedCopy(store: ActivityImportStore, fileCopy: ActivityRow, cloud: Activity, window: TrimWindow) = store.inTransaction {
+        val whole = (store.edit(fileCopy.id)?.let(ActivityEditing::original) ?: decode(fileCopy)) ?: return@inTransaction
+        val named = whole.copy(title = cloud.title ?: whole.title, sport = if (cloud.sport != Sport.OTHER) cloud.sport else whole.sport)
+        adoptFileCopy(store, fileCopy, named.copy(id = cloud.id, provider = cloud.provider, externalId = cloud.externalId, accountId = cloud.accountId))
+        ActivityEditing.trim(store, cloud.id, window, fromGarmin = true)
+        ActivityEditing.absorbCloud(store, cloud.id, cloud, cloud.sport != Sport.OTHER, System.currentTimeMillis())
     }
 
     /** Dřívější importy z hodinek byly uložené jako ruční; podle uložených kopií souborů dostanou správný zdroj. */
@@ -123,20 +152,8 @@ internal object GarminActivityReconcile {
 
     // ---------- obnova upravených aktivit ----------
 
-    /**
-     * Řádek s čerstvým souhrnem z cloudu, nebo null, když se nic nezměnilo. [fresh] je aktivita sestavená jen ze
-     * seznamu (bez FIT); co seznam nenese (kola, zóny z FIT, poznámky, štítky uživatele), zůstává z uloženého záznamu.
-     */
-    fun refreshed(existing: ActivityRow, fresh: Activity, sportKnown: Boolean = fresh.sport != Sport.OTHER): ActivityRow? {
-        val stored = if (sameSummary(existing, fresh, sportKnown)) null else decode(existing)
-        val merged = stored?.let {
-            overlay(it, fresh.copy(id = it.id, provider = it.provider, accountId = it.accountId, externalId = it.externalId), sportKnown)
-        }
-        return merged?.takeIf { it != stored }?.let { it.toRow(json.encodeToString(Activity.serializer(), it)) }
-    }
-
     /** Rychlá kontrola na sloupcích řádku, aby se při každé synchronizaci nedekódoval JSON všech aktivit okna. */
-    private fun sameSummary(row: ActivityRow, fresh: Activity, sportKnown: Boolean): Boolean {
+    fun sameSummary(row: ActivityRow, fresh: Activity, sportKnown: Boolean): Boolean {
         val pairs = listOf(
             fresh.title to row.title,
             fresh.distanceM to row.distanceM,
@@ -149,8 +166,15 @@ internal object GarminActivityReconcile {
             fresh.anaerobicTrainingEffect to row.anaerobicTe,
             fresh.trainingLoad to row.trainingLoad,
         )
+        // Hodnoty bez vlastního sloupce: stačí hledat jejich zápis v uloženém JSON.
+        val texts = listOfNotNull(
+            fresh.garminType?.let { "\"garminType\":${JsonPrimitive(it)}" },
+            fresh.notes?.takeIf { it.isNotBlank() }?.let { "\"notes\":${JsonPrimitive(it)}" },
+            fresh.perceivedEffort?.let { "\"perceivedEffort\":$it" },
+            fresh.feel?.let { "\"feel\":$it" },
+        )
         val sportSame = !sportKnown || fresh.sport.name == row.sport
-        return sportSame && pairs.all { (new, old) -> new == null || new == old }
+        return sportSame && pairs.all { (new, old) -> new == null || new == old } && texts.all { it in row.json }
     }
 
     /**

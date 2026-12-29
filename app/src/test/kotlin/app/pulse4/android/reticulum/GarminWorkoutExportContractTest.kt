@@ -3,6 +3,7 @@ package app.pulse4.android.reticulum
 import app.pulse4.android.R
 import app.pulse4.android.ui.PlanMessage
 import app.pulse4.android.ui.PlanMessages
+import app.pulse4.domain.TrimWindow
 import app.pulse4.domain.Sport
 import app.pulse4.provider.ProviderError
 import app.pulse4.training.DurationSpec
@@ -191,6 +192,13 @@ class GarminWorkoutExportContractTest {
                         200 to entry.toString()
                     }
                 }
+                path.endsWith("/reconstruct") -> {
+                    ex.responseHeaders.add("Location", "https://elsewhere.example/proxy/activity-service/activity/status/1")
+                    ex.responseHeaders.add("Location-In-Milliseconds", "100")
+                    202 to ""
+                }
+                path == "/activity-service/activity/status/1" -> (if (seen.count { it.path == path } < 2) 202 else 201) to ""
+                path.startsWith("/activity-service/activity/") && method == "PUT" -> 204 to ""
                 else -> 404 to "{}"
             }
             val bytes = answer.toByteArray()
@@ -215,6 +223,26 @@ class GarminWorkoutExportContractTest {
         } finally {
             server.stop(0)
         }
+    }
+
+    @Test
+    fun `activity edit is a partial PUT of the same activity`() = withGarminStandIn { g ->
+        g.api.updateActivity("20123456789", buildJsonObject { put("activityName", "Kopce") })
+
+        val put = g.seen.single()
+        assertEquals("PUT" to "/activity-service/activity/20123456789", put.method to put.path)
+        assertEquals("""{"activityName":"Kopce","activityId":20123456789}""", put.body)
+    }
+
+    @Test
+    fun `trim and its undo go to the same activity and wait for Garmin to finish`() = withGarminStandIn { g ->
+        g.api.trimActivity("20123456789", TrimWindow(1_000L, 61_000L))
+        val status = Seen("GET", "/activity-service/activity/status/1", "")
+        val put = Seen("PUT", "/activity-service/activity/20123456789/reconstruct", """{"timeRanges":[{"startTime":1000,"endTime":61000}]}""")
+        assertEquals(listOf(put, status, status), g.seen)
+
+        g.api.trimActivity("20123456789", null)
+        assertEquals(put.copy(body = "{}"), g.seen[3])
     }
 
     @Test

@@ -55,6 +55,7 @@ internal class BackupRestorer(db: AppDatabase, private val selfId: String?, priv
         BackupContent.EXCLUSIONS to { data -> lines(data, ExclusionLine.serializer(), ROW_BATCH, rows::exclusions) },
         BackupContent.ACTIVITIES to { data -> lines(data, ActivityLine.serializer(), 1) { rows.activity(it.single()) } },
         BackupContent.TRACKS to { data -> lines(data, TrackLine.serializer(), 1) { rows.track(it.single().toRow()) } },
+        BackupContent.ACTIVITY_EDITS to { data -> lines(data, ActivityEditLine.serializer(), 1) { rows.activityEdit(it.single()) } },
         BackupContent.PLANS to { data -> lines(data, PlanRevisionLine.serializer(), 1) { plans.revision(it.single()) } },
         BackupContent.TEMPLATES to { data -> lines(data, TemplateLine.serializer(), 1) { rows.template(it.single()) } },
         BackupContent.EXPORTS to { data -> lines(data, ExportLine.serializer(), 1) { rows.exportRecord(it.single()) } },
@@ -159,6 +160,7 @@ internal fun <T> decodeBackupItem(serializer: DeserializationStrategy<T>, text: 
 internal class RowRestorer(private val db: AppDatabase, private val counts: RestoreCounts) {
     private val dao = db.backup()
     private val json = BackupContent.json
+    private val insertedActivities = HashSet<String>()
 
     /** Typ, poskytovatele i kvalitu musí tato verze znát, jinak by řádek při čtení shodil obrazovku. */
     private fun ObservationLine.isReadable(): Boolean = runCatchingCancellable {
@@ -191,8 +193,16 @@ internal class RowRestorer(private val db: AppDatabase, private val counts: Rest
         if (decodeBackupItem(Activity.serializer(), row.json) == null) {
             counts.skipped++
         } else {
-            count(dao.insertActivity(row)) { counts.activities++ }
+            count(dao.insertActivity(row)) {
+                counts.activities++
+                insertedActivities += row.id
+            }
         }
+    }
+
+    /** Úprava patří k podobě aktivity v záloze; k aktivitě, kterou telefon už měl, se nepřidává. */
+    fun activityEdit(line: ActivityEditLine) {
+        if (line.activityId in insertedActivities) db.activityEdits().insertMissing(line.toRow())
     }
 
     /** Trasa se vkládá v uloženém tvaru; bez aktivity nebo s nečitelnou kompresí se přeskočí. */

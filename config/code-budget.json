@@ -1,9 +1,9 @@
 {
   "lines": {
-    "analytics:main": 995,
-    "analytics:test": 757,
-    "app:main": 78664,
-    "app:test": 40742,
+    "analytics:main": 1107,
+    "analytics:test": 807,
+    "app:main": 79657,
+    "app:test": 41232,
     "backup:main": 577,
     "backup:test": 378,
     "baselineprofile:main": 127,
@@ -38,9 +38,9 @@
   },
   "long_files": {
     "app/src/main/kotlin/app/pulse4/android/di/GuardianConsentService.kt": 1496,
-    "app/src/main/kotlin/app/pulse4/android/di/Services.kt": 4161,
+    "app/src/main/kotlin/app/pulse4/android/di/Services.kt": 4215,
     "app/src/main/kotlin/app/pulse4/android/di/WeightServices.kt": 1127,
-    "app/src/main/kotlin/app/pulse4/android/reticulum/ExtendedGarminApi.kt": 985,
+    "app/src/main/kotlin/app/pulse4/android/reticulum/ExtendedGarminApi.kt": 1042,
     "app/src/main/kotlin/app/pulse4/android/reticulum/ReticulumBridge.kt": 3237,
     "app/src/main/kotlin/app/pulse4/android/ui/Body3DFigure.kt": 1522,
     "app/src/main/kotlin/app/pulse4/android/ui/Common.kt": 2282,
@@ -98,10 +98,14 @@
     "training/src/main/kotlin/app/pulse4/training/Plan.kt:headRevision"
   ],
   "last_raise": {
-    "reason": "sloučení: srovnání zátěže a regenerace s vlastní historií a anglické texty",
+    "reason": "úpravy aktivit (název, typ, poznámka, hodnocení, ořez) s odesláním do Garminu",
     "limits": [
       "lines analytics:main",
-      "lines analytics:test"
+      "lines analytics:test",
+      "lines app:main",
+      "lines app:test",
+      "long_files app/src/main/kotlin/app/pulse4/android/di/Services.kt",
+      "long_files app/src/main/kotlin/app/pulse4/android/reticulum/ExtendedGarminApi.kt"
     ]
   }
 }

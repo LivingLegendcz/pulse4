@@ -100,6 +100,7 @@ internal class GarminAccountGuard(
                     for (id in activities.allIds().filter { it.startsWith("garmin-") }) {
                         activities.delete(id)
                         activities.deleteTrack(id)
+                        sl.db.activityEdits().delete(id)
                     }
                 }
             },

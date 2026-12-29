@@ -1,5 +1,6 @@
 package app.pulse4.android.di
 
+import app.pulse4.android.data.ActivityEditRow
 import app.pulse4.android.data.ActivityRow
 import app.pulse4.android.data.ExcludedRow
 import app.pulse4.android.data.ExportRow
@@ -40,6 +41,7 @@ internal object BackupContent {
     const val EXCLUSIONS = "exclusions.jsonl"
     const val ACTIVITIES = "activities.jsonl"
     const val TRACKS = "tracks.jsonl"
+    const val ACTIVITY_EDITS = "activity_edits.jsonl"
     const val PLANS = "plans.jsonl"
     const val TEMPLATES = "templates.jsonl"
     const val EXPORTS = "exports.jsonl"
@@ -67,6 +69,7 @@ internal object BackupContent {
         "excluded_measurement" to ExclusionLine.serializer().descriptor,
         "activity" to ActivityLine.serializer().descriptor,
         "track" to TrackLine.serializer().descriptor,
+        "activity_edit" to ActivityEditLine.serializer().descriptor,
         "plan_revision" to PlanRevisionLine.serializer().descriptor,
         "workout_template" to TemplateLine.serializer().descriptor,
         "export_record" to ExportLine.serializer().descriptor,
@@ -248,6 +251,17 @@ internal fun ActivityRow.toLine() = ActivityLine(
 internal data class TrackLine(val activityId: String, val json: String) {
     fun toRow() = TrackRow(activityId, json)
 }
+
+/** Úprava aktivity; u oříznuté nese i původní podobu, aby šel ořez vrátit i na novém telefonu. */
+@Serializable
+internal data class ActivityEditLine(
+    val activityId: String, val json: String, val waiting: Boolean = false, val originalStartUtcMs: Long? = null,
+    val originalJson: String? = null, val originalTrack: String? = null,
+) {
+    fun toRow() = ActivityEditRow(activityId, json, waiting, originalStartUtcMs, originalJson, originalTrack)
+}
+
+internal fun ActivityEditRow.toLine() = ActivityEditLine(activityId, json, waiting, originalStartUtcMs, originalJson, originalTrack)
 
 @Serializable
 internal data class PlanRevisionLine(val planId: String, val revision: Long, val json: String) {

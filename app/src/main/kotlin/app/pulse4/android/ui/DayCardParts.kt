@@ -1,12 +1,14 @@
 package app.pulse4.android.ui
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
@@ -56,6 +58,17 @@ internal fun DayHeadline(text: String) =
 @Composable
 internal fun DayDetail(text: String) =
     Text(text, Modifier.padding(vertical = 2.dp), style = MaterialTheme.typography.bodyMedium, color = BODY)
+
+/** Popisek a pod ním hodnota; s [onClick] otevře podrobnosti. */
+@Suppress("FunctionNaming")
+@Composable
+internal fun DayRow(label: String, value: String, onClick: (() -> Unit)? = null) {
+    val area = if (onClick == null) Modifier else Modifier.clickable(onClick = onClick).heightIn(min = 48.dp)
+    Column(Modifier.fillMaxWidth().then(area).padding(vertical = 4.dp)) {
+        Text(label, style = MaterialTheme.typography.labelMedium, color = DAY_QUIET)
+        Text(value, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold, color = Color.White)
+    }
+}
 
 @Suppress("FunctionNaming")
 @Composable

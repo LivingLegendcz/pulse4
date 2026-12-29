@@ -1,7 +1,7 @@
 {
   "lines": {
-    "analytics:main": 912,
-    "analytics:test": 718,
+    "analytics:main": 995,
+    "analytics:test": 757,
     "app:main": 76604,
     "app:test": 40742,
     "backup:main": 577,
@@ -98,12 +98,10 @@
     "training/src/main/kotlin/app/pulse4/training/Plan.kt:headRevision"
   ],
   "last_raise": {
-    "reason": "karta Dnešní trénink: nová funkce s pravidly, testy a texty",
+    "reason": "karta Dnešní trénink: srovnání zátěže a regenerace s vlastní historií",
     "limits": [
       "lines analytics:main",
-      "lines analytics:test",
-      "lines ui-logic:main",
-      "lines ui-logic:test"
+      "lines analytics:test"
     ]
   }
 }

@@ -69,6 +69,14 @@
     <string name="daily_today">dnes</string>
     <string name="daily_tomorrow">zítra</string>
     <string name="daily_after_tomorrow">pozítří</string>
+    <string name="daily_share_more">O %1$d %% větší zátěž než vaše obvyklá aktivita.</string>
+    <string name="daily_share_less">O %1$d %% menší zátěž než vaše obvyklá aktivita.</string>
+    <string name="daily_share_same">Podobná zátěž jako vaše obvyklá aktivita.</string>
+    <string name="daily_share_none">Zátěž zatím posuzujeme obecně. S vašimi aktivitami ji srovnáme, až jich tu bude aspoň %1$d.</string>
+    <string name="daily_why_recovery">Nejste odpočatí tak jako obvykle, náročnější trénink raději odložte.</string>
+    <string name="daily_recovery_fine">V obvyklém rozmezí nebo lepší: %1$s.</string>
+    <string name="daily_sleep_three">Spánek, průměr posledních 3 nocí</string>
+    <string name="daily_stress_yesterday">Včerejší stres</string>
     <string name="daily_estimated">Zátěž je jen odhad podle druhu a délky, chybí tep.</string>
     <string name="daily_stale">Poslední data jsou z %1$s. Novější aktivita tu může chybět.</string>
     <string name="daily_no_night">Data z dnešní noci nemáme, řiďte se i tím, jak se cítíte.</string>
@@ -77,6 +85,6 @@
     <string name="daily_prepare">Připravit trénink</string>
     <string name="daily_prepare_note">Vyplní editor níže místo toho, co v něm teď je. Trénink si tam můžete upravit. Do plánu se uloží, až to sami potvrdíte.</string>
     <string name="daily_easy_workout">Volný trénink</string>
-    <string name="daily_how_text">Podle tepu, délky a druhu odhadneme, jak vás která aktivita zatížila. Po vysoké zátěži navrhujeme 48 hodin jen lehký pohyb, po střední 24 hodin. Ubereme, když je Připravenost nebo noc horší než obvykle, když máte náročný týden nebo šest dní zátěže v řadě. Náročnější trénink navrhujeme jen dospělým, kteří trénují pravidelně, a nejvýš dvakrát za 7 dní.</string>
-    <string name="daily_how_sources">Doby zotavení vycházejí z přehledu studií (Stanley a kol., 2013), mez pro běh ze sledování 5 205 běžců (Frandsen a kol., 2025). Hranice zátěže jsou náš odhad. Je to obecné vodítko, ne lékařská rada: při bolesti, nemoci nebo pokynech lékaře mají přednost ony.</string>
+    <string name="daily_how_text">Zátěž každé aktivity počítáme z tepových zón, z údaje hodinek nebo z délky a průměrného tepu a srovnáváme ji s vašimi aktivitami za posledních 60 dní. Vysoká je, když byla ostrá, nebo když výrazně přesáhla to, co obvykle děláte. Po vysoké zátěži navrhujeme 48 hodin jen lehký pohyb, po střední 24 hodin. Spánek, HRV, klidový tep, Body Battery, dech a včerejší stres srovnáváme s vašimi předchozími týdny a při zhoršení ubereme. Ubereme i po náročném týdnu nebo po šesti dnech zátěže v řadě. Náročnější trénink navrhujeme jen dospělým, kteří trénují pravidelně, a nejvýš dvakrát za 7 dní.</string>
+    <string name="daily_how_sources">Doby zotavení vycházejí z přehledu studií (Stanley a kol., 2013), mez pro běh ze sledování 5 205 běžců (Frandsen a kol., 2025). Vliv krátkého spánku dokládá souhrn studií z roku 2022. O kolik musí zátěž přesáhnout vaši obvyklou, jsme zvolili sami. Je to obecné vodítko, ne lékařská rada: při bolesti, nemoci nebo pokynech lékaře mají přednost ony.</string>
 </resources>

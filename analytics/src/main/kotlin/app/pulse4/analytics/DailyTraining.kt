@@ -22,6 +22,8 @@ enum class TrainingLevel { REST, LIGHT, REGULAR, HARD }
  *   Rozhoduje aktivita, která strop drží nejdéle, ne nutně ta poslední.
  * - **Stav po noci.** Den pod normálem = lehce nebo volno. Tak postupovaly studie s tréninkem podle HRV (Kiviniemi et
  *   al. 2007; přehled Granero-Gallegos et al. 2020). Vychází z [Readiness] a karty „Váš den“, nic se nehodnotí podruhé.
+ *   Jedna zřetelně horší hodnota (spánek, tři poslední noci, HRV, klidový tep, Body Battery, dech, včerejší stres) jen
+ *   ubere náročný trénink ([RecoveryReading]).
  * - **Nejvýš [MAX_HARD_PER_WEEK] náročné tréninky za 7 dní** a jen u člověka, který trénuje pravidelně (zvyklost
  *   vytrvalostního tréninku, Seiler 2010, Int J Sports Physiol Perform 5:276).
  * - **Neobvykle náročný týden** jen ubere náročný trénink. Poměr zátěží není předpověď zranění: u 5 205 běžců
@@ -49,6 +51,8 @@ object DailyTraining {
         val readiness: Readiness.Verdict? = null,
         /** Karta „Váš den“ hlásí den pod normálem; `null` = data z noci nejsou. */
         val nightBelow: Boolean? = null,
+        /** Spánek, HRV a další hodnoty regenerace proti vlastnímu obvyklému stavu. */
+        val recovery: List<RecoveryReading> = emptyList(),
         /** Poslední data ze zdroje, který se stahuje sám; `null` = takový zdroj člověk nemá. */
         val lastDataMs: Long? = null,
         /** Náročný trénink se nenavrhuje dětem ani tomu, u koho věk neznáme: zdroje pravidel jsou o dospělých. */
@@ -64,6 +68,8 @@ object DailyTraining {
         /** Den pod normálem: podle Připravenosti, nebo jen podle hodnot z noci. */
         data class BelowUsual(val byReadiness: Boolean) : Reason
         data object FarBelowUsual : Reason
+        /** Den jako celek pod normálem není, ale některá hodnota regenerace je zřetelně horší. */
+        data object WorseReadings : Reason
         data class NoRestDay(val days: Int) : Reason
         data class LongPause(val days: Long) : Reason
         data class BusyWeek(val percentMore: Int) : Reason
@@ -93,6 +99,7 @@ object DailyTraining {
             val staleSinceMs: Long?,
             val nightKnown: Boolean,
             val planned: Planned?,
+            val recovery: List<RecoveryReading> = emptyList(),
         ) : Result {
             val planTooHard: Boolean
                 get() = planned != null && !doneToday && (level == TrainingLevel.REST || planned.intervals && level < TrainingLevel.HARD)
@@ -100,7 +107,7 @@ object DailyTraining {
     }
 
     fun evaluate(input: Input): Result {
-        val sessions = distinct(input.sessions.filter { it.startMs in input.nowMs - HISTORY_DAYS * DAY_MS..input.nowMs }).sortedBy { it.endMs }
+        val sessions = PersonalLoad.rate(distinct(input.sessions.filter { it.startMs in input.nowMs - HISTORY_DAYS * DAY_MS..input.nowMs })).sortedBy { it.endMs }
         val dataAgeMs = input.lastDataMs?.let { input.nowMs - maxOf(it, sessions.lastOrNull()?.endMs ?: it) } ?: 0L
         return when {
             input.lastDataMs != null && dataAgeMs > UNUSABLE_DAYS * DAY_MS -> Result.OldData(input.lastDataMs)
@@ -126,8 +133,9 @@ object DailyTraining {
             maxRunM = target.maxRunM,
             regularFromMs = rules.regularFromMs.takeIf { level < TrainingLevel.REGULAR },
             staleSinceMs = staleSinceMs,
-            nightKnown = input.readiness != null || input.nightBelow != null,
+            nightKnown = input.readiness != null || input.nightBelow != null || input.recovery.any { it.kind.lastNight },
             planned = input.planned,
+            recovery = input.recovery,
         )
     }
 

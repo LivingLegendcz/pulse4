@@ -27,8 +27,7 @@ object SuggestedWorkout {
      * běh ([DailyTraining.Result.Advice.maxRunM]), jinak by návrh porušil vlastní pravidlo.
      */
     fun tempoMinutes(advice: DailyTraining.Result.Advice, t: AthleteThresholds): Int? {
-        val max = advice.maxRunM ?: return null
-        if (advice.doneToday || advice.level != TrainingLevel.HARD || advice.sport != Sport.RUNNING) return null
+        val max = advice.maxRunM?.takeIf { !advice.doneToday && advice.level == TrainingLevel.HARD && advice.sport == Sport.RUNNING } ?: return null
         val pace = t.pace?.amount ?: USUAL_THRESHOLD_S
         return TEMPO_MIN.firstOrNull { (it + TEMPO_EASY_MIN / EASY_SHARE) * S_PER_MIN / pace * M_PER_KM <= max }
     }

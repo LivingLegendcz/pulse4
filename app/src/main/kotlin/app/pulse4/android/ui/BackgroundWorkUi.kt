@@ -171,7 +171,7 @@ private fun BackgroundModeSection(sl: ServiceLocator, refresh: Int, onRefresh: (
             onRefresh()
         }
     }
-    val askForQuiet = rememberQuietConsent(onGranted = { switchTo(BackgroundMode.QUIET) }, onRefused = onFeedback)
+    val askForQuiet = rememberQuietConsent(onGranted = { switchTo(BackgroundMode.QUIET) }, onMessage = onFeedback)
     // Zapnout lze i bez oznámení; služba pak běží, jen ji Android v liště neukazuje (karta to říká).
     val notifLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
         onRefresh()

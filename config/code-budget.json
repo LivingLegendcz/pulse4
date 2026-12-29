@@ -1,7 +1,7 @@
 {
   "lines": {
-    "analytics:main": 912,
-    "analytics:test": 718,
+    "analytics:main": 995,
+    "analytics:test": 757,
     "app:main": 78664,
     "app:test": 40742,
     "backup:main": 577,
@@ -98,9 +98,10 @@
     "training/src/main/kotlin/app/pulse4/training/Plan.kt:headRevision"
   ],
   "last_raise": {
-    "reason": "anglické texty: jazyk, čísla a datumy podle jazyka aplikace",
+    "reason": "sloučení: srovnání zátěže a regenerace s vlastní historií a anglické texty",
     "limits": [
-      "lines domain:main"
+      "lines analytics:main",
+      "lines analytics:test"
     ]
   }
 }

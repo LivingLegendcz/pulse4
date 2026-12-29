@@ -49,6 +49,7 @@ internal class TrainingCaps(private val input: DailyTraining.Input, private val 
             // Horší noc hned po náročném tréninku: volno, a vysvětlují ho oba důvody.
             below && fresh != null -> listOf(Cap(TrainingLevel.REST, fresh), Cap(TrainingLevel.REST, Reason.BelowUsual(byReadiness)))
             below -> listOf(Cap(TrainingLevel.LIGHT, Reason.BelowUsual(byReadiness)))
+            input.recovery.any { it.worse } -> listOf(Cap(TrainingLevel.REGULAR, Reason.WorseReadings))
             else -> emptyList()
         }
     }
@@ -69,7 +70,9 @@ internal class TrainingCaps(private val input: DailyTraining.Input, private val 
         val week = sessions.filter { it.startMs >= weekStart }
         val earlier = sessions.filter { it.startMs < weekStart && it.startMs >= now - MONTH_DAYS * DAY_MS }
         val hard = week.count { it.strain == Strain.HARD }
-        val ratio = if (earlier.size >= EARLIER_SESSIONS) week.sumOf { it.load } / (earlier.sumOf { it.load } / EARLIER_WEEKS) else 0.0
+        val unit = LoadUnit.entries.firstOrNull { u -> u != LoadUnit.TIME && (week + earlier).all { u in it.loads } }
+        fun total(all: List<RatedSession>) = all.sumOf { s -> unit?.let { s.loads[it] } ?: s.load }
+        val ratio = if (earlier.size >= EARLIER_SESSIONS) total(week) / (total(earlier) / EARLIER_WEEKS) else 0.0
         return listOfNotNull(
             Cap(TrainingLevel.REGULAR, Reason.EnoughHard(hard)).takeIf { hard >= DailyTraining.MAX_HARD_PER_WEEK },
             Cap(TrainingLevel.REGULAR, Reason.BusyWeek(((ratio - 1) * PERCENT).roundToInt())).takeIf { ratio >= BUSY_RATIO },

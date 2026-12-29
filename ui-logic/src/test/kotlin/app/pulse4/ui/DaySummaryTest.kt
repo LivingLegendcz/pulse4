@@ -1,6 +1,7 @@
 package app.pulse4.ui
 
 import app.pulse4.analytics.NightDeviation
+import app.pulse4.analytics.RecoveryKind
 import app.pulse4.domain.MetricObservation
 import app.pulse4.domain.MetricType
 import app.pulse4.domain.Provider
@@ -110,5 +111,17 @@ class DaySummaryTest {
         assertEquals(listOf(2, 0, 0, 0, 2, 1, 2), shown.map { MetricDelta.rangeDecimals(it, 2.0) }, "rozsah má desetiny jako hodnota nad ním")
         assertEquals(listOf(2, 0), listOf(1.4, 5.0).map { MetricDelta.rangeDecimals(f.sleep(28_080.0), it) })
         assertNull(MetricDelta.magnitude(MetricType.SLEEP_DURATION, 20.0, "h", f))
+    }
+
+    @Test
+    fun `recovery numbers include the last three nights and yesterday's stress`() {
+        val base = (rows(ordinary) + (1..61).map { obs(MetricType.STRESS, it, 30.0 + it % 3) }).filterNot { it.type == MetricType.SLEEP_DURATION && it.localDate!! >= today.minusDays(2).toString() }
+        val nights = (0..2).map { obs(MetricType.SLEEP_DURATION, it, 6.4 * 3600) }
+        fun worse(rows: List<MetricObservation>) = DaySummaries.recovery(rows, today).filter { it.worse }.map { it.kind }
+        assertTrue(RecoveryKind.SLEEP_THREE_NIGHTS in worse(base + nights))
+        // Jedna chybějící noc: průměr tří se nepočítá.
+        assertTrue(DaySummaries.recovery(base + nights.take(2), today).none { it.kind == RecoveryKind.SLEEP_THREE_NIGHTS })
+        val stressed = base.filterNot { it.type == MetricType.STRESS && it.localDate == today.minusDays(1).toString() } + obs(MetricType.STRESS, 1, 60.0)
+        assertEquals(listOf(RecoveryKind.STRESS_YESTERDAY), worse(stressed + obs(MetricType.STRESS, 0, 5.0)))
     }
 }

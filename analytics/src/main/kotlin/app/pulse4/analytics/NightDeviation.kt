@@ -87,7 +87,8 @@ object NightDeviation {
 
     private fun <K> usable(input: Input<K>, values: List<Double>) = values.filter { it.isFinite() && (!input.logScale || it > 0.0) }
 
-    private fun <K> compare(input: Input<K>): Compared<K>? {
+    /** `null`, když chybí dnešní hodnota nebo aspoň [MIN_HISTORY] předchozích dní. */
+    fun <K> compare(input: Input<K>): Compared<K>? {
         val today = input.today?.let { usable(input, listOf(it)).firstOrNull() }
         val history = usable(input, input.history)
         if (today == null || history.size < MIN_HISTORY) return null

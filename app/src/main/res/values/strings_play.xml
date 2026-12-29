@@ -32,7 +32,11 @@
 
     <!-- Karta Prace na pozadi v Nastaveni -->
     <string name="play_bg_title">Práce na pozadí</string>
-    <string name="play_bg_body">Data z připojených zdrojů se načítají a s kontakty sdílejí na pozadí přibližně každých 15 minut. Když telefon spí nebo aplikaci delší dobu neotevřete, Android tuto práci odkládá, někdy i o několik hodin. Po otevření aplikace se vše hned dožene.</string>
+    <string name="play_bg_body">S kontakty se data vyměňují na pozadí přibližně každých 15 minut. Když telefon spí nebo aplikaci delší dobu neotevřete, Android tuto práci odkládá, někdy i o několik hodin. Po otevření aplikace se vše hned dožene.</string>
+    <string name="play_web_title">Stahování z webu výrobců</string>
+    <string name="play_web_body">Běží na pozadí ve všech třech volbách níže. Klepnutím otevřete zdroj a změníte, jak často se stahuje.</string>
+    <string name="play_web_every">Jednou za %1$s</string>
+    <string name="play_web_off">Automatické stahování je vypnuté</string>
     <string name="play_mode_title">Co běží při zavřené aplikaci</string>
     <string name="play_mode_saving_title">Úsporně</string>
     <string name="play_mode_saving_body">Jen pravidelná práce popsaná nahoře. Stále neběží nic a baterii to zatěžuje nejméně.</string>

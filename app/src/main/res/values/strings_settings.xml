@@ -91,7 +91,7 @@
     <string name="settings_display_find">Kilometry nebo míle|Kilogramy nebo libry|Všechny karty na Dnes|Puntíky měření v grafech|Mapa pod trasou aktivity|Satelitní mapa Esri|Mapy uložené v telefonu</string>
     <string name="settings_background_title">Práce na pozadí</string>
     <string name="settings_background_body">Doručování při zavřené aplikaci a baterie</string>
-    <string name="settings_background_find">Živé doručování|Tichý režim|Spotřeba baterie|Uspávání nepoužívané aplikace|Povolit oznámení</string>
+    <string name="settings_background_find">Živé doručování|Tichý režim|Spotřeba baterie|Uspávání nepoužívané aplikace|Povolit oznámení|Kdy se stahuje z Garminu a Withings</string>
     <string name="settings_about_title">O aplikaci</string>
     <string name="settings_about_body">Verze, soukromí a licence</string>
     <string name="settings_about_find">Verze aplikace|Zásady ochrany soukromí|Licence|Zpráva o stavu pro vývojáře|Experimentální funkce</string>

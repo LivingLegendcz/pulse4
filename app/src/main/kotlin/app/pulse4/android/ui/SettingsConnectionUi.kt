@@ -52,6 +52,7 @@ import app.pulse4.android.ui.theme.JetBrainsMonoFamily
 import app.pulse4.android.ui.theme.MutedText
 import app.pulse4.domain.runCatchingCancellable
 import app.pulse4.sync.DeliveryState
+import app.pulse4.ui.SettingsPage
 import app.pulse4.ui.Status
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -682,10 +683,10 @@ internal fun ConnectionSettings(sl: ServiceLocator) {
 
 /** Práce na pozadí, volitelné živé doručování a uspávání nepoužívané aplikace (revize I-04, G-08, G-09, G-V03). */
 @Composable
-internal fun BackgroundSettings(sl: ServiceLocator) {
+internal fun BackgroundSettings(sl: ServiceLocator, onOpen: (SettingsPage) -> Unit) {
     var feedback by remember { mutableStateOf<String?>(null) }
     SettingsPageColumn {
-        BackgroundWorkCard(sl) { feedback = it }
+        BackgroundWorkCard(sl, onOpen) { feedback = it }
         SettingsNotice(feedback) { feedback = null }
     }
 }

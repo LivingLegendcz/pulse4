@@ -32,7 +32,11 @@
 
     <!-- Background work card in Settings -->
     <string name="play_bg_title">Background work</string>
-    <string name="play_bg_body">Data from connected sources is loaded and shared with contacts in the background about every 15 minutes. While the phone sleeps, or when you have not opened the app for a while, Android postpones this work, sometimes by several hours. Opening the app catches up at once.</string>
+    <string name="play_bg_body">Data is exchanged with contacts in the background about every 15 minutes. While the phone sleeps, or when you have not opened the app for a while, Android postpones this work, sometimes by several hours. Opening the app catches up at once.</string>
+    <string name="play_web_title">Downloads from manufacturers\' websites</string>
+    <string name="play_web_body">Runs in the background with all three choices below. Tap a source to change how often it downloads.</string>
+    <string name="play_web_every">Once every %1$s</string>
+    <string name="play_web_off">Automatic download is off</string>
     <string name="play_mode_title">What runs while the app is closed</string>
     <string name="play_mode_saving_title">Battery saving</string>
     <string name="play_mode_saving_body">Only the regular work described above. Nothing runs all the time and it uses the least battery.</string>

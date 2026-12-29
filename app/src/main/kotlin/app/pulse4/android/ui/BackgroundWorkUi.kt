@@ -51,6 +51,9 @@ import app.pulse4.android.work.PulseSyncService
 import app.pulse4.domain.runCatchingCancellable
 import app.pulse4.ui.BackgroundMode
 import app.pulse4.ui.LiveDeliveryState
+import app.pulse4.ui.SettingsPage
+import app.pulse4.ui.SourceHealth
+import app.pulse4.ui.SyncSchedule
 import app.pulse4.ui.UnusedAppPolicy
 import app.pulse4.ui.UnusedAppRestrictions
 import java.util.concurrent.TimeUnit
@@ -91,7 +94,7 @@ internal fun setLiveDelivery(context: Context, sl: ServiceLocator, on: Boolean) 
  * tu záměrně není: zásady Google Play ji této aplikaci nedovolují.
  */
 @Composable
-internal fun BackgroundWorkCard(sl: ServiceLocator, onFeedback: (String) -> Unit) {
+internal fun BackgroundWorkCard(sl: ServiceLocator, onOpen: (SettingsPage) -> Unit, onFeedback: (String) -> Unit) {
     var refresh by remember { mutableStateOf(0) }
     // Návrat ze systémového nastavení (oznámení, uspávání) musí stav přečíst znovu.
     LifecycleResumeEffect(Unit) {
@@ -107,6 +110,7 @@ internal fun BackgroundWorkCard(sl: ServiceLocator, onFeedback: (String) -> Unit
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             CardTitle(stringResource(R.string.play_bg_title))
             CardNote(stringResource(R.string.play_bg_body))
+            WebDownloadSection(sl, onOpen)
             HorizontalDivider(color = CardBorder)
             BackgroundModeSection(sl, refresh, onRefresh = { refresh++ }, onFeedback = onFeedback)
             UnusedAppSection(refresh, onRefresh = { refresh++ })
@@ -122,6 +126,21 @@ private fun CardTitle(text: String) {
 @Composable
 private fun CardNote(text: String, color: Color = MutedText) {
     Text(text, style = MaterialTheme.typography.labelSmall, color = color)
+}
+
+/** Kdy se stahuje z webu výrobců: jen připojené účty, nastavený odstup a poslední stažení. Klepnutí otevře stránku zdroje. */
+@Composable
+private fun WebDownloadSection(sl: ServiceLocator, onOpen: (SettingsPage) -> Unit) {
+    val sources = webSources(sl).filter { it.health != SourceHealth.OFF }
+    if (sources.isEmpty()) return
+    HorizontalDivider(color = CardBorder)
+    CardTitle(stringResource(R.string.play_web_title))
+    CardNote(stringResource(R.string.play_web_body))
+    sources.forEach { source ->
+        val texts = source.page.texts() ?: return@forEach
+        val every = if (source.minutes == SyncSchedule.OFF) stringResource(R.string.play_web_off) else stringResource(R.string.play_web_every, SyncSchedule.label(source.minutes))
+        PageRow(texts.icon, stringResource(texts.title), every + "\n" + source.health.text(source.lastSuccessMs), source.health.color(), inset = 0.dp) { onOpen(source.page) }
+    }
 }
 
 /** Hodinky pro volbu režimu: adresa, jen když tichý režim jde na tomto telefonu zapnout. */

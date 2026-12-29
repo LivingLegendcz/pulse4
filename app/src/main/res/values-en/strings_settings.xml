@@ -91,7 +91,7 @@
     <string name="settings_display_find">Kilometres or miles|Kilograms or pounds|All cards on Today|Measurement dots in charts|Map under activity routes|Esri satellite map|Maps stored on the phone</string>
     <string name="settings_background_title">Background work</string>
     <string name="settings_background_body">Delivery while the app is closed, and battery</string>
-    <string name="settings_background_find">Live delivery|Quiet mode|Battery use|Pausing of an unused app|Allow notifications</string>
+    <string name="settings_background_find">Live delivery|Quiet mode|Battery use|Pausing of an unused app|Allow notifications|When Garmin and Withings are downloaded</string>
     <string name="settings_about_title">About the app</string>
     <string name="settings_about_body">Version, privacy and licences</string>
     <string name="settings_about_find">App version|Privacy policy|Licences|Status report for the developer|Experimental features</string>

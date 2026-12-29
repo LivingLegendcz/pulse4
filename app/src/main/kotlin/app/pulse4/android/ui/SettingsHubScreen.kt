@@ -76,7 +76,7 @@ fun SettingsHubScreen(
             SettingsPage.IDENTITY -> IdentitySettings(sl)
             SettingsPage.PROFILE -> ProfileSettings(sl)
             SettingsPage.DISPLAY -> DisplaySettings(sl)
-            SettingsPage.BACKGROUND -> BackgroundSettings(sl)
+            SettingsPage.BACKGROUND -> BackgroundSettings(sl, onOpen = ::open)
             SettingsPage.ABOUT -> AboutSettings(sl)
             SettingsPage.DIAGNOSTICS -> DiagnosticsSection(sl)
         }

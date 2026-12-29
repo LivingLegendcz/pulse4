@@ -12,9 +12,11 @@ import androidx.compose.runtime.staticCompositionLocalOf
  */
 val LocalPulseSnackbar = staticCompositionLocalOf<SnackbarHostState?> { null }
 
-/** Krátká zpráva bez akce. */
+private const val SHORT_TOAST_CHARS = 60
+
+/** Zpráva bez akce; delší věty (co má člověk udělat) zůstanou deset sekund, za čtyři se přečíst nestihnou. */
 suspend fun SnackbarHostState?.toast(message: String) {
-    this?.showSnackbar(message, withDismissAction = true, duration = SnackbarDuration.Short)
+    this?.showSnackbar(message, withDismissAction = true, duration = if (message.length > SHORT_TOAST_CHARS) SnackbarDuration.Long else SnackbarDuration.Short)
 }
 
 /** Zpráva s tlačítkem „Vrátit“; vrací true, když uživatel akci vrátil. */

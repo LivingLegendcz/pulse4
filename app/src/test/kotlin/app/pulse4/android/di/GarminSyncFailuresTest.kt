@@ -28,7 +28,7 @@ class GarminSyncFailuresTest {
     @Test
     fun `watch held by garmin connect points to the account import and usb instead of a protocol error`() {
         val text = assertNotNull(GarminSyncFailures.message(GarminChannelBusyException(1), "Synchronizace"))
-        assertTrue(text.contains("Načíst Garmin") && text.contains("USB-C"), text)
+        assertTrue(text.contains("Synchronizovat Garmin nyní") && text.contains("USB-C"), text)
         assertTrue(!text.startsWith("Chyba protokolu"), text)
     }
 

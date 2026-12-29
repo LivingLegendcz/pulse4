@@ -181,6 +181,7 @@ private fun GarminAccountCards(sl: ServiceLocator) {
             },
             modifier = Modifier.fillMaxWidth(),
         ) { Text(if (syncing) "Stahuji…" else "Synchronizovat Garmin nyní") }
+        ButtonNote(stringResource(R.string.settings_garmin_sync_note))
     }
 
     SettingsCard("Přihlášení Garmin Connect", if (garminLoggedIn == true) "Přihlášeno" else null) {
@@ -229,6 +230,7 @@ private fun GarminAccountCards(sl: ServiceLocator) {
                     }
                 }) { Text(logoutLabel, color = MaterialTheme.colorScheme.error) }
             }
+            ButtonNote(stringResource(R.string.settings_garmin_relogin_note))
         } else {
             // Audit 2026-12-22 (9, finding 41): the Garmin password and code stay out of screenshots and
             // the recent-apps preview. An empty form holds no secret: without this condition a signed-out
@@ -334,6 +336,7 @@ private fun GarminAccountCards(sl: ServiceLocator) {
                 },
                 modifier = Modifier.fillMaxWidth()
             ) { Text(if (syncing) "Přihlašuji a synchronizuji…" else if (needMfa || mfa.isNotBlank()) "Potvrdit kód a přihlásit" else "Přihlásit") }
+            ButtonNote(stringResource(R.string.settings_garmin_login_note))
             if (garminLoggedIn == true && editingGarminLogin) {
                 TextButton(onClick = { editingGarminLogin = false }) {
                     Text(stringResource(R.string.ui_zrusit_upravu))
@@ -432,6 +435,7 @@ private fun GarminAccountCards(sl: ServiceLocator) {
                     }
                 ) { Text(stringResource(R.string.ui_odebrat_klic), color = MaterialTheme.colorScheme.error) }
             }
+            ButtonNote(stringResource(R.string.settings_garmin_key_change_note))
         } else {
             OutlinedTextField(
                 value = apiKey,
@@ -492,6 +496,7 @@ private fun GarminAccountCards(sl: ServiceLocator) {
                     ) { Text(stringResource(R.string.ui_zrusit), maxLines = 1, softWrap = false) }
                 }
             }
+            ButtonNote(stringResource(R.string.settings_garmin_key_save_note))
         }
         TextButton(onClick = { showKeyHelp = !showKeyHelp }) { Text(stringResource(R.string.ui_kde_ziskat)) }
     }

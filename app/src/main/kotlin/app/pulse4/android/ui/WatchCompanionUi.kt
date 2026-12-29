@@ -47,6 +47,7 @@ internal object WatchCompanionTexts {
         "a můžete na ně posílat upozornění. Zkušební funkce."
     const val BEFORE = "Než spojení zapnete: otevřete Garmin Connect a nechte ho stáhnout data z hodinek, ať je máte i v účtu. Pak mu v nastavení telefonu vezměte oprávnění „Zařízení v okolí“ a vypněte a zapněte Bluetooth. " +
         "Hodinky z Garmin Connect neodebírejte. Až budete chtít zpět, oprávnění mu vraťte a tady spojení vypněte."
+    const val STOP_NOTE = "Po vypnutí se data stahují jen asi po dvou hodinách a na tlačítko. Upozornění ani hledání telefonu a hodinek pak nefungují."
     const val NOT_WANTED = "Hodinky zatím o upozornění z Pulse4 nestojí. Když to do minuty nezmizí, drží je ještě Garmin Connect: vezměte mu oprávnění „Zařízení v okolí“ a vypněte a zapněte Bluetooth."
     const val ACCESS = "Pulse4 pošle na hodinky jen upozornění aplikací, které vyberete. Neukládá je a nikam jinam neposílá. Přístup k upozorněním povolíte v nastavení telefonu."
     const val RESTRICTED = "Když je přepínač šedý („omezené nastavení“), otevřete v telefonu Nastavení, Aplikace, Pulse4, nabídku se třemi tečkami a zvolte „Povolit omezená nastavení“."
@@ -78,6 +79,7 @@ internal fun WatchCompanionSection(sl: ServiceLocator, enabled: Boolean, canTurn
         Button(onClick = { onSwitch(!enabled) }, enabled = canTurnOn) { Text(if (enabled) "Vypnout stálé spojení" else "Zapnout stálé spojení") }
         if (connected) OutlinedButton(onClick = { companion.ringWatch(!ringing) }) { Text(if (ringing) "Utišit hodinky" else "Najít hodinky") }
     }
+    if (enabled) Note(WatchCompanionTexts.STOP_NOTE)
     if (enabled) PhoneNotificationsSection(sl, connected)
 }
 

@@ -213,6 +213,19 @@ internal fun SourceHealth.text(lastSuccessMs: Long?): String = when (this) {
  * Stored per provider ([app.pulse4.android.data.Settings.setSyncIntervalMinutes]); defaults are Garmin 15 min and
  * Withings 1 h. Android cannot run background work more often than about every 15 minutes.
  */
+/** Věta pod velkým tlačítkem: co se po klepnutí stane. */
+@Composable
+internal fun ButtonNote(text: String) = Text(text, style = MaterialTheme.typography.labelSmall, color = SettingsMuted)
+
+/** Tlačítko a hned pod ním věta, co se po klepnutí stane. */
+@Composable
+internal fun WithNote(note: String, button: @Composable () -> Unit) {
+    Column {
+        button()
+        ButtonNote(note)
+    }
+}
+
 @Composable
 internal fun SyncIntervalCard(provider: SyncProvider, sl: ServiceLocator) {
     val scope = rememberCoroutineScope()

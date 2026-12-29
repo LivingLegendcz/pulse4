@@ -18,7 +18,7 @@ internal object GarminSyncFailures {
     /** Hodinky drží připojený Garmin Connect a druhé stahování odmítnou; nabídnout cesty, které vedle něj jdou. */
     const val BUSY_WITH_CONNECT = "Hodinky teď drží Garmin Connect a soubory vydají jen jedné aplikaci. Na kartě hodinek " +
         "zapněte „Spolu s Garmin Connect“: Pulse4 si pak uloží kopii dat, která si Garmin Connect bere. " +
-        "Stejná data načtete i přes „Načíst Garmin“ (Garmin účet) nebo kabelem USB-C."
+        "Stejná data stáhnete i z účtu Garmin („Synchronizovat Garmin nyní“) nebo kabelem USB-C."
 
     /**
      * @param what začátek věty, např. „Synchronizace“ nebo „USB synchronizace“.

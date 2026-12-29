@@ -233,7 +233,7 @@
     <ID>FunctionNaming:GuardianUi.kt:@Composable private fun PanelCard</ID>
     <ID>FunctionNaming:GuardianUi.kt:@Composable private fun StatusChip</ID>
     <ID>FunctionNaming:MainActivity.kt:@Composable fun Pulse4Theme</ID>
-    <ID>FunctionNaming:MainActivity.kt:@Composable private fun StartupSplash</ID>
+    <ID>FunctionNaming:PulseIntro.kt:@Composable internal fun StartupSplash</ID>
     <ID>FunctionNaming:MainActivity.kt:@OptIn(ExperimentalMaterial3Api::class) @Composable private fun Root</ID>
     <ID>FunctionNaming:MapRoute.kt:@Composable fun FloatingMapLegend</ID>
     <ID>FunctionNaming:MapRoute.kt:@Composable fun MapLibreMultiRoute</ID>

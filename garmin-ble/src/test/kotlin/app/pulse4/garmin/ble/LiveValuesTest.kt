@@ -2,9 +2,13 @@ package app.pulse4.garmin.ble
 
 import app.pulse4.domain.MetricType
 import app.pulse4.garmin.ble.sim.FakeGarminWatch
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
@@ -53,5 +57,29 @@ class LiveValuesTest {
         assertEquals(setOf(MlService.REALTIME_HR) + LiveValueReader.TOTALS.keys, s.refused.keys)
         assertTrue(w.liveChannels.isEmpty())
         assertTrue(GarminDirectMapper.map(s.toHealth(), "acc", "Europe/Prague", null).isEmpty())
+    }
+
+    @Test fun `beats come from their own channel and the channels are closed afterwards`() = runTest {
+        val w = watch(mapOf(MlService.REALTIME_HR to byteArrayOf(0, 58, 48), MlService.REALTIME_HRV to LeWriter().u16(1_034).toByteArray()))
+        val beats = ArrayList<Pair<Double, Int?>>()
+        var ready = false
+        val reading = launch { WatchBeatReader(w, clientId = 77).read(onReady = { ready = true }) { rr, bpm -> beats += rr to bpm } }
+        delay(2_000)
+        assertTrue(ready)
+        assertEquals(setOf(MlService.REALTIME_HR, MlService.REALTIME_HRV), w.liveChannels.values.toSet())
+        reading.cancelAndJoin()
+        assertEquals(listOf<Pair<Double, Int?>>(1_034.0 to null), beats)
+        assertTrue(w.liveChannels.isEmpty())
+        assertFalse(w.closedAll)
+        assertEquals(emptyList(), w.violations)
+    }
+
+    @Test fun `watch that refuses or stays silent says so`() = runTest {
+        suspend fun reason(live: Map<MlService, ByteArray>) = watch(live).let { w ->
+            assertFailsWith<WatchBeatsUnavailableException> { WatchBeatReader(w, clientId = 77).read { _, _ -> } }.message!!.also { assertTrue(w.liveChannels.isEmpty()) }
+        }
+        assertTrue("nepovolily" in reason(emptyMap()))
+        // Nula není úder.
+        assertTrue("žádný úder" in reason(mapOf(MlService.REALTIME_HRV to byteArrayOf(0, 0), MlService.REALTIME_HR to byteArrayOf(0, 58, 48))))
     }
 }

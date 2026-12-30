@@ -77,6 +77,11 @@ soubory vydají hodinky jen jednomu klientovi a Garmin Connect ho drží po celo
    charakteristik to zkusit; pulse4 to tam zkusí jednou znovu. Týká se to jen živých hodnot: u stahování souborů (GFDI)
    to ověřené není a mohlo by to rušit Garmin Connect, proto to pulse4 nedělá.
 
+   **Údery srdce pro ranní HRV** (`WatchBeatReader`): fenix 7 ve „Vysílat tep“ posílá jen tep bez RR intervalů (hlášení
+   uživatele 2026-12-30). Ranní měření proto u hodinek Garmin spárovaných s telefonem čte časy mezi údery ze služby 12
+   (`WatchFirstHrSource`), vysílání tepu k tomu zapnuté být nemusí. Když ji hodinky odmítnou, nebo do 30 s nepošlou úder,
+   přejde měření na standardní profil tepu a důvod ukáže u výsledku i v Diagnostice. Na skutečných hodinkách neověřené.
+
 3. **Upozornění** vedle Garmin Connect nejdou: fenix 7 druhé relaci odběr nechá vypnutý (5036 `00 00`), ohlášení potvrdí
    a zahodí (zkoušky 2026-12-27 a 28, i s ohlášením všech schopností). Viz další oddíl.
 
@@ -257,6 +262,7 @@ a výsledek zapsat do deníku v `docs/garmin-ble-provenance.md`.
 | 12 | Telefon předává notifikace pro Garmin Connect i pulse4 (**ano**, fenix 7 a Samsung, 2026-12-26) | zapnout „Spolu s Garmin Connect“, otevřít Garmin Connect a stáhnout obrazovku dolů | karta zůstane na „hodinky zatím Garmin Connectu nic neposlaly“; zbývá Garmin účet nebo USB |
 | 13 | Kterým přenosem fenix 7 soubory posílá (GFDI 5004, nebo vlastní kanál) | záznam provozu z bodu 12: řádky „Odposlech: služba 0x…“ | „Nedošlo celých“ roste; tvar proudu doplnit podle záznamu |
 | 14 | Živé služby se vedle Garmin Connect zaregistrují | tlačítko „Přečíst hodnoty teď“ | „Živé hodnoty teď čte jiná aplikace“ nebo nesmyslná hodnota (rozložení opravit podle záznamu) |
+| 14a | Služba 12 posílá při ranním měření HRV časy mezi údery | karta ranního měření: „Údery čtu přímo z hodinek“ a přibývající údery | u výsledku „Přímé čtení z hodinek nevyšlo“ s důvodem, nebo údery neodpovídají tepu |
 | 15 | Stálé spojení bez Garmin Connect vydrží a stahuje soubory | vzít Garmin Connect oprávnění „Zařízení v okolí“, vypnout a zapnout Bluetooth, zapnout stálé spojení | stav „spojené s jinou aplikací“, nebo opakované odpojování v záznamu |
 | 16 | Upozornění jde na hodinkách smazat a zmizí i po zavření v telefonu | vybrat aplikaci, poslat si zprávu | v záznamu chybí 5034 s příkazem 128 nebo odpověď na 5033 s druhem 2 |
 | 17 | Hledání telefonu i hodinek | ovládací prvek na hodinkách; „Najít hodinky“ na kartě | v záznamu chybí 5039, nebo odpověď na 5043 hlásí odmítnutí |

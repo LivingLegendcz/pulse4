@@ -30,6 +30,15 @@
     <string name="note_hrv_all_devices">Turn it on only when your device is not in the list. The list then also shows devices that do not measure heart rate.</string>
     <string name="note_hrv_length">A longer measurement gives a more reliable result. Keep one length so that days can be compared.</string>
     <string name="note_hrv_finish">Finish and evaluate uses what has been measured so far. Cancel throws the measurement away.</string>
+    <string name="hrv_no_beat_yet">The device is connected but is not sending heart rate yet. On a watch, turn on heart rate broadcasting (“Broadcast Heart Rate” on Garmin) and keep it running. Moisten a chest strap and put it on.</string>
+    <string name="hrv_beat_stopped">Heart rate stopped arriving. Check that the device fits well and that the watch is still broadcasting heart rate.</string>
+    <string name="hrv_reconnect">Reconnect</string>
+    <string name="note_hrv_reconnect">The measurement starts by itself with the first heartbeat. Use Reconnect when broadcasting is on and heart rate still does not arrive. Without a heartbeat the waiting ends by itself after a while.</string>
+    <string name="hrv_via_watch">Reading beats directly from the watch, you do not need to turn on broadcasting. This way is experimental; if it fails, the app tries heart rate broadcasting.</string>
+    <string name="hrv_watch_no_beat_yet">The watch has not sent any beat yet. Keep it firmly on your wrist and hold your arm still.</string>
+    <string name="hrv_watch_beat_stopped">Beats from the watch stopped arriving. Check that the watch fits firmly and hold your arm still.</string>
+    <string name="hrv_watch_result">Measured directly from the watch. This way is experimental, a chest strap is more accurate.</string>
+    <string name="hrv_watch_failed">Reading directly from the watch did not work: %1$s</string>
     <string name="note_hrv_delete">Delete removes only this measurement, the others stay.</string>
     <string name="note_pair_only">This only pairs the phones. Your data is shared only after you turn it on yourself.</string>
     <string name="note_pair_request">Adding only pairs the phones, your data is shared after you turn it on yourself. Declining also hides further requests from this phone.</string>

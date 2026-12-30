@@ -127,7 +127,7 @@ data class CaptureReadout(val title: String, val read: List<String>, val raw: Li
                         if (answer != null && answer.ok) {
                             // Číslo kanálu mohlo dřív patřit jiné službě.
                             channels.remove(answer.handle)
-                            LiveValueReader.SERVICES.firstOrNull { it.code == answer.service }?.let { channels[answer.handle] = it }
+                            LiveValueReader.READABLE.firstOrNull { it.code == answer.service }?.let { channels[answer.handle] = it }
                         }
                         null
                     } else {
@@ -139,6 +139,7 @@ data class CaptureReadout(val title: String, val read: List<String>, val raw: Li
 
         private fun name(service: MlService): String = when (service) {
             MlService.REALTIME_HR -> tr("Tep", "Heart rate")
+            MlService.REALTIME_HRV -> tr("Čas mezi údery (ms)", "Time between beats (ms)")
             MlService.REALTIME_STEPS -> tr("Kroky", "Steps")
             MlService.REALTIME_BODY_BATTERY -> "Body Battery"
             MlService.REALTIME_RESPIRATION -> tr("Dech", "Breathing")

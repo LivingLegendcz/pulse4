@@ -8,6 +8,8 @@ import app.pulse4.android.ble.BleException
 import app.pulse4.android.ble.BleGattClient
 import app.pulse4.android.ble.BlePermissions
 import app.pulse4.android.ble.GarminBleLink
+import app.pulse4.android.ble.HrConnectionState
+import app.pulse4.android.ble.WatchBeats
 import app.pulse4.android.work.BleSessions
 import app.pulse4.domain.MetricObservation
 import app.pulse4.fit.FitHealthImporter
@@ -26,6 +28,8 @@ import app.pulse4.garmin.ble.HostCapabilities
 import app.pulse4.garmin.ble.LiveSnapshot
 import app.pulse4.garmin.ble.LiveValueReader
 import app.pulse4.garmin.ble.TrafficRecorder
+import app.pulse4.garmin.ble.WatchBeatReader
+import app.pulse4.garmin.ble.WatchBeatsUnavailableException
 import app.pulse4.garmin.ble.WatchUpload
 import app.pulse4.garmin.ble.tools.SwitchedTrafficLog
 import app.pulse4.domain.PLog
@@ -39,11 +43,13 @@ import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** Už spárované Bluetooth zařízení v telefonu (pro čtení vedle Garmin Connect bez odpárování). */
 data class BondedWatchCandidate(
@@ -68,6 +74,13 @@ data class GarminDirectStatus(
     /** Zkušební tichý režim čtení vedle Garmin Connect (bez služby a oznámení). */
     val quiet: Boolean = false,
 )
+
+/** Údery srdce pro ranní měření HRV z hodinek Garmin. */
+class GarminWatchBeats(private val garmin: () -> GarminDirectService) : WatchBeats {
+    override fun supports(address: String) = garmin().isWatch(address)
+    override suspend fun read(address: String, onState: (HrConnectionState) -> Unit, onBeat: (rrMs: Double, bpm: Int?) -> Unit) =
+        garmin().readBeats(address, onState, onBeat)
+}
 
 /**
  * Přímá synchronizace Garmin hodinek přes vlastní BLE (bez Garmin Connect a cloudu). Protokol a zpracování dat
@@ -268,6 +281,47 @@ class GarminDirectService(private val context: Context, private val sl: ServiceL
         GarminDirectStore.store(sl.db, items)
         if (!values.isEmpty) sl.settings.put(K_LAST_SYNC, nowMs.toString())
         link.rxUuid to values
+    }
+
+    /** Hodinky Garmin spárované s telefonem (i když si je uživatel v pulse4 nevybral). Pásy Garmin mají standardní profil tepu. */
+    fun isWatch(address: String): Boolean = BlePermissions.granted(context) && (
+        address.equals(this.address, ignoreCase = true) ||
+            bondedCandidates().any { it.looksLikeGarmin && it.address.equals(address, ignoreCase = true) && !it.name.startsWith("hrm", ignoreCase = true) }
+        )
+
+    /**
+     * Čte časy mezi údery z hodinek vlastními kanály, i vedle Garmin Connect, dokud ho volající nezruší. Zámek drží po
+     * celou dobu: druhé spojení se stejným ID klienta by kanály zavřelo. Trvalé spojení bez Garmin Connect zámek nemá,
+     * vedle něj proto měření vystupuje pod jiným ID.
+     */
+    suspend fun readBeats(addr: String, onState: (HrConnectionState) -> Unit, onBeat: (rrMs: Double, bpm: Int?) -> Unit): Unit = withContext(Dispatchers.IO) {
+        val id = if (!coexistenceMode && listening) clientId.inv() else clientId
+        suspend fun attempt(nowMs: Long, busy: Set<UUID>): Unit = withWatch(addr, nowMs) { client, recorder ->
+            onState(HrConnectionState.Connecting)
+            val link = GarminBleLink.open(client, this, busy) {
+                connect(BEATS_CONNECT_MS, requireBond = true)
+                onState(HrConnectionState.DiscoveringServices)
+            }
+            recorder.note("GATT pár: ${link.pairLabel}, údery srdce pro ranní měření")
+            WatchBeatReader(link, id, recorder).read(onReady = { onState(HrConnectionState.Connected(deviceName)) }, onBeat = onBeat)
+        }
+        // Po otevření aplikace se právě čtou živé hodnoty: počkat na ně, ale ne na dlouhé stahování souborů.
+        var locked = false
+        withTimeoutOrNull(BEATS_LOCK_WAIT_MS) {
+            while (!mutex.tryLock()) delay(BEATS_LOCK_STEP_MS)
+            locked = true
+        }
+        if (!locked) throw BleException(tr("Hodinky právě stahují data, zkuste to za chvíli.", "The watch is syncing right now, try again in a while."))
+        try {
+            val nowMs = System.currentTimeMillis()
+            try {
+                attempt(nowMs, busy = listener.busySources.ifEmpty { setOf(GarminGatt.RX_NOTIFY_V2) })
+            } catch (e: WatchBeatsUnavailableException) {
+                attempt(nowMs + 1, busy = allPairs - (e.tryOn ?: throw e))
+            }
+        } finally {
+            mutex.unlock()
+        }
     }
 
     /** Jde teď zkusit poslat soubor rovnou do hodinek? */
@@ -496,6 +550,9 @@ class GarminDirectService(private val context: Context, private val sl: ServiceL
         private val GARMIN_NAME_HINTS = listOf(
             "garmin", "fenix", "fēnix", "forerunner", "venu", "epix", "instinct", "edge", "marq", "vivo", "tactix", "enduro", "descent", "hrm",
         )
+        private const val BEATS_CONNECT_MS = 12_000L
+        private const val BEATS_LOCK_WAIT_MS = 60_000L
+        private const val BEATS_LOCK_STEP_MS = 200L
         private const val K_LAST_SYNC = "garminBle.lastSyncMs"
         private const val K_LAST_RESULT = "garminBle.lastResult"
         private const val K_FIRST_PAIRING = "garminBle.firstPairing"

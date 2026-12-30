@@ -233,6 +233,21 @@ class ShippedConfigTest {
         assertTrue(cfg.endpoints.all { it.verified }, "Všechny dodané endpointy musí být ověřené proti vzorkům")
     }
 
+    @Test fun `health snapshots of the account keep all their numbers`() {
+        val spec = GarminEndpointsConfig.parse(file.readText()).endpoints.single { it.metric == MetricType.HEALTH_SNAPSHOT }
+        val r = ResponseMapper.map(spec, java.io.File("../docs/samples/healthsnapshot.json").readText(), "acc", "Europe/Prague")
+        assertEquals(0, r.skipped)
+        val (evening, morning) = app.pulse4.domain.HealthSnapshots.read(r.items)
+        assertEquals(java.time.Instant.parse("2025-01-15T06:10:05Z").toEpochMilli(), morning.startMs)
+        assertEquals(app.pulse4.domain.SnapshotReading(58.0, 54.0, 66.0), morning.heartRate)
+        assertEquals(app.pulse4.domain.SnapshotReading(97.0, 95.0, 98.0), morning.spo2)
+        assertEquals(listOf(46.0, 61.0), listOf(morning.rmssdMs, morning.sdrrMs))
+        assertEquals(app.pulse4.domain.SnapshotReading(71.0, 66.0, 80.0), evening.heartRate)
+        assertEquals(java.time.Instant.parse("2025-01-16T18:40:00Z").toEpochMilli(), evening.startMs)
+        assertEquals(null, evening.rmssdMs)
+        assertEquals(listOf("2025-01-15", "2025-01-16"), r.items.map { it.localDate })
+    }
+
     @Test fun `RESTING_HEART_RATE, STEPS and STRESS map cleanly from the dailysummaries sample (fallback specs) and skip sentinels`() {
         val cfg = GarminEndpointsConfig.parse(file.readText())
         val sampleJson = java.io.File("../docs/samples/dailysummaries.json").readText()

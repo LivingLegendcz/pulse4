@@ -32,6 +32,11 @@ enum class MetricType(val unit: String) {
     HRV("ms"),
     /** Ranní krátkodobý test HRV (RMSSD vleže z RR intervalů, typicky 2–5 min). Jiná metodika než noční HRV. */
     HRV_MORNING("ms"),
+    /**
+     * Zdravotní snímek (dvouminutové měření v klidu, které na hodinkách spouští uživatel). Hodnotou řádku je průměrný tep,
+     * ostatní čísla nese `origin`, viz [HealthSnapshots].
+     */
+    HEALTH_SNAPSHOT("bpm"),
     STRESS("score"),
     STEPS("count"),
     /** Celkový výdej od půlnoci (klidový i aktivní), jak ho počítají hodinky. */

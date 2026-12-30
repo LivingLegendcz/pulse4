@@ -175,6 +175,38 @@
       "sampleRef": "docs/samples/hrv.json"
     },
     {
+      "area": "HEALTH_SNAPSHOT",
+      "metric": "HEALTH_SNAPSHOT",
+      "path": "/wellnessactivity-service/activity/summary/range/{from}/{to}",
+      "dateFormat": "yyyy-MM-dd",
+      "maxRangeDays": 28,
+      "itemsPath": "",
+      "timePath": "startTimestampGMT",
+      "endTimePath": "endTimestampGMT",
+      "valuePath": "summaryTypeDataList.summaryType=HEART_RATE|WRIST_HEART_RATE.avgValue",
+      "originPaths": {
+        "hr_min": "summaryTypeDataList.summaryType=HEART_RATE|WRIST_HEART_RATE.minValue",
+        "hr_max": "summaryTypeDataList.summaryType=HEART_RATE|WRIST_HEART_RATE.maxValue",
+        "resp": "summaryTypeDataList.summaryType=RESPIRATION.avgValue",
+        "resp_min": "summaryTypeDataList.summaryType=RESPIRATION.minValue",
+        "resp_max": "summaryTypeDataList.summaryType=RESPIRATION.maxValue",
+        "stress": "summaryTypeDataList.summaryType=STRESS.avgValue",
+        "stress_min": "summaryTypeDataList.summaryType=STRESS.minValue",
+        "stress_max": "summaryTypeDataList.summaryType=STRESS.maxValue",
+        "spo2": "summaryTypeDataList.summaryType=SPO2.avgValue",
+        "spo2_min": "summaryTypeDataList.summaryType=SPO2.minValue",
+        "spo2_max": "summaryTypeDataList.summaryType=SPO2.maxValue",
+        "rmssd": "summaryTypeDataList.summaryType=RMSSD_HRV.avgValue",
+        "sdrr": "summaryTypeDataList.summaryType=SDRR_HRV.avgValue"
+      },
+      "timeFormat": "ISO_INSTANT",
+      "scale": 1.0,
+      "localDatePath": "calendarDate",
+      "externalIdPath": "activityUuid.uuid",
+      "verified": true,
+      "sampleRef": "docs/samples/healthsnapshot.json"
+    },
+    {
       "area": "BODY_BATTERY",
       "metric": "BODY_BATTERY",
       "path": "/usersummary-service/v2/dailysummaries?startDate={from}&endDate={to}",

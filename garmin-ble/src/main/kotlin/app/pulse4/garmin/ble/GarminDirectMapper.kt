@@ -1,5 +1,6 @@
 package app.pulse4.garmin.ble
 
+import app.pulse4.domain.HealthSnapshots
 import app.pulse4.domain.ImportKey
 import app.pulse4.domain.MetricObservation
 import app.pulse4.domain.MetricType
@@ -24,6 +25,7 @@ import java.time.ZonedDateTime
  *   řádku je jen ta část okna, kterou vzorky souboru pokrývají, aby šly dvě části okna zvážit,
  * - kroky, kalorie, patra a minuty intenzity jsou stav dne hodinek s pravidlem „maximum vyhrává“, protože čítače jen rostou,
  * - klidový tep je poslední hodnota dne (pole „dnes“; sedmidenní průměr hodinek jen jako odhad, když hodnota dne chybí),
+ * - zdravotní snímek je jeden řádek na měření, klíčovaný jeho začátkem ([HealthSnapshots]),
  * - spánek a HRV jsou jedna noc (den probuzení), stejně jako u cloudového konektoru; krátký denní spánek je zdřímnutí.
  */
 object GarminDirectMapper {
@@ -44,6 +46,12 @@ object GarminDirectMapper {
         mapRestingHeartRate(health, rows)
         GarminDirectSleep.map(health, rows)
         mapHrv(health, rows)
+        for (s in health.snapshots) {
+            rows.add(
+                MetricType.HEALTH_SNAPSHOT, s.startMs, s.endMs, s.heartRate.average, rows.day(s.startMs),
+                key = s.startMs.toString(), from = HealthSnapshots.origin(origin, s),
+            )
+        }
         return rows.out
     }
 
@@ -197,6 +205,7 @@ internal class GarminDirectRows(private val accountId: String, private val zoneI
         zone: String = zoneId,
         deleted: Boolean = false,
         last: TimedValue? = null,
+        from: String? = origin,
     ) {
         if (!value.isFinite()) return
         out += MetricObservation(
@@ -212,7 +221,7 @@ internal class GarminDirectRows(private val accountId: String, private val zoneI
             localDate = date,
             quality = quality,
             deleted = deleted,
-            origin = if (last == null) origin else WatchWindows.tag(origin, last.value, last.tMs),
+            origin = if (last == null) from else WatchWindows.tag(origin, last.value, last.tMs),
         )
     }
 

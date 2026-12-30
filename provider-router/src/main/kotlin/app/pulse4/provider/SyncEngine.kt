@@ -5,7 +5,7 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 
 /** Každá datová oblast má vlastní kurzor a čas úspěchu; chyba spánku nesmí vytvořit zelený stav „vše synchronizováno“. */
-enum class SyncArea { SLEEP, HRV, BODY_BATTERY, HEART_RATE, STEPS_STRESS, ACTIVITIES, WEIGHT }
+enum class SyncArea { SLEEP, HRV, BODY_BATTERY, HEART_RATE, STEPS_STRESS, ACTIVITIES, WEIGHT, HEALTH_SNAPSHOT }
 
 data class AreaConfig(
     /** Překryv při opakovaném stahování kvůli zpětným opravám poskytovatele (výchozí návrh: 3 dny pro spánek a HRV). */
@@ -20,6 +20,7 @@ data class AreaConfig(
             SyncArea.HEART_RATE to AreaConfig(DAY),
             SyncArea.STEPS_STRESS to AreaConfig(DAY),
             SyncArea.ACTIVITIES to AreaConfig(DAY),
+            SyncArea.HEALTH_SNAPSHOT to AreaConfig(DAY),
             // Delší překryv u váhy: smazání/oprava měření se u poskytovatele pozná jen opětovným čtením okna.
             SyncArea.WEIGHT to AreaConfig(14 * DAY),
         )

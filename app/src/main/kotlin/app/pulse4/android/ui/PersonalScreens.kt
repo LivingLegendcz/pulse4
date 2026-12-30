@@ -281,6 +281,17 @@ fun getMetricUiConfig(type: MetricType): MetricUiConfig = when (type) {
             "A short morning test lying down (2–5 min) from the RR intervals of a chest strap or a watch broadcasting heart rate. The 7-day RMSSD average is compared with your personal range from the last 60 days, a single morning is only approximate; do not compare it directly with nightly HRV.",
         )
     )
+    MetricType.HEALTH_SNAPSHOT -> MetricUiConfig(
+        icon = PulseIcons.HeartRate,
+        title = tr("Zdravotní snímek", "Health Snapshot"),
+        shortLabel = tr("Snímek", "Snapshot"),
+        unit = "bpm",
+        color = MetricPalette.of(type),
+        explanation = tr(
+            "Dvouminutové měření v klidu, které spustíte na hodinkách. Číslo je průměrný tep během měření.",
+            "A two-minute measurement at rest that you start on the watch. The number is the average heart rate during it.",
+        )
+    )
     MetricType.RESTING_HEART_RATE, MetricType.HEART_RATE -> MetricUiConfig(
         icon = PulseIcons.HeartRate,
         title = if (type == MetricType.HEART_RATE) tr("Srdeční frekvence", "Heart rate") else tr("Klidový tep (RHR)", "Resting heart rate (RHR)"),
@@ -893,7 +904,7 @@ fun TodayScreen(
     onOpenGroups: () -> Unit = {},
     onOpenMetric: (MetricType) -> Unit = {},
     onOpenActivity: (String) -> Unit = {},
-    onOpenMorningHrv: () -> Unit = {},
+    onOpenResting: () -> Unit = {},
 ) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -1327,9 +1338,9 @@ fun TodayScreen(
             Spacer(Modifier.height(12.dp))
         }
 
-        // 1b. Ranní měření HRV přes Bluetooth (hrudní pás / hodinky ve vysílání tepu)
-        item(key = "today_morning_hrv") {
-            MorningHrvTodayEntry(sl, dateKey = currentDateKey, revision = obsRevision, onClick = onOpenMorningHrv)
+        // 1b. Krátká měření v klidu: ranní HRV přes Bluetooth a zdravotní snímky z hodinek
+        item(key = "today_resting") {
+            RestingMeasurementsEntry(sl, revision = obsRevision, onClick = onOpenResting)
             Spacer(Modifier.height(12.dp))
         }
 
@@ -1838,7 +1849,7 @@ internal fun formatMetricValue(type: MetricType, v: Double): String {
     return when (type) {
         MetricType.SLEEP_DURATION -> fmt.sleep(v)
         MetricType.HRV, MetricType.HRV_MORNING -> "${fmt.number(v, 0)} ms"
-        MetricType.RESTING_HEART_RATE -> "${fmt.number(v, 0)} bpm"
+        MetricType.RESTING_HEART_RATE, MetricType.HEALTH_SNAPSHOT -> "${fmt.number(v, 0)} bpm"
         MetricType.BODY_BATTERY -> fmt.number(v, 0)
         MetricType.STRESS -> fmt.number(v, 0)
         MetricType.STEPS -> "${fmt.number(v, 0)} ${app.pulse4.ui.CzechPlural.word(kotlin.math.round(v).toLong(), "krok", "kroky", "kroků", "step", "steps")}"
@@ -2660,7 +2671,7 @@ fun DedicatedMetricDetailScreen(
     sl: ServiceLocator,
     type: MetricType,
     onBack: () -> Unit,
-    onOpenMorningHrv: () -> Unit = {},
+    onOpenResting: () -> Unit = {},
 ) {
     // Výběry detailu přežijí otočení displeje (H1-V10).
     var daysCount by rememberSaveable { mutableStateOf(30) }
@@ -2833,9 +2844,9 @@ fun DedicatedMetricDetailScreen(
             MetricInfoPopupDialog(type = type, cfg = cfg, onDismiss = { showInfoDialog = false })
         }
 
-        if (type == MetricType.HRV || type == MetricType.HRV_MORNING) {
+        if (type in RESTING_MEASUREMENT_TYPES) {
             Spacer(Modifier.height(8.dp))
-            MorningHrvTodayEntry(sl, dateKey = detailToday.toString(), revision = obsRevision, onClick = onOpenMorningHrv)
+            RestingMeasurementsEntry(sl, revision = obsRevision, onClick = onOpenResting)
         }
 
         Spacer(Modifier.height(8.dp))
@@ -4417,7 +4428,7 @@ private data class MetricsScreenBundle(
 
 fun getMetricArtworkRes(type: MetricType): Int = when (type) {
     MetricType.HRV, MetricType.HRV_MORNING -> R.drawable.img_motif_hrv_autonomic
-    MetricType.RESTING_HEART_RATE, MetricType.HEART_RATE -> R.drawable.img_motif_heart_real
+    MetricType.RESTING_HEART_RATE, MetricType.HEART_RATE, MetricType.HEALTH_SNAPSHOT -> R.drawable.img_motif_heart_real
     MetricType.SLEEP_DURATION, MetricType.SLEEP_SCORE,
     MetricType.SLEEP_DEEP, MetricType.SLEEP_LIGHT, MetricType.SLEEP_REM,
     MetricType.SLEEP_AWAKE, MetricType.SLEEP_AWAKE_COUNT, MetricType.SLEEP_NAP -> R.drawable.img_motif_sleep_night
@@ -4435,7 +4446,7 @@ fun getMetricArtworkRes(type: MetricType): Int = when (type) {
 
 fun getMetricMotifKind(type: MetricType): MetricMotifKind = when (type) {
     MetricType.HRV, MetricType.HRV_MORNING -> MetricMotifKind.HRV_AUTONOMIC
-    MetricType.RESTING_HEART_RATE, MetricType.HEART_RATE -> MetricMotifKind.HEART_PULSE
+    MetricType.RESTING_HEART_RATE, MetricType.HEART_RATE, MetricType.HEALTH_SNAPSHOT -> MetricMotifKind.HEART_PULSE
     MetricType.SLEEP_DURATION, MetricType.SLEEP_SCORE,
     MetricType.SLEEP_DEEP, MetricType.SLEEP_LIGHT, MetricType.SLEEP_REM,
     MetricType.SLEEP_AWAKE, MetricType.SLEEP_AWAKE_COUNT, MetricType.SLEEP_NAP -> MetricMotifKind.SLEEP_NOCTURNAL
@@ -4467,7 +4478,7 @@ private data class CorrelationPresetCardDef(
  * vizuálními kartami korelačních předvoleb a chronografickými ukazateli.
  */
 @Composable
-fun MetricsScreen(sl: ServiceLocator, initialType: MetricType? = null) {
+fun MetricsScreen(sl: ServiceLocator, initialType: MetricType? = null, onOpenResting: () -> Unit = {}) {
     // Filter state uses rememberSaveable so it survives rotation (Activity recreation) and process
     // death; the last selection is also persisted in Settings for app restarts. A deep link with
     // an explicit type overrides only the metric selection.
@@ -4644,6 +4655,8 @@ fun MetricsScreen(sl: ServiceLocator, initialType: MetricType? = null) {
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 14.dp, vertical = 10.dp)
     ) {
+        RestingMeasurementsEntry(sl, revision = metricsObsRev, onClick = onOpenResting)
+        Spacer(Modifier.height(12.dp))
         // =========================================================================
         // 1. AMBICIÓZNÍ HERO OBSERVATOŘ METRIK & KORELACÍ (FOTOGRAFIE + PROCEDURÁLNÍ VRSTVY)
         // =========================================================================

@@ -182,7 +182,7 @@ object GarminWatchFiles {
         return when (val parsed = FitHealthImporter.parse(bytes)) {
             is FitHealthResult.Invalid -> IngestOutcome(0, activity = false, error = parsed.reason)
             is FitHealthResult.Ok -> {
-                val isAct = parsed.health.info?.isActivity == true || ref.kind == FitFileTypes.Kind.ACTIVITY
+                val isAct = parsed.health.isWorkout || (ref.kind == FitFileTypes.Kind.ACTIVITY && parsed.health.snapshots.isEmpty())
                 if (isAct) sink.activityFit(syntheticEntry, bytes)
                 val items = GarminDirectMapper.map(parsed.health, accountId, zoneId, origin, watchZoneId)
                 if (items.isNotEmpty()) sink.observations(items)

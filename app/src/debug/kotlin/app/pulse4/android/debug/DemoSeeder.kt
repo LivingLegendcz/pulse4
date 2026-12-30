@@ -7,9 +7,12 @@ import app.pulse4.android.data.TrackRow
 import app.pulse4.android.data.toRow
 import app.pulse4.android.di.ServiceLocator
 import app.pulse4.domain.Activity
+import app.pulse4.domain.HealthSnapshot
+import app.pulse4.domain.HealthSnapshots
 import app.pulse4.domain.MetricObservation
 import app.pulse4.domain.MetricType
 import app.pulse4.domain.Provider
+import app.pulse4.domain.SnapshotReading
 import app.pulse4.domain.Sport
 import app.pulse4.domain.TrackPoint
 import app.pulse4.sharing.ActivityProjection
@@ -243,6 +246,22 @@ object DemoSeeder {
                 localDate = today.toString()
             ).toRow()
         )
+
+        for ((daysAgo, bpm) in listOf(0L to 58.0, 3L to 61.0, 9L to 64.0)) {
+            val start = nowMs - daysAgo * 86_400_000L - 1_800_000L
+            val snapshot = HealthSnapshot(
+                start, start + 120_000L, SnapshotReading(bpm, bpm - 4, bpm + 7), SnapshotReading(13.5, 12.0, 16.0),
+                SnapshotReading(bpm - 36, 15.0, 34.0), SnapshotReading(97.0, 95.0, 98.0).takeIf { daysAgo != 3L }, 104 - bpm, 118 - bpm,
+            )
+            obsList.add(
+                MetricObservation(
+                    id = "demo-snapshot-$daysAgo", provider = Provider.GARMIN_DIRECT, accountId = "garmin-demo", externalId = "demo-snapshot-$daysAgo",
+                    type = MetricType.HEALTH_SNAPSHOT, startUtcMs = start, endUtcMs = snapshot.endMs, value = bpm, zoneId = sl.settings.zoneId,
+                    localDate = java.time.Instant.ofEpochMilli(start).atZone(java.time.ZoneId.of(sl.settings.zoneId)).toLocalDate().toString(),
+                    origin = HealthSnapshots.origin("Demo", snapshot),
+                ).toRow(),
+            )
+        }
 
         sl.db.observations().upsert(obsList)
 

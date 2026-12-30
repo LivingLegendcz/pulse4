@@ -18,6 +18,10 @@ potvrdit záznamem provozu (viz níže). Seznam všech protokolových konstant a
   poškozené části a evidencí stažených souborů (soubor se zapíše do evidence až po uložení dat).
 - Rozpoznání obsahu FIT souborů podle zpráv (ne podle nezdokumentovaných čísel podtypů):
   - **aktivity** → stávající import FIT (`ImportService.importFit`), stejně jako ruční import,
+  - **zdravotní snímky** (dvouminutové měření v klidu) → jedno měření `HEALTH_SNAPSHOT` se všemi čísly snímku. Hodinky je
+    posílají jako soubor aktivity se sportem 60, mezi aktivity ale nepatří. Snímky, které starší verze uložila jako
+    dvouminutovou aktivitu bez sportu, se po aktualizaci jednou převedou z uložených kopií souborů
+    (`GarminDirectService.collectSnapshotsOnce`),
   - **monitoring** → tep (15min průměry), kroky (denní součet z kumulativních čítačů), klidový tep, stres, **Body Battery** (nezdokumentovaná pole Garminu `stress_level` f3 a `record` f143), dech, SpO2,
   - **spánek** → délka, fáze (hluboký, lehký, REM, bdění), počet probuzení, skóre spánku,
   - **HRV** → noční průměr (souhrn z hodinek, jinak průměr pětiminutových hodnot).

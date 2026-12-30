@@ -293,7 +293,7 @@ internal fun resolveRootContent(hasRecoveryIssue: Boolean, migrationsCompleted: 
 }
 
 private val ALLOWED_STATIC_ROUTES = setOf(
-    "today", "metrics", "activities", "training", "groups", "sharing_overview", "settings", "settings_sources", "morning_hrv",
+    "today", "metrics", "activities", "training", "groups", "sharing_overview", "settings", "settings_sources", "morning_hrv", "resting_measurements",
     "guardian_requests",
     // Oznámení o náhradě zástupce, konci dohledu a nových členech kruhů dětí vedou do Nastavení → Rodina. Jiné stránky
     // Nastavení (Diagnostika) oznámení otevřít nesmí.
@@ -676,6 +676,7 @@ private fun MainScreens(sl: app.pulse4.android.di.ServiceLocator, onCompletePlay
                 popEnterTransition = { androidx.compose.animation.EnterTransition.None },
                 popExitTransition = { androidx.compose.animation.ExitTransition.None },
             ) {
+            val openResting = { nav.navigate("resting_measurements") { launchSingleTop = true } }
             composable("today") {
                 TodayScreen(
                     sl = sl,
@@ -686,7 +687,7 @@ private fun MainScreens(sl: app.pulse4.android.di.ServiceLocator, onCompletePlay
                     onOpenActivity = { id ->
                         nav.navigate("activity/${Uri.encode(id)}")
                     },
-                    onOpenMorningHrv = { nav.navigate("morning_hrv") { launchSingleTop = true } }
+                    onOpenResting = openResting,
                 )
             }
             composable("today_metric/{type}") { backStack ->
@@ -696,14 +697,21 @@ private fun MainScreens(sl: app.pulse4.android.di.ServiceLocator, onCompletePlay
                     sl,
                     type = mType,
                     onBack = { nav.popBackStack() },
-                    onOpenMorningHrv = { nav.navigate("morning_hrv") { launchSingleTop = true } },
+                    onOpenResting = openResting,
                 )
             }
             composable("morning_hrv") {
                 MorningHrvScreen(sl, onBack = { nav.popBackStack() })
             }
+            composable("resting_measurements") {
+                RestingMeasurementsScreen(
+                    sl,
+                    onBack = { nav.popBackStack() },
+                    onOpenMorningHrv = { nav.navigate("morning_hrv") { launchSingleTop = true } },
+                )
+            }
             composable("metrics") {
-                MetricsScreen(sl)
+                MetricsScreen(sl, onOpenResting = openResting)
             }
             composable("metrics/{type}") { backStack ->
                 val tName = backStack.arguments?.getString("type").orEmpty()

@@ -1,0 +1,81 @@
+[
+  {
+    "activityUuid": {
+      "uuid": "00000000-0000-4000-8000-000000000001"
+    },
+    "calendarDate": "2025-01-15",
+    "activityName": "Health Snapshot",
+    "wellnessActivityType": "HEALTH_MONITORING",
+    "startTimestampGMT": "2025-01-15T06:10:05.0",
+    "endTimestampGMT": "2025-01-15T06:12:05.0",
+    "startTimestampLocal": "2025-01-15T07:10:05.0",
+    "endTimestampLocal": "2025-01-15T07:12:05.0",
+    "summaryTypeDataList": [
+      {
+        "summaryType": "HEART_RATE",
+        "avgValue": 58.0,
+        "minValue": 54.0,
+        "maxValue": 66.0
+      },
+      {
+        "summaryType": "RESPIRATION",
+        "avgValue": 13.5,
+        "minValue": 12.0,
+        "maxValue": 16.0
+      },
+      {
+        "summaryType": "STRESS",
+        "avgValue": 22.0,
+        "minValue": 15.0,
+        "maxValue": 31.0
+      },
+      {
+        "summaryType": "SPO2",
+        "avgValue": 97.0,
+        "minValue": 95.0,
+        "maxValue": 98.0
+      },
+      {
+        "summaryType": "RMSSD_HRV",
+        "avgValue": 46.0
+      },
+      {
+        "summaryType": "SDRR_HRV",
+        "avgValue": 61.0
+      }
+    ]
+  },
+  {
+    "activityUuid": {
+      "uuid": "00000000-0000-4000-8000-000000000002"
+    },
+    "calendarDate": {
+      "date": "2025-01-16T00:00:00.000Z",
+      "localDate": "2025-01-16"
+    },
+    "activityName": "Health Snapshot",
+    "wellnessActivityType": "HEALTH_MONITORING",
+    "startTimestampGMT": {
+      "date": "2025-01-16T18:40:00.000Z",
+      "localDate": "2025-01-16"
+    },
+    "endTimestampGMT": {
+      "date": "2025-01-16T18:42:00.000Z",
+      "localDate": "2025-01-16"
+    },
+    "summaryTypeDataList": [
+      {
+        "summaryType": "WRIST_HEART_RATE",
+        "avgValue": 71.0,
+        "minValue": 66.0,
+        "maxValue": 80.0
+      },
+      {
+        "summaryType": "STRESS",
+        "avgValue": 38.0,
+        "minValue": 30.0,
+        "maxValue": 47.0
+      }
+    ]
+  }
+]

@@ -125,7 +125,8 @@ class QrFrameDecoderTest {
             PairingPayload(
                 Base64.getEncoder().encodeToString(ByteArray(64) { (it * 3).toByte() }),
                 "Žofie Příšerně-Žluťoučká z Kroměříže ml.",
-                Pairing.newInvite(),
+                // With this invitation ZXing cannot read the upright frame, only the one upside down.
+                "d_WVuxxpPWk",
                 "ab".repeat(16),
                 "relay-server.example.org:4242",
             ),

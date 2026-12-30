@@ -57,7 +57,7 @@ internal object BundlePrivacy {
             if (answer is MlMgmt.RegisterResponse && answer.ok) {
                 val channel = source to answer.handle
                 // Číslo kanálu mohlo dřív patřit živé službě.
-                if (!answer.isReliable && LiveValueReader.SERVICES.any { it.code == answer.service }) live += channel else live -= channel
+                if (!answer.isReliable && LiveValueReader.READABLE.any { it.code == answer.service }) live += channel else live -= channel
             }
             return packet
         }

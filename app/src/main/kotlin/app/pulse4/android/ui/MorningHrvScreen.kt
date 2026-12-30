@@ -105,8 +105,8 @@ private const val HISTORY_DAYS = 60
 /** Hodinky nemají vysílat tep celý den: stačí na dobu měření, běžná data chodí dál přes účet nebo z hodinek. */
 internal val WATCH_BROADCAST_NOTE get() =
     tr(
-        "Hodinky: „Vysílat tep“ zapněte jen na dobu tohoto měření a potom ho na hodinkách vypněte, vysílání celý den nepotřebujete. ",
-        "Watch: turn on “Broadcast Heart Rate” only for this measurement and turn it off on the watch afterwards, you do not need to broadcast all day. ",
+        "Hodinky Garmin spárované s telefonem aplikace zkusí číst přímo. Ostatním zapněte vysílání tepu jen na dobu tohoto měření a potom ho vypněte. ",
+        "The app tries to read a Garmin watch paired with the phone directly. On others, turn on heart rate broadcasting only for this measurement and turn it off afterwards. ",
     ) +
         tr("Noční HRV, spánek a ostatní data z hodinek chodí dál jako obvykle.", "Nightly HRV, sleep and other watch data keep coming as usual.")
 internal val BROADCAST_OFF_NOTE get() = tr(
@@ -127,6 +127,8 @@ fun MorningHrvScreen(sl: ServiceLocator, onBack: () -> Unit) {
 
     val snapshot by controller.snapshot.collectAsStateWithLifecycle()
     val connection by controller.connection.collectAsStateWithLifecycle()
+    val viaWatch by vm.source.direct.collectAsStateWithLifecycle()
+    val watchFailure by vm.source.directFailure.collectAsStateWithLifecycle()
     val zoneIdStr by sl.settings.zoneIdFlow.collectAsStateWithLifecycle()
     val zone = remember(zoneIdStr) { runCatchingCancellable { ZoneId.of(zoneIdStr) }.getOrDefault(ZoneId.systemDefault()) }
 
@@ -300,11 +302,15 @@ fun MorningHrvScreen(sl: ServiceLocator, onBack: () -> Unit) {
             snap.phase != MorningHrvPhase.FINISHED -> LiveCard(
                 snap = snap,
                 connection = connection,
+                viaWatch = viaWatch,
+                onReconnect = ::startMeasurement,
                 onFinish = { controller.finishEarly() },
                 onCancel = { controller.cancel() },
             )
             else -> ResultCard(
                 outcome = snap.outcome,
+                viaWatch = viaWatch,
+                watchFailure = watchFailure,
                 history = history.orEmpty(),
                 zone = zone,
                 saveStatus = resultState.status,
@@ -363,8 +369,8 @@ private fun DeviceCard(
     ButtonNote(stringResource(R.string.note_hrv_all_devices))
     Text(
         tr(
-            "Nejpřesnější je hrudní pás. U hodinek zapněte vysílání tepu (na Garminu „Vysílat tep“); ",
-            "A chest strap is the most accurate. On a watch, turn on heart rate broadcasting (“Broadcast Heart Rate” on Garmin); ",
+            "Nejpřesnější je hrudní pás. Hodinky Garmin spárované s telefonem aplikace zkusí číst přímo. U ostatních zapněte vysílání tepu; ",
+            "A chest strap is the most accurate. The app tries to read a Garmin watch paired with the phone directly. On others, turn on heart rate broadcasting; ",
         ) +
             tr(
                 "některé modely posílají jen tep bez RR intervalů a HRV z nich spočítat nejde. ",
@@ -379,6 +385,7 @@ private fun DeviceCard(
 
 private fun connectionLabel(c: HrConnectionState, hasDevice: Boolean): String = when (c) {
     HrConnectionState.Idle -> if (hasDevice) tr("Připraveno", "Ready") else tr("Vyberte pás nebo hodinky se službou Heart Rate", "Choose a strap or watch with the Heart Rate service")
+    HrConnectionState.WaitingForWatch -> tr("Čekám, až se dočtou data z hodinek…", "Waiting for the watch data to finish loading…")
     HrConnectionState.Connecting -> tr("Připojování…", "Connecting…")
     HrConnectionState.DiscoveringServices -> tr("Zjišťování služeb…", "Finding services…")
     is HrConnectionState.Connected -> tr("Připojeno", "Connected") + (c.batteryPercent?.let { tr(" · baterie $it %", " · battery $it %") } ?: "")
@@ -415,7 +422,16 @@ private fun SetupCard(durationMs: Long, canStart: Boolean, onDuration: (Long) ->
 }
 
 @Composable
-private fun LiveCard(snap: MorningHrvSnapshot, connection: HrConnectionState, onFinish: () -> Unit, onCancel: () -> Unit) = PanelCard {
+private fun LiveCard(
+    snap: MorningHrvSnapshot,
+    connection: HrConnectionState,
+    viaWatch: Boolean,
+    onReconnect: () -> Unit,
+    onFinish: () -> Unit,
+    onCancel: () -> Unit,
+) = PanelCard {
+    val waitingLong = snap.silent && snap.phase == MorningHrvPhase.WAITING_FOR_SIGNAL
+    val noBeatYet = waitingLong && !viaWatch
     val phaseLabel = when (snap.phase) {
         MorningHrvPhase.WAITING_FOR_SIGNAL -> if (connection is HrConnectionState.Connected) tr("Čekám na první tep…", "Waiting for the first heartbeat…") else connectionLabel(connection, true)
         MorningHrvPhase.SETTLING -> tr("Ustálení · ${formatMmSs(snap.phaseTotalMs - snap.phaseElapsedMs)}", "Settling · ${formatMmSs(snap.phaseTotalMs - snap.phaseElapsedMs)}")
@@ -442,23 +458,40 @@ private fun LiveCard(snap: MorningHrvSnapshot, connection: HrConnectionState, on
     if (snap.contact == SensorContact.NOT_DETECTED) {
         WarningLine(tr("Senzor nehlásí kontakt s kůží. Navlhčete elektrody a upravte pás.", "The sensor reports no skin contact. Moisten the electrodes and adjust the strap."))
     }
+    if (viaWatch) Text(stringResource(R.string.hrv_via_watch), style = MaterialTheme.typography.bodySmall, color = Muted, modifier = Modifier.padding(top = 4.dp))
+    if (snap.silent) {
+        WarningLine(
+            stringResource(
+                when {
+                    noBeatYet -> R.string.hrv_no_beat_yet
+                    waitingLong -> R.string.hrv_watch_no_beat_yet
+                    viaWatch -> R.string.hrv_watch_beat_stopped
+                    else -> R.string.hrv_beat_stopped
+                },
+            ),
+        )
+    }
     if (snap.noRrWarning) {
         WarningLine(tr(
-            "Zařízení posílá tep, ale žádné RR intervaly. HRV z něj spočítat nejde; zkuste hrudní pás.",
-            "The device sends heart rate but no RR intervals. HRV cannot be calculated from it; try a chest strap.",
+            "Zařízení zatím posílá jen tep, bez časů mezi údery (RR intervalů). Když za chvíli nepřijdou, měření skončí.",
+            "The device sends only heart rate so far, without the times between beats (RR intervals). If they do not arrive soon, the measurement ends.",
         ))
     }
     Spacer(Modifier.height(8.dp))
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (noBeatYet) Button(onClick = onReconnect) { Text(stringResource(R.string.hrv_reconnect)) }
         if (snap.phase == MorningHrvPhase.MEASURING) Button(onClick = onFinish) { Text(tr("Ukončit a vyhodnotit", "Stop and evaluate")) }
         OutlinedButton(onClick = onCancel) { Text(tr("Zrušit", "Cancel")) }
     }
     if (snap.phase == MorningHrvPhase.MEASURING) ButtonNote(stringResource(R.string.note_hrv_finish))
+    if (noBeatYet) ButtonNote(stringResource(R.string.note_hrv_reconnect))
 }
 
 @Composable
 private fun ResultCard(
     outcome: MorningHrvOutcome?,
+    viaWatch: Boolean,
+    watchFailure: String?,
     history: List<MetricObservation>,
     zone: ZoneId,
     saveStatus: MorningHrvResultKeeper.Status,
@@ -470,7 +503,7 @@ private fun ResultCard(
         is MorningHrvOutcome.Accepted -> {
             val m = outcome.metrics
             Text(tr("Výsledek", "Result"), fontWeight = FontWeight.Bold, color = Color.White)
-            Text(BROADCAST_OFF_NOTE, style = MaterialTheme.typography.bodySmall, color = Muted)
+            Text(if (viaWatch) stringResource(R.string.hrv_watch_result) else BROADCAST_OFF_NOTE, style = MaterialTheme.typography.bodySmall, color = Muted)
             Row(verticalAlignment = Alignment.Bottom, modifier = Modifier.padding(top = 6.dp)) {
                 Text(fmt0(m.rmssdMs), fontSize = 44.sp, fontWeight = FontWeight.ExtraBold, color = Color.White)
                 Text(" ms RMSSD", color = Muted, modifier = Modifier.padding(bottom = 8.dp))
@@ -498,8 +531,10 @@ private fun ResultCard(
         }
         is MorningHrvOutcome.Rejected -> {
             Text(tr("Měření nelze vyhodnotit", "The measurement cannot be evaluated"), fontWeight = FontWeight.Bold, color = Color.White)
-            Text(BROADCAST_OFF_NOTE, style = MaterialTheme.typography.bodySmall, color = Muted)
+            // Bez jediného tepu vysílání nejspíš neběží: rada ho vypnout by šla proti radě ho zapnout.
+            if (!viaWatch && outcome.reason != MorningHrvRejectReason.NO_SIGNAL) Text(BROADCAST_OFF_NOTE, style = MaterialTheme.typography.bodySmall, color = Muted)
             WarningLine(rejectText(outcome.reason))
+            watchFailure?.let { Text(stringResource(R.string.hrv_watch_failed, it), style = MaterialTheme.typography.bodySmall, color = Muted, modifier = Modifier.padding(top = 6.dp)) }
             outcome.metrics?.let { LabeledRow(stringResource(R.string.physio_hrv_artifacts_and_dropouts), fmtPct(it.artifactRatio)) }
             Spacer(Modifier.height(8.dp))
             Button(onClick = onAgain) { Text(tr("Zkusit znovu", "Try again")) }
@@ -593,9 +628,17 @@ private fun warningText(w: MorningHrvWarning) = when (w) {
 private fun rejectText(r: MorningHrvRejectReason) = when (r) {
     MorningHrvRejectReason.NO_RR_INTERVALS ->
         tr(
-            "Zařízení neposlalo žádné RR intervaly. Hodinky ve vysílání tepu je často neposílají; použijte hrudní pás.",
-            "The device sent no RR intervals. Watches broadcasting heart rate often do not send them; use a chest strap.",
+            "Zařízení posílá jen tep, bez časů mezi údery (RR intervalů). HRV z něj spočítat nejde, proto měření skončilo hned. Použijte hrudní pás.",
+            "The device sends only heart rate, without the times between beats (RR intervals). HRV cannot be calculated from it, so the measurement ended right away. Use a chest strap.",
         )
+    MorningHrvRejectReason.NO_SIGNAL -> tr(
+        "Zařízení je připojené, ale neposlalo žádný tep, proto se aplikace odpojila. Na hodinkách zapněte vysílání tepu, pás navlhčete a nasaďte, a zkuste to znovu.",
+        "The device is connected but sent no heart rate, so the app disconnected. Turn on heart rate broadcasting on the watch, or moisten the strap and put it on, and try again.",
+    )
+    MorningHrvRejectReason.SIGNAL_LOST -> tr(
+        "Tep přestal chodit dřív, než ho bylo dost na výsledek. Nechte vysílání tepu na hodinkách zapnuté po celé měření a zkontrolujte, že zařízení dobře sedí.",
+        "Heart rate stopped arriving before there was enough for a result. Keep heart rate broadcasting on for the whole measurement and check that the device fits well.",
+    )
     MorningHrvRejectReason.TOO_FEW_BEATS -> tr(
         "Příliš málo platných úderů. Měřte aspoň 1 minutu a nehýbejte se.",
         "Too few valid beats. Measure for at least 1 minute and keep still.",

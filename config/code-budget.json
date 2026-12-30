@@ -15,10 +15,10 @@
     "domain:test": 589,
     "fit-import:main": 995,
     "fit-import:test": 621,
-    "garmin-ble:main": 4441,
-    "garmin-ble:test": 2356,
-    "physio:main": 744,
-    "physio:test": 900,
+    "garmin-ble:main": 4504,
+    "garmin-ble:test": 2382,
+    "physio:main": 780,
+    "physio:test": 942,
     "provider-router:main": 195,
     "provider-router:test": 198,
     "rns-core:main": 2980,
@@ -93,12 +93,12 @@
     "training/src/main/kotlin/app/pulse4/training/Plan.kt:headRevision"
   ],
   "last_raise": {
-    "reason": "Propojovací server zvlášť pro každý kontakt, výběr schránky a zabalený párovací kód",
+    "reason": "čtení úderů srdce z hodinek pro ranní HRV a konec nekonečného čekání na tep",
     "limits": [
-      "lines app:main",
-      "lines app:test",
-      "lines sync-protocol:main",
-      "long_files app/src/main/kotlin/app/pulse4/android/reticulum/ReticulumBridge.kt"
+      "lines garmin-ble:main",
+      "lines garmin-ble:test",
+      "lines physio:main",
+      "lines physio:test"
     ]
   }
 }

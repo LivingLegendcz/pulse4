@@ -21,8 +21,10 @@ import app.pulse4.garmin.ble.SharedLinkListener
 import app.pulse4.garmin.ble.TrafficRecorder
 import java.time.ZoneId
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
@@ -73,6 +75,21 @@ class GarminWatchListener(private val context: Context, private val sl: ServiceL
     /** Páry charakteristik, na kterých hodinky mluví s jinou aplikací (vlastní kanály si pulse4 otevře jinde). */
     @Volatile var busySources: Set<UUID> = emptySet()
         private set
+
+    /** Je proč přečíst živé hodnoty. Žádost přežije i dobu, kdy jsou hodinky mimo dosah: čte se hned po jejich návratu. */
+    private val readAsked = Channel<Unit>(Channel.CONFLATED)
+    private val appOpened = AtomicBoolean()
+
+    /** Uživatel otevřel aplikaci: chce vidět, co je v hodinkách teď. */
+    fun onAppOpened() {
+        appOpened.set(true)
+        readAsked.trySend(Unit)
+    }
+
+    /** Pojistka, když hodinky dlouho nic neohlásily a aplikaci nikdo neotevřel. */
+    fun readIfLongAgo() {
+        if (_phase.value == WatchListenPhase.CONNECTED && liveReadDue(System.currentTimeMillis(), lastLiveMs(), LIVE_EVERY_MS)) readAsked.trySend(Unit)
+    }
 
     /** Kdy se toto čtení naposledy pokusilo o živé hodnoty. */
     @Volatile private var lastTryMs: Long? = null
@@ -140,14 +157,12 @@ class GarminWatchListener(private val context: Context, private val sl: ServiceL
         val client = BleGattClient(context, adapter.getRemoteDevice(address))
         val listener = SharedLinkListener { recorder.note(it) }
         val files = HeardFiles()
-        val synced = Channel<Unit>(Channel.CONFLATED)
         val saving = launch {
             files.forEach { bytes ->
                 store(bytes)
-                synced.trySend(Unit)
+                readAsked.trySend(Unit)
             }
         }
-        val live = launch { for (sync in synced) readLiveAfterSync() }
         var savedMessages = 0L
         var savedIncomplete = 0
         fun checkpoint() {
@@ -164,9 +179,10 @@ class GarminWatchListener(private val context: Context, private val sl: ServiceL
             while (true) {
                 delay(CHECKPOINT_MS)
                 checkpoint()
-                if (_phase.value == WatchListenPhase.CONNECTED && liveReadDue(System.currentTimeMillis(), lastLiveMs(), LIVE_EVERY_MS)) synced.trySend(Unit)
+                readIfLongAgo()
             }
         }
+        var live: Job? = null
         try {
             client.connect(CONNECT_WAIT_MS, requireBond = true, whenAvailable = true, onLinked = linked)
             client.discoverServices()
@@ -176,13 +192,14 @@ class GarminWatchListener(private val context: Context, private val sl: ServiceL
             recorder.note("Čtení vedle Garmin Connect: ${sources.size} zdrojů, nic se nezapisuje")
             PLog.i(TAG) { "watch link open, listening on ${sources.size} characteristics" }
             _phase.value = WatchListenPhase.CONNECTED
+            live = launch { for (ask in readAsked) readLive() }
             hear(client, listener, recorder, files)
         } finally {
             client.close()
             listener.onDisconnected().forEach { queue(files, it) }
             files.close()
             checkpoints.cancel()
-            live.cancel()
+            live?.cancel()
             checkpoint()
             busySources = emptySet()
             // Celé zachycené soubory se uloží i při odpojení nebo vypnutí: ukládání doběhne a zbytek fronty se vybere tady.
@@ -200,9 +217,11 @@ class GarminWatchListener(private val context: Context, private val sl: ServiceL
             if (uuid != source) recorder.note("zdroj %04x".format(shortId(uuid)))
             source = uuid
             val before = listener.messagesHeard
+            val news = listener.newsHeard
             val heard = listener.onPacket(shortId(uuid), packet)
             recorder.rx(if (listener.recordable(shortId(uuid), packet)) packet else packet.copyOf(MlrHeader.HEADER_SIZE))
             heard.forEach { queue(files, it) }
+            if (listener.newsHeard != news) readAsked.trySend(Unit)
             if (listener.messagesHeard == before) continue
             if (uuid !in busySources) busySources = busySources + uuid
             // Přenos běží: nenechat telefon usnout uprostřed souboru.
@@ -222,19 +241,19 @@ class GarminWatchListener(private val context: Context, private val sl: ServiceL
     }
 
     /**
-     * Když si Garmin Connect dotáhne soubory, pulse4 si k nim přečte i živé hodnoty; když dlouho nic nestahuje, přečte je
-     * samo po [LIVE_EVERY_MS]. Čeká, až přenos utichne, aby Connectu nebral spojení, a kvůli baterii nečte častěji než
-     * po [LIVE_GAP_MS].
+     * Živé hodnoty se kvůli baterii čtou, jen když je proč: hodinky ohlásily nová data, Garmin Connect si dotáhl soubory
+     * nebo uživatel otevřel aplikaci. [LIVE_EVERY_MS] je pojistka. Čeká se, až přenos utichne, aby pulse4 Connectu
+     * nebral spojení, a nečte se častěji než po [LIVE_GAP_MS] (po otevření aplikace [OPEN_GAP_MS]).
      */
-    private suspend fun readLiveAfterSync() {
-        if (!liveReadDue(System.currentTimeMillis(), lastLiveMs())) return
+    private suspend fun readLive() {
+        if (!liveReadDue(System.currentTimeMillis(), lastLiveMs(), if (appOpened.getAndSet(false)) OPEN_GAP_MS else LIVE_GAP_MS)) return
         lastTryMs = System.currentTimeMillis()
         liveWakeLock.hold(context, LIVE_WAKE_MS)
         try {
             withTimeoutOrNull(QUIET_LIMIT_MS) {
                 while (SystemClock.elapsedRealtime() - lastHeardElapsed < QUIET_MS) delay(QUIET_STEP_MS)
             }
-            runCatchingCancellable { garmin.sync(interactive = false) }.onFailure { PLog.w(TAG, it) { "live values after sync not read" } }
+            runCatchingCancellable { garmin.sync(interactive = false) }.onFailure { PLog.w(TAG, it) { "live values not read" } }
             _changes.value++
         } finally {
             liveWakeLock.release()
@@ -266,7 +285,8 @@ class GarminWatchListener(private val context: Context, private val sl: ServiceL
             lastAttemptMs == null || nowMs - lastAttemptMs !in 0 until gapMs
 
         const val LIVE_GAP_MS = 10L * 60_000L
-        const val LIVE_EVERY_MS = 30L * 60_000L
+        const val OPEN_GAP_MS = 2L * 60_000L
+        const val LIVE_EVERY_MS = 120L * 60_000L
         private const val QUIET_MS = 10_000L
         private const val QUIET_STEP_MS = 1_000L
         private const val QUIET_LIMIT_MS = 60_000L

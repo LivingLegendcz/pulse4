@@ -26,7 +26,7 @@ potvrdit záznamem provozu (viz níže). Seznam všech protokolových konstant a
 - Uložení jako `MetricObservation` s `Provider.GARMIN_DIRECT`, deterministická ID (opakovaná synchronizace přepisuje,
   neduplikuje), kroky se slučují pravidlem „vyšší denní stav vyhrává“.
 - Surové FIT soubory se ukládají šifrovaně (`noBackupFilesDir/garmin-ble/fit/*.fit.enc`, omezeno na 60 souborů / 32 MB) pro pozdější přepočet.
-- Synchronizace na pozadí přes WorkManager každé 2 hodiny (plán přežije restart telefonu), ruční synchronizace v kartě.
+- Synchronizace po otevření aplikace a na pozadí přes WorkManager každé 2 hodiny (plán přežije restart telefonu), ruční synchronizace v kartě.
 - Hodinky se nemění: soubory se po stažení **neoznačují** jako archivované (`FileSyncOptions.archiveAfterDownload = false`).
 - **Čtení vedle Garmin Connect** (hodinky zůstávají spárované s Garmin Connect), viz samostatný oddíl níže.
 - **USB-C MTP s automatickým otevřením:** po připojení hodinek Garmin (USB VID `0x091E`) kabelem k telefonu Android nabídne
@@ -65,9 +65,11 @@ soubory vydají hodinky jen jednomu klientovi a Garmin Connect ho drží po celo
      Verze 0.2.18 si soubory v tomto režimu stahovala sama, po aktualizaci to proto karta i přehled Nastavení
      říkají výslovně. Samo se čtení nezapne: služba s oznámením i tichý režim čekají na volbu uživatele.
 2. **Živé hodnoty** (`LiveValueReader`): tep, kroky, Body Battery, dech, kalorie, patra a minuty intenzity mají vlastní služby ML. pulse4 se k nim hlásí
-   svým ID klienta, po přečtení kanály zavře a cizích se nedotýká. Spouští se tlačítkem „Přečíst hodnoty teď“ a
-   po každé zachycené synchronizaci Garmin Connect (až přenos utichne, nejvýš jednou za 10 minut), při spojení s hodinkami
-   samo po 30 minutách od posledního úspěchu, tedy po návratu do dosahu hned (Garmin Connect sám často nestahuje přes hodinu) a periodickou úlohou po 2 hodinách jako záloha. Když hodinky všechny služby odmítnou stavem 3, řeknou zároveň, na kterém páru
+   svým ID klienta, po přečtení kanály zavře a cizích se nedotýká. Spouští se tlačítkem „Přečíst hodnoty teď“,
+   po otevření aplikace (nejvýš jednou za 2 minuty; jsou-li hodinky mimo dosah, hned po jejich návratu), po každé zachycené
+   synchronizaci Garmin Connect a když hodinky ohlásí nový soubor (až přenos utichne, nejvýš jednou za 10 minut). Pravidelné
+   čtení je jen pojistka po 2 hodinách; do verze 0.2.20 se četlo každých 30 minut. Podrobný průběh dne tím nechybí, přijde
+   v souborech. Periodická úloha při zapnutém čtení vlastní spojení neotevírá. Když hodinky všechny služby odmítnou stavem 3, řeknou zároveň, na kterém páru
    charakteristik to zkusit; pulse4 to tam zkusí jednou znovu. Týká se to jen živých hodnot: u stahování souborů (GFDI)
    to ověřené není a mohlo by to rušit Garmin Connect, proto to pulse4 nedělá.
 
@@ -103,7 +105,8 @@ se vypne a zapne, jinak hodinky drží její kanál dál (zkouška 2026-12-28).
 
 Jedna relace GFDI (`GarminDirectSync.stay`, v aplikaci `WatchCompanion`) dělá všechno:
 
-- **Soubory** se stáhnou po spojení, na tlačítko a když hodinky ohlásí nová data (5037), nejvýš jednou za 5 minut.
+- **Soubory** se stáhnou po spojení, na tlačítko, po otevření aplikace a když hodinky ohlásí nová data (5037, nebo protobuf
+  43.12, viz provenance), nejvýš jednou za 5 minut. Které z obou ohlášení hodinky pošlou přímo pulse4, ověřené není.
   Nepovedené stažení spojení neukončí. Druhé spojení se neotevírá: se stejným ID klienta by si navzájem zavřela kanály.
 - **Upozornění** (`WatchServices`): předávají se jen aplikace, které uživatel vybere, a jen když v telefonu zvoní nebo vibrují.
   Přístup k upozorněním (`PhoneNotificationService`) zapíná uživatel v nastavení telefonu. Průběhy, přehrávače, stálá oznámení

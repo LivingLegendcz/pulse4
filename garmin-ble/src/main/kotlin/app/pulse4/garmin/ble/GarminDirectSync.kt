@@ -83,7 +83,7 @@ class GarminDirectSync(
         onSync: suspend (Result<GarminDirectResult>) -> Unit,
     ): Unit = coroutineScope {
         val announced = Channel<Unit>(Channel.CONFLATED)
-        val session = GfdiSession(link, config, recorder, clock) { if (it.id == GfdiId.SYNCHRONIZATION) announced.trySend(Unit) else services.onMessage(it) }
+        val session = GfdiSession(link, config, recorder, clock) { if (FileNews.announcedBy(it)) announced.trySend(Unit) else services.onMessage(it) }
         session.start(this)
         try {
             val connected = session.connect()

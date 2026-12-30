@@ -120,6 +120,20 @@ class SharedLinkListenerTest {
         assertEquals(emptyList(), listener.onPacket(SOURCE, ByteArray(0)))
     }
 
+    @Test fun `announcement of new data is recognized in both forms`() {
+        val listener = SharedLinkListener()
+        fun heard(m: GfdiMessage): Int {
+            listener.onPacket(SOURCE, byteArrayOf(6) + GfdiCodec.toWire(m))
+            return listener.newsHeard
+        }
+        fun protobuf(hex: String, id: Int = GfdiId.PROTOBUF_REQUEST) = hex.hexToBytes().let { ProtobufPacket(1, 0, it.size.toLong(), it).toMessage(id) }
+        assertEquals(1, heard(GfdiMessage(GfdiId.SYNCHRONIZATION, "00080200000000000000".hexToBytes())))
+        assertEquals(1, heard(GfdiMessage(GfdiId.SYNCHRONIZATION, "00080000000000000000".hexToBytes())), "nic nového")
+        assertEquals(2, heard(protobuf("da02026200")))
+        for (other in listOf("da02022a00", "6a041a020800", "da0262", "")) assertEquals(2, heard(protobuf(other)), other)
+        assertEquals(2, heard(protobuf("da02026200", GfdiId.PROTOBUF_RESPONSE)))
+    }
+
     @Test fun `traffic record keeps files and gfdi but not channels pulse4 does not read`() = runTest {
         val listener = SharedLinkListener()
         val gfdi = syncByOtherApp(reliable = true, mtu = 244)

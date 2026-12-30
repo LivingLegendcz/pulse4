@@ -14,7 +14,8 @@ import java.util.zip.Inflater
  *
  * Posluchač hodinkám **nic neposílá**: neregistruje kanál, nepotvrzuje a nežádá o opakování. Co opakuje Garmin
  * Connect, uslyší taky. Zápisy telefonu nevidí, proto se kanály pozná z odpovědí hodinek na registraci a při
- * připojení uprostřed spojení podle platných rámců GFDI. Z provozu si bere jen celé FIT soubory; ostatní zprávy
+ * připojení uprostřed spojení podle platných rámců GFDI. Z provozu si bere jen celé FIT soubory a ohlášení, že
+ * hodinky mají nová data; ostatní zprávy
  * (oznámení, nastavení, protobuf) zahazuje bez čtení obsahu.
  *
  * Čistá třída bez korutin a I/O; volat z jednoho vlákna v pořadí příchodu paketů.
@@ -37,6 +38,10 @@ class SharedLinkListener(private val note: (String) -> Unit = {}) {
 
     /** Počet zpráv GFDI, které šlo přečíst. Víc než nula znamená, že telefon provoz jiné aplikace pulse4 opravdu předává. */
     var messagesHeard = 0L
+        private set
+
+    /** Kolikrát hodinky ohlásily nová data. */
+    var newsHeard = 0
         private set
 
     /** Celé FIT soubory. */
@@ -170,6 +175,7 @@ class SharedLinkListener(private val note: (String) -> Unit = {}) {
             }
             confirmed = true
             messagesHeard++
+            if (FileNews.announcedBy(msg)) newsHeard++
             return when (msg.id) {
                 GfdiId.RESPONSE -> {
                     val response = GfdiResponse.parse(msg)

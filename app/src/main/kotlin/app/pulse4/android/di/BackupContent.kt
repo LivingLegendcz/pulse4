@@ -176,6 +176,9 @@ internal enum class ContentMigration(
 
     /** Kroky z hodinek započtené o půlnoci i do dalšího dne: starší záloha je přinese znovu. */
     WATCH_DAY_COUNTERS(GarminDirectService.DAY_COUNTERS_FLAG, BackupContent.OBSERVATIONS),
+
+    /** Zdravotní snímky z hodinek uložené dřív mezi aktivitami: starší záloha je přinese znovu. */
+    WATCH_SNAPSHOTS(GarminDirectService.SNAPSHOTS_FLAG, BackupContent.ACTIVITIES),
     ;
 
     /** Je oprava ve zdrojové databázi hotová? */

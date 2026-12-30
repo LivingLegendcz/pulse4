@@ -199,6 +199,8 @@ object FitImporter {
             broadcaster.run(ByteArrayInputStream(bytes))
             if (rawPoints.isEmpty() && rawSessions.isEmpty() && strengthSets.isEmpty()) return FitResult.Invalid(tr("Soubor neobsahuje aktivitu", "The file contains no activity"))
 
+            if (rawSessions.isNotEmpty() && rawSessions.all(FitSnapshots::isSnapshot)) return FitResult.Invalid(tr("Je to zdravotní snímek, ne aktivita", "This is a Health Snapshot, not an activity"))
+
             rawPoints.sortBy { it.first.tMs }
 
             fun isFootSport(sp: Sport): Boolean =

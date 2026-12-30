@@ -11,7 +11,7 @@ a teprve potom přepněte `verified` na `true`:
 |---|---|
 | `path` | cesta endpointu a názvy query parametrů (`{from}`, `{to}` se nahradí daty ve formátu `dateFormat`) |
 | `maxRangeDays` | nejdelší povolený rozsah jednoho požadavku (rozsahy se dělí podle specifikace endpointu) |
-| `itemsPath`, `timePath`, `endTimePath`, `valuePath` | tečkované cesty v JSON odpovědi (`a.b.0.c`) |
+| `itemsPath`, `timePath`, `endTimePath`, `valuePath` | tečkované cesty v JSON odpovědi (`a.b.0.c`, položka pole podle obsahu `a.typ=X.c`) |
 | `originPaths` | volitelné: další čísla téže položky (název → cesta), která se uloží vedle hodnoty do `origin` pozorování (`garmin:value=<pole hodnoty>:<název>=<číslo>`) |
 | `timeFormat`, `scale` | formát času a násobek do vnitřní jednotky (`MetricType.unit`) |
 | `localDatePath`, `zonePath`, `externalIdPath` | volitelné: den přiřazený poskytovatelem, časové pásmo, externí ID |
@@ -39,6 +39,12 @@ Both paths of a metric map to the same canonical `ImportKey` (`metric`, `localDa
 `docs/samples/heartrate.json`, `steps.json` and `stress.json` are **synthetic, anonymised fixtures** written from the official OpenAPI
 schema (`docs/garmin_personal_api_openapi.json`) and the field paths of v0.1.x. They are not captures of a real Garmin response; the
 real layout of these endpoints is unverified in the repository. `dailysummaries.json` follows the same schema.
+
+HEALTH_SNAPSHOT (`/wellnessactivity-service/activity/summary/range/{from}/{to}`) returns the two-minute Health Snapshots as a root array.
+Numbers sit in `summaryTypeDataList`, one item per `summaryType`, so its paths select an array item by content:
+`summaryTypeDataList.summaryType=HEART_RATE|WRIST_HEART_RATE.avgValue`. The stored value is the average heart rate, everything else is in
+`originPaths` under the names read by `HealthSnapshots`. `docs/samples/healthsnapshot.json` is a **synthetic** fixture written from the
+official schema; a real response has not been seen.
 
 Diagnostics: a metric that fails while others of its area succeed is reported as `Partial:METRIC=Code` in `area_state.lastError`
 (the area is still saved). `EmptyResponse` is reported only when the whole fetched window of a metric is empty, the metric has stored

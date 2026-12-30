@@ -164,7 +164,7 @@ class GarminDirectSync(
             when (val parsed = FitHealthImporter.parse(file.bytes)) {
                 is FitHealthResult.Invalid -> unparsed += file.entry to parsed.reason
                 is FitHealthResult.Ok -> {
-                    if (parsed.health.info?.isActivity == true || file.entry.kind == FitFileTypes.Kind.ACTIVITY) {
+                    if (parsed.health.isWorkout || (file.entry.kind == FitFileTypes.Kind.ACTIVITY && parsed.health.snapshots.isEmpty())) {
                         sink.activityFit(file.entry, file.bytes)
                         activities++
                     }

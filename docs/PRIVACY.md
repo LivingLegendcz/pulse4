@@ -34,6 +34,7 @@ All of the following is processed on your phone. Nothing in this table is sent t
 | Body composition: weight, body fat, fat-free mass, muscle mass, bone mass, body water, visceral fat, vascular age, pulse-wave velocity, basal metabolic rate, metabolic age | Withings, Health Connect (from it only weight and body fat), manual entry, CSV import | Weight and body fat only |
 | ECG recordings and derived values (heart rate, QTc, QRS, atrial-fibrillation classification) | Withings | No |
 | Heart rate, resting heart rate, heart-rate variability (HRV), respiration, SpO2 | Garmin, Withings, Health Connect (not respiration and SpO2) | **Resting heart rate: yes** (it is what the field "Heart rate: resting heart rate" sends), heart-rate series: yes, HRV: yes. Respiration and SpO2: no |
+| Health Snapshots (two-minute measurements started on the watch: heart rate, HRV, respiration, stress, SpO2) | Garmin | No |
 | Morning HRV test (RMSSD, average heart rate, beat count, device name) | Your Bluetooth chest strap or watch in heart-rate broadcast mode | No |
 | Sleep (duration, stages, score, naps) | Garmin, Withings, Health Connect (no score) | Duration and score: yes. **Sleep stages and naps are not sent in this version**, even though the sharing screen lists a "Sleep: stages" field |
 | Body Battery, stress, steps, distance, calories, floors and metres climbed, altitude, intensity minutes | Garmin; steps also Withings and Health Connect | Body Battery: yes. The others: no |
@@ -86,7 +87,7 @@ Encryption protects the data on a lost or switched-off phone. It does not protec
 
 ### 5.1 Garmin
 
-If you connect Garmin, the app contacts Garmin servers directly from your phone, using your own credentials, to download your data (sleep, heart rate, HRV, Body Battery, stress, steps, activities and original FIT files). Two connection methods exist:
+If you connect Garmin, the app contacts Garmin servers directly from your phone, using your own credentials, to download your data (sleep, heart rate, HRV, Body Battery, stress, steps, Health Snapshots, activities and original FIT files). Two connection methods exist:
 
 - **Garmin Personal API key** (`personal.connectapi.garmin.com`): you enter an API key issued to you by Garmin.
 - **Garmin Connect sign-in** (`sso.garmin.com`, `diauth.garmin.com`, `connectapi.garmin.com`): you sign in with your Garmin e-mail and password (and a one-time code if you use multi-factor authentication). The app uses these only to obtain tokens, does not store the password, and keeps the tokens in the Keystore-sealed store. This method is also used when you choose to send a training workout from Pulse4 to your Garmin account, which creates or updates a workout in your Garmin Connect account. Your edits of an activity downloaded from Garmin (name, type, note, effort, feel and a trimmed start or end) are sent the same way: when you save them in Pulse4, the same activity in your Garmin account changes.

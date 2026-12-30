@@ -4,7 +4,7 @@ import java.time.Instant
 import java.time.ZoneId
 
 /**
- * Měření přímo z hodinek ([Provider.GARMIN_DIRECT]) se ukládají jako 15minutové průměry. Průměr je správný pro grafy,
+ * Měření přímo z hodinek ([Provider.GARMIN_DIRECT]) a tep z Health Connect se ukládají jako 15minutové průměry. Průměr je správný pro grafy,
  * ale „poslední hodnota“ musí být ta, kterou ukazují hodinky a Garmin Connect. Poslední vzorek okna je proto uložený
  * v `origin` za původem řádku: `Fenix 7 #1|last=98.0@1700000000000`.
  */
@@ -17,9 +17,13 @@ object WatchWindows {
     private const val TAG = "|last="
     private const val NOON = 12
 
-    fun isWindow(obs: MetricObservation): Boolean = obs.provider == Provider.GARMIN_DIRECT && obs.type in TYPES
+    fun isWindow(obs: MetricObservation): Boolean = (obs.provider == Provider.GARMIN_DIRECT && obs.type in TYPES) ||
+        (obs.provider == Provider.HEALTH_CONNECT && obs.type == MetricType.HEART_RATE)
 
-    fun tag(origin: String?, value: Double, atMs: Long): String = "${origin.orEmpty().substringBefore(TAG)}$TAG$value@$atMs"
+    /** Původ řádku bez přidaného posledního vzorku. */
+    fun source(origin: String?): String = origin.orEmpty().substringBefore(TAG)
+
+    fun tag(origin: String?, value: Double, atMs: Long): String = "${source(origin)}$TAG$value@$atMs"
 
     /** Okno jako jeho poslední vzorek; řádek bez vzorku (starší verze) platí ke svému konci, ostatní řádky beze změny. */
     fun lastSample(obs: MetricObservation): MetricObservation {

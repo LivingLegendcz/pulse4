@@ -68,11 +68,13 @@ internal fun StartupBackgroundNotices(sl: ServiceLocator, onOpen: (SettingsPage)
 
     when (notice) {
         StartupNotice.CONNECTION_RETIRED -> noMailbox?.let { missing ->
-            fun answered() {
-                sl.settings.put(RetiredLiveDelivery.KEY_NOTICE, RetiredLiveDelivery.NOTICE_DONE)
-                next()
-            }
-            ConnectionRetiredDialog(missing, onOk = ::answered, onMailbox = { answered(); onOpen(SettingsPage.CONNECTION) })
+            fun answered() = sl.settings.put(RetiredLiveDelivery.KEY_NOTICE, RetiredLiveDelivery.NOTICE_DONE)
+            ConnectionRetiredDialog(missing, onOk = { answered(); next() }, onMailbox = {
+                answered()
+                // Další upozornění počká na příští spuštění, ať nezakryje právě otevřené nastavení.
+                notice = null
+                onOpen(SettingsPage.CONNECTION)
+            })
         }
         StartupNotice.UNUSED_APP_RESTRICTIONS -> UnusedAppDialog(
             onOpenSettings = {

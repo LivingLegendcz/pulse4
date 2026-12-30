@@ -57,8 +57,8 @@
     <string name="settings_withings_body">Withings account and data from your devices of this brand</string>
     <string name="settings_withings_find">Withings sign-in|How often to download from Withings|CSV import from the Withings app|Withings diagnostics</string>
     <string name="settings_health_connect_title">Health Connect</string>
-    <string name="settings_health_connect_body">Weight and body fat from other apps</string>
-    <string name="settings_health_connect_find">Weight from other apps</string>
+    <string name="settings_health_connect_body">Weight, sleep, heart rate, steps and activities from other apps</string>
+    <string name="settings_health_connect_find">Weight, body fat, sleep, heart rate, resting heart rate, HRV, steps and activities from other apps</string>
     <string name="settings_weight_title">Weight</string>
     <string name="settings_weight_body">Manual entry, filter for other people\'s weigh-ins and child\'s weight</string>
     <string name="settings_weight_find">Enter weight manually|Latest body values|Filter for other people\'s weigh-ins|Child\'s weight|Receive weight from a parent</string>

@@ -100,7 +100,21 @@ No exemption from battery optimisation (`REQUEST_IGNORE_BATTERY_OPTIMIZATIONS` w
 ## 3. Health apps declaration and Health Connect
 
 - **Category.** Health and fitness: activity and fitness tracking, sleep, weight and body-composition tracking. The app is **not a medical device** and is not a clinical or disease-management app.
-- **Health Connect permissions.** `READ_WEIGHT`, `READ_BODY_FAT`, `READ_HEALTH_DATA_IN_BACKGROUND`. Purpose: show the user's own weight and body-fat trend next to data from their scale and watch. Background read keeps the trend current without opening the app. Nothing is written to Health Connect. The data stays in the encrypted database on the phone; it leaves the phone only if the user shares the weight or body-fat field with a contact they chose (end-to-end encrypted).
+- **Health Connect permissions.** All are read-only and optional; the app works with any subset the user allows. Nothing is written to Health Connect. The data stays in the encrypted database on the phone; it leaves the phone only if the user shares the matching field with a contact they chose (end-to-end encrypted). When a direct source (Garmin, Withings) already reports the same day or activity, the Health Connect copy is not counted. **Every permission below needs its own justification in the Play Console before a release that contains it.** Text for the form:
+
+| Permission | Feature the user sees |
+|---|---|
+| `READ_WEIGHT`, `READ_BODY_FAT` | Weight and body-fat trend in Metrics, next to data from the user's scale and watch |
+| `READ_SLEEP` | Sleep duration, stages and naps on Today and in Metrics; an input of the readiness score |
+| `READ_HEART_RATE` | Heart-rate chart of the day; average and maximum heart rate of an activity |
+| `READ_RESTING_HEART_RATE` | Resting heart-rate trend; an input of the readiness score |
+| `READ_HEART_RATE_VARIABILITY` | Nightly HRV trend; an input of the readiness score |
+| `READ_STEPS` | Steps of the day on Today and in Metrics; steps of an activity |
+| `READ_EXERCISE` | The user's workouts in the activity list and training overviews |
+| `READ_DISTANCE`, `READ_TOTAL_CALORIES_BURNED` | Distance and calories of a workout; read only for the time of that workout, not as daily totals |
+| `READ_HEALTH_DATA_IN_BACKGROUND` | Keeps the overview current without opening the app (about once an hour) |
+
+  Not requested: history older than 30 days (`READ_HEALTH_DATA_HISTORY`), exercise routes, any write permission.
 - **Rationale screen.** `HealthConnectUi.kt` (activity for `ACTION_SHOW_PERMISSIONS_RATIONALE` and the Android 14+ alias). It explains the use and links the privacy policy.
 - **Children.** Health Connect permissions must not be used for features that solely target children. Pulse4 is a general-audience app with a supervised mode for minors; it must not be described as a children's product anywhere in the listing.
 - **Disclaimer.** Required in the listing description and shown in the app (Settings, About): see section 6.

@@ -57,8 +57,8 @@
     <string name="settings_withings_body">Účet Withings a data z vašich zařízení této značky</string>
     <string name="settings_withings_find">Přihlášení k Withings|Jak často stahovat z Withings|Import CSV z aplikace Withings|Diagnostika Withings</string>
     <string name="settings_health_connect_title">Health Connect</string>
-    <string name="settings_health_connect_body">Váha a tělesný tuk z jiných aplikací</string>
-    <string name="settings_health_connect_find">Váha z jiných aplikací</string>
+    <string name="settings_health_connect_body">Váha, spánek, tep, kroky a aktivity z jiných aplikací</string>
+    <string name="settings_health_connect_find">Váha, tělesný tuk, spánek, tep, klidový tep, HRV, kroky a aktivity z jiných aplikací</string>
     <string name="settings_weight_title">Váha</string>
     <string name="settings_weight_body">Ruční zápis, filtr cizích vážení a váha dítěte</string>
     <string name="settings_weight_find">Zapsat váhu ručně|Poslední tělesné hodnoty|Filtr cizích vážení|Váha dítěte|Přijímat váhu od rodiče</string>

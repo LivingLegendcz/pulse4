@@ -21,9 +21,17 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- Krátký wakelock jen po dobu spojení s hodinkami / pásem. -->
     <uses-permission android:name="android.permission.WAKE_LOCK" />
-    <!-- Health Connect: čtení váhy a tělesného tuku (včetně volitelného čtení na pozadí, pokud ho uživatel udělí). -->
+    <!-- Health Connect: jen čtení, každý údaj povoluje uživatel zvlášť (včetně volitelného čtení na pozadí). Vzdálenost a kalorie jen v čase aktivity. -->
     <uses-permission android:name="android.permission.health.READ_WEIGHT" />
     <uses-permission android:name="android.permission.health.READ_BODY_FAT" />
+    <uses-permission android:name="android.permission.health.READ_SLEEP" />
+    <uses-permission android:name="android.permission.health.READ_HEART_RATE" />
+    <uses-permission android:name="android.permission.health.READ_RESTING_HEART_RATE" />
+    <uses-permission android:name="android.permission.health.READ_HEART_RATE_VARIABILITY" />
+    <uses-permission android:name="android.permission.health.READ_STEPS" />
+    <uses-permission android:name="android.permission.health.READ_EXERCISE" />
+    <uses-permission android:name="android.permission.health.READ_DISTANCE" />
+    <uses-permission android:name="android.permission.health.READ_TOTAL_CALORIES_BURNED" />
     <uses-permission android:name="android.permission.health.READ_HEALTH_DATA_IN_BACKGROUND" />
 
     <!-- Bluetooth Heart Rate profil (ranní měření HRV). Android 12+: vlastní hledání (BLUETOOTH_SCAN s neverForLocation,

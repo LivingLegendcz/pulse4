@@ -159,7 +159,7 @@ private fun loadTodayDashboard(sl: ServiceLocator, today: LocalDate, windowDays:
         .flatMap { t -> sl.db.observations().forTypeInRange(t.name, rangeFrom, today.toString()) }
         .map { it.toDomain() }
     val weightObs = runCatchingCancellable { sl.withings.trend(MetricType.WEIGHT, maxOf(windowDays, 90)) }.getOrDefault(emptyList())
-    val success = SyncArea.entries.associateWith { sl.db.areaStates().get(it.name)?.lastSuccessMs }
+    val success = SyncArea.entries.associateWith { (sl.db.areaStates().get(it.name) ?: sl.db.areaStates().get("hc.${it.name}"))?.lastSuccessMs }
 
     val garminLastSyncMs = SyncArea.entries.filter { it != SyncArea.WEIGHT }
         .mapNotNull { sl.db.areaStates().get(it.name)?.lastSuccessMs }

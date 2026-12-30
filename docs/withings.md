@@ -158,8 +158,10 @@ všechny podporované typy. Beztuková hmota není svalová hmota. Viz
 
 ### Health Connect: stav implementace
 
-Karta **Nastavení → Zdroje dat → Health Connect** čte váhu a tělesný tuk (`HealthConnectSource`, pravidla
-v `connector-withings/HealthConnect.kt`).
+Karta **Nastavení → Zdroje dat → Health Connect** čte váhu a tělesný tuk po jednotlivých měřeních
+(`HealthConnectSource`, pravidla v `connector-withings/HealthConnect.kt`) a spánek, tep, klidový tep, HRV, kroky
+a aktivity po celých dnech (`HealthConnectDailyImport`, pravidla v `connector-withings/HealthConnectDaily.kt`).
+Čte se jen to, k čemu uživatel dal oprávnění. Následující body platí pro váhu a tuk, denní údaje jsou popsané pod nimi.
 
 - **Zdroje:** načítají se záznamy **všech aplikací**, které do Health Connect zapisují (ne jen aplikace Withings –
   typický uživatel této cesty má jinou váhu). Karta ukazuje aplikace, od kterých jsou načtená měření, a každou lze
@@ -176,6 +178,20 @@ v `connector-withings/HealthConnect.kt`).
 - **Ruční synchronizace:** tlačítko Sync čte Health Connect v popředí, takže funguje i bez oprávnění ke čtení
   na pozadí a bez sítě.
 
+Denní údaje (spánek, tep, klidový tep, HRV, kroky, aktivity):
+
+- **Čtení:** vlastní token změn, nezávislý na váze. Změny jen určí dny, které se přečtou celé znovu; po smazání záznamu
+  (Health Connect pošle jen ID) se čte posledních 7 dní. První čtení jde po týdnech 28 dní zpět a po přerušení pokračuje.
+- **Přednost:** v daném dni a druhu údaje platí jediný zdroj. Garmin a Withings mají přednost vždy (`HealthConnectOverlap`,
+  při pozdějším importu databázové triggery `HealthConnectPrecedence`), mezi aplikacemi z Health Connect rozhoduje
+  úplnost dne. Nezapočítané řádky zůstávají uložené s `deleted = 1`. Tep z účtu Withings přednost nemá: bývá to jen
+  jedno měření při vážení.
+- **Aktivity:** kopie tréninku, která se z poloviny kryje s tréninkem z Garminu nebo Withings, se neuloží, a uložená ustoupí,
+  když přímý zdroj přijde později (úpravy názvu a hodnocení přejdou na něj). Bez trasy, okruhů a grafů: trasa vyžaduje
+  zvláštní souhlas ke každé aktivitě.
+- **Spánek:** noc patří ke dni probuzení, úseky s mezerou do 90 minut jsou jedna noc, spánek kratší než 3 hodiny začatý
+  mezi 9. a 20. hodinou je zdřímnutí. HRV dne je průměr měření během spánku.
+
 ## Historický návrh: OAuth (nahrazen výše uvedeným směrem)
 
 Následující části popisují dosavadní implementaci a původní plán. Registrace developer aplikace,
@@ -188,7 +204,7 @@ zabudování společného secretu a callback doména nejsou úkoly pro novou web
 | Kde je `client_secret` | **V aplikaci** (vloží se při buildu z `local.properties`, mimo git). Pro rodinu a známé je to přijatelné riziko, viz níže. |
 | Obnova (rotace) tokenů | **V aplikaci**, žádný server. |
 | Návrat z přihlášení | Statická stránka na vlastní doméně (`https://<doména>/withings/callback`). |
-| Health Connect | Původně: nepoužíváme. **Dnes** volitelná doplňková cesta s kartou v Nastavení → Zdroje dat (jen váha a tělesný tuk, ze všech aplikací), viz „Health Connect: stav implementace“. |
+| Health Connect | Původně: nepoužíváme. **Dnes** volitelná doplňková cesta s kartou v Nastavení → Zdroje dat (váha, tělesný tuk, spánek, tep, HRV, kroky a aktivity, ze všech aplikací), viz „Health Connect: stav implementace“. |
 | CSV a ruční zápis | Zůstávají jako záložní cesty bez připojení. |
 
 > **Stav implementace:** UI pro OAuth, výměna kódu, rotace tokenů, dětský profil a P2P přeposílání jsou hotové.

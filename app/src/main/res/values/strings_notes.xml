@@ -64,7 +64,8 @@
     <string name="note_server_test">Jen zkusí, jestli server odpovídá. Žádná vaše data se neposílají.</string>
     <string name="note_weighing_verdict">Moje: započítá se vám. Poslat dítěti: odejde do jeho telefonu a z vašich grafů zmizí. Cizí: nezapočítá se nikdy, ani po dalším stažení.</string>
     <string name="note_activities_load">Načíst stáhne nové aktivity z připojených zdrojů. FIT přidá aktivitu ze souboru v telefonu.</string>
-    <string name="note_hc_sync">Synchronizovat hned načte nová vážení.</string>
+    <string name="note_hc_sync">Synchronizovat hned načte nové údaje.</string>
+    <string name="note_hc_allow_more">Otevře výběr údajů v Health Connect. Co nepovolíte, to Pulse4 nečte. Když se výběr neotevře, použijte tlačítko Oprávnění.</string>
     <string name="note_diag_clear">Smaže jen záznamy pro hledání chyb. Naměřená data zůstanou.</string>
     <string name="note_child_disconnect">Změnit profil vybere jiný profil z účtu Withings. Odpojit posílání dítěti zastaví, odeslaná data mu zůstanou.</string>
     <string name="note_weight_filter_off">Filtr je vypnutý, do vašeho trendu se započítá každé vážení.</string>

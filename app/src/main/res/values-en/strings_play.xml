@@ -20,6 +20,7 @@
     <string name="play_ble_channel_description">Shown while a watch sync, a morning measurement or a permanent watch connection that you turned on is running.</string>
     <string name="play_ble_session_title">Pulse4 is connected to a device</string>
     <string name="play_ble_session_watch">Syncing data from the watch</string>
+    <string name="play_ble_session_upload">Sending the workout to the watch</string>
     <string name="play_ble_session_hrv">Morning HRV measurement in progress</string>
     <string name="play_ble_session_listen">The watch is connected to Pulse4 and data is saved continuously</string>
     <string name="play_watch_dismiss">Delete</string>

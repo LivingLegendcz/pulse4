@@ -14,6 +14,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import app.pulse4.android.Pulse4App
 import app.pulse4.android.R
+import app.pulse4.android.ble.BleException
 import app.pulse4.android.ble.CompanionPairing
 import app.pulse4.android.ui.MainActivity
 import app.pulse4.domain.PLog
@@ -25,6 +26,7 @@ import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.cancelAndJoin
@@ -49,7 +51,7 @@ import kotlinx.coroutines.withContext
  * hodinek a vypíná tam nebo tlačítkem v oznámení. Procesor nedrží, probouzí ho až data z hodinek.
  */
 internal object BleSessions {
-    enum class Kind { WATCH_SYNC, MORNING_HRV, WATCH_LISTEN }
+    enum class Kind { WATCH_SYNC, WATCH_UPLOAD, MORNING_HRV, WATCH_LISTEN }
 
     private const val TAG = "BleSessions"
     private val lock = Any()
@@ -233,6 +235,21 @@ internal object BleSessions {
             appCtx.getString(R.string.play_ble_session_cancelled)
         }
     }
+
+    /** Zápis do hodinek na přání uživatele: doběhne i po odchodu z obrazovky. Ukončení z oznámení je chyba, ne zrušení. */
+    suspend fun runWatchUpload(context: Context, work: suspend () -> Unit) {
+        val appCtx = context.applicationContext
+        val job = scope.async(start = CoroutineStart.LAZY) { work() }
+        begin(appCtx, Kind.WATCH_UPLOAD) { job.cancel() }
+        job.invokeOnCompletion { end(Kind.WATCH_UPLOAD) }
+        try {
+            job.await()
+        } catch (@Suppress("SwallowedException") e: CancellationException) {
+            currentCoroutineContext().ensureActive()
+            // Vypršení je také zrušení, ale má vlastní vysvětlení.
+            throw e as? TimeoutCancellationException ?: BleException(appCtx.getString(R.string.play_ble_session_cancelled))
+        }
+    }
 }
 
 /** Hostitel pro [BleSessions]: drží proces v popředí jen po dobu běžícího spojení se zařízením. */
@@ -314,6 +331,7 @@ class BleSessionService : Service() {
     private fun buildNotification(kinds: Set<BleSessions.Kind>): Notification {
         val text = when {
             BleSessions.Kind.MORNING_HRV in kinds -> getString(R.string.play_ble_session_hrv)
+            BleSessions.Kind.WATCH_UPLOAD in kinds -> getString(R.string.play_ble_session_upload)
             kinds == setOf(BleSessions.Kind.WATCH_LISTEN) -> getString(R.string.play_ble_session_listen)
             else -> getString(R.string.play_ble_session_watch)
         }

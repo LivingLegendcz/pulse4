@@ -18,9 +18,11 @@ import app.pulse4.garmin.ble.GarminChannelBusyException
 import app.pulse4.garmin.ble.HostCapabilities
 import app.pulse4.garmin.ble.LinkKeeper
 import app.pulse4.garmin.ble.RadioOffException
+import app.pulse4.garmin.ble.UploadJob
 import app.pulse4.garmin.ble.WatchEvents
 import app.pulse4.garmin.ble.WatchNotification
 import app.pulse4.garmin.ble.WatchServices
+import app.pulse4.garmin.ble.WatchUpload
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
@@ -30,6 +32,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
 
 /** Co trvalé spojení právě dělá. [BUSY]: hodinky ještě drží spojení pro jinou aplikaci, typicky Garmin Connect. */
@@ -57,6 +60,7 @@ class WatchCompanion(private val context: Context, private val sl: ServiceLocato
     })
     private val wakeLock = BoundedWakeLock("pulse4:garmin-link")
     private val syncAsked = Channel<Unit>(Channel.CONFLATED)
+    private val uploads = Channel<UploadJob>(Channel.UNLIMITED)
     @Volatile private var syncResult = CompletableDeferred<String>()
 
     /** Balíčky aplikací, jejichž upozornění mají chodit na hodinky. Výchozí je žádná. */
@@ -78,6 +82,18 @@ class WatchCompanion(private val context: Context, private val sl: ServiceLocato
         val waiting = syncResult
         syncAsked.trySend(Unit)
         return withTimeoutOrNull(SYNC_WAIT_MS) { waiting.await() } ?: tr("Stahování z hodinek ještě běží.", "A download from the watch is still running.")
+    }
+
+    /** Zapíše soubory do hodinek přes otevřené spojení; počká, až doběhne případné stahování. */
+    suspend fun upload(files: List<WatchUpload>) {
+        if (_phase.value != WatchLinkPhase.CONNECTED) throw BleException(tr("Hodinky teď nejsou připojené", "The watch is not connected now"))
+        val job = UploadJob(files)
+        uploads.trySend(job)
+        try {
+            withTimeout(SYNC_WAIT_MS) { job.done.await() }
+        } finally {
+            job.done.cancel() // co se nestihlo, se už později samo neodešle
+        }
     }
 
     fun ringWatch(on: Boolean) {
@@ -137,6 +153,7 @@ class WatchCompanion(private val context: Context, private val sl: ServiceLocato
                     garmin.syncOptions()
                 },
                 syncAsked,
+                uploads,
                 onLinked = {
                     _phase.value = WatchLinkPhase.CONNECTED
                     PLog.i(TAG) { "watch link open" }

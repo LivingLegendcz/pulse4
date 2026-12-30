@@ -20,6 +20,7 @@
     <string name="play_ble_channel_description">Oznámení po dobu synchronizace hodinek, ranního měření nebo stálého spojení s hodinkami, které jste sami zapnuli.</string>
     <string name="play_ble_session_title">Pulse4 je spojený se zařízením</string>
     <string name="play_ble_session_watch">Synchronizuji data z hodinek</string>
+    <string name="play_ble_session_upload">Posílám trénink do hodinek</string>
     <string name="play_ble_session_hrv">Probíhá ranní měření HRV</string>
     <string name="play_ble_session_listen">Hodinky jsou spojené s Pulse4, data se ukládají průběžně</string>
     <string name="play_watch_dismiss">Smazat</string>

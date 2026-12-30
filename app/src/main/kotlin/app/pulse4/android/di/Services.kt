@@ -580,6 +580,7 @@ class ServiceLocator internal constructor(
     val importService by lazy { ImportService(context, this) }
     val shareService by lazy { ShareService(this) }
     val exportService by lazy { ExportService(this) }
+    val watchWorkouts by lazy { WatchWorkouts(this) }
     val withings by lazy { WithingsService(context, this) }
     /** Vlastníkův pohled na váhu a složení těla – jediný zdroj pro obrazovky i sdílení. */
     val bodyComposition by lazy {

@@ -81,6 +81,12 @@
     <string name="daily_send_note">Saves the workout to your plan for today and adds it to the Garmin Connect calendar. It appears on the watch after its next sync.</string>
     <string name="daily_send_planned_note">Adds today\'s workout from your plan to the Garmin Connect calendar. It appears on the watch after its next sync. Sending it again does not duplicate it.</string>
     <string name="daily_sent">The workout is in your Garmin Connect calendar. If you do not see it on the watch, sync the watch.</string>
+    <string name="daily_sending">Sending to the watch…</string>
+    <string name="daily_in_watch">The watch has taken the workout. You will find it in the watch calendar for today.</string>
+    <string name="daily_direct_note">Saves the workout to your plan for today and sends it over Bluetooth straight to the watch. Keep the watch near the phone.</string>
+    <string name="daily_direct_planned_note">Sends today\'s workout from your plan over Bluetooth straight to the watch. Keep the watch near the phone.</string>
+    <string name="daily_direct_account">It also goes to your Garmin Connect calendar.</string>
+    <string name="daily_direct_no_account">This replaces the workout calendar on the watch with workouts from Pulse4. The next Garmin Connect sync brings the others back.</string>
     <string name="daily_tempo">Tempo run: 10 min easy, %1$d min at %2$s to %3$s, 10 min easy.</string>
     <string name="daily_tempo_feel">Tempo run: 10 min easy, %1$d min brisk but still able to say a few words, and 10 min easy.</string>
     <string name="daily_tempo_estimate">The pace is estimated from your runs in the last 90 days. You can enter your own value below the ready-made workouts.</string>

@@ -226,6 +226,15 @@ private const val GARMIN_CONNECT = "com.garmin.android.apps.connectmobile"
 @SuppressLint("MissingPermission") // jméno zařízení se čte jen po udělení BLUETOOTH_CONNECT (BlePermissions.granted)
 private fun BluetoothDevice.labelOrNull(ctx: android.content.Context): String? = if (BlePermissions.granted(ctx)) runCatchingCancellable { name }.getOrNull() else null
 
+/** Otevře Garmin Connect, který tím hodinky nejspíš hned synchronizuje. Bez nainstalované aplikace nic neukáže. */
+@Composable
+internal fun OpenGarminConnect() {
+    val ctx = LocalContext.current
+    ctx.packageManager.getLaunchIntentForPackage(GARMIN_CONNECT)?.let { open ->
+        OutlinedButton(onClick = { ctx.startActivity(open) }) { Text(tr("Otevřít Garmin Connect", "Open Garmin Connect")) }
+    }
+}
+
 /** Zeptá se telefonu na souhlas s tichým režimem (přidružení už spárovaných hodinek); vrací spouštěč s jejich adresou. */
 @Composable
 internal fun rememberQuietConsent(onGranted: () -> Unit, onMessage: (String) -> Unit): (String) -> Unit {
@@ -435,9 +444,7 @@ internal fun GarminDirectCard(sl: ServiceLocator) {
                         Text(if (on) tr("Vypnout čtení", "Turn off reading") else if (canQuiet) tr("Zapnout s oznámením", "Turn on with a notification") else tr("Zapnout čtení", "Turn on reading"))
                     }
                 }
-                ctx.packageManager.getLaunchIntentForPackage(GARMIN_CONNECT)?.takeIf { on }?.let { open ->
-                    OutlinedButton(onClick = { ctx.startActivity(open) }) { Text(tr("Otevřít Garmin Connect", "Open Garmin Connect")) }
-                }
+                if (on) OpenGarminConnect()
                 if (s.listen.lastFileMs != null) TextButton(onClick = { showCaptures = true }) { Text(WatchCapturesTexts.OPEN) }
             } else {
                 WatchCompanionSection(sl, enabled = s.listen.enabled, canTurnOn = s.permissionGranted && !running) { on -> scope.launch { setListening(on) } }

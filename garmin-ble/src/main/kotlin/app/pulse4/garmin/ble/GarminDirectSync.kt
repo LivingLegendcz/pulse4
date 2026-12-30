@@ -2,15 +2,19 @@ package app.pulse4.garmin.ble
 
 import app.pulse4.domain.MetricObservation
 import app.pulse4.domain.runCatchingCancellable
+import app.pulse4.domain.tr
 import app.pulse4.fit.FitHealthImporter
 import app.pulse4.fit.FitHealthResult
 import app.pulse4.fit.SleepContent
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.ReceiveChannel
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.selects.select
-import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.withContext
 
 /** Kam synchronizace ukládá výsledky. V aplikaci Room + šifrované FIT přílohy, v testech paměť. */
 interface GarminDataSink {
@@ -35,6 +39,21 @@ data class GarminDirectResult(
     /** Soubory spánku, ze kterých spánek určit nešel vůbec (žádná fáze spánku ani surové vzorky). */
     val sleepFilesUnreadable: Int = 0,
 )
+
+/** Přání zapsat [files] přes otevřené trvalé spojení; [done] řekne, jak to dopadlo. */
+class UploadJob(private val files: List<WatchUpload>) {
+    val done = CompletableDeferred<Unit>()
+
+    internal suspend fun run(upload: FileUpload) {
+        if (!done.isActive) return
+        try {
+            runCatchingCancellable { upload.send(files) }.fold(done::complete, done::completeExceptionally)
+        } finally {
+            // Jen když spojení skončilo uprostřed: na výsledek pořád někdo čeká.
+            done.completeExceptionally(GarminProtocolException(tr("Spojení s hodinkami bylo ukončeno", "The connection to the watch ended")))
+        }
+    }
+}
 
 /**
  * Celá synchronizace jedním voláním: navázání relace, stažení nových souborů, rozpoznání obsahu a uložení.
@@ -67,11 +86,28 @@ class GarminDirectSync(
         }
     }
 
+    /** Jednorázové spojení jen kvůli zápisu [files]; kanály se hned zavřou, aby nepřekážely Garmin Connect. */
+    suspend fun upload(files: List<WatchUpload>): Unit = coroutineScope {
+        val session = GfdiSession(link, config, recorder, clock)
+        session.start(this)
+        try {
+            val connected = session.connect()
+            try {
+                FileUpload(session, connected.device.maxPacketSize).send(files)
+            } finally {
+                withContext(NonCancellable) { runCatchingCancellable { session.closeChannels() } }
+            }
+        } finally {
+            session.stop()
+        }
+    }
+
     /**
      * Trvalé spojení: upozornění a hledání obstarává [services], soubory se stahují hned po spojení, na [syncNow]
      * a když hodinky ohlásí nová data. Nepovedené stažení spojení neukončí. Vrací se, až když spojení skončí.
      *
      * @param syncNow přání uživatele stáhnout data hned
+     * @param uploads soubory k zápisu do hodinek; dostanou se na řadu mezi dvěma staženími
      * @param onLinked relace je navázaná
      * @param onSync výsledek každého stažení
      */
@@ -79,6 +115,7 @@ class GarminDirectSync(
         services: WatchServices,
         options: suspend () -> FileSyncOptions,
         syncNow: ReceiveChannel<Unit>,
+        uploads: ReceiveChannel<UploadJob>,
         onLinked: suspend (GfdiConnected) -> Unit,
         onSync: suspend (Result<GarminDirectResult>) -> Unit,
     ): Unit = coroutineScope {
@@ -90,13 +127,22 @@ class GarminDirectSync(
             onLinked(connected)
             val serving = launch { services.run(session) }
             val syncing = launch {
+                val upload = FileUpload(session, connected.device.maxPacketSize)
                 while (true) {
                     session.discardReceived { true }
                     announced.tryReceive() // ohlášená data stáhne právě tohle kolo
                     onSync(runCatchingCancellable { download(session, connected, options()) })
-                    // Hodinky hlásí data i po každém drobném zápisu; přání uživatele ale na odstup nečeká.
-                    val asked = withTimeoutOrNull(MIN_GAP_MS) { syncNow.receive() } != null
-                    if (!asked) select { syncNow.onReceive {}; announced.onReceive {} }
+                    val gap = launch { delay(MIN_GAP_MS) }
+                    var again = false
+                    while (!again) {
+                        // Hodinky hlásí data i po každém drobném zápisu; přání uživatele ale na odstup nečeká.
+                        select<UploadJob?> {
+                            syncNow.onReceive { again = true; null }
+                            uploads.onReceive { it }
+                            if (gap.isCompleted) announced.onReceive { again = true; null } else gap.onJoin { null }
+                        }?.run(upload)
+                    }
+                    gap.cancel()
                 }
             }
             session.awaitEnd()

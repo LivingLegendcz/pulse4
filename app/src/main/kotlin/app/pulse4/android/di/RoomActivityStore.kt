@@ -16,7 +16,10 @@ internal class RoomActivityStore(private val db: AppDatabase) : ActivityImportSt
     override fun get(id: String): ActivityRow? = activities.get(id)
     override fun track(id: String): TrackRow? = activities.track(id)
     override fun hasTrack(id: String): Boolean = activities.hasTrack(id)
-    override fun upsert(row: ActivityRow) = activities.upsert(row)
+    override fun upsert(row: ActivityRow) {
+        activities.upsert(row)
+        HealthConnectCopies.absorb(this, row) { from, to -> activities.fromHealthConnect(from, to) }
+    }
     override fun upsertTrack(row: TrackRow) = activities.upsertTrack(row)
     override fun inTransaction(block: () -> Unit) = db.runInTransaction(block)
     override fun between(fromMs: Long, toMs: Long): List<ActivityRow> = activities.between(fromMs, toMs)

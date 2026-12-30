@@ -6,6 +6,10 @@ import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import kotlinx.coroutines.flow.Flow
 
+data class TypeDay(val type: String, val localDate: String)
+
+data class OriginCount(val type: String, val source: String, val records: Int, val latestUtcMs: Long)
+
 @Dao
 interface ObservationDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE) fun upsert(rows: List<ObservationRow>)
@@ -29,6 +33,15 @@ interface ObservationDao {
     @Query("SELECT id FROM observation WHERE provider = :provider AND accountId = :accountId AND deleted = 0") fun idsForAccount(provider: String, accountId: String): List<String>
     @Query("SELECT * FROM observation WHERE type IN (:types) AND localDate BETWEEN :from AND :to ORDER BY startUtcMs DESC") fun ofTypesIncludingDeleted(types: List<String>, from: String, to: String): List<ObservationRow>
     @Query("UPDATE observation SET quality = 'OK' WHERE id = :id") fun confirm(id: String)
+    /** Řádky jednoho zdroje včetně nezapočítaných. */
+    @Query("SELECT * FROM observation WHERE provider = :provider AND type IN (:types) AND localDate BETWEEN :from AND :to") fun ofProvider(provider: String, types: List<String>, from: String, to: String): List<ObservationRow>
+    /** Dny, které hlásí přímo připojený zdroj. Tep z účtu Withings je jen měření při vážení, celý den nenahradí. */
+    @Query("SELECT DISTINCT type, localDate FROM observation WHERE deleted = 0 AND type IN (:types) AND localDate BETWEEN :from AND :to AND (provider IN ('GARMIN_PERSONAL', 'GARMIN_EXTENDED', 'GARMIN_DIRECT') OR (provider = 'WITHINGS_API' AND type <> 'HEART_RATE'))")
+    fun directDays(types: List<String>, from: String, to: String): List<TypeDay>
+    /** Aplikace, které zapsaly řádky zdroje; původ řádku může za `|` nést další údaje. */
+    @Query("SELECT type, CASE WHEN instr(origin, '|') > 0 THEN substr(origin, 1, instr(origin, '|') - 1) ELSE origin END AS source, COUNT(*) AS records, MAX(startUtcMs) AS latestUtcMs FROM observation WHERE provider = :provider AND origin IS NOT NULL AND (deleted = 0 OR type NOT IN ('WEIGHT', 'BODY_FAT')) GROUP BY 1, 2")
+    fun originsOf(provider: String): List<OriginCount>
+    @Query("DELETE FROM observation WHERE id IN (:ids)") fun remove(ids: List<String>)
     @Query("SELECT DISTINCT localDate FROM observation WHERE deleted = 0 AND localDate IS NOT NULL AND localDate BETWEEN :from AND :to") fun datesWithData(from: String, to: String): List<String>
     @Query("DELETE FROM observation WHERE id LIKE 'garmin-hist-%'") fun deleteSyntheticHistory()
     /** ID řádků daných typů v pořadí posledního zápisu: `REPLACE` přidělí řádku při každém zápisu nové `rowid`. */
@@ -87,6 +100,8 @@ interface ActivityDao {
     @Query("SELECT COUNT(*) FROM activity") fun count(): Int
     @Query("SELECT EXISTS(SELECT 1 FROM activity)") fun anyFlow(): Flow<Boolean>
     @Query("SELECT * FROM activity WHERE startUtcMs BETWEEN :fromMs AND :toMs") fun between(fromMs: Long, toMs: Long): List<ActivityRow>
+    /** Tréninky převzaté z Health Connect. */
+    @Query("SELECT * FROM activity WHERE id GLOB 'hc-*' AND startUtcMs BETWEEN :fromMs AND :toMs") fun fromHealthConnect(fromMs: Long, toMs: Long): List<ActivityRow>
     @Query("DELETE FROM activity WHERE id = :id") fun delete(id: String)
     @Query("DELETE FROM track WHERE activityId = :id") fun deleteTrack(id: String)
     @Query("DELETE FROM activity") fun deleteAll()

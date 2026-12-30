@@ -531,6 +531,10 @@ class Settings(private val dbProvider: () -> AppDatabase) {
     /** Verze pravidel importu z Health Connect, se kterou proběhlo poslední čtení; při zvýšení se okno jednou načte znovu. */
     var healthConnectImportVersion: Int get() = get("hcImportVersion", "0").toIntOrNull() ?: 0; set(v) = put("hcImportVersion", v.toString())
     var healthConnectToken: String? get() = getRaw("hcToken"); set(v) = put("hcToken", v ?: "")
+    /** Druhy záznamů, pro které platí [healthConnectToken]; prázdné = váha i tělesný tuk (starší verze jiný token neměly). */
+    var healthConnectTokenTypes: String get() = get("hcTokenTypes", ""); set(v) = put("hcTokenTypes", v)
+    /** Kam došlo čtení spánku, tepu, HRV, kroků a aktivit z Health Connect (JSON). */
+    var healthConnectDailyState: String? get() = getRaw("hcDaily")?.takeIf { it.isNotBlank() }; set(v) = put("hcDaily", v ?: "")
 
     /** Uživatelem definované pořadí widgetů na obrazovce Dnes. */
     var todayWidgetOrder: List<String>

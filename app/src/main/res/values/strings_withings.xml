@@ -3,11 +3,12 @@
 <resources>
     <string name="withings_history_pending">čeká na rozhodnutí</string>
     <string name="withings_history_not_counted">nezapočítáno</string>
-    <string name="hc_intro">Načte váhu a tělesný tuk, které do Health Connect zapsala kterákoli jiná aplikace v telefonu. Žádný další účet k tomu nepotřebujete.</string>
+    <string name="hc_intro">Načte váhu, spánek, tep, HRV, kroky a aktivity, které do Health Connect zapsaly jiné aplikace v telefonu. Žádný další účet k tomu nepotřebujete.</string>
     <string name="hc_origins_title">Aplikace, které do Health Connect zapisují</string>
-    <string name="hc_origins_hint">Započítávají se měření ze všech aplikací. Vypněte ty, které ve svých grafech nechcete, například druhou kopii téhož vážení. Data zůstávají uložená a volbu lze kdykoli vrátit.</string>
-    <string name="hc_origin_records">měření: %1$d</string>
-    <string name="hc_no_records">V Health Connect zatím není žádná váha ani tělesný tuk. Zkontrolujte, že aplikace vaší váhy má v Health Connect povolený zápis.</string>
+    <string name="hc_origins_hint">Když totéž zapíše víc aplikací nebo to Pulse4 už má přímo z Garminu či Withings, započítá se to jen jednou. Vypněte aplikace, které ve svých přehledech nechcete. Měření zůstanou uložená, aktivity vypnuté aplikace zmizí a po zapnutí se načtou za posledních 28 dní.</string>
+    <string name="hc_no_records">V Health Connect zatím nic z povolených údajů není. Zkontrolujte, že aplikace vašich hodinek nebo váhy má v Health Connect povolený zápis.</string>
+    <string name="hc_reading">Pulse4 smí číst: %1$s.</string>
+    <string name="hc_allow_more">Povolit další údaje</string>
     <string name="hc_skipped_invalid">Přeskočené záznamy s nesmyslnou hodnotou: %1$d.</string>
     <string name="ecg_afib_none">AFib nezjištěna</string>
     <string name="ecg_afib_detected">AFib detekována</string>

@@ -711,7 +711,7 @@ internal fun ConnectionSettings(sl: ServiceLocator) {
     }
 }
 
-/** Práce na pozadí, volitelné živé doručování a uspávání nepoužívané aplikace (revize I-04, G-08, G-09, G-V03). */
+/** Práce na pozadí a uspávání nepoužívané aplikace (revize I-04, G-08, G-09, G-V03). */
 @Composable
 internal fun BackgroundSettings(sl: ServiceLocator, onOpen: (SettingsPage) -> Unit) {
     var feedback by remember { mutableStateOf<String?>(null) }

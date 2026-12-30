@@ -7,6 +7,8 @@ import app.pulse4.android.ui.GarminDirectTexts
 import app.pulse4.android.testContext
 import app.pulse4.android.withJdbcRoomDb
 import app.pulse4.android.work.BleSessions
+import app.pulse4.android.work.RetiredLiveDelivery
+import app.pulse4.android.work.StartMarker
 import app.pulse4.domain.MetricType
 import app.pulse4.domain.Quality
 import app.pulse4.fit.DayTotal
@@ -162,6 +164,26 @@ class GarminDirectStoreTest {
             assertFalse(sl.garminDirect.listening, "stálé spojení i průběžné čtení čekají na zapnutí")
         }
         assertFalse(BleSessions.listenMarker.isSet(sl.context), "po aktualizaci ani po startu telefonu se nic nespustí")
+    }
+
+    @Test
+    fun `update with live delivery on ends it, keeps the quiet watch and explains the change once`() = withJdbcRoomDb { db ->
+        val sl = ServiceLocator(testContext(createTempDirectory("retired").toFile()), dbOverride = db, sealerOverride = PlainSealer)
+        fun notice() = sl.settings.getRaw(RetiredLiveDelivery.KEY_NOTICE)
+        sl.settings.put(RetiredLiveDelivery.KEY_ENABLED, "true")
+        sl.settings.put(RetiredLiveDelivery.KEY_NOTICE, RetiredLiveDelivery.NOTICE_DONE) // vysvětlení z 0.2.16 už viděl
+        val running = StartMarker("live-delivery.on").apply { set(sl.context, on = true) }
+        BleSessions.quietMarker.set(sl.context, on = true)
+
+        RetiredLiveDelivery.cleanUpOnce(sl.context, sl)
+        assertEquals(RetiredLiveDelivery.NOTICE_PENDING, notice())
+        assertEquals("false", sl.settings.getRaw(RetiredLiveDelivery.KEY_ENABLED))
+        assertFalse(running.isSet(sl.context))
+        assertTrue(BleSessions.quietMarker.isSet(sl.context), "čtení hodinek se nemění")
+
+        sl.settings.put(RetiredLiveDelivery.KEY_NOTICE, RetiredLiveDelivery.NOTICE_DONE)
+        RetiredLiveDelivery.cleanUpOnce(sl.context, sl)
+        assertEquals(RetiredLiveDelivery.NOTICE_DONE, notice(), "podruhé se neukáže")
     }
 
     @Test

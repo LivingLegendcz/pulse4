@@ -8,73 +8,32 @@ import kotlin.test.assertTrue
 class BackgroundWorkTest {
 
     @Test
-    fun `live delivery is off unless the user turned it on`() {
-        assertEquals(LiveDeliveryState.OFF, LiveDeliveryPolicy.state(enabled = false, manualNetwork = false, hasContacts = true))
-        assertFalse(LiveDeliveryPolicy.shouldRun(enabled = false, manualNetwork = false, hasContacts = true))
+    fun `settings offer battery saving and the quiet watch only`() {
+        assertEquals(listOf(BackgroundMode.SAVING, BackgroundMode.QUIET), BackgroundMode.entries.toList())
+        assertEquals(listOf(BackgroundMode.SAVING, BackgroundMode.QUIET), listOf(false, true).map(BackgroundMode::of))
     }
 
     @Test
-    fun `live delivery does not run when there is nobody to exchange with`() {
-        assertEquals(
-            LiveDeliveryState.WAITING_FOR_CONTACT,
-            LiveDeliveryPolicy.state(enabled = true, manualNetwork = false, hasContacts = false),
-        )
-        assertFalse(LiveDeliveryPolicy.shouldRun(enabled = true, manualNetwork = false, hasContacts = false))
+    fun `the end of the standing connection is explained to those who used it`() {
+        fun notice(live: Boolean = false, handled: Boolean = false, legacy: String? = "false", contacts: Boolean = true) =
+            BackgroundChangePolicy.noticeNeeded(live, handled, legacy, contacts)
+        assertTrue(notice(live = true, handled = true), "live delivery was on")
+        assertTrue(notice(live = true, contacts = false), "it waited for the first contact")
+        // The older always-on service: on by default, explained only once and only to those who shared with someone.
+        assertTrue(notice(legacy = null))
+        assertTrue(notice(legacy = "true"))
+        assertFalse(notice(legacy = "true", handled = true))
+        assertFalse(notice(legacy = null, contacts = false))
+        assertFalse(notice(legacy = "false"))
+        assertFalse(notice(legacy = ""))
     }
 
     @Test
-    fun `settings show live delivery first, then the quiet watch, otherwise saving`() {
-        val shown = listOf(false to false, false to true, true to false, true to true).map { (live, quiet) -> BackgroundMode.of(live, quiet) }
-        assertEquals(listOf(BackgroundMode.SAVING, BackgroundMode.QUIET, BackgroundMode.LIVE, BackgroundMode.LIVE), shown)
-    }
-
-    @Test
-    fun `live delivery stays off only after the user stopped the app themselves`() {
-        fun stopped(reason: String, description: String?, atMs: Long = 200) =
-            LiveDeliveryRevivalPolicy.stoppedByUser(listOf(ProcessExit("LOW_MEMORY", 300, null), ProcessExit(reason, atMs, description)), hostedSinceMs = 100)
-        assertTrue(stopped(ProcessExit.USER_REQUESTED, "[STOP APP] fully stop app.pulse4/0 by user request"))
-        assertTrue(stopped(ProcessExit.USER_REQUESTED, null), "unknown: the user's will comes first")
-        assertFalse(stopped(ProcessExit.USER_REQUESTED, "[STOP APP] fully stop", atMs = 99), "before the service last started")
-        assertFalse(stopped(ProcessExit.USER_REQUESTED, "[KILL BACKGROUND] kill background"))
-        assertFalse(stopped(ProcessExit.USER_REQUESTED, "[REMOVE TASK] remove task"))
-        assertFalse(stopped("OTHER_16", "stop app.pulse4 due to killDueToPackageUpdate"))
-    }
-
-    @Test
-    fun `live delivery pauses in manual network mode`() {
-        assertEquals(
-            LiveDeliveryState.PAUSED_MANUAL_NETWORK,
-            LiveDeliveryPolicy.state(enabled = true, manualNetwork = true, hasContacts = true),
-        )
-        assertFalse(LiveDeliveryPolicy.shouldRun(enabled = true, manualNetwork = true, hasContacts = true))
-    }
-
-    @Test
-    fun `live delivery runs for an opted-in user with a contact`() {
-        assertEquals(LiveDeliveryState.RUNNING, LiveDeliveryPolicy.state(enabled = true, manualNetwork = false, hasContacts = true))
-        assertTrue(LiveDeliveryPolicy.shouldRun(enabled = true, manualNetwork = false, hasContacts = true))
-    }
-
-    @Test
-    fun `upgrade from the always-on service tells only users who exchanged data with contacts`() {
-        // Never touched (the old default was on) and explicitly on: the service was running for this user.
-        assertTrue(LiveDeliveryPolicy.legacyNoticeNeeded(legacyValue = null, hasContacts = true))
-        assertTrue(LiveDeliveryPolicy.legacyNoticeNeeded(legacyValue = "true", hasContacts = true))
-        // Without a contact the service only did what WorkManager does now: nothing to explain.
-        assertFalse(LiveDeliveryPolicy.legacyNoticeNeeded(legacyValue = null, hasContacts = false))
-        assertFalse(LiveDeliveryPolicy.legacyNoticeNeeded(legacyValue = "true", hasContacts = false))
-        // The user had already turned it off.
-        assertFalse(LiveDeliveryPolicy.legacyNoticeNeeded(legacyValue = "false", hasContacts = true))
-        assertFalse(LiveDeliveryPolicy.legacyNoticeNeeded(legacyValue = "", hasContacts = true))
-    }
-
-    @Test
-    fun `visible app ticks more often than the closed app in live mode`() {
-        assertEquals(ExchangeCadence.UI_VISIBLE_TICK_MS, ExchangeCadence.idleDelayMs(uiVisible = true))
-        assertEquals(ExchangeCadence.LIVE_TICK_MS, ExchangeCadence.idleDelayMs(uiVisible = false))
-        assertTrue(ExchangeCadence.UI_VISIBLE_TICK_MS < ExchangeCadence.LIVE_TICK_MS)
-        // The Doze alarm must not be more frequent than Android allows for allow-while-idle alarms (about 9 minutes).
-        assertTrue(ExchangeCadence.LIVE_DOZE_ALARM_MS >= 9L * 60_000L)
+    fun `a missing mailbox matters only when data is exchanged by itself`() {
+        assertTrue(BackgroundChangePolicy.mailboxMissing(hasContacts = true, manualNetwork = false, hasOwnMailbox = false))
+        assertFalse(BackgroundChangePolicy.mailboxMissing(hasContacts = true, manualNetwork = false, hasOwnMailbox = true))
+        assertFalse(BackgroundChangePolicy.mailboxMissing(hasContacts = true, manualNetwork = true, hasOwnMailbox = false))
+        assertFalse(BackgroundChangePolicy.mailboxMissing(hasContacts = false, manualNetwork = false, hasOwnMailbox = false))
     }
 
     @Test
@@ -90,7 +49,7 @@ class BackgroundWorkTest {
     @Test
     fun `a signal pulls the next tick forward but never into a tight loop`() {
         val now = 1_000_000L
-        val scheduled = now + ExchangeCadence.LIVE_TICK_MS
+        val scheduled = now + ExchangeCadence.UI_VISIBLE_TICK_MS
         assertEquals(now, ExchangeCadence.tickAtAfterSignal(now, lastTickElapsedMs = null, scheduledAt = scheduled))
         assertEquals(now, ExchangeCadence.tickAtAfterSignal(now, lastTickElapsedMs = now - 60_000L, scheduledAt = scheduled))
         assertEquals(
@@ -104,8 +63,8 @@ class BackgroundWorkTest {
     @Test
     fun `next tick after a sleep is due at once because the schedule uses a clock that counts sleep`() {
         val tickEnd = 1_000_000L
-        val next = ExchangeCadence.nextTickAt(tickEnd, uiVisible = false)
-        assertEquals(tickEnd + ExchangeCadence.LIVE_TICK_MS, next)
+        val next = ExchangeCadence.nextTickAt(tickEnd)
+        assertEquals(tickEnd + ExchangeCadence.UI_VISIBLE_TICK_MS, next)
         // The phone slept for three hours: on wake-up the elapsed clock is far past the scheduled time.
         val afterSleep = tickEnd + 3L * 3_600_000L
         assertTrue(afterSleep >= next)

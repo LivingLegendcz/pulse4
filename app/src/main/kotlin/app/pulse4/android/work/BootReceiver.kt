@@ -4,19 +4,15 @@ import app.pulse4.domain.runCatchingCancellable
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import androidx.core.content.ContextCompat
-import app.pulse4.domain.PLog
 
 /**
  * Po startu telefonu nebo aktualizaci aplikace obnoví periodický WorkManager (importy a sdílení).
  *
- * Služba v popředí se tu spouští jen tehdy, když si uživatel sám zapnul živé doručování (revize I-04 / G-08) nebo
- * průběžné čtení hodinek vedle Garmin Connect ([BleSessions.startListening], stejné pravidlo se stopou;
- * v tichém režimu bez služby, viz [QuietWatchService]);
- * ve výchozím stavu se po startu telefonu nespustí nic. Rozhoduje se podle stopy [LiveDelivery.isMarked], která je
- * čitelná synchronně: služba se musí spustit přímo v [onReceive], dokud platí výjimka Androidu pro start služby
- * po BOOT_COMPLETED, a čekání na šifrované úložiště by ji mohlo propást. Přesný stav si služba ověří sama, jakmile
- * je úložiště připravené, a případně se hned ukončí.
+ * Služba v popředí se tu spouští jen tehdy, když si uživatel sám zapnul průběžné čtení hodinek nebo stálé spojení
+ * s nimi ([BleSessions.startListening]; v tichém režimu bez služby, viz [QuietWatchService]). Ve výchozím stavu se po
+ * startu telefonu nespustí nic. Rozhoduje se podle stopy [StartMarker], která je čitelná synchronně: služba se musí
+ * spustit přímo v [onReceive], dokud platí výjimka Androidu pro start služby po BOOT_COMPLETED, a čekání na šifrované
+ * úložiště by ji mohlo propást.
  */
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent?) {
@@ -25,18 +21,9 @@ class BootReceiver : BroadcastReceiver() {
         val appCtx = context.applicationContext
         runCatchingCancellable { Scheduler.schedulePeriodic(appCtx) }
         if (BleSessions.listenMarker.isSet(appCtx)) BleSessions.startListening(appCtx)
-        if (LiveDelivery.isMarked(appCtx)) {
-            runCatchingCancellable {
-                ContextCompat.startForegroundService(appCtx, Intent(appCtx, PulseSyncService::class.java))
-            }.onFailure {
-                PLog.w(TAG, it) { "Live delivery start after $action failed; it resumes when the app is opened" }
-            }
-        }
     }
 
     companion object {
-        private const val TAG = "BootReceiver"
-
         /**
          * Jen akce chráněné systémem. QUICKBOOT_POWERON chráněná není (mohla ji poslat libovolná aplikace, audit
          * 2026-12) a dnešní ROM posílají i BOOT_COMPLETED; WorkManager si naplánovanou práci stejně drží sám.

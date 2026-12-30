@@ -1,20 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Texty k opravam revize pro Google Play (prace na pozadi, mapy, vek, soukromi). Anglictina je ve values-en/. -->
 <resources>
-    <!-- Zive dorucovani: sluzba v popredi (I-04, G-08, G-09) -->
-    <string name="play_live_channel_name">Živé doručování</string>
-    <string name="play_live_channel_description">Oznámení služby, která drží spojení s kontakty otevřené, když si zapnete živé doručování.</string>
-    <string name="play_live_notification_title">Živé doručování je zapnuté</string>
-    <string name="play_live_status_starting">Připojuji se…</string>
-    <string name="play_live_status_local">Spojení přes místní Wi-Fi</string>
-    <string name="play_live_status_online">Připojeno k serveru %1$s</string>
-    <string name="play_live_status_unreachable">Propojovací server není dostupný, čekám na připojení</string>
-    <string name="play_live_status_running">Čekám na data od kontaktů</string>
-    <string name="play_live_action_stop">Vypnout</string>
-    <string name="play_live_action_resume">Obnovit</string>
-    <string name="play_live_ended_title">Živé doručování se přerušilo</string>
-    <string name="play_live_ended_text">Telefon ho ukončil a sám ho obnovit nedovolí. Data od kontaktů teď přicházejí se zpožděním.</string>
-
     <!-- Spojeni s hodinkami a hrudnim pasem: sluzba connectedDevice (I-04) -->
     <string name="play_ble_channel_name">Spojení s hodinkami a hrudním pásem</string>
     <string name="play_ble_channel_description">Oznámení po dobu synchronizace hodinek, ranního měření nebo stálého spojení s hodinkami, které jste sami zapnuli.</string>
@@ -35,7 +21,7 @@
     <string name="play_bg_title">Práce na pozadí</string>
     <string name="play_bg_body">S kontakty se data vyměňují na pozadí přibližně každých 15 minut. Když telefon spí nebo aplikaci delší dobu neotevřete, Android tuto práci odkládá, někdy i o několik hodin. Po otevření aplikace se vše hned dožene.</string>
     <string name="play_web_title">Stahování z webu výrobců</string>
-    <string name="play_web_body">Běží na pozadí ve všech třech volbách níže. Klepnutím otevřete zdroj a změníte, jak často se stahuje.</string>
+    <string name="play_web_body">Běží na pozadí v obou volbách níže. Klepnutím otevřete zdroj a změníte, jak často se stahuje.</string>
     <string name="play_web_every">Jednou za %1$s</string>
     <string name="play_web_off">Automatické stahování je vypnuté</string>
     <string name="play_mode_title">Co běží při zavřené aplikaci</string>
@@ -46,18 +32,12 @@
     <string name="play_mode_quiet_body">Dokud jsou hodinky připojené k telefonu, Pulse4 z nich průběžně ukládá data, bez stálého oznámení. Data od kontaktů tím nezrychlí, chodí jako u volby Úsporně.</string>
     <string name="play_mode_quiet_no_watch">Průběžné čtení hodinek bez stálého oznámení. Nejdřív přidejte hodinky a povolte zařízení v okolí: Nastavení → Garmin.</string>
     <string name="play_mode_quiet_unsupported">Průběžné čtení hodinek bez stálého oznámení. Tento telefon ho neumí, potřebuje Android 12 nebo novější.</string>
-    <string name="play_mode_quiet_done">Zapnuto: Tiše s hodinkami. Živé doručování je vypnuté.</string>
-    <string name="play_mode_quiet_note">Tiché čtení hodinek je zapnuté. Volba Úsporně ho vypne, Živé doručování ho nechá běžet.</string>
-    <string name="play_mode_live_quiet_note">Hodinky se přitom dál čtou bez vlastního oznámení.</string>
+    <string name="play_mode_quiet_done">Zapnuto: Tiše s hodinkami.</string>
+    <string name="play_mode_quiet_note">Tiché čtení hodinek je zapnuté. Volba Úsporně ho vypne.</string>
     <string name="play_mode_watch_service_note">Hodinky se teď čtou průběžně s vlastním oznámením. Vypnete to v Nastavení → Garmin.</string>
-    <string name="play_live_switch_title">Živé doručování</string>
-    <string name="play_live_switch_body">Drží spojení s kontakty otevřené i při zavřené aplikaci, takže data a žádosti o souhlas přicházejí průběžně; ve spánku telefonu přibližně po 15 minutách. Běží jako služba s viditelným oznámením, ve kterém ji kdykoli vypnete. Zvyšuje spotřebu baterie. Načítání dat ze zdrojů neurychluje.</string>
-    <string name="play_live_state_running">Živé doručování běží. Když ho telefon ukončí, Pulse4 ho zkusí obnovit, nebo vám to nabídne v oznámení. Když ho zastavíte v seznamu aktivních aplikací, počká, až aplikaci otevřete.</string>
-    <string name="play_live_state_manual">Pozastaveno: v ručním režimu sítě se nic nevyměňuje automaticky.</string>
-    <string name="play_live_state_no_contact">Spustí se, až přidáte první kontakt.</string>
-    <string name="play_live_feedback_on">Živé doručování zapnuto.</string>
-    <string name="play_live_notifications_hidden">Oznámení služby je skryté, protože Pulse4 nemá povolená oznámení. Službu pak vypnete jen tady.</string>
-    <string name="play_live_allow_notifications">Povolit oznámení</string>
+    <string name="play_mailbox_title">Chybí schránka pro zprávy</string>
+    <string name="play_mailbox_missing">Data od kontaktů a žádosti o souhlas teď dorazí, jen když jsou oba telefony připojené ve stejnou chvíli, nejspíš při otevřené aplikaci. Se schránkou na vás počkají a telefon si je vyzvedne při další kontrole.</string>
+    <string name="play_mailbox_open">Nastavit schránku</string>
 
     <!-- Uspani nepouzivane aplikace (G-V03) -->
     <string name="play_unused_title">Uspání nepoužívané aplikace</string>
@@ -67,15 +47,13 @@
     <string name="play_unused_open_settings">Otevřít nastavení aplikace</string>
     <string name="play_prompt_unused_title">Nechat Pulse4 pracovat, i když ho neotevíráte?</string>
 
-    <!-- Jednorazove vysvetleni po prechodu ze stare trvale sluzby (I-04) -->
-    <string name="play_prompt_legacy_title">Změna práce na pozadí</string>
-    <string name="play_prompt_legacy_body">Pulse4 už neběží trvale na pozadí. Data ze zdrojů se dál načítají sama a sdílení s kontakty probíhá přibližně každých 15 minut, ve spánku telefonu méně často, a vždy při otevření aplikace.\n\nPokud chcete, aby data od kontaktů a žádosti o souhlas přicházely průběžně i při zavřené aplikaci, zapněte živé doručování. Poběží jako služba s viditelným oznámením a kdykoli ho vypnete v oznámení nebo v Nastavení.</string>
-    <string name="play_prompt_legacy_enable">Zapnout živé doručování</string>
-    <string name="play_prompt_legacy_keep_off">Nechat vypnuté</string>
+    <!-- Jednorazove vysvetleni, ze skoncilo stale spojeni s kontakty -->
+    <string name="play_prompt_retired_title">Změna práce na pozadí</string>
+    <string name="play_prompt_retired_body">Pulse4 už na pozadí nedrží stálé spojení s kontakty, protože zbytečně vybíjelo baterii. Živé doručování proto v aplikaci není.\n\nData se s kontakty vyměňují přibližně každých 15 minut, ve spánku telefonu méně často, a vždy při otevření aplikace. Čtení hodinek a stahování ze zdrojů se nemění.</string>
 
     <!-- Oznameni se zadaji jen tam, kde je aplikace opravdu ukazuje -->
     <string name="play_prompt_notifications_title">Povolit oznámení?</string>
-    <string name="play_prompt_notifications_body">Pulse4 vás upozorní na nové žádosti, které čekají na vaše rozhodnutí (spárování, rodinné propojení, souhlas rodiče, pozvánka do kruhu), a ukáže oznámení služby živého doručování, pokud ji zapnete. Oznámení nikdy neobsahují zdravotní údaje a na zamčené obrazovce se skrytým citlivým obsahem neukazují jména.</string>
+    <string name="play_prompt_notifications_body">Pulse4 vás upozorní na nové žádosti, které čekají na vaše rozhodnutí (spárování, rodinné propojení, souhlas rodiče, pozvánka do kruhu). Oznámení nikdy neobsahují zdravotní údaje a na zamčené obrazovce se skrytým citlivým obsahem neukazují jména.</string>
 
     <!-- Mapovy podklad: atribuce v mape, volba zdroje a vlastni zdroj (I-V01) -->
     <string name="play_map_attribution_custom">Vlastní zdroj: %1$s</string>

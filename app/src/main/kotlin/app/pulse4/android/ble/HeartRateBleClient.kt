@@ -27,11 +27,25 @@ import kotlinx.coroutines.flow.StateFlow
 /** Stav spojení se zařízením Heart Rate profilu. */
 sealed interface HrConnectionState {
     data object Idle : HrConnectionState
+    /** Hodinky zrovna čte synchronizace aplikace; spojí se hned po ní. */
+    data object WaitingForWatch : HrConnectionState
     data object Connecting : HrConnectionState
     data object DiscoveringServices : HrConnectionState
     data class Connected(val deviceName: String?, val batteryPercent: Int? = null) : HrConnectionState
     data class Disconnected(val reason: String?) : HrConnectionState
     data class Failed(val reason: String) : HrConnectionState
+}
+
+/** Odkud ranní měření bere tep a časy mezi údery. */
+interface HrSource {
+    val state: StateFlow<HrConnectionState>
+    val measurements: SharedFlow<HeartRateMeasurement>
+
+    fun connect(device: PickedHrDevice)
+    fun close()
+
+    /** Ukončí spojení s čitelným důvodem chyby (např. vypršení času připojování). */
+    fun failWithReason(reason: String)
 }
 
 /**
@@ -43,15 +57,15 @@ sealed interface HrConnectionState {
  * vlákně; ven jdou jen přes thread-safe [StateFlow] / [SharedFlow].
  */
 @SuppressLint("MissingPermission")
-class HeartRateBleClient(context: Context) {
+class HeartRateBleClient(context: Context) : HrSource {
     private val appContext = context.applicationContext
     private val _state = MutableStateFlow<HrConnectionState>(HrConnectionState.Idle)
-    val state: StateFlow<HrConnectionState> get() = _state
+    override val state: StateFlow<HrConnectionState> get() = _state
     private val _measurements = MutableSharedFlow<HeartRateMeasurement>(
         extraBufferCapacity = 64,
         onBufferOverflow = BufferOverflow.DROP_OLDEST,
     )
-    val measurements: SharedFlow<HeartRateMeasurement> get() = _measurements
+    override val measurements: SharedFlow<HeartRateMeasurement> get() = _measurements
 
     @Volatile private var gatt: BluetoothGatt? = null
     @Volatile private var deviceName: String? = null
@@ -61,7 +75,9 @@ class HeartRateBleClient(context: Context) {
     fun isBluetoothEnabled(): Boolean =
         appContext.getSystemService(BluetoothManager::class.java)?.adapter?.isEnabled == true
 
-    fun connect(address: String, name: String?) {
+    override fun connect(device: PickedHrDevice) = if (device.device != null) connect(device.device, device.name) else connect(device.address, device.name)
+
+    private fun connect(address: String, name: String?) {
         val adapter = appContext.getSystemService(BluetoothManager::class.java)?.adapter
         if (adapter == null) {
             _state.value = HrConnectionState.Failed(tr("Telefon nemá Bluetooth.", "This phone has no Bluetooth."))
@@ -75,7 +91,7 @@ class HeartRateBleClient(context: Context) {
         connect(device, name)
     }
 
-    fun connect(device: BluetoothDevice, name: String?) {
+    private fun connect(device: BluetoothDevice, name: String?) {
         close()
         closedByUser = false
         if (!isBluetoothEnabled()) {
@@ -95,7 +111,7 @@ class HeartRateBleClient(context: Context) {
         }
     }
 
-    fun close() {
+    override fun close() {
         closedByUser = true
         val g = gatt
         gatt = null
@@ -106,8 +122,7 @@ class HeartRateBleClient(context: Context) {
         _state.value = HrConnectionState.Idle
     }
 
-    /** Ukončí spojení s čitelným důvodem chyby (např. vypršení času připojování). */
-    fun failWithReason(reason: String) {
+    override fun failWithReason(reason: String) {
         val g = gatt
         if (g != null) {
             fail(g, reason)

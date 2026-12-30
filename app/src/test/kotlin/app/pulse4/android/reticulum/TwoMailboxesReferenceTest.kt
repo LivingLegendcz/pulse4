@@ -83,7 +83,7 @@ class TwoMailboxesReferenceTest {
             assertEquals(senderNode.port, a.gatewayHealth.value.port)
             val destB = a.addContact(testPub64B64(seedB))
             a.setContactMailboxes(destB, listOf(recipientNode.mailbox))
-            waitUntil(60_000, "announces of both mailboxes") {
+            waitUntil(STAMP_WAIT_MS, "announces of both mailboxes") {
                 listOf(senderNode, recipientNode).all { a.routingState.hasDiscoveredDestination(it.mailbox) }
             }
 
@@ -126,7 +126,7 @@ class TwoMailboxesReferenceTest {
             a.setContactMailboxes(destB, listOf(apart.mailbox))
             a.sides.apply(listOf(SideServer(RelayServer("127.0.0.1", apart.port), mapOf(destB to testPub64B64(seedB)), setOf(destB)))) { listOf(apart.mailbox) }
             waitUntil(30_000, "both servers online") { a.isGatewayOnline && a.sides.all().single().isGatewayOnline }
-            waitUntil(60_000, "announce of the mailbox on the agreed server") { a.sides.all().single().routingState.hasDiscoveredDestination(apart.mailbox) }
+            waitUntil(STAMP_WAIT_MS, "announce of the mailbox on the agreed server") { a.sides.all().single().routingState.hasDiscoveredDestination(apart.mailbox) }
 
             // B is offline: the message waits in the mailbox on the agreed server and never touches the main one.
             val text = """{"via":"side"}"""
@@ -138,12 +138,12 @@ class TwoMailboxesReferenceTest {
             val b = phone(dbB, seedB, listOf(apart.port), listOf(apart.mailbox), settingsB)
             val destA = b.addContact(testPub64B64(seedA))
             assertEquals(setOf(text), b.download(setOf(text)))
-            waitUntil(60_000, "A reached directly over the agreed server") { b.probeRecipientDetailed(destA, usePropagation = false).reachable }
+            waitUntil(STAMP_WAIT_MS, "A reached directly over the agreed server") { b.probeRecipientDetailed(destA, usePropagation = false).reachable }
 
             // Without its own mailbox a phone learns of the one its server announces and can check that it answers.
             settingsB.updateMailboxes { emptyList() }
             b.applyPropagationNode()
-            waitUntil(60_000, "mailbox heard") { b.heardMailboxes.found.value.any { it.hash == apart.mailbox } }
+            waitUntil(STAMP_WAIT_MS, "mailbox heard") { b.heardMailboxes.found.value.any { it.hash == apart.mailbox } }
             b.setContactMailboxes(destA, listOf(apart.mailbox))
             assertEquals(listOf(apart.mailbox), b.reachableMailboxes(listOf(apart.mailbox), 20_000))
         }
@@ -160,17 +160,22 @@ class TwoMailboxesReferenceTest {
             val a = phone(dbA, seedA, listOf(senderNode.port), listOf(senderNode.mailbox))
             val destB = a.addContact(testPub64B64(seedB))
             a.setContactMailboxes(destB, listOf("cd".repeat(16)))
-            waitUntil(60_000, "announce of the own mailbox") { a.routingState.hasDiscoveredDestination(senderNode.mailbox) }
+            waitUntil(STAMP_WAIT_MS, "announce of the own mailbox") { a.routingState.hasDiscoveredDestination(senderNode.mailbox) }
             val text = """{"via":"backup"}"""
             deposit(a, destB, "backup", text)
             waitUntil(10_000, "message on the sender's node") { senderNode.entries() == before + 1 }
 
             val b = phone(dbB, seedB, listOf(recipientNode.port), listOf(recipientNode.mailbox, senderNode.mailbox))
             b.addContact(testPub64B64(seedA))
-            waitUntil(60_000, "announces of both mailboxes") {
+            waitUntil(STAMP_WAIT_MS, "announces of both mailboxes") {
                 listOf(senderNode, recipientNode).all { b.routingState.hasDiscoveredDestination(it.mailbox) }
             }
             assertEquals(setOf(text), b.download(setOf(text)))
         }
+    }
+
+    private companion object {
+        /** Every new identity, the nodes' as well as the phones', first computes the stamp of its announce: random work of tens of seconds. */
+        const val STAMP_WAIT_MS = 180_000L
     }
 }

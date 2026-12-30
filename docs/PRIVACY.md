@@ -2,7 +2,7 @@
 
 *Czech version: [PRIVACY.cs.md](PRIVACY.cs.md)*
 
-*Status: draft for publication (the provider details in section 2 are still to be filled in). Last updated: 29 December 2026. Describes the app as of version 0.2.21.*
+*Status: draft for publication (the provider details in section 2 are still to be filled in). Last updated: 30 December 2026. Describes the app as of version 0.2.22.*
 
 Pulse4 is a privacy-first Android app that gathers your fitness and health data from Garmin, Withings and Health Connect in one place. It has **no server of its own, no user accounts, no advertising and no analytics of its own**. This policy explains what the app does with your data, in plain terms and without promising more than the code does.
 
@@ -93,7 +93,7 @@ If you connect Garmin, the app contacts Garmin servers directly from your phone,
 
 Garmin receives the requests the app makes, your IP address and the usual technical request data. Garmin's own privacy policy applies to what Garmin does with it. The Garmin connection relies on interfaces that Garmin does not fully document for third-party apps. Pulse4 is not affiliated with or endorsed by Garmin.
 
-If you pair the watch directly (experimental "Garmin directly from the watch" feature), the app reads FIT files **directly from the watch over Bluetooth**. Nothing is sent to the internet or to Garmin in the process. Downloaded FIT files are stored encrypted on the phone. The optional diagnostic traffic recording stays on the phone until you explicitly save and send it.
+If you pair the watch directly (experimental "Garmin directly from the watch" feature), the app reads FIT files **directly from the watch over Bluetooth**. Nothing is sent to the internet or to Garmin in the process. Downloaded FIT files are stored encrypted on the phone. When you choose to send a workout to the watch, the app writes it there over Bluetooth together with other workouts for the next few days (those in your Garmin calendar, if an account is connected, and those you sent from Pulse4 earlier); if you have a Garmin account connected, the workout is also saved to its calendar (see above). The optional diagnostic traffic recording stays on the phone until you explicitly save and send it.
 
 When you use the watch without Garmin Connect, you can turn on **passing phone notifications to the watch**. It is off by default. You grant notification access yourself in the phone settings and pick the apps it applies to. The text of a notification is held only in the phone's memory, goes to the watch over encrypted Bluetooth, and the app does not store it, write it to diagnostics or send it to the internet.
 
@@ -313,7 +313,7 @@ If you write to the contact in section 2, the provider will tell you what it can
 | Notification access (granted in the phone settings) | Only if you want notifications of the apps you pick on your watch without Garmin Connect. The content goes only to the watch and is not stored |
 | Notifications | Notices about requests that wait for your decision (pairing, family link, a child's approval request, a circle invitation or a new circle member, a circle admin handover or takeover, a proposed change to your training plan, the replacement of a guardian and a coming of age reported by a child's phone), about messages you should see (new members in a child's circle, the end of a supervision, a refused guardian replacement, a guardian's objection to the end of a supervision, a contact that moved to a new key) and the notification of a running service (live delivery, a Bluetooth session, a one-time data optimisation after an update). A notice names the person or circle but never contains health data; on a lock screen that hides sensitive content it says only that a new request or message is waiting. So that the same request is not announced twice, the phone remembers the labels of the requests it announced (at most 400; on this phone only, not in the backup). Each group of notices has its own channel that you can turn off in Android settings |
 | Foreground service (special use) | Only if you turn on "live delivery": keeps the peer-to-peer connection open so that shared data arrives without waiting for the next scheduled job. Off by default; the notification has a "Turn off" button |
-| Foreground service (connected device) | Only while a Bluetooth session you started is running: a manual watch sync or the morning HRV test; and while the permanent watch connection is turned on |
+| Foreground service (connected device) | Only while a Bluetooth session you started is running: a manual watch sync, sending a workout to the watch or the morning HRV test; and while the permanent watch connection is turned on |
 | Run at boot | Re-plan the scheduled background jobs after a restart, and restart live delivery if you had it on |
 | Wake lock | Finish a short exchange step while the phone is asleep (live delivery only, at most about a minute at a time) |
 

@@ -44,7 +44,6 @@ import app.pulse4.domain.MetricObservation
 import app.pulse4.domain.MetricType
 import app.pulse4.domain.Quality
 import app.pulse4.domain.SnapshotReading
-import app.pulse4.domain.runCatchingCancellable
 import app.pulse4.domain.tr
 import app.pulse4.physio.MorningHrvRecord
 import app.pulse4.ui.dates
@@ -85,12 +84,6 @@ private fun load(sl: ServiceLocator, rows: Int = MAX_ROWS): List<RestingMeasurem
     return (snapshots + latest(MetricType.HRV_MORNING).map(RestingMeasurement::MorningHrv)).sortedByDescending { it.startMs }
 }
 
-@Composable
-private fun rememberZone(sl: ServiceLocator): ZoneId {
-    val id by sl.settings.zoneIdFlow.collectAsStateWithLifecycle()
-    return remember(id) { runCatchingCancellable { ZoneId.of(id) }.getOrDefault(ZoneId.systemDefault()) }
-}
-
 private fun whenText(ms: Long, zone: ZoneId): String = dates("d. M. yyyy H:mm", "MMM d, yyyy, HH:mm").format(Instant.ofEpochMilli(ms).atZone(zone))
 
 private fun range(r: SnapshotReading, digits: Int, unit: String): String {
@@ -107,7 +100,7 @@ private fun range(r: SnapshotReading, digits: Int, unit: String): String {
 @Suppress("FunctionNaming") // Composable funkce se píší s velkým písmenem
 @Composable
 fun RestingMeasurementsScreen(sl: ServiceLocator, onBack: () -> Unit, onOpenMorningHrv: () -> Unit) {
-    val zone = rememberZone(sl)
+    val zone = rememberSettingsZone(sl)
     val today by rememberToday(sl)
     val revision by remember(sl) { sl.db.observations().observeRevisionSince("") }.collectAsStateWithLifecycle(initialValue = null)
     val loaded by io(revision) { load(sl) }
@@ -139,7 +132,7 @@ private fun Header(onBack: () -> Unit) = Column {
         Spacer(Modifier.width(4.dp))
         Text(tr("Zpět", "Back"), fontWeight = FontWeight.Bold, color = Accent)
     }
-    Text(restingTitle(), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold, color = Color.White)
+    Text(tr("Měření v klidu", "Measurements at rest"), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold, color = Color.White)
     Text(
         tr(
             "Ranní HRV a zdravotní snímky z hodinek. Nejsou mezi aktivitami a nepočítají se do tréninkové zátěže.",
@@ -149,8 +142,6 @@ private fun Header(onBack: () -> Unit) = Column {
         color = Muted,
     )
 }
-
-private fun restingTitle() = tr("Měření v klidu", "Measurements at rest")
 
 @Suppress("FunctionNaming") // Composable funkce se píší s velkým písmenem
 @Composable
@@ -208,7 +199,7 @@ private fun MorningHrvReadings(o: MetricObservation, zone: ZoneId) {
 @Suppress("FunctionNaming") // Composable funkce se píší s velkým písmenem
 @Composable
 internal fun RestingMeasurementsEntry(sl: ServiceLocator, revision: Any?, onClick: () -> Unit) {
-    val zone = rememberZone(sl)
+    val zone = rememberSettingsZone(sl)
     val last by io(revision) { load(sl, rows = 2).firstOrNull() }
     val (name, value) = when (val m = last) {
         is RestingMeasurement.Snapshot -> tr("Zdravotní snímek", "Health Snapshot") to "${fmt.number(m.data.heartRate.average, 0)} bpm"
@@ -220,7 +211,7 @@ internal fun RestingMeasurementsEntry(sl: ServiceLocator, revision: Any?, onClic
             Icon(PulseIcons.HeartRate, contentDescription = null, tint = MetricPalette.HealthSnapshot, modifier = Modifier.size(20.dp))
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
-                Text(restingTitle(), fontWeight = FontWeight.Bold, color = Color.White)
+                Text(tr("Měření v klidu", "Measurements at rest"), fontWeight = FontWeight.Bold, color = Color.White)
                 Text(
                     last?.let { "$name · ${whenText(it.startMs, zone)}" } ?: tr("Ranní HRV a zdravotní snímky z hodinek", "Morning HRV and Health Snapshots from the watch"),
                     style = MaterialTheme.typography.bodySmall,

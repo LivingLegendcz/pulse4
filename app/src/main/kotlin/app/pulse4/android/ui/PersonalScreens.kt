@@ -119,6 +119,8 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -588,7 +590,6 @@ fun getMetricUiConfig(type: MetricType): MetricUiConfig = when (type) {
     )
 }
 
-private const val DASHBOARD_REFRESH_DEBOUNCE_MS = 250L
 
 /** Observation types behind the Today series cards (WEIGHT and body composition come from `withings.trend`). */
 internal val TODAY_SERIES_TYPES = listOf(
@@ -609,7 +610,7 @@ internal val TODAY_SERIES_TYPES = listOf(
     MetricType.RESPIRATION,
 )
 
-private val EXTENDED_BODY_WIDGET_TYPES: Map<String, MetricType> = linkedMapOf(
+internal val EXTENDED_BODY_WIDGET_TYPES: Map<String, MetricType> = linkedMapOf(
     "body_fat" to MetricType.BODY_FAT,
     "muscle" to MetricType.MUSCLE_MASS,
     "body_water" to MetricType.BODY_WATER,
@@ -681,27 +682,6 @@ object ScreenMemoryCache {
     @Volatile var activitySummaries: List<app.pulse4.android.data.ActivitySummaryRow>? = null
     @Volatile var unifiedActivities: List<UnifiedActivityItem>? = null
 }
-
-data class TodayDashboardBundle(
-    val today: LocalDate,
-    val cards: List<app.pulse4.ui.Card>,
-    val seriesByType: Map<MetricType, MetricSeries>,
-    val todaySleepScore: Double?,
-    val latestWeightObs: app.pulse4.domain.MetricObservation?,
-    val latestEcgObs: app.pulse4.domain.MetricObservation? = null,
-    val garminLastSyncMs: Long?,
-    val withingsLastSyncMs: Long?,
-    /** Odkud je [withingsLastSyncMs]: účet Withings, nebo váha z jiného zdroje (Health Connect, rodič). */
-    val withingsAccount: Boolean,
-    val latestByType: Map<MetricType, app.pulse4.domain.MetricObservation> = emptyMap(),
-    val syncByArea: Map<SyncArea, Long?> = emptyMap(),
-    /** Vstupy skóre připravenosti za pevné okno; nezávisí na přepínači délky grafů. */
-    val readiness: app.pulse4.analytics.Readiness.Inputs = app.pulse4.analytics.Readiness.Inputs.NONE,
-    /** Karta „Váš den“; stejně jako [readiness] z pevného okna. */
-    val daySummary: app.pulse4.ui.DaySummary? = null,
-    /** Obvyklá hodnota (medián 60 dní před posledním měřením) pro srovnání na kartách. */
-    val usualByType: Map<MetricType, Double> = emptyMap(),
-)
 
 @Composable
 private fun WidgetOrderReorderDialog(
@@ -920,7 +900,7 @@ fun TodayScreen(
     var syncing by remember { mutableStateOf(false) }
     var syncMessage by rememberSaveable { mutableStateOf<String?>(null) }
     var syncMessageIsError by rememberSaveable { mutableStateOf(false) }
-    var bgWindowDays by rememberSaveable { mutableStateOf(14) }
+    var bgWindowDays by rememberSaveable { mutableStateOf(TodayDashboard.DEFAULT_WINDOW_DAYS) }
     var showReorderDialog by remember { mutableStateOf(false) }
     var currentWidgetOrder by remember { mutableStateOf(sl.settings.todayWidgetOrder) }
     var selectedPillar by rememberSaveable { mutableStateOf(OuraPillar.READINESS) }
@@ -983,130 +963,23 @@ fun TodayScreen(
         }
     }
 
-    val dashboardData by produceState<TodayDashboardBundle?>(
-        initialValue = ScreenMemoryCache.todayDashboard,
-        key1 = listOf(
-            statesOrNull?.map { it.area to it.lastSuccessMs },
-            obsRevision,
-            bgWindowDays,
-            units,
-            currentDateKey,
-            zoneIdStr,
-            resumeTick,
-            syncDoneTick,
+    val refreshKey by rememberUpdatedState(
+        TodayRefreshKey(
+            day = currentDateKey,
+            windowDays = bgWindowDays,
+            areas = statesOrNull?.map { it.area to it.lastSuccessMs },
+            revision = obsRevision,
+            display = listOf(units, zoneIdStr),
+            ticks = resumeTick to syncDoneTick,
         )
-    ) {
-        // Stale-while-revalidate: with a cached bundle for today on screen, wait for the initial Room placeholder
-        // and coalesce bursts of sync writes before recomputing. If the date rolled over, refresh immediately.
-        val cached = ScreenMemoryCache.todayDashboard
-        if (cached != null && cached.today.toString() == currentDateKey) {
-            if (statesOrNull == null && obsRevision == null) return@produceState
-            kotlinx.coroutines.delay(DASHBOARD_REFRESH_DEBOUNCE_MS)
-        }
-        val result = withContext(Dispatchers.IO) {
-            val today = LocalDate.parse(currentDateKey)
-            val obsToday = sl.db.observations().forDate(today.toString()).map { it.toDomain() }
-            // Grafy i pevné okno karty „Váš den“ a obvyklých hodnot jedním dotazem.
-            val rangeFrom = minOf(today.minusDays((bgWindowDays - 1).toLong()), app.pulse4.ui.DaySummaries.firstDay(today)).toString()
-            // Only the types the dashboard series actually use (not every metric type in the window).
-            val rangeObs = TODAY_SERIES_TYPES
-                .flatMap { t -> sl.db.observations().forTypeInRange(t.name, rangeFrom, today.toString()) }
-                .map { it.toDomain() }
-            val weightObs = runCatchingCancellable { sl.withings.trend(MetricType.WEIGHT, maxOf(bgWindowDays, 90)) }.getOrDefault(emptyList())
-            val success = SyncArea.entries.associateWith { sl.db.areaStates().get(it.name)?.lastSuccessMs }
-
-            val garminLastSyncMs = SyncArea.entries.filter { it != SyncArea.WEIGHT }
-                .mapNotNull { sl.db.areaStates().get(it.name)?.lastSuccessMs }
-                .maxOrNull()
-
-            val withingsConfigured = sl.settings.withingsDirectEnabled || sl.settings.healthConnectEnabled
-            val withingsLastSyncMs = if (withingsConfigured) {
-                sl.db.areaStates().get("withings.WEIGHT")?.lastSuccessMs
-                    ?: sl.db.areaStates().get(SyncArea.WEIGHT.name)?.lastSuccessMs
-            } else {
-                sl.db.areaStates().get("withings.WEIGHT")?.lastSuccessMs
-                    // Váha přeposlaná rodičem má vlastní stav; stav připojení Withings nepřepisuje.
-                    ?: sl.db.areaStates().get("family.WEIGHT")?.lastSuccessMs
-            }
-
-            val seriesMap = LinkedHashMap<MetricType, MetricSeries>()
-            val latestMap = LinkedHashMap<MetricType, MetricObservation>()
-            for (mType in TODAY_SERIES_TYPES) {
-                seriesMap[mType] = MetricSeries.build(mType, rangeObs, today, bgWindowDays)
-                val latest = rangeObs.filter { it.type == mType && !it.deleted }.maxByOrNull { it.endUtcMs ?: it.startUtcMs }
-                    ?: sl.db.observations().latest(mType.name)?.toDomain()
-                if (latest != null) latestMap[mType] = WatchWindows.lastSample(latest)
-            }
-            seriesMap[MetricType.WEIGHT] = MetricSeries.build(MetricType.WEIGHT, weightObs, today, bgWindowDays)
-            val todaySleepScore = obsToday.filter { it.type == MetricType.SLEEP_SCORE && !it.deleted }.maxByOrNull { it.startUtcMs }?.value
-            // Váha i složení těla jen z efektivních řádků (stejná pravidla jako Metriky, detail i sdílení) –
-            // surový poslední řádek z databáze by sem vrátil cizí nebo nerozhodnuté vážení.
-            val latestWeightObs = weightObs.filter { !it.deleted }.maxByOrNull { it.startUtcMs }
-                ?: runCatchingCancellable { sl.withings.latestEffective(MetricType.WEIGHT) }.getOrNull()
-            if (latestWeightObs != null) latestMap[MetricType.WEIGHT] = latestWeightObs
-
-            // Rozšířené metriky složení těla a cév (Withings): načítají se jen pokud má uživatel aspoň 1 záznam.
-            val extTypes = EXTENDED_BODY_WIDGET_TYPES.values.filter { sl.db.observations().latest(it.name) != null }
-            val extRows = runCatchingCancellable { sl.withings.effectiveBodyRows(extTypes, maxOf(bgWindowDays, 90)) }
-                .getOrDefault(emptyMap())
-            val extOlder = extTypes.filter { extRows[it].isNullOrEmpty() }.takeIf { it.isNotEmpty() }
-                ?.let { missing -> runCatchingCancellable { sl.withings.latestEffective(missing) }.getOrDefault(emptyMap()) }
-                .orEmpty()
-            for (extType in extTypes) {
-                val rows = extRows[extType].orEmpty()
-                val latest = rows.maxByOrNull { it.startUtcMs } ?: extOlder[extType] ?: continue
-                seriesMap[extType] = MetricSeries.build(extType, rows, today, bgWindowDays)
-                latestMap[extType] = latest
-            }
-
-            val latestEcgObs = pickLatestEcgObservation(
-                runCatchingCancellable { sl.withings.effectiveBodyRows(ECG_METRIC_TYPES, 30) }.getOrDefault(emptyMap()).values.flatten()
-            ) ?: pickLatestEcgObservation(
-                runCatchingCancellable { sl.withings.latestEffective(ECG_METRIC_TYPES) }.getOrDefault(emptyMap()).values.toList()
-            )
-
-            val usualByType = latestMap.mapNotNull { (type, latest) ->
-                val day = latest.localDate?.let { runCatchingCancellable { LocalDate.parse(it) }.getOrNull() } ?: return@mapNotNull null
-                val rows = when (type) {
-                    MetricType.WEIGHT -> weightObs
-                    in TODAY_SERIES_TYPES -> rangeObs
-                    else -> extRows[type].orEmpty()
-                }
-                app.pulse4.ui.UsualValue.of(type, rows, day)?.let { type to it }
-            }.toMap()
-
-            TodayDashboardBundle(
-                today = today,
-                cards = TodayCards.build(obsToday, success, fmt),
-                seriesByType = seriesMap,
-                todaySleepScore = todaySleepScore,
-                latestWeightObs = latestWeightObs,
-                latestEcgObs = DashboardEcg.recent(latestEcgObs, today),
-                garminLastSyncMs = garminLastSyncMs,
-                withingsLastSyncMs = withingsLastSyncMs,
-                withingsAccount = sl.db.areaStates().get("withings.WEIGHT")?.lastSuccessMs != null,
-                latestByType = latestMap,
-                syncByArea = success,
-                readiness = loadReadinessInputs(sl.db, today),
-                daySummary = app.pulse4.ui.DaySummaries.of(rangeObs, today),
-                usualByType = usualByType,
-            )
-        }
-        ScreenMemoryCache.todayDashboard = result
-        value = result
+    )
+    val dashboard by produceState(TodayDashboardState(ScreenMemoryCache.todayDashboard), sl) {
+        TodayDashboard.follow(sl, snapshotFlow { refreshKey }, { refreshKey }) { value = it }
     }
 
-    val loaded = dashboardData
+    val loaded = dashboard.bundle
     if (loaded == null) {
-        Column(
-            Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).padding(24.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            Spacer(Modifier.height(48.dp))
-            CircularProgressIndicator()
-            Spacer(Modifier.height(12.dp))
-            Text(stringResource(R.string.ui_nacitani_dnesniho_prehledu), style = MaterialTheme.typography.bodyMedium)
-        }
+        if (dashboard.failed) TodayLoadFailed(onRetry = { resumeTick++ }) else PulseWaiting(R.string.ui_nacitani_dnesniho_prehledu)
         return
     }
 

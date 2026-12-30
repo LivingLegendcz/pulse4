@@ -3,7 +3,12 @@ package app.pulse4.android.ui
 import android.animation.ValueAnimator
 import android.content.Context
 import androidx.compose.animation.core.withInfiniteAnimationFrameNanos
+import androidx.annotation.StringRes
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -16,6 +21,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
@@ -50,6 +56,8 @@ import app.pulse4.android.R
 import app.pulse4.android.ui.theme.MineralBackgroundDark
 import app.pulse4.android.ui.theme.SagePrimaryDark
 import kotlin.math.PI
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.sin
 
 private const val DRAW_MS = 1_200f
@@ -88,14 +96,22 @@ internal object PulseIntroTimeline {
 internal class PulseIntroState(
     private val animated: Boolean,
     private val playToEnd: Boolean,
+    startAtMs: Float = 0f,
     private val onPlayed: () -> Unit,
 ) {
-    var elapsedMs by mutableFloatStateOf(if (animated) 0f else PulseIntroTimeline.TOTAL_MS)
+    var elapsedMs by mutableFloatStateOf(if (animated) startAtMs else PulseIntroTimeline.TOTAL_MS)
+        private set
+
+    /** Byla už animace vidět? Kryt nad hotovou aplikací jinak nemá co dokončovat. */
+    var seen = false
         private set
     val finished: Boolean by derivedStateOf { elapsedMs >= PulseIntroTimeline.TOTAL_MS }
 
     /** Má animace přednost před připravenou aplikací? */
     val holdsScreen: Boolean get() = playToEnd && !finished
+
+    /** Čeká se déle, než trvá animace? Teprve pak se pod čtyřku napíše proč, ať text před přechodem jen neproblikne. */
+    val overdue: Boolean by derivedStateOf { elapsedMs >= PulseIntroTimeline.TOTAL_MS + if (animated) BEAT_MS else 0f }
 
     fun moveTo(ms: Float) {
         val wasFinished = finished
@@ -108,6 +124,7 @@ internal class PulseIntroState(
     }
 
     suspend fun run() {
+        seen = true
         if (!animated) return
         var last = withFrameNanos { it }
         val step: (Long) -> Unit = { now ->
@@ -133,12 +150,61 @@ internal fun rememberPulseIntro(): PulseIntroState {
     }
 }
 
+/** Čekání uvnitř aplikace: místo kolečka hotová krajina s klidně tepající čtyřkou. */
+@Composable
+internal fun PulseWaiting(@StringRes text: Int) {
+    val still = remember {
+        PulseIntroState(ValueAnimator.areAnimatorsEnabled(), playToEnd = false, startAtMs = PulseIntroTimeline.TOTAL_MS) {}
+    }
+    StartupSplash(still, text = text)
+}
+
+/** Kdy nejpozději kryt pustí na hlavní obrazovku, i když se přehled pořád načítá (Dnes pak čeká samo). */
+private const val COVER_LIMIT_MS = 8_000L
+private const val COVER_SETTLE_MS = 120L
+private const val COVER_FADE_MS = 300
+
+/**
+ * Drží úvodní animaci nad aplikací, dokud není načtené Dnes, a pak ji nechá rozplynout do hotové obrazovky.
+ * Obsah se skládá až pod krytem s načtenými daty, takže animaci netrhá a není vidět, jak se plní. [open] se zavolá, až
+ * kryt zmizí. Čekání má strop ([COVER_LIMIT_MS]) a otevření z oznámení na jinou obrazovku na Dnes nečeká vůbec.
+ */
+@Composable
+internal fun StartupCover(
+    intro: PulseIntroState,
+    waitFor: suspend () -> Unit,
+    skipWait: Boolean,
+    alreadyOpen: Boolean,
+    open: () -> Unit,
+    content: @Composable () -> Unit,
+) {
+    var ready by remember { mutableStateOf(skipWait || alreadyOpen) }
+    var covered by remember { mutableStateOf(!alreadyOpen && (intro.seen || !skipWait)) }
+    val fade = remember { Animatable(1f) }
+    LaunchedEffect(Unit) {
+        if (!ready) withTimeoutOrNull(COVER_LIMIT_MS) { waitFor() }
+        ready = true
+        if (covered) {
+            // První snímek hlavní obrazovky je nejtěžší: ať proběhne ještě pod krytem.
+            repeat(2) { withFrameNanos { } }
+            delay(COVER_SETTLE_MS)
+            fade.animateTo(0f, tween(COVER_FADE_MS))
+            covered = false
+        }
+        open()
+    }
+    Box(Modifier.fillMaxSize()) {
+        if (ready) content()
+        if (covered) StartupSplash(intro, Modifier.graphicsLayer { alpha = fade.value })
+    }
+}
+
 /** Úvodní obrazovka během startu: žádný přístup k DB, nastavení ani Keystoru (R4-3). Klepnutí animaci přeskočí. */
 @Composable
-internal fun StartupSplash(intro: PulseIntroState) {
+internal fun StartupSplash(intro: PulseIntroState, modifier: Modifier = Modifier, @StringRes text: Int = R.string.ui_pripravuji_data) {
     LaunchedEffect(intro) { intro.run() }
     Column(
-        modifier = Modifier.fillMaxSize().pulseOverMountains { intro.elapsedMs }
+        modifier = modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).pulseOverMountains { intro.elapsedMs }
             .pointerInput(intro) { detectTapGestures { intro.skip() } },
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
@@ -154,9 +220,9 @@ internal fun StartupSplash(intro: PulseIntroState) {
         )
         Spacer(Modifier.height(12.dp))
         Text(
-            stringResource(R.string.ui_pripravuji_data),
+            stringResource(text),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = 24.dp).alpha(if (intro.finished && !intro.holdsScreen) 1f else 0f),
+            modifier = Modifier.padding(horizontal = 24.dp).alpha(if (intro.overdue) 1f else 0f),
         )
     }
 }

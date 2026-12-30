@@ -507,4 +507,5 @@
     <string name="source_manual">entered by hand</string>
     <string name="source_garmin_watch">Garmin from the watch</string>
     <string name="source_bluetooth">Bluetooth sensor</string>
+    <string name="today_load_failed">Today’s overview could not be loaded. Your data is still on the phone.</string>
 </resources>

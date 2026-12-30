@@ -188,7 +188,7 @@ internal class HealthConnectDailyImport(private val sl: ServiceLocator) {
         val mine = found.filter { it.origin !in hidden }.mapNotNull { HealthConnectDaily.activity(it, zone) }
         val direct = if (mine.isEmpty()) emptyList() else {
             store.between(fromMs - HealthConnectCopies.LONGEST_MS, toMs).filterNot { it.id.startsWith(HealthConnectActivities.ID_PREFIX) }
-                .mapNotNull { ActivityEditing.activity(it.json) }
+                .mapNotNull { ActivityEditing.activity(it.json) } + store.deleted().mapNotNull(ActivityEditing::original)
         }
         val keep = HealthConnectActivities.keep(mine, direct)
         val stored = db.activities().fromHealthConnect(fromMs, toMs - 1).associateBy { it.id }

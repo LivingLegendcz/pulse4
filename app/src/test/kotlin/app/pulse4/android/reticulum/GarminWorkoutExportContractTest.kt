@@ -203,7 +203,7 @@ class GarminWorkoutExportContractTest {
                     202 to ""
                 }
                 path == "/activity-service/activity/status/1" -> (if (seen.count { it.path == path } < 2) 202 else 201) to ""
-                path.startsWith("/activity-service/activity/") && method == "PUT" -> 204 to ""
+                path.startsWith("/activity-service/activity/") && method in setOf("PUT", "DELETE") -> 204 to ""
                 else -> 404 to "{}"
             }
             val bytes = answer.toByteArray()
@@ -237,6 +237,12 @@ class GarminWorkoutExportContractTest {
         val put = g.seen.single()
         assertEquals("PUT" to "/activity-service/activity/20123456789", put.method to put.path)
         assertEquals("""{"activityName":"Kopce","activityId":20123456789}""", put.body)
+    }
+
+    @Test
+    fun `deleting an activity is a DELETE of exactly that activity`() = withGarminStandIn { g ->
+        g.api.deleteActivity("20123456789")
+        assertEquals(listOf(Seen("DELETE", "/activity-service/activity/20123456789", "")), g.seen)
     }
 
     @Test

@@ -93,6 +93,7 @@ interface ActivityDao {
     )
     @Query("SELECT * FROM activity WHERE startUtcMs >= :from ORDER BY startUtcMs DESC") fun since(from: Long): List<ActivityRow>
     @Query("SELECT * FROM activity WHERE id = :id") fun get(id: String): ActivityRow?
+    @Query("SELECT EXISTS(SELECT 1 FROM activity WHERE id = :id)") fun exists(id: String): Boolean
     @Query("SELECT * FROM track WHERE activityId = :id") fun trackStored(id: String): TrackRow?
 
     fun track(id: String): TrackRow? = trackStored(id)?.let { it.copy(json = TrackCodec.decode(it.json)) }

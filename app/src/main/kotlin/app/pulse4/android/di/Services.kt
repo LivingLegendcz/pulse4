@@ -804,6 +804,9 @@ internal interface ActivityImportStore {
     fun edit(id: String): ActivityEditRow? = null
     fun saveEdit(row: ActivityEditRow) {}
     fun deleteEdit(id: String) {}
+
+    /** Záznamy aktivit, které uživatel smazal (bez tras), viz [DeletedActivities]. */
+    fun deleted(): List<ActivityEditRow> = emptyList()
     fun waitingEditIds(): List<String> = emptyList()
     fun trimmedStartingBetween(fromMs: Long, toMs: Long): List<String> = emptyList()
 }
@@ -1209,6 +1212,9 @@ class ImportService(private val context: Context, private val sl: ServiceLocator
             sourceProvider: Provider = Provider.MANUAL,
         ): FitImportResult {
             if (garminObj == null && targetId == null) {
+                if (sourceProvider == Provider.MANUAL) {
+                    parsed.sessions.firstOrNull()?.let { DeletedActivities.forget(store, buildActivityFromGarminAndFit("fit-$hash", sourceProvider, hash, null, it, nowMs, accountId, zoneId)) }
+                }
                 // D-05: tentýž trénink už je uložený z jiného zdroje (cloud, dřívější soubor) – připojí se k němu.
                 val twin = parsed.sessions.firstOrNull()?.let { GarminActivityReconcile.twin(store, it.startMs, excludeId = "fit-$hash") }
                 if (twin != null) {
@@ -1640,7 +1646,15 @@ class ImportService(private val context: Context, private val sl: ServiceLocator
                 GarminActivityReconcile.removeMissing(store, fetched.map { "garmin-$it" }.toSet(), completeWindowFromMs, nowMs)
             }
 
-            for (elem in allActivityElements) {
+            // Co uživatel smazal jen tady, v účtu zůstalo a seznam to nese dál; nesmí se vrátit ani znovu stahovat.
+            val wanted = allActivityElements.filterNot { elem ->
+                val obj = elem as? kotlinx.serialization.json.JsonObject
+                val actId = obj?.let(GarminActivityReconcile::activityId)
+                actId != null && store.deleted().isNotEmpty() &&
+                    DeletedActivities.covers(store, buildActivityFromGarminAndFit("garmin-$actId", Provider.GARMIN_PERSONAL, actId, obj, null, nowMs, accountId, zoneId))
+            }
+
+            for (elem in wanted) {
                 val obj = (elem as? kotlinx.serialization.json.JsonObject) ?: continue
                 val actId = obj["activityId"]?.let { (it as? kotlinx.serialization.json.JsonPrimitive)?.content } ?: continue
                 val actKey = "garmin-$actId"
@@ -1698,7 +1712,7 @@ class ImportService(private val context: Context, private val sl: ServiceLocator
             }
 
             val garminSummariesByActKey = LinkedHashMap<String, kotlinx.serialization.json.JsonObject>()
-            for (elem in allActivityElements) {
+            for (elem in wanted) {
                 val obj = (elem as? kotlinx.serialization.json.JsonObject) ?: continue
                 val actId = obj["activityId"]?.let { (it as? kotlinx.serialization.json.JsonPrimitive)?.content } ?: continue
                 garminSummariesByActKey["garmin-$actId"] = obj
@@ -1714,7 +1728,7 @@ class ImportService(private val context: Context, private val sl: ServiceLocator
             val maxImmediateFitDownloads = if (isInitialSync) 15 else 30
             var fitDownloadsCount = 0
 
-            for (elem in allActivityElements) {
+            for (elem in wanted) {
                 if (fitDownloadsCount >= maxImmediateFitDownloads) break
                 val obj = (elem as? kotlinx.serialization.json.JsonObject) ?: continue
                 val actId = obj["activityId"]?.let { (it as? kotlinx.serialization.json.JsonPrimitive)?.content } ?: continue
@@ -2213,6 +2227,37 @@ class ImportService(private val context: Context, private val sl: ServiceLocator
 
     fun untrimActivity(id: String) = ActivityEditing.untrim(roomActivityImportStore(), id)
 
+    /**
+     * Smaže aktivitu z Pulse4 a jen při [inGarmin] i z účtu Garmin (odešle ji [sendActivityEdits]). Do 30 dnů jde vrátit,
+     * dokud ji nesmaže i Garmin.
+     */
+    fun deleteActivity(id: String, inGarmin: Boolean, nowMs: Long): Boolean = DeletedActivities.delete(roomActivityImportStore(), id, inGarmin, nowMs)
+
+    /** Zámek odeslání: aktivita, která se zrovna maže v účtu Garmin, se vrátit nesmí. */
+    fun restoreActivity(id: String): Boolean = synchronized(editUploadLock) { DeletedActivities.restore(RoomActivityStore(sl.db, guarded = false), id) }
+
+    fun deletedActivities(nowMs: Long): List<DeletedActivity> {
+        dropRawFiles(DeletedActivities.purgeOld(roomActivityImportStore(), nowMs).map { it.activity })
+        return DeletedActivities.restorable(roomActivityImportStore())
+    }
+
+    /** Smaže i uložený obsah; zbude jen záznam, že se aktivita nemá znovu stáhnout. */
+    fun purgeActivity(deleted: DeletedActivity) {
+        DeletedActivities.purge(roomActivityImportStore(), deleted.activity.id)
+        dropRawFiles(listOf(deleted.activity))
+    }
+
+    /** Zapečetěné kopie souborů z hodinek a z účtu patří k aktivitě, takže po konečném smazání nesmí zůstat ani ony. */
+    private fun dropRawFiles(gone: List<Activity>) {
+        val starts = gone.filter { it.id.startsWith("garmin-") || it.id.startsWith("fit-") }.map { it.startUtcMs }
+        if (starts.isEmpty()) return
+        for (f in sl.garminDirect.sealedFits()) {
+            val parsed = runCatchingCancellable { FitImporter.parse(sl.sealedFiles.open(f.readBytes())) as? FitResult.Ok }.getOrNull()
+            val start = parsed?.sessions?.firstOrNull()?.startMs ?: continue
+            if (starts.any { kotlin.math.abs(it - start) <= GarminActivityReconcile.TWIN_TOLERANCE_MS }) f.delete()
+        }
+    }
+
     /** Zápis do účtu Garmin umí jen přihlášení ke Garmin Connect; osobní API klíč je jen pro čtení. */
     val canWriteToGarmin: Boolean get() = sl.secrets.getString(SecretStore.GARMIN_EXT_TOKENS) != null
 
@@ -2223,9 +2268,21 @@ class ImportService(private val context: Context, private val sl: ServiceLocator
     fun sendActivityEdits(nowMs: Long): Boolean = synchronized(editUploadLock) {
         // Po přepojení na jiný účet se nejdřív rozhodne, co s daty toho předchozího.
         if (!canWriteToGarmin || GarminAccountGuard.of(sl).pending) return@synchronized false
-        runCatchingCancellable { ActivityEditUpload(roomActivityImportStore(), sl.garminExt).run(nowMs) }
+        val store = roomActivityImportStore()
+        val deleted = DeletedActivities.restorable(store)
+        runCatchingCancellable { ActivityEditUpload(store, sl.garminExt).run(nowMs) }
+            // Co právě smazal i Garmin, už vrátit nejde.
+            .also {
+                val left = DeletedActivities.restorable(store).map { it.activity.id }
+                dropRawFiles(deleted.map { it.activity }.filter { it.id !in left })
+            }
             .onFailure { PLog.w("ImportService") { "Activity edits stay queued: ${it.javaClass.simpleName}" } }
             .isSuccess
+    }
+
+    /** Odeslání na pozadí, které nezávisí na obrazovce, ze které ho uživatel spustil. */
+    fun sendActivityEditsSoon(nowMs: Long) {
+        CoroutineScope(Dispatchers.IO).launch { sendActivityEdits(nowMs) }
     }
 
     /** Na vyžádání (lazy) dotáhne FIT nebo GPS křivku pro zadanou aktivitu, pokud ji ještě nemá v lokální DB. */

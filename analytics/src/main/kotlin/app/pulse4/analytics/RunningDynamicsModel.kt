@@ -33,6 +33,9 @@ object RunningDynamicsModel {
         @Suppress("UNUSED_PARAMETER") maxHr: Int? = null,
     ): List<TrackPoint> = track
 
+    /** Body Pulse4 za minutu v tepových zónách Z1–Z5; vlastní váhy aplikace, ne z Garminu. */
+    val ZONE_POINTS = listOf(0.5, 1.0, 2.2, 4.8, 8.5)
+
     /**
      * Orientační heuristický odhad tréninkového úsilí z času v tepových zónách Z1–Z5 (HLT-5).
      * Používá interní zónové váhy Pulse4 (0.5 / 1.0 / 2.2 / 4.8 / 8.5 za minutu v zóně),
@@ -43,23 +46,20 @@ object RunningDynamicsModel {
         if (hrZonesTimesS.size < 5 || hrZonesTimesS.all { it <= 0.0 }) {
             return null
         }
-        val weights = listOf(0.5, 1.0, 2.2, 4.8, 8.5)
         var sum = 0.0
         for (i in 0 until 5) {
             val minInZone = (hrZonesTimesS.getOrElse(i) { 0.0 }) / 60.0
-            sum += minInZone * weights[i]
+            sum += minInZone * ZONE_POINTS[i]
         }
         return sum.toInt().coerceAtLeast(1)
     }
 
-    /**
-     * Slovní popis odhadu tréninkového úsilí. Jen popisuje, z čeho číslo vzniklo; nedává tréninková doporučení.
-     */
-    fun stravaRelativeEffortDescription(score: Int): Pair<String, String> = when {
-        score <= 30 -> tr("Mírné úsilí (odhad)", "Light effort (estimate)") to tr("Krátký čas ve vyšších tepových zónách.", "A short time in the higher heart rate zones.")
-        score <= 75 -> tr("Střední úsilí (odhad)", "Medium effort (estimate)") to tr("Většina času ve středních tepových zónách.", "Most of the time in the middle heart rate zones.")
-        score <= 150 -> tr("Těžké úsilí (odhad)", "Hard effort (estimate)") to tr("Dlouhý čas ve vyšších tepových zónách.", "A long time in the higher heart rate zones.")
-        else -> tr("Velmi vysoké úsilí (odhad)", "Very hard effort (estimate)") to tr("Velmi dlouhý čas ve vysokých tepových zónách.", "A very long time in the high heart rate zones.")
+    /** Kolik bodů to je. Záměrně nehodnotí úsilí: hodnocení tréninku od Garminu na téže obrazovce by si s ním odporovalo. */
+    fun stravaRelativeEffortDescription(score: Int): String = when {
+        score <= 30 -> tr("Málo bodů", "Few points")
+        score <= 75 -> tr("Středně bodů", "A medium number of points")
+        score <= 150 -> tr("Hodně bodů", "Many points")
+        else -> tr("Velmi mnoho bodů", "A very high number of points")
     }
 
     /**

@@ -7999,7 +7999,7 @@ internal fun formatTrainingEffectLabel(raw: String?): String = when (raw?.upperc
     "VO2MAX" -> tr("Rozvoj VO2 Max", "Building VO2 Max")
     "ANAEROBIC_CAPACITY" -> tr("Rozvoj rychlosti a síly", "Building speed and power")
     "SPEED" -> tr("Rozvoj maximální rychlosti", "Building top speed")
-    else -> raw?.replace('_', ' ') ?: tr("Celkový tréninkový efekt", "Overall training effect")
+    else -> tr("Celkový tréninkový efekt", "Overall training effect")
 }
 
 private fun formatSplitTypeLabel(raw: String): String = when (raw.uppercase()) {

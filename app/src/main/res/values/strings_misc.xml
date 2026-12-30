@@ -41,4 +41,6 @@
         <item quantity="many">Aplikace v této verzi spadla %d×. Zpráva o stavu pomůže najít příčinu.</item>
         <item quantity="other">Aplikace v této verzi spadla %d×. Zpráva o stavu pomůže najít příčinu.</item>
     </plurals>
+    <string name="effort_points">Body počítá Pulse4 z minut v tepových zónách: čím vyšší zóna, tím víc bodů. Je to jiná stupnice než tréninková zátěž Garminu, čísla nesrovnávejte. Hodí se k porovnání vašich aktivit mezi sebou.</string>
+    <string name="effort_from_device">Minuty v zónách jsou z Garminu, body za ně počítá Pulse4: čím vyšší zóna, tím víc bodů. Je to jiná stupnice než tréninková zátěž Garminu, čísla nesrovnávejte. Hodí se k porovnání vašich aktivit mezi sebou.</string>
 </resources>

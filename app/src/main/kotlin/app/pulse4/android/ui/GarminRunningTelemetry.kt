@@ -62,6 +62,7 @@ import app.pulse4.android.ui.theme.MutedText
 import app.pulse4.domain.tr
 import app.pulse4.physio.HrMaxReference
 import app.pulse4.ui.Channel
+import app.pulse4.ui.TrainingEffectText
 
 enum class TelemetryTopic {
     TRAINING_EFFECT,
@@ -240,15 +241,15 @@ fun getTelemetryTopicContent(topic: TelemetryTopic): TelemetryInfoContent = when
         )
     )
     TelemetryTopic.RELATIVE_EFFORT -> TelemetryInfoContent(
-        title = tr("Kardio úsilí (odhad)", "Cardio effort (estimate)"),
+        title = tr("Kardio zátěž (body Pulse4)", "Cardio load (Pulse4 points)"),
         subtitle = tr("Celková zátěž srdce podle času v tepových zónách", "Total load on the heart based on time in heart rate zones"),
         description = tr(
-            "Orientační číslo aplikace: minuty v tepových zónách Z1–Z5 vynásobené vahami 0,5 / 1 / 2,2 / 4,8 / 8,5. Pomáhá porovnat krátký ostrý trénink s dlouhým pomalým během.\n\nPočítá se z času v zónách, který k aktivitě dodal Garmin (shrnutí z Garmin Connect nebo zóny zapsané hodinkami v souboru FIT). Když chybí, použije aplikace vlastní odhad zón z vašeho maximálního tepu (zadaného v Nastavení, jinak odhadnutého podle věku) a karta to uvede. Bez zón z hodinek i bez maximálního tepu se nezobrazuje. Nejde o Strava Relative Effort ani o ověřené fyziologické skóre.",
-            "A rough number from the app: minutes in heart rate zones Z1–Z5 multiplied by weights 0.5 / 1 / 2.2 / 4.8 / 8.5. It helps compare a short hard workout with a long slow run.\n\nIt is calculated from the time in zones Garmin supplied with the activity (the Garmin Connect summary or zones the watch wrote to the FIT file). If that is missing, the app uses its own zone estimate from your maximum heart rate (entered in Settings, otherwise estimated from age) and the card says so. Without zones from the watch and without a maximum heart rate it is not shown. It is neither Strava Relative Effort nor a validated physiological score.",
+            "Orientační číslo aplikace: minuty v tepových zónách Z1–Z5 vynásobené body 0,5 / 1 / 2,2 / 4,8 / 8,5 a sečtené. Body jsou pro všechny stejné a určila je Pulse4, ne Garmin. Tréninková zátěž Garminu má jinou stupnici, proto se obě čísla liší a nejde je srovnávat. Pomáhá porovnat krátký ostrý trénink s dlouhým pomalým během.\n\nPočítá se z času v zónách, který k aktivitě dodal Garmin (shrnutí z Garmin Connect nebo zóny zapsané hodinkami v souboru FIT). Když chybí, použije aplikace vlastní odhad zón z vašeho maximálního tepu (zadaného v Nastavení, jinak odhadnutého podle věku) a karta to uvede. Bez zón z hodinek i bez maximálního tepu se nezobrazuje. Nejde o Strava Relative Effort ani o ověřené fyziologické skóre.",
+            "A rough number from the app: minutes in heart rate zones Z1–Z5 multiplied by 0.5 / 1 / 2.2 / 4.8 / 8.5 points and added up. The points are the same for everyone and set by Pulse4, not Garmin. Garmin's training load uses a different scale, so the two numbers differ and cannot be compared. It helps compare a short hard workout with a long slow run.\n\nIt is calculated from the time in zones Garmin supplied with the activity (the Garmin Connect summary or zones the watch wrote to the FIT file). If that is missing, the app uses its own zone estimate from your maximum heart rate (entered in Settings, otherwise estimated from age) and the card says so. Without zones from the watch and without a maximum heart rate it is not shown. It is neither Strava Relative Effort nor a validated physiological score.",
         ),
         benchmark = tr(
-            "• 0–30: mírné\n• 31–75: střední\n• 76–150: těžké\n• > 150: velmi vysoké\nHranice jsou orientační.",
-            "• 0–30: light\n• 31–75: moderate\n• 76–150: hard\n• > 150: very high\nThe limits are approximate.",
+            "• 0–30: málo bodů\n• 31–75: středně\n• 76–150: hodně\n• > 150: velmi mnoho\nHranice jsou orientační.",
+            "• 0–30: few points\n• 31–75: medium\n• 76–150: many\n• > 150: very many\nThe limits are approximate.",
         ),
         howToUse = tr("Hodí se k porovnání vlastních aktivit mezi sebou.", "Useful for comparing your own activities with each other.")
     )
@@ -857,7 +858,7 @@ fun GarminTrainingEffectCard(
                 GarminSegmentedGaugeBar(
                     title = tr("Vliv na vytrvalost", "Effect on endurance"),
                     score = aeClamped,
-                    message = aerobicMsg ?: formatAerobicMessage(aeClamped),
+                    message = TrainingEffectText.message(aerobicMsg) ?: formatAerobicMessage(aeClamped),
                     primaryColor = Color(0xFF10B981)
                 )
 
@@ -866,7 +867,7 @@ fun GarminTrainingEffectCard(
                 GarminSegmentedGaugeBar(
                     title = tr("Vliv na rychlost a sílu", "Effect on speed and power"),
                     score = anClamped,
-                    message = anaerobicMsg ?: formatAnaerobicMessage(anClamped),
+                    message = TrainingEffectText.message(anaerobicMsg) ?: formatAnaerobicMessage(anClamped),
                     primaryColor = Color(0xFFA855F7)
                 )
 
@@ -910,6 +911,9 @@ fun GarminTrainingEffectCard(
                             Text(stringResource(R.string.ui_intenzivni_minuty), style = MaterialTheme.typography.labelSmall, color = Color(0xFF94A3B8))
                         }
                     }
+                }
+                TrainingEffectText.intensityNote(moderateMinutes ?: 0, vigorousMinutes ?: 0)?.let {
+                    Text(it, style = MaterialTheme.typography.labelSmall, color = Color(0xFF94A3B8), modifier = Modifier.padding(top = 8.dp))
                 }
             }
         }
@@ -1006,7 +1010,7 @@ private fun GarminSegmentedGaugeBar(
         }
 
         Text(
-            message.replace('_', ' '),
+            message,
             style = MaterialTheme.typography.labelSmall,
             color = Color(0xFFCBD5E1),
             modifier = Modifier.padding(top = 2.dp)
@@ -1332,7 +1336,7 @@ fun RelativeEffortCard(
         )
     }
 
-    val (title, desc) = RunningDynamicsModel.stravaRelativeEffortDescription(score)
+    val title = RunningDynamicsModel.stravaRelativeEffortDescription(score)
     val accentOrange = Color(0xFFF97316)
 
     Card(
@@ -1393,7 +1397,12 @@ fun RelativeEffortCard(
 
                 Spacer(Modifier.height(6.dp))
                 Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.ExtraBold, color = Color.White)
-                Text(desc, style = MaterialTheme.typography.bodySmall, color = Color(0xFFCBD5E1), modifier = Modifier.padding(top = 2.dp))
+                Text(
+                    if (zonesEstimate == null) stringResource(R.string.effort_from_device) else stringResource(R.string.effort_points),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Color(0xFFCBD5E1),
+                    modifier = Modifier.padding(top = 2.dp),
+                )
                 if (zonesEstimate != null) HrZonesEstimateNote(zonesEstimate, HrEstimatePlace.EFFORT_CARD)
 
                 Spacer(Modifier.height(12.dp))
@@ -1423,6 +1432,7 @@ fun RelativeEffortCard(
                                     }
                                     Spacer(Modifier.height(2.dp))
                                     Text("$minVal min", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = Color.White)
+                                    Text("× ${fmt.number(RunningDynamicsModel.ZONE_POINTS[i], 1)}", style = MaterialTheme.typography.labelSmall, color = Color(0xFF94A3B8))
                                 }
                             }
                         }

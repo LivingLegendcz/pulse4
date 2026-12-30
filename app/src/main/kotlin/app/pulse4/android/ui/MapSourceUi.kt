@@ -145,7 +145,7 @@ internal fun Context.newMapView(): MapView {
     MapLibre.getInstance(this)
     HttpRequestUtil.setPrintRequestUrlOnFailure(false)
     HttpRequestUtil.setOkHttpClient(mapHttp ?: MapHttp.client((applicationContext as Pulse4App).services.secrets).also { mapHttp = it })
-    return MapView(this)
+    return MapView(this).apply { moveWithTwoFingers() }
 }
 
 private var mapHttp: OkHttpClient? = null

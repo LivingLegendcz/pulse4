@@ -2,6 +2,7 @@ package app.pulse4.ui
 
 import app.pulse4.analytics.DailyTraining
 import app.pulse4.analytics.RatedSession
+import app.pulse4.analytics.SessionGuide
 import app.pulse4.analytics.Strain
 import app.pulse4.analytics.TrainingLevel
 import app.pulse4.domain.Sport
@@ -29,6 +30,11 @@ class SuggestedWorkoutTest {
         val draft = of(advice(TrainingLevel.LIGHT, minutes = 20))!!
         assertEquals(20 * 60, draft.workout.nodes.sumOf { ((it as WorkoutNode.Step).duration as DurationSpec.Time).seconds })
         assertTrue(draft.valid)
+        fun target(g: SessionGuide?) = of(advice(TrainingLevel.LIGHT, minutes = 30).copy(guide = g))!!.also { assertTrue(it.valid) }.workout.nodes.map { (it as WorkoutNode.Step).target }
+        val none = TargetSpec.None
+        assertEquals(listOf(none, TargetSpec.Pace(357, 455), none), target(SessionGuide(127, 148, 357, 455)))
+        assertEquals(listOf(none, TargetSpec.HeartRate(127, 148), none), target(SessionGuide(127, 148)))
+        assertEquals(listOf(none, none, none), target(null))
         assertEquals("Volně" to Sport.CYCLING, of(advice(TrainingLevel.REGULAR, Sport.CYCLING, 60))!!.workout.let { it.name to it.sport })
     }
 

@@ -5,6 +5,7 @@ import app.pulse4.analytics.TrainingLevel
 import app.pulse4.domain.Sport
 import app.pulse4.training.DurationSpec
 import app.pulse4.training.StepType
+import app.pulse4.training.TargetSpec
 import app.pulse4.training.Workout
 import app.pulse4.training.WorkoutNode
 
@@ -28,9 +29,14 @@ object SuggestedWorkout {
      */
     fun tempoMinutes(advice: DailyTraining.Result.Advice, t: AthleteThresholds): Int? {
         val max = advice.maxRunM?.takeIf { !advice.doneToday && advice.level == TrainingLevel.HARD && advice.sport == Sport.RUNNING } ?: return null
-        val pace = t.pace?.amount ?: USUAL_THRESHOLD_S
-        return TEMPO_MIN.firstOrNull { (it + TEMPO_EASY_MIN / EASY_SHARE) * S_PER_MIN / pace * M_PER_KM <= max }
+        return TEMPO_MIN.firstOrNull { tempoDistanceM(it, t) <= max }
     }
+
+    /** Celý běh v tempu: délka i s rozklusáním a odhad vzdálenosti (bez prahového tempa jen pro kontrolu meze). */
+    fun tempoTotalMinutes(minutes: Int): Int = minutes + TEMPO_EASY_MIN
+
+    fun tempoDistanceM(minutes: Int, t: AthleteThresholds): Double =
+        (minutes + TEMPO_EASY_MIN / EASY_SHARE) * S_PER_MIN / (t.pace?.amount ?: USUAL_THRESHOLD_S) * M_PER_KM
 
     /** `null`, když editor sport neumí (umí běh a kolo) nebo není co připravit: volno, hotovo, trénink už v plánu. */
     fun of(advice: DailyTraining.Result.Advice, easyName: String, t: AthleteThresholds): WorkoutDraft? {
@@ -41,7 +47,21 @@ object SuggestedWorkout {
             advice.level == TrainingLevel.HARD -> tempoMinutes(advice, t)?.let { tempo(it, t) }
             minutes == null -> null
             else -> listOf(StepType.WARMUP to EDGE_S, StepType.WORK to minutes * S_PER_MIN - 2 * EDGE_S, StepType.COOLDOWN to EDGE_S)
-                .fold(WorkoutDraft.empty(advice.sport).rename(easyName)) { d, (type, s) -> d.add(WorkoutNode.Step(type, DurationSpec.Time(s))) }
+                .fold(WorkoutDraft.empty(advice.sport).rename(easyName)) { d, (type, s) ->
+                    d.add(WorkoutNode.Step(type, DurationSpec.Time(s), if (type == StepType.WORK) easyTarget(advice) else TargetSpec.None))
+                }
+        }
+    }
+
+    /** Stejné rozmezí, jaké ukazuje karta: tempo u běhu, jinak tep; bez vlastních dat trénink cíl nemá. */
+    private fun easyTarget(advice: DailyTraining.Result.Advice): TargetSpec {
+        val g = advice.guide
+        val (fast, slow) = g?.paceFast to g?.paceSlow
+        val (low, high) = g?.hrLow to g?.hrHigh
+        return when {
+            fast != null && slow != null && fast < slow -> TargetSpec.Pace(fast, slow)
+            low != null && high != null && low < high -> TargetSpec.HeartRate(low, high)
+            else -> TargetSpec.None
         }
     }
 

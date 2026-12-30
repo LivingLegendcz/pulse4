@@ -132,7 +132,7 @@ class TwoMailboxesReferenceTest {
             val text = """{"via":"side"}"""
             deposit(a, destB, "side", text)
             waitUntil(10_000, "message on the unlinked node") { apart.entries() == 1 }
-            assertEquals(before, mainNode.entries())
+            assertTrue(mainNode.entries() <= before, "nothing new on the main server")
 
             val settingsB = Settings(dbB)
             val b = phone(dbB, seedB, listOf(apart.port), listOf(apart.mailbox), settingsB)

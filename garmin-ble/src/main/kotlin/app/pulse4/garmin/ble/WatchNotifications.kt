@@ -300,17 +300,33 @@ internal object FindWatch {
         return ProtobufPacket(requestId, 0, body.size.toLong(), body).toMessage(GfdiId.PROTOBUF_REQUEST)
     }
 
-    fun concerns(pb: ProtobufPacket) = commands(pb) != null
+    fun concerns(pb: ProtobufPacket) = pb.commandsOf(SERVICE) != null
 
-    fun found(pb: ProtobufPacket) = commands(pb)?.any { it.number == STOP } == true
+    fun found(pb: ProtobufPacket) = pb.commandsOf(SERVICE)?.any { it.number == STOP } == true
 
     private fun nested(field: Int, body: ByteArray) =
         ProtobufWire.encode(listOf(ProtobufWire.Field(field, ProtobufWire.WIRE_LENGTH_DELIMITED, ProtobufWire.FieldValue.Bytes(body))))
+}
 
-    private fun commands(pb: ProtobufPacket): List<ProtobufWire.Field>? = try {
-        val service = ProtobufWire.decode(pb.payload).firstOrNull { it.number == SERVICE }?.value as? ProtobufWire.FieldValue.Bytes
-        service?.let { ProtobufWire.decode(it.value) }
-    } catch (_: GarminProtocolException) {
-        null // jiná nebo rozdělená zpráva
+/**
+ * Hodinky hlásí nová data. Starší cesta je zpráva SYNCHRONIZATION (5037), fenix 7 s novějším přenosem souborů místo ní
+ * posílá protobuf služby 43 s polem 12 (viděno v záznamech provozu 2026-12-26 a 27; 5037 v nich není ani jednou).
+ */
+internal object FileNews {
+    private const val SERVICE = 43
+    private const val NEW_FILE = 12
+
+    fun announcedBy(msg: GfdiMessage): Boolean = when (msg.id) {
+        GfdiId.SYNCHRONIZATION -> SynchronizationRequest.parse(msg).wantsSync
+        GfdiId.PROTOBUF_REQUEST -> ProtobufPacket.parseOrNull(msg)?.commandsOf(SERVICE)?.any { it.number == NEW_FILE } == true
+        else -> false
     }
+}
+
+/** Příkazy služby [service] ve zprávě; `null` = jiná služba nebo rozdělená zpráva. */
+private fun ProtobufPacket.commandsOf(service: Int): List<ProtobufWire.Field>? = try {
+    val body = ProtobufWire.decode(payload).firstOrNull { it.number == service }?.value as? ProtobufWire.FieldValue.Bytes
+    body?.let { ProtobufWire.decode(it.value) }
+} catch (_: GarminProtocolException) {
+    null
 }

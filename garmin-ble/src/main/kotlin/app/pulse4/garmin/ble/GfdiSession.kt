@@ -490,6 +490,8 @@ class GfdiSession(
             return onService(msg)
         }
         if (msg.id == GfdiId.PROTOBUF_RESPONSE) return unsupported(msg)
+        // Novější přenos souborů pulse4 neumí a odmítne ho, ale ví z něj, že je co stáhnout.
+        if (FileNews.announcedBy(msg)) onService?.invoke(msg)
         val summary = pb?.let { "reqId=${it.requestId} off=${it.dataOffset}/${it.totalLength} ${ProtobufWire.summarize(it.payload)}" }
             ?: msg.payload.toHex().take(48)
         recorder.note("PROTOBUF_REQUEST $summary")

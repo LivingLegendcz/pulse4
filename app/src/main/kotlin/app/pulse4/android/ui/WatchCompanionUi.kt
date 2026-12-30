@@ -58,8 +58,8 @@ internal object WatchCompanionTexts {
             "Do not remove the watch from Garmin Connect. When you want to go back, return the permission and turn the connection off here.",
         )
     val STOP_NOTE get() = tr(
-        "Po vypnutí se data stahují jen asi po dvou hodinách a na tlačítko. Upozornění ani hledání telefonu a hodinek pak nefungují.",
-        "After turning it off, data downloads only about every two hours and with the button. Notifications and finding the phone or watch then do not work.",
+        "Po vypnutí se data stahují jen po otevření Pulse4, asi po dvou hodinách a na tlačítko. Upozornění ani hledání telefonu a hodinek pak nefungují.",
+        "After turning it off, data downloads only when you open Pulse4, about every two hours and with the button. Notifications and finding the phone or watch then do not work.",
     )
     val NOT_WANTED get() = tr(
         "Hodinky zatím o upozornění z Pulse4 nestojí. Když to do minuty nezmizí, drží je ještě Garmin Connect: vezměte mu oprávnění „Zařízení v okolí“ a vypněte a zapněte Bluetooth.",

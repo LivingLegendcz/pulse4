@@ -28,10 +28,11 @@ class MailboxFinder(
 
     /** Schránky kontaktů ověří přes server a do [maxWaitMs] čeká, jestli se ohlásí nějaká další. */
     fun search(maxWaitMs: Long): List<FoundMailbox> {
+        val deadline = System.currentTimeMillis() + maxWaitMs
         val contacts = known().filter { it.contactName != null }
-        val answered = reachable(contacts.map { it.hash }, maxWaitMs).toSet()
-        val deadline = System.currentTimeMillis() + if (answered.isEmpty()) maxWaitMs else 0L
-        while (heard().isEmpty() && stored().isEmpty() && System.currentTimeMillis() < deadline) Thread.sleep(POLL_MS)
+        // Ohlášenou schránku jde nabídnout hned; na síť se čeká, jen když je co ověřit nebo ještě není nic.
+        val answered = if (contacts.isEmpty() && stored().isNotEmpty()) emptySet() else reachable(contacts.map { it.hash }, maxWaitMs).toSet()
+        while (answered.isEmpty() && heard().isEmpty() && stored().isEmpty() && System.currentTimeMillis() < deadline) Thread.sleep(POLL_MS)
         return known().filter { it.contactName == null || it.hash in answered }
     }
 

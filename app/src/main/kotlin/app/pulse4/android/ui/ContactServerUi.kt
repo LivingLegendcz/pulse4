@@ -29,6 +29,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import app.pulse4.android.R
 import app.pulse4.android.data.ContactRow
@@ -205,7 +206,7 @@ private fun ContactServerDialog(sl: ServiceLocator, contact: ContactRow, current
         }
         main?.takeIf { it.toString() != current }?.let { mine ->
             Button({ work.run { sl.contactServers.offer(listOf(contact.identity), mine); null } }, Modifier.fillMaxWidth(), enabled = !work.busy) {
-                Text(stringResource(R.string.server_offer_main), fontWeight = FontWeight.Bold)
+                Text(stringResource(R.string.server_offer_main), fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
             }
             ButtonNote(stringResource(R.string.server_offer_main_note, mine.toString(), name))
             Outlined(R.string.server_use_main_now, !work.busy) { work.run { sl.contactServers.useMain(contact.identity); null } }

@@ -10,7 +10,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 
 /**
- * Odešle čekající úpravy do účtu Garmin. Mění vždy tutéž aktivitu podle jejího čísla, nic nenahrává ani nezakládá,
+ * Odešle čekající úpravy a smazání do účtu Garmin. Mění vždy tutéž aktivitu podle jejího čísla, nic nenahrává ani nezakládá,
  * takže kopie nemůže vzniknout ani při opakování. Aktivita, která je zatím jen z hodinek, počká, až dostane číslo z účtu.
  */
 internal class ActivityEditUpload(private val store: ActivityImportStore, private val api: GarminActivityEditApi) {
@@ -23,7 +23,7 @@ internal class ActivityEditUpload(private val store: ActivityImportStore, privat
             val edit = store.edit(id)?.let(ActivityEditing::decode) ?: continue
             // Chyba serveru u jedné aktivity (třeba patří jinému účtu) nesmí zdržet ostatní.
             try {
-                send(id, number, edit, nowMs)
+                if (edit.deletion != null) delete(id, number) else send(id, number, edit, nowMs)
             } catch (e: ProviderError.Server) {
                 PLog.w(TAG) { "Activity edit postponed: HTTP ${e.code}" }
             }
@@ -51,6 +51,20 @@ internal class ActivityEditUpload(private val store: ActivityImportStore, privat
             }
             ActivityEditing.finishSending(store, id, edit, if (done) trim else emptySet(), if (done) emptySet() else trim, nowMs)
         }
+    }
+
+    private fun delete(id: String, number: String) {
+        val accepted = try {
+            api.deleteActivity(number)
+            true
+        } catch (e: ProviderError.Server) {
+            when (e.code) {
+                in GONE -> true
+                in REFUSED, FORBIDDEN -> false
+                else -> throw e
+            }
+        }
+        DeletedActivities.finishInGarmin(store, id, accepted)
     }
 
     private fun put(number: String, fields: JsonObject): Boolean = attempt(fields.keys.toString()) { api.updateActivity(number, fields) }
@@ -100,6 +114,8 @@ internal class ActivityEditUpload(private val store: ActivityImportStore, privat
         private val CLOUD_ID = Regex("garmin-(\\d+)")
 
         /** Odpovědi, které se opakováním nezmění: neplatná hodnota nebo smazaná aktivita. */
+        private val GONE = setOf(404, 410)
+        private const val FORBIDDEN = 403
         private val REFUSED = setOf(400, 404, 405, 409, 410, 415, 422)
     }
 }

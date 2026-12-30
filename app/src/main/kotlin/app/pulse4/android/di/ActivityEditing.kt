@@ -55,8 +55,10 @@ data class ActivityEdit(
     val sent: Map<EditField, Long> = emptyMap(),
     /** Pole, která Garmin odmítl; tady platí dál. */
     val rejected: Set<EditField> = emptySet(),
+    /** Aktivitu uživatel smazal, viz [DeletedActivities]. */
+    val deletion: ActivityDeletion? = null,
 ) {
-    val isEmpty: Boolean get() = trim == null && waiting.isEmpty() && sent.isEmpty() && rejected.isEmpty()
+    val isEmpty: Boolean get() = deletion == null && trim == null && waiting.isEmpty() && sent.isEmpty() && rejected.isEmpty()
 
     fun with(change: ActivityChange) = copy(
         title = change.title?.trim() ?: title,
@@ -152,6 +154,7 @@ internal object ActivityEditing {
     fun put(store: ActivityImportStore, full: Activity, trackJson: String? = null) {
         val row = store.edit(full.id)
         val edit = row?.let(::decode)
+        if (edit?.deletion != null) return
         val named = edit?.applyTo(full) ?: full
         val wholeTrack = trackJson ?: row?.originalTrack
         val cut = edit?.trim?.let { ActivityTrim.apply(named, track(wholeTrack), it) }

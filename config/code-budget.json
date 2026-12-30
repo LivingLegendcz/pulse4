@@ -3,7 +3,7 @@
     "analytics:main": 1207,
     "analytics:test": 836,
     "app:main": 80244,
-    "app:test": 41232,
+    "app:test": 41761,
     "backup:main": 577,
     "backup:test": 378,
     "baselineprofile:main": 127,
@@ -93,11 +93,9 @@
     "training/src/main/kotlin/app/pulse4/training/Plan.kt:headRevision"
   ],
   "last_raise": {
-    "reason": "čtení dalších údajů z Health Connect (spánek, tep, HRV, kroky, aktivity)",
+    "reason": "mazání aktivit: ochrana proti návratu ze všech zdrojů, vrácení do 30 dnů a testy",
     "limits": [
-      "lines app:main",
-      "lines connector-withings:main",
-      "lines connector-withings:test"
+      "lines app:test"
     ]
   }
 }

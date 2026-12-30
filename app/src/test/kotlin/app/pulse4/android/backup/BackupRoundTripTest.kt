@@ -11,6 +11,9 @@ import app.pulse4.android.backup.BackupFixtures.restoreBlob
 import app.pulse4.android.backup.BackupFixtures.service
 import app.pulse4.android.backup.BackupFixtures.trackSerializer
 import app.pulse4.android.data.ActivityEditRow
+import app.pulse4.android.di.DeletedActivities
+import app.pulse4.android.di.GarminDeletion
+import app.pulse4.android.di.RoomActivityStore
 import app.pulse4.android.data.AppDatabase
 import app.pulse4.android.data.ExcludedRow
 import app.pulse4.android.data.ExportRow
@@ -130,6 +133,25 @@ class BackupRoundTripTest {
             assertEquals(2, summary.activities)
             assertEquals(2, summary.tracks)
             assertEquals(4, summary.planRevisions)
+        }
+    }
+
+    @Test
+    fun `a deleted activity stays deleted after a restore and the backup never deletes it in Garmin`(): Unit = withJdbcRoomDb { src ->
+        seedEverything(src)
+        val before = service(src, OLD_IDENTITY).export(pass)
+        DeletedActivities.delete(RoomActivityStore(src), "garmin-2", inGarmin = true, NOW)
+        val after = service(src, OLD_IDENTITY).export(pass)
+
+        service(src, OLD_IDENTITY).restoreBlob(before)
+        assertEquals(listOf("garmin-1"), src.activities().allIds(), "an older backup does not bring it back")
+
+        withJdbcRoomDb { dst ->
+            service(dst).restoreBlob(after)
+            assertEquals(listOf("garmin-1"), dst.activities().allIds())
+            assertEquals(GarminDeletion.NO, DeletedActivities.of(dst.activityEdits().get("garmin-2"))?.garmin)
+            assertTrue("garmin-2" !in dst.activityEdits().waitingIds())
+            assertTrue(DeletedActivities.restore(RoomActivityStore(dst, guarded = false), "garmin-2"))
         }
     }
 

@@ -86,6 +86,27 @@ class ActivityDeletionRetractionTest {
     }
 
     @Test
+    fun `an activity deleted by the user is taken back from the recipient and a restored one is sent again`() {
+        val alice = phones.phone("alice", "bob")
+        val bob = phones.phone("bob", "alice")
+        alice.shareActivitiesWith("bob")
+        val now = System.currentTimeMillis()
+        alice.putActivity("garmin-1001", now - 3 * DAY_MS, track(now - 3 * DAY_MS))
+        fun deliver(at: Long): List<String> {
+            alice.share.planAndEnqueue(at)
+            assertTrue(exchange(alice, bob, at).all { it is Outcome.Applied })
+            return bob.receivedFrom("alice")
+        }
+        assertEquals(listOf("garmin-1001"), deliver(now))
+
+        assertTrue(DeletedActivities.delete(RoomActivityStore(alice.db), "garmin-1001", inGarmin = false, now + 30_000))
+        assertEquals(emptyList(), deliver(now + 60_000))
+
+        assertTrue(DeletedActivities.restore(RoomActivityStore(alice.db, guarded = false), "garmin-1001"))
+        assertEquals(listOf("garmin-1001"), deliver(now + 120_000))
+    }
+
+    @Test
     fun `a watch copy merged under its Garmin Connect id is one activity at the recipient too`() {
         val alice = phones.phone("alice", "bob")
         val bob = phones.phone("bob", "alice")

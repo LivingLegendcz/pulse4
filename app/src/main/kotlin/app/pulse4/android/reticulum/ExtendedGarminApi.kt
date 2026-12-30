@@ -165,6 +165,12 @@ interface GarminActivityEditApi {
      * původní“ na webu Garminu (`PUT /activity-service/activity/{id}/reconstruct`); číslo aktivity zůstává.
      */
     fun trimActivity(activityId: String, window: TrimWindow?)
+
+    /**
+     * Smaže aktivitu z účtu, nevratně (`DELETE /activity-service/activity/{id}`, adresa podle veřejných klientů Garmin
+     * Connect; na skutečném účtu neověřeno). Opakování skončí odpovědí 404, tedy smazáno.
+     */
+    fun deleteActivity(activityId: String)
 }
 
 class ExtendedGarminApi internal constructor(
@@ -1002,6 +1008,10 @@ class ExtendedGarminApi internal constructor(
         val safeId = requireSafeId(activityId, "activityId")
         val body = JsonObject(fields + ("activityId" to JsonPrimitive(safeId.toLong())))
         call(true) { sendJson("PUT", "/activity-service/activity/$safeId", body.toString()) }
+    }
+
+    override fun deleteActivity(activityId: String) = call(true) {
+        send("DELETE", "/activity-service/activity/${requireSafeId(activityId, "activityId")}", null) { }
     }
 
     override fun trimActivity(activityId: String, window: TrimWindow?) = call(true) {

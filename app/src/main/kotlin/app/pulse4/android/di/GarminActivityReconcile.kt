@@ -230,7 +230,7 @@ internal object GarminActivityReconcile {
         for (rowId in legIds(store, id) + id) store.delete(rowId)
     }
 
-    private fun legIds(store: ActivityImportStore, parentId: String): List<String> =
+    fun legIds(store: ActivityImportStore, parentId: String): List<String> =
         store.allIds().filter { it.startsWith("$parentId-s") && ImportService.isMultisportLegId(it) }
 
     private fun decode(row: ActivityRow): Activity? =

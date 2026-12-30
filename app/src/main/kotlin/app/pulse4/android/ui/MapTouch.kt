@@ -2,6 +2,7 @@ package app.pulse4.android.ui
 
 import android.annotation.SuppressLint
 import android.view.MotionEvent
+import android.view.View
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
@@ -32,7 +33,6 @@ private const val FIT_MS = 400
  * Jeden prst přes mapu roluje stránku, mapa se hýbe až dvěma: jinak se při čtení detailu posouvala místo stránky.
  * Otáčení a naklánění je vypnuté, protože by z tahu dvěma prsty dělalo otočenou mapu místo posunu.
  */
-@SuppressLint("ClickableViewAccessibility") // klepnutí dál obsluhuje sama mapa, posluchač nic nespotřebuje
 internal fun MapView.moveWithTwoFingers() {
     var map: MapLibreMap? = null
     getMapAsync {
@@ -41,15 +41,18 @@ internal fun MapView.moveWithTwoFingers() {
         it.uiSettings.isRotateGesturesEnabled = false
         it.uiSettings.isTiltGesturesEnabled = false
     }
-    setOnTouchListener { view, event ->
-        // Po druhém prstu patří mapě celé gesto až do zvednutí posledního; další dotek začíná zase jedním.
-        if (event.actionMasked == MotionEvent.ACTION_DOWN || event.pointerCount > 1) {
-            val two = event.pointerCount > 1
-            map?.uiSettings?.isScrollGesturesEnabled = two
-            view.parent?.requestDisallowInterceptTouchEvent(two)
-        }
-        false
+    claimTwoFingers { map?.uiSettings?.isScrollGesturesEnabled = it }
+}
+
+/** Po druhém prstu patří celé gesto až do zvednutí posledního tomuto pohledu, ne stránce; další dotek začíná zase jedním. */
+@SuppressLint("ClickableViewAccessibility") // klepnutí dál obsluhuje sám pohled, posluchač nic nespotřebuje
+internal fun View.claimTwoFingers(onClaim: (Boolean) -> Unit) = setOnTouchListener { view, event ->
+    if (event.actionMasked == MotionEvent.ACTION_DOWN || event.pointerCount > 1) {
+        val two = event.pointerCount > 1
+        onClaim(two)
+        view.parent?.requestDisallowInterceptTouchEvent(two)
     }
+    false
 }
 
 /** Celá trasa ve výřezu. */

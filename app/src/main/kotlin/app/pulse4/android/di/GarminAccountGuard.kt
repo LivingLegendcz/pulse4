@@ -97,7 +97,7 @@ internal class GarminAccountGuard(
                         observations.idsForAccount(provider.name, sl.settings.accountId).chunked(CHUNK).forEach(observations::markDeleted)
                     }
                     val activities = sl.db.activities()
-                    for (id in activities.allIds().filter { it.startsWith("garmin-") }) {
+                    for (id in (activities.allIds() + sl.db.activityEdits().deleted().map { it.activityId }).filter { it.startsWith("garmin-") }) {
                         activities.delete(id)
                         activities.deleteTrack(id)
                         sl.db.activityEdits().delete(id)

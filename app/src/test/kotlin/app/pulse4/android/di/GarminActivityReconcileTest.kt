@@ -308,6 +308,7 @@ class GarminActivityReconcileTest {
             sent += activityId to fields
         }
         val trims = mutableListOf<Pair<String, TrimWindow?>>()
+        override fun deleteActivity(activityId: String) = error("nothing is deleted here")
         override fun trimActivity(activityId: String, window: TrimWindow?) { trims += activityId to window }
         override fun activityTypes() = listOf(
             Json.parseToJsonElement("""{"typeId": 6, "typeKey": "trail_running", "parentTypeId": 1, "isHidden": false}""").jsonObject,

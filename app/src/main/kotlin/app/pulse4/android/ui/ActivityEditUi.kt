@@ -67,7 +67,7 @@ private fun targetOf(id: String, canWrite: Boolean) = when {
 
 /** Tlačítka úprav pod souhrnem aktivity, stav odeslání do Garminu a vlastní poznámka s hodnocením. */
 @Composable
-internal fun ActivityEditSection(sl: ServiceLocator, activity: Activity, track: List<TrackPoint>, onChanged: () -> Unit) {
+internal fun ActivityEditSection(sl: ServiceLocator, activity: Activity, track: List<TrackPoint>, onDeleted: () -> Unit, onChanged: () -> Unit) {
     if (ImportService.isMultisportLegId(activity.id)) return // úsek patří k celku a v Garminu se samostatně upravit nedá
     val scope = rememberCoroutineScope()
     var version by remember { mutableIntStateOf(0) }
@@ -75,7 +75,9 @@ internal fun ActivityEditSection(sl: ServiceLocator, activity: Activity, track: 
     val canWrite by io(activity.id) { sl.importService.canWriteToGarmin }
     var editing by rememberSaveable { mutableStateOf(false) }
     var trimming by rememberSaveable { mutableStateOf(false) }
+    var deleting by rememberSaveable { mutableStateOf(false) }
     val target = targetOf(activity.id, canWrite == true)
+    val canDeleteInGarmin = target != EditTarget.HERE && canWrite == true
     val saved = {
         onChanged()
         version++
@@ -97,6 +99,9 @@ internal fun ActivityEditSection(sl: ServiceLocator, activity: Activity, track: 
                     OutlinedButton(onClick = { trimming = true }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.edit_trim_open)) }
                 }
             }
+            WithNote(stringResource(if (canDeleteInGarmin) R.string.delete_open_note else R.string.delete_open_here_note)) {
+                OutlinedButton(onClick = { deleting = true }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.delete_open), color = DeleteRed) }
+            }
         }
         edit?.let { EditState(it, activity.id, canWrite == true) }
         if (edit?.trim != null) {
@@ -110,6 +115,11 @@ internal fun ActivityEditSection(sl: ServiceLocator, activity: Activity, track: 
         }
     }
 
+    if (deleting) {
+        ActivityDeleteDialog(activity, canDeleteInGarmin, onDismiss = { deleting = false }) { inGarmin ->
+            deleteActivity(sl, activity.id, inGarmin).also { if (it) onDeleted() }
+        }
+    }
     if (editing) {
         ActivityEditDialog(activity, target, onDismiss = { editing = false }) { change ->
             val ok = withContext(Dispatchers.IO) { sl.importService.saveActivityChange(activity.id, change) }
@@ -227,7 +237,15 @@ private fun ActivityEditDialog(a: Activity, target: EditTarget, onDismiss: () ->
 
 /** Společný rám dialogů v detailu aktivity: obsah se posouvá, takže se nic neuřízne ani při velkém písmu. */
 @Composable
-internal fun EditDialog(title: String, confirm: String, enabled: Boolean, onDismiss: () -> Unit, onConfirm: () -> Unit, content: @Composable () -> Unit) {
+internal fun EditDialog(
+    title: String,
+    confirm: String,
+    enabled: Boolean,
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit,
+    canCancel: Boolean = true,
+    content: @Composable () -> Unit,
+) {
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = EditDialogBackground,
@@ -236,7 +254,7 @@ internal fun EditDialog(title: String, confirm: String, enabled: Boolean, onDism
         title = { Text(title, fontWeight = FontWeight.ExtraBold) },
         text = { Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) { content() } },
         confirmButton = { TextButton(onClick = onConfirm, enabled = enabled) { Text(confirm, fontWeight = FontWeight.Bold) } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.edit_cancel), color = EditDialogMuted) } },
+        dismissButton = { if (canCancel) TextButton(onClick = onDismiss) { Text(stringResource(R.string.edit_cancel), color = EditDialogMuted) } },
     )
 }
 

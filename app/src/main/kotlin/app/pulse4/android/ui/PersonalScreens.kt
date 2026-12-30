@@ -6734,6 +6734,7 @@ fun ActivitiesScreen(
                 }
             }
             if (unifiedList.isNotEmpty()) ButtonNote(stringResource(R.string.note_activities_load))
+            DeletedActivitiesButton(sl, acts.size)
         }
 
         msg?.let { m ->
@@ -8325,7 +8326,7 @@ fun ActivityDetailScreen(sl: ServiceLocator, id: String, onBack: () -> Unit = {}
         if (dom != null) {
             Spacer(Modifier.height(10.dp))
             // Vybraný úsek patří k předchozí podobě trasy.
-            ActivityEditSection(sl, dom, track) { cursor = null; range = null; edited++ }
+            ActivityEditSection(sl, dom, track, onDeleted = onBack) { cursor = null; range = null; edited++ }
         }
 
         Spacer(Modifier.height(12.dp))

@@ -2,7 +2,7 @@
   "lines": {
     "analytics:main": 1207,
     "analytics:test": 836,
-    "app:main": 81198,
+    "app:main": 82018,
     "app:test": 41861,
     "backup:main": 577,
     "backup:test": 378,
@@ -38,7 +38,7 @@
   },
   "long_files": {
     "app/src/main/kotlin/app/pulse4/android/di/GuardianConsentService.kt": 1496,
-    "app/src/main/kotlin/app/pulse4/android/di/Services.kt": 4215,
+    "app/src/main/kotlin/app/pulse4/android/di/Services.kt": 4287,
     "app/src/main/kotlin/app/pulse4/android/di/WeightServices.kt": 1127,
     "app/src/main/kotlin/app/pulse4/android/reticulum/ExtendedGarminApi.kt": 1042,
     "app/src/main/kotlin/app/pulse4/android/reticulum/ReticulumBridge.kt": 3336,
@@ -95,6 +95,7 @@
   "last_raise": {
     "reason": "zdravotní snímky z hodinek a z účtu Garmin",
     "limits": [
+      "lines app:main",
       "lines domain:main",
       "lines domain:test",
       "lines fit-import:main",

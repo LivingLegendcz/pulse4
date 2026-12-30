@@ -904,8 +904,7 @@ fun TodayScreen(
     onOpenGroups: () -> Unit = {},
     onOpenMetric: (MetricType) -> Unit = {},
     onOpenActivity: (String) -> Unit = {},
-    onOpenMorningHrv: () -> Unit = {},
-    onOpenSnapshots: () -> Unit = {},
+    onOpenResting: () -> Unit = {},
 ) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -1339,11 +1338,10 @@ fun TodayScreen(
             Spacer(Modifier.height(12.dp))
         }
 
-        // 1b. Ranní měření HRV přes Bluetooth (hrudní pás / hodinky ve vysílání tepu)
-        item(key = "today_morning_hrv") {
-            MorningHrvTodayEntry(sl, dateKey = currentDateKey, revision = obsRevision, onClick = onOpenMorningHrv)
+        // 1b. Krátká měření v klidu: ranní HRV přes Bluetooth a zdravotní snímky z hodinek
+        item(key = "today_resting") {
+            RestingMeasurementsEntry(sl, revision = obsRevision, onClick = onOpenResting)
             Spacer(Modifier.height(12.dp))
-            HealthSnapshotEntry(sl, sinceDate = currentDateKey, revision = obsRevision, onClick = onOpenSnapshots)
         }
 
         // 2. Kompaktní P2P Kruh Důvěry (Reticulum Mesh)
@@ -2673,8 +2671,7 @@ fun DedicatedMetricDetailScreen(
     sl: ServiceLocator,
     type: MetricType,
     onBack: () -> Unit,
-    onOpenMorningHrv: () -> Unit = {},
-    onOpenSnapshots: () -> Unit = {},
+    onOpenResting: () -> Unit = {},
 ) {
     // Výběry detailu přežijí otočení displeje (H1-V10).
     var daysCount by rememberSaveable { mutableStateOf(30) }
@@ -2847,13 +2844,9 @@ fun DedicatedMetricDetailScreen(
             MetricInfoPopupDialog(type = type, cfg = cfg, onDismiss = { showInfoDialog = false })
         }
 
-        if (type == MetricType.HRV || type == MetricType.HRV_MORNING) {
+        if (type in RESTING_MEASUREMENT_TYPES) {
             Spacer(Modifier.height(8.dp))
-            MorningHrvTodayEntry(sl, dateKey = detailToday.toString(), revision = obsRevision, onClick = onOpenMorningHrv)
-        }
-        if (type in SNAPSHOT_RELATED_TYPES) {
-            Spacer(Modifier.height(8.dp))
-            HealthSnapshotEntry(sl, sinceDate = null, revision = obsRevision, onClick = onOpenSnapshots)
+            RestingMeasurementsEntry(sl, revision = obsRevision, onClick = onOpenResting)
         }
 
         Spacer(Modifier.height(8.dp))
@@ -4485,7 +4478,7 @@ private data class CorrelationPresetCardDef(
  * vizuálními kartami korelačních předvoleb a chronografickými ukazateli.
  */
 @Composable
-fun MetricsScreen(sl: ServiceLocator, initialType: MetricType? = null, onOpenSnapshots: () -> Unit = {}) {
+fun MetricsScreen(sl: ServiceLocator, initialType: MetricType? = null, onOpenResting: () -> Unit = {}) {
     // Filter state uses rememberSaveable so it survives rotation (Activity recreation) and process
     // death; the last selection is also persisted in Settings for app restarts. A deep link with
     // an explicit type overrides only the metric selection.
@@ -4662,7 +4655,8 @@ fun MetricsScreen(sl: ServiceLocator, initialType: MetricType? = null, onOpenSna
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 14.dp, vertical = 10.dp)
     ) {
-        HealthSnapshotEntry(sl, sinceDate = null, revision = metricsObsRev, onClick = onOpenSnapshots)
+        RestingMeasurementsEntry(sl, revision = metricsObsRev, onClick = onOpenResting)
+        Spacer(Modifier.height(12.dp))
         // =========================================================================
         // 1. AMBICIÓZNÍ HERO OBSERVATOŘ METRIK & KORELACÍ (FOTOGRAFIE + PROCEDURÁLNÍ VRSTVY)
         // =========================================================================

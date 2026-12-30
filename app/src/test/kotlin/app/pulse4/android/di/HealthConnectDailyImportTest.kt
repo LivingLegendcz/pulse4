@@ -170,6 +170,24 @@ class HealthConnectDailyImportTest {
     }
 
     @Test
+    fun `a deleted workout comes back neither from Health Connect nor as a copy of the one deleted from Garmin`() {
+        val store = RoomActivityStore(db)
+        val garmin = Activity("garmin-1", Provider.GARMIN_PERSONAL, "me", "1", Sport.RUNNING, at(yesterday, 10) - 60_000, sl.settings.zoneId, 3700.0)
+        ActivityEditing.put(store, garmin)
+        assertTrue(DeletedActivities.delete(store, "garmin-1", inGarmin = false, now))
+        hc.workouts += listOf(workout("run", 10), workout("evening", 18))
+        import()
+        assertEquals(listOf("hc-evening"), ids())
+
+        DeletedActivities.delete(store, "hc-evening", inGarmin = false, now)
+        for (id in listOf("garmin-1", "hc-evening")) DeletedActivities.purge(store, id)
+        hc.changed = setOf(yesterday)
+        import()
+        ActivityEditing.put(store, garmin.copy(id = "garmin-2", startUtcMs = at(yesterday, 18) + 60_000))
+        assertEquals(emptyList(), ids())
+    }
+
+    @Test
     fun `a switched off app hands the day to another one and comes back`() {
         hc.steps += listOf(HcDaySteps(WATCH, yesterday, 8000), HcDaySteps(PHONE, yesterday, 5000))
         hc.workouts += workout("run", 10)

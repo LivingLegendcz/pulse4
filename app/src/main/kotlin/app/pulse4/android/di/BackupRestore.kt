@@ -190,8 +190,11 @@ internal class RowRestorer(private val db: AppDatabase, private val counts: Rest
     fun activity(line: ActivityLine) = activity(line.toRow())
 
     fun activity(row: ActivityRow) {
+        val isDeletedHere = DeletedActivities.of(db.activityEdits().get(row.id)) != null
         if (decodeBackupItem(Activity.serializer(), row.json) == null) {
             counts.skipped++
+        } else if (isDeletedHere) {
+            counts.alreadyPresent++
         } else {
             count(dao.insertActivity(row)) {
                 counts.activities++
@@ -202,7 +205,13 @@ internal class RowRestorer(private val db: AppDatabase, private val counts: Rest
 
     /** Úprava patří k podobě aktivity v záloze; k aktivitě, kterou telefon už měl, se nepřidává. */
     fun activityEdit(line: ActivityEditLine) {
-        if (line.activityId in insertedActivities) db.activityEdits().insertMissing(line.toRow())
+        val edit = ActivityEditing.decode(line.toRow())
+        if (edit.deletion != null) {
+            // Mazání v účtu Garmin nejde vzít zpět, proto ho obnovená záloha nikdy sama nedokončí.
+            val here = edit.copy(deletion = edit.deletion.copy(garmin = GarminDeletion.NO))
+            val row = line.toRow().copy(json = json.encodeToString(ActivityEdit.serializer(), here), waiting = false)
+            if (!db.activities().exists(line.activityId)) db.activityEdits().insertMissing(row)
+        } else if (line.activityId in insertedActivities) db.activityEdits().insertMissing(line.toRow())
     }
 
     /** Trasa se vkládá v uloženém tvaru; bez aktivity nebo s nečitelnou kompresí se přeskočí. */

@@ -38,7 +38,7 @@
   },
   "long_files": {
     "app/src/main/kotlin/app/pulse4/android/di/GuardianConsentService.kt": 1496,
-    "app/src/main/kotlin/app/pulse4/android/di/Services.kt": 4215,
+    "app/src/main/kotlin/app/pulse4/android/di/Services.kt": 4287,
     "app/src/main/kotlin/app/pulse4/android/di/WeightServices.kt": 1127,
     "app/src/main/kotlin/app/pulse4/android/reticulum/ExtendedGarminApi.kt": 1042,
     "app/src/main/kotlin/app/pulse4/android/reticulum/ReticulumBridge.kt": 3336,
@@ -93,12 +93,9 @@
     "training/src/main/kotlin/app/pulse4/training/Plan.kt:headRevision"
   ],
   "last_raise": {
-    "reason": "čtení úderů srdce z hodinek pro ranní HRV a konec nekonečného čekání na tep",
+    "reason": "mazání aktivit: ochrana proti návratu ze všech zdrojů, vrácení do 30 dnů a testy",
     "limits": [
-      "lines garmin-ble:main",
-      "lines garmin-ble:test",
-      "lines physio:main",
-      "lines physio:test"
+      "long_files app/src/main/kotlin/app/pulse4/android/di/Services.kt"
     ]
   }
 }

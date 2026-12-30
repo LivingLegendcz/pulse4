@@ -2787,7 +2787,6 @@ internal fun PairingModalDialog(
         val info = sl.bridge.ensureStarted()
         val text = Pairing.ownCode(
             info.publicKeyB64,
-            info.deliveryHash,
             sl.settings.displayName,
             invite,
             mailbox = sl.contactMailboxes.ownForPairingCode(),

@@ -68,7 +68,7 @@ internal fun AddContactSection(sl: ServiceLocator, entry: PairingEntry, onMessag
 
     QrScanButton(
         // Párovací kód Pulse4 (i ve formátu, který tato verze nezná); jiný QR čtečku nezavře.
-        accepts = { Pairing.parse(it) is PairingResult.Ok || "\"pub\"" in it },
+        accepts = { Pairing.parse(it) is PairingResult.Ok || it.startsWith(Pairing.PREFIX) || "\"pub\"" in it },
         rejectedHint = stringResource(R.string.pairing_scan_wrong_contact_code),
         onScanned = { scanned ->
             entry.paste = scanned
@@ -99,7 +99,7 @@ internal fun AddContactSection(sl: ServiceLocator, entry: PairingEntry, onMessag
                 // H2-01: uložení pošle druhé straně pozdrav s naším klíčem a zruší čekání fronty na ni.
                 val payload = pending.payload
                 val outcome = withContext(Dispatchers.IO) {
-                    runCatchingCancellable { sl.contactPairing.saveContact(payload.pub, payload.addr, payload.name, payload.t, mailbox = payload.mailbox) }.getOrNull()
+                    runCatchingCancellable { sl.contactPairing.saveContact(payload.pub, null, payload.name, payload.t, mailbox = payload.mailbox) }.getOrNull()
                 }
                 saving = false
                 if (outcome is PairingOutcome.Saved) {

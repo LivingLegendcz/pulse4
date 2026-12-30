@@ -34,8 +34,8 @@
     <string name="pairing_code_too_long">Tohle není párovací kód Pulse4: text je příliš dlouhý.</string>
     <string name="pairing_code_unreadable">Kód se nepodařilo přečíst. Vložte celý text párovacího kódu z druhého telefonu.</string>
     <string name="pairing_code_unsupported_version">Tento párovací kód je z novější verze Pulse4. Aktualizujte aplikaci v tomto telefonu.</string>
-    <string name="pairing_code_bad_key">Párovací kód obsahuje neplatný klíč.</string>
-    <string name="pairing_code_bad_address">Párovací kód obsahuje neplatnou adresu.</string>
+    <string name="pairing_code_incomplete">Kód není celý. Zkopírujte ho z druhého telefonu znovu.</string>
+    <string name="pairing_code_old_version">Tento kód je ze starší verze Pulse4. Aktualizujte aplikaci v druhém telefonu a naskenujte nový kód.</string>
     <string name="pairing_code_bad_name">Párovací kód obsahuje neplatné jméno.</string>
     <string name="pairing_save_failed">Kontakt se nepodařilo uložit. Zkuste to prosím znovu.</string>
     <string name="pairing_request_action_failed">Akci se nepodařilo dokončit. Zkuste to prosím znovu.</string>

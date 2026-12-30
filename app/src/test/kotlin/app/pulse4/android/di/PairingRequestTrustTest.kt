@@ -302,12 +302,12 @@ class PairingRequestTrustTest {
     @Test
     fun `saving the same contact twice leaves one hello in the queue`(): Unit = withJdbcRoomDb { db ->
         val me = Phone(db)
-        assertIs<PairingOutcome.Saved>(me.pairing.saveContact(pub(7), null, "Petr", "their-invitation-0001", t0))
-        assertIs<PairingOutcome.Saved>(me.pairing.saveContact(pub(7), null, "Petr", "their-invitation-0001", t0 + 5))
+        assertIs<PairingOutcome.Saved>(me.pairing.saveContact(pub(7), null, "Petr", "theirInvi0A", t0))
+        assertIs<PairingOutcome.Saved>(me.pairing.saveContact(pub(7), null, "Petr", "theirInvi0A", t0 + 5))
 
         val hellos = me.outbox.due(t0 + 6).filter { it.kind == Kinds.CONTACT_HELLO }
         assertEquals(1, hellos.size, "one hello per tap piled up: ${hellos.map { it.eventId }}")
-        assertEquals("their-invitation-0001", ContactHello.parse(assertNotNull(Wire.decode(hellos.single().wire)).payload)?.t)
+        assertEquals("theirInvi0A", ContactHello.parse(assertNotNull(Wire.decode(hellos.single().wire)).payload)?.t)
     }
 
     private companion object {

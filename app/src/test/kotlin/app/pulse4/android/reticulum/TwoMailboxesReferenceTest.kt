@@ -32,16 +32,17 @@ class TwoMailboxesReferenceTest {
         bridges.close()
     }
 
-    private fun nodes(): Pair<Node, Node> {
+    private fun nodes(): Pair<Node, Node> = node("sender") to node("recipient")
+
+    private fun node(name: String): Node {
         val path = System.getenv("PULSE4_TWO_MAILBOXES")
         assumeTrue("reference nodes are not running (PULSE4_TWO_MAILBOXES is not set)", path != null)
         val p = Properties().apply { File(path!!).inputStream().use { load(it) } }
-        fun node(name: String) = Node(p.getProperty("$name.port").toInt(), p.getProperty("$name.mailbox"), File(p.getProperty("$name.dir")))
-        return node("sender") to node("recipient")
+        return Node(p.getProperty("$name.port").toInt(), p.getProperty("$name.mailbox"), File(p.getProperty("$name.dir")))
     }
 
-    private fun phone(db: AppDatabase, seed: ByteArray, ports: List<Int>, ownMailboxes: List<String>): ReticulumBridge {
-        val settings = Settings(db).apply {
+    private fun phone(db: AppDatabase, seed: ByteArray, ports: List<Int>, ownMailboxes: List<String>, settings: Settings = Settings(db)): ReticulumBridge {
+        settings.apply {
             updateRelayServers { ports.map { RelayServer("127.0.0.1", it) } }
             updateMailboxes { ownMailboxes.map { Mailbox(it) } }
         }
@@ -108,6 +109,43 @@ class TwoMailboxesReferenceTest {
                 b.syncInbox { true }
                 recipientNode.entries() == 0
             }
+        }
+    }
+
+    /** The third node is linked to none of the others: only a connection of the phone itself gets there. */
+    @Test
+    fun contactOnAnUnlinkedServerIsReachedThroughItAndItsMailboxWhileTheMainServerStays() = withJdbcRoomDb { dbA ->
+        withJdbcRoomDb { dbB ->
+            val (mainNode, apart) = node("sender") to node("apart")
+            val seedA = ByteArray(32) { (0x35 + it).toByte() }
+            val seedB = ByteArray(32) { (0x76 + it).toByte() }
+            val before = mainNode.entries()
+
+            val a = phone(dbA, seedA, listOf(mainNode.port), listOf(mainNode.mailbox))
+            val destB = a.addContact(testPub64B64(seedB))
+            a.setContactMailboxes(destB, listOf(apart.mailbox))
+            a.sides.apply(listOf(SideServer(RelayServer("127.0.0.1", apart.port), mapOf(destB to testPub64B64(seedB)), setOf(destB)))) { listOf(apart.mailbox) }
+            waitUntil(30_000, "both servers online") { a.isGatewayOnline && a.sides.all().single().isGatewayOnline }
+            waitUntil(60_000, "announce of the mailbox on the agreed server") { a.sides.all().single().routingState.hasDiscoveredDestination(apart.mailbox) }
+
+            // B is offline: the message waits in the mailbox on the agreed server and never touches the main one.
+            val text = """{"via":"side"}"""
+            deposit(a, destB, "side", text)
+            waitUntil(10_000, "message on the unlinked node") { apart.entries() == 1 }
+            assertEquals(before, mainNode.entries())
+
+            val settingsB = Settings(dbB)
+            val b = phone(dbB, seedB, listOf(apart.port), listOf(apart.mailbox), settingsB)
+            val destA = b.addContact(testPub64B64(seedA))
+            assertEquals(setOf(text), b.download(setOf(text)))
+            waitUntil(60_000, "A reached directly over the agreed server") { b.probeRecipientDetailed(destA, usePropagation = false).reachable }
+
+            // Without its own mailbox a phone learns of the one its server announces and can check that it answers.
+            settingsB.updateMailboxes { emptyList() }
+            b.applyPropagationNode()
+            waitUntil(60_000, "mailbox heard") { b.heardMailboxes.found.value.any { it.hash == apart.mailbox } }
+            b.setContactMailboxes(destA, listOf(apart.mailbox))
+            assertEquals(listOf(apart.mailbox), b.reachableMailboxes(listOf(apart.mailbox), 20_000))
         }
     }
 

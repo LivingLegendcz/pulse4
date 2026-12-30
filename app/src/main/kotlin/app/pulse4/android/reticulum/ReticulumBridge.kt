@@ -2022,10 +2022,10 @@ class ReticulumBridge internal constructor(
             // Úspora baterie: veřejný hub přeposílá announce všech cílů v síti (i desítky za minutu). Ověření podpisu
             // Ed25519 je drahé, a tak se ověřují jen announce cílů, které nás zajímají; ostatní se zahodí hned.
             val announcedDest = announceDestinationHex(packet)
+            if (announcedDest != null && !isKnownMailbox(announcedDest) && !hasOwnMailbox() && heardMailboxes.wants(packet, announcedDest)) {
+                RnsAnnounceParser.parse(packet)?.takeIf { it.verified }?.let { heardMailboxes.note(it, packet[1].toInt() and 0xFF) }
+            }
             if (announcedDest == null || !isAnnounceRelevant(announcedDest)) {
-                if (announcedDest != null && !hasOwnMailbox() && heardMailboxes.wants(packet, announcedDest)) {
-                    RnsAnnounceParser.parse(packet)?.takeIf { it.verified }?.let { heardMailboxes.note(it, packet[1].toInt() and 0xFF) }
-                }
                 ignoredAnnounceCount.incrementAndGet()
                 return
             }

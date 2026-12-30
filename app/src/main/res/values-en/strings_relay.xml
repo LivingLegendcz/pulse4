@@ -14,7 +14,7 @@
     <string name="relay_same_use">Check and use the same</string>
     <string name="relay_pick_other">Choose another</string>
     <string name="relay_different_title">%1$s uses a different server than you</string>
-    <string name="relay_different_note">You have %1$s. Data gets through only if the two servers are connected to each other. Having the same one is safer.</string>
+    <string name="relay_different_note">Your main one is %1$s. For data to get through at a distance, use this contact\'s server with them.</string>
     <string name="relay_different_keep">Keep my server</string>
     <string name="relay_parent_title">A parent sets up sending at a distance</string>
     <string name="relay_parent_note">On a shared Wi-Fi the phones connect by themselves. For sending at a distance, ask your parent to choose a relay server on their phone. Then scan their pairing code again.</string>

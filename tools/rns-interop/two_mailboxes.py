@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 One reference RNS 1.6.2 transport node with an LXMF 1.3.2 propagation node, for TwoMailboxesReferenceTest.
-Two of these run side by side; automatic peering is off, so neither hands its messages over to the other.
+Three of these run side by side (two linked, one apart); automatic peering is off, so neither hands its messages over to the other.
 
 Usage: two_mailboxes.py <workdir> <tcp port> [port of the other node to connect to]
 """

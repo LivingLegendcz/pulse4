@@ -71,9 +71,24 @@ class QrFrameDecoder {
         )
     }
     private var packed = ByteArray(0)
+    private var turned = ByteArray(0)
 
-    /** Text QR kódu ve snímku, nebo `null`, když v něm žádný čitelný kód není. */
-    fun decode(frame: LuminanceFrame): String? {
+    /**
+     * Text QR kódu ve snímku, nebo `null`, když v něm žádný čitelný kód není. Několik kódů ze sta ZXing nepřečte,
+     * když jsou ve snímku přesně rovně; tentýž snímek vzhůru nohama už ano, proto druhý pokus.
+     */
+    fun decode(frame: LuminanceFrame): String? = read(frame) ?: read(upsideDown(frame))
+
+    private fun upsideDown(frame: LuminanceFrame): LuminanceFrame {
+        val size = frame.width * frame.height
+        if (turned.size != size) turned = ByteArray(size)
+        for (y in 0 until frame.height) {
+            for (x in 0 until frame.width) turned[size - 1 - y * frame.width - x] = frame.data[y * frame.rowStride + x]
+        }
+        return LuminanceFrame(turned, frame.width, frame.height)
+    }
+
+    private fun read(frame: LuminanceFrame): String? {
         val source = PlanarYUVLuminanceSource(
             frame.data, frame.rowStride, frame.height, 0, 0, frame.width, frame.height, false,
         )

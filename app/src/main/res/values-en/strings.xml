@@ -94,7 +94,6 @@
     <string name="ui_jakmile_clenove_tohoto_kruhu_nasdili_sve">Once members of this circle share their activities, they will appear here.</string>
     <string name="ui_jednotka_interpretace">Unit and meaning</string>
     <string name="ui_jednotlive_metriky_klepnutim_vyberete">INDIVIDUAL VALUES (TAP TO SELECT)</string>
-    <string name="ui_jednotna_trasa">Unified route</string>
     <string name="ui_jen_pohybovy_cas">Moving time only</string>
     <string name="ui_jiny_ucet">Another account</string>
     <string name="ui_jmenovat_spravcem">Make admin</string>
@@ -102,7 +101,7 @@
     <string name="ui_kadence">CADENCE</string>
     <string name="ui_kadence_krok_gct_symetrie_l_p">Cadence, stride, ground contact, balance, watts and calories</string>
     <string name="ui_kalorie">Calories</string>
-    <string name="ui_kardio_zatez_odhad_pulse4">CARDIO LOAD · PULSE4 ESTIMATE</string>
+    <string name="ui_kardio_zatez_odhad_pulse4">CARDIO LOAD · PULSE4 POINTS</string>
     <string name="ui_kartograficky_engine_aktivit">Map under activity routes</string>
     <string name="ui_kazdy_rodic_muze_odebrat_jen_sam">Each parent can only remove themselves; the other parent cannot be removed.</string>
     <string name="ui_kde_ziskat">Where to get it?</string>

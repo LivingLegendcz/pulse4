@@ -1,17 +1,12 @@
 package app.pulse4.android.ui
 
-import app.pulse4.android.R
-import androidx.compose.ui.res.stringResource
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Typeface
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -29,17 +24,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import app.pulse4.android.data.MapProvider
 import app.pulse4.ui.CustomMapSource
 import app.pulse4.ui.MapSourcePolicy
-import org.maplibre.android.camera.CameraUpdateFactory
-import org.maplibre.android.geometry.LatLng
-import org.maplibre.android.geometry.LatLngBounds
 import org.maplibre.android.maps.MapLibreMap
 import org.maplibre.android.maps.MapView
 import org.maplibre.android.maps.Style
@@ -118,7 +108,8 @@ fun MapLibreRoute(
     }
     val ctx = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    val mapView = remember { ctx.newMapView() }
+    val moved = remember { mutableStateOf(false) }
+    val mapView = remember { ctx.newMapView().apply { getMapAsync { map -> map.onMovedByHand { moved.value = true } } } }
     val styleAttributions = remember { mutableStateOf<List<String>>(emptyList()) }
     val attributionMarginPx = (ATTRIBUTION_MARGIN_DP * ctx.resources.displayMetrics.density).toInt()
 
@@ -164,7 +155,10 @@ fun MapLibreRoute(
             }
         }
 
-        if (!mapStyle.stored) MapOfflineLabel(Modifier.align(Alignment.TopCenter))
+        MapTopControls(mapStyle.stored, moved) {
+            moved.value = false
+            mapView.getMapAsync { it.showAll(route, ROUTE_PADDING_PX, ROUTE_SMALL_ZOOM, animate = true) }
+        }
 
         // Dole vlevo plovoucí minilegenda, vpravo atribuce podkladu. Atribuci kreslí mapa
         // sama, aby ji žádný volající nemohl vynechat; řádek zaručí, že ji legenda nepřekryje.
@@ -173,23 +167,16 @@ fun MapLibreRoute(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.Bottom
         ) {
-            if (route.size >= 2) {
-                Box(
-                    modifier = Modifier
-                        .padding(8.dp)
-                        .background(Color(0xFF0F172A).copy(alpha = 0.88f), RoundedCornerShape(10.dp))
-                        .border(1.dp, Color(0xFF334155), RoundedCornerShape(10.dp))
-                        .padding(horizontal = 8.dp, vertical = 5.dp)
-                ) {
-                    Text(stringResource(R.string.ui_jednotna_trasa), fontSize = 11.sp, color = Color(0xFF38BDF8), fontWeight = FontWeight.Medium)
-                }
-            } else {
-                Spacer(Modifier.width(1.dp))
-            }
+            MapFingersHint(Modifier.weight(1f, fill = false))
             MapAttributionLabel(provider, customStyleUrl, styleAttributions.value, Modifier.weight(1f, fill = false))
         }
     }
 }
+
+private const val ROUTE_PADDING_PX = 50
+private const val ROUTE_SMALL_ZOOM = 15.0
+private const val MULTI_PADDING_PX = 55
+private const val MULTI_SMALL_ZOOM = 14.5
 
 /** Čitelná na světlých mapách i na satelitních snímcích. */
 private const val ROUTE_COLOR = "#E11D48"
@@ -287,15 +274,7 @@ private fun setupMapLayers(
         )
     )
 
-    // Přizpůsobení kamery hranicím trasy
-    val latSpan = route.maxOf { it.first } - route.minOf { it.first }
-    val lonSpan = route.maxOf { it.second } - route.minOf { it.second }
-    if (latSpan > 1e-5 && lonSpan > 1e-5) {
-        val bounds = LatLngBounds.Builder().includes(route.map { LatLng(it.first, it.second) }).build()
-        map.moveCamera(CameraUpdateFactory.newLatLngBounds(bounds, 50))
-    } else {
-        map.moveCamera(CameraUpdateFactory.newLatLngZoom(LatLng(startPt.first, startPt.second), 15.0))
-    }
+    map.showAll(route, ROUTE_PADDING_PX, ROUTE_SMALL_ZOOM, animate = false)
 }
 
 private fun updateMapData(
@@ -376,7 +355,8 @@ fun MapLibreMultiRoute(
     }
     val ctx = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    val mapView = remember { ctx.newMapView() }
+    val moved = remember { mutableStateOf(false) }
+    val mapView = remember { ctx.newMapView().apply { getMapAsync { map -> map.onMovedByHand { moved.value = true } } } }
     val mapInstance = remember { mutableStateOf<MapLibreMap?>(null) }
     val styleAttributions = remember { mutableStateOf<List<String>>(emptyList()) }
     val attributionMarginPx = (ATTRIBUTION_MARGIN_DP * ctx.resources.displayMetrics.density).toInt()
@@ -458,27 +438,8 @@ fun MapLibreMultiRoute(
         }
         if (targetPts.size < 2) return
 
-        val lats = targetPts.map { it.first }
-        val lons = targetPts.map { it.second }
-        val latSpan = lats.max() - lats.min()
-        val lonSpan = lons.max() - lons.min()
-
-        val action = {
-            if (latSpan > 1e-5 && lonSpan > 1e-5) {
-                val bounds = LatLngBounds.Builder().includes(targetPts.map { LatLng(it.first, it.second) }).build()
-                val update = CameraUpdateFactory.newLatLngBounds(bounds, 55)
-                if (animate) map.animateCamera(update, 600) else map.moveCamera(update)
-            } else {
-                val update = CameraUpdateFactory.newLatLngZoom(LatLng(targetPts.first().first, targetPts.first().second), 14.5)
-                if (animate) map.animateCamera(update, 600) else map.moveCamera(update)
-            }
-        }
-
-        if (mv.width > 0 && mv.height > 0) {
-            action()
-        } else {
-            mv.post { action() }
-        }
+        val action = { map.showAll(targetPts, MULTI_PADDING_PX, MULTI_SMALL_ZOOM, animate) }
+        if (mv.width > 0 && mv.height > 0) action() else mv.post { action() }
     }
 
     LaunchedEffect(styleBuilder) {
@@ -522,7 +483,11 @@ fun MapLibreMultiRoute(
                 }
             }
         }
-        if (!mapStyle.stored) MapOfflineLabel(Modifier.align(Alignment.TopCenter))
+        MapTopControls(mapStyle.stored, moved) {
+            moved.value = false
+            mapInstance.value?.let { adjustCamera(it, mapView, routes, focusedRouteIndex, animate = true) }
+        }
+        MapFingersHint(Modifier.align(Alignment.BottomStart).padding(bottom = 18.dp))
         // Atribuci podkladu kreslí mapa sama, aby ji žádný volající nemohl vynechat.
         MapAttributionLabel(provider, customStyleUrl, styleAttributions.value, Modifier.align(Alignment.BottomEnd))
     }

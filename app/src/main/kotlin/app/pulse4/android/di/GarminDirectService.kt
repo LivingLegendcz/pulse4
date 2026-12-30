@@ -230,6 +230,21 @@ class GarminDirectService(private val context: Context, private val sl: ServiceL
         }
     }
 
+    /** Běží-li průběžné čtení vedle Garmin Connect, druhé spojení se neotevírá: o čas i dosah hodinek se stará ono. */
+    private val listenerServes get() = coexistenceMode && listening && listener.phase.value != WatchListenPhase.OFF
+
+    /** Plánovaná úloha na pozadí. */
+    suspend fun syncScheduled() {
+        if (listenerServes) listener.readIfLongAgo() else sync(interactive = false)
+    }
+
+    /** Otevření aplikace: hned doplní, co je v hodinkách nového. Volat i opakovaně, odstup se hlídá tady. */
+    suspend fun syncOnOpen(nowMs: Long = System.currentTimeMillis()) {
+        if (address == null || !BlePermissions.granted(context)) return
+        if (coexistenceMode && listening) return listener.onAppOpened()
+        if (GarminWatchListener.liveReadDue(nowMs, lastAttemptMs)) sync(nowMs, interactive = false)
+    }
+
     /**
      * Živé hodnoty vedle Garmin Connect. Když hodinky všechno odmítnou a řeknou, na kterém páru to mají volné, zkusí se
      * to tam ještě jednou (jen živé hodnoty; soubory drží Garmin Connect a pulse4 se o ně nehlásí).

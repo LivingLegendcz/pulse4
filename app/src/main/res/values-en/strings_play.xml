@@ -156,4 +156,6 @@
     <string name="play_support_report_copied">The status report is on the clipboard.</string>
     <string name="play_support_report_note">Version, last sync errors and app exits. No health data or credentials. Nothing is sent; you send the report yourself.</string>
     <string name="play_support_report_failing">Sync reports an error: %1$s</string>
+    <string name="map_show_all">Whole route</string>
+    <string name="map_two_fingers">Move and zoom the map with two fingers</string>
 </resources>

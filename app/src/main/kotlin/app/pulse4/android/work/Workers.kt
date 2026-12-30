@@ -211,7 +211,7 @@ class GarminBleSyncWorker(ctx: Context, params: WorkerParameters) : CoroutineWor
         if (sl.garminDirect.address == null) return@withContext Result.success()
         // Stejná brána jako ImportWorker: nezletilý čekající na souhlas zákonného zástupce = žádná práce s daty.
         if (runCatchingCancellable { sl.shareService.isAppGatedForGuardian() }.getOrDefault(true)) return@withContext Result.success()
-        runCatchingCancellable { sl.garminDirect.sync(interactive = false) }
+        runCatchingCancellable { sl.garminDirect.syncScheduled() }
             .onFailure { e -> app.pulse4.domain.PLog.w("GarminBleSyncWorker", e) { "garmin ble sync failed" } }
         Result.success()
     }

@@ -95,7 +95,6 @@
     <string name="ui_jakmile_clenove_tohoto_kruhu_nasdili_sve">Jakmile členové tohoto kruhu nasdílí své aktivity, objeví se zde.</string>
     <string name="ui_jednotka_interpretace">Jednotka a význam</string>
     <string name="ui_jednotlive_metriky_klepnutim_vyberete">JEDNOTLIVÉ HODNOTY (KLEPNUTÍM VYBERETE)</string>
-    <string name="ui_jednotna_trasa">Jednotná trasa</string>
     <string name="ui_jen_pohybovy_cas">Jen pohybový čas</string>
     <string name="ui_jiny_ucet">Jiný účet</string>
     <string name="ui_jmenovat_spravcem">Jmenovat správcem</string>
@@ -103,7 +102,7 @@
     <string name="ui_kadence">KADENCE</string>
     <string name="ui_kadence_krok_gct_symetrie_l_p">Kadence, délka kroku, kontakt se zemí, souměrnost, watty a kalorie</string>
     <string name="ui_kalorie">Kalorie</string>
-    <string name="ui_kardio_zatez_odhad_pulse4">KARDIO ZÁTĚŽ · ODHAD PULSE4</string>
+    <string name="ui_kardio_zatez_odhad_pulse4">KARDIO ZÁTĚŽ · BODY PULSE4</string>
     <string name="ui_kartograficky_engine_aktivit">Mapa pod trasou aktivity</string>
     <string name="ui_kazdy_rodic_muze_odebrat_jen_sam">Každý rodič může odebrat jen sám sebe; druhého rodiče odebrat nelze.</string>
     <string name="ui_kde_ziskat">Kde získat?</string>

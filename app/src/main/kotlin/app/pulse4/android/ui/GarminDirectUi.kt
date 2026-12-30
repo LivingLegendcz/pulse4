@@ -85,8 +85,10 @@ internal object GarminDirectTexts {
     val COEXIST_ON get() = tr("Hodinky zůstávají v Garmin Connect, Pulse4 si ukládá kopii dat", "The watch stays in Garmin Connect, Pulse4 saves a copy of the data")
     val COEXIST_IDLE get() = tr("Hodinky zůstávají v Garmin Connect, kopie dat se teď neukládá", "The watch stays in Garmin Connect, no copy of the data is being saved now")
     val LISTEN_HOW get() = tr(
-        "Tep, kroky, kalorie a Body Battery si Pulse4 čte samo asi po půl hodině. Spánek, aktivity a podrobný průběh dne přijdou, ",
-        "Pulse4 reads heart rate, steps, calories and Body Battery by itself about every half hour. Sleep, activities and the detailed course of the day arrive ",
+        "Tep, kroky, kalorie a Body Battery si Pulse4 přečte, když ho otevřete nebo když hodinky ohlásí nová data, jinak asi po dvou hodinách. " +
+            "Spánek, aktivity a podrobný průběh dne přijdou, ",
+        "Pulse4 reads heart rate, steps, calories and Body Battery when you open it or when the watch announces new data, otherwise about every two hours. " +
+            "Sleep, activities and the detailed course of the day arrive ",
     ) +
         tr(
             "až si je vezme Garmin Connect. Hned to vyvoláte tak, že ho otevřete a stáhnete obrazovku prstem dolů.",
@@ -155,7 +157,11 @@ internal object GarminDirectTexts {
     )
 
     fun readNote(coexistence: Boolean, listening: Boolean): String =
-        if (!coexistence) SYNC_NOTE else LIVE_NOTE + if (listening) tr("Samo se to děje asi po půl hodině.", "It happens by itself about every half hour.") else tr("Samo se to děje asi po dvou hodinách.", "It happens by itself about every two hours.")
+        if (!coexistence) SYNC_NOTE else LIVE_NOTE + if (listening) {
+            tr("Samo se to děje po otevření Pulse4 a když hodinky ohlásí nová data.", "It happens by itself when you open Pulse4 and when the watch announces new data.")
+        } else {
+            tr("Samo se to děje po otevření Pulse4, jinak asi po dvou hodinách.", "It happens by itself when you open Pulse4, otherwise about every two hours.")
+        }
 
     /** Vysvětlení pod stavem: při vypnutém čtení nesmí slibovat, že data přijdou sama. */
     fun listenHow(on: Boolean): String = if (on) LISTEN_HOW else LISTEN_OFF

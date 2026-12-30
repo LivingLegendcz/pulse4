@@ -182,7 +182,7 @@ class GarminDirectStoreTest {
         assertEquals(GarminDirectTexts.LISTEN_HOW, GarminDirectTexts.listenHow(on = true))
         val notes = listOf(true to false, true to true, false to false).map { (withConnect, on) -> GarminDirectTexts.readNote(withConnect, on) }
         assertEquals(listOf(true, true, false), notes.map { "Spánek a aktivity ne" in it }, "vedle Garmin Connect tlačítko soubory nestahuje")
-        assertTrue("po dvou hodinách" in notes[0] && "po půl hodině" in notes[1])
+        assertTrue("po dvou hodinách" in notes[0] && "ohlásí nová data" in notes[1] && notes.take(2).all { "po otevření" in it })
         assertTrue("vypnutý Bluetooth" in lines[2])
         assertTrue("v 15" in lines.last())
         assertEquals(null, GarminDirectTexts.listenFiles(nothing, time))
@@ -193,7 +193,9 @@ class GarminDirectStoreTest {
         val gap = GarminWatchListener.LIVE_GAP_MS
         assertEquals(listOf(true, false, true, true), listOf(null, 1L, 1L - gap, 5L).map { GarminWatchListener.liveReadDue(2L, it) }, "živé hodnoty po synchronizaci nejvýš jednou za 10 minut")
         val every = GarminWatchListener.LIVE_EVERY_MS
-        assertEquals(listOf(false, false, true), listOf(gap, every - 1, every).map { GarminWatchListener.liveReadDue(it, 0L, every) }, "bez Garmin Connect samo po 30 minutách")
+        assertEquals(listOf(false, false, true), listOf(gap, every - 1, every).map { GarminWatchListener.liveReadDue(it, 0L, every) }, "pojistka po dvou hodinách")
+        val open = GarminWatchListener.OPEN_GAP_MS
+        assertEquals(listOf(false, true), listOf(open - 1, open).map { GarminWatchListener.liveReadDue(it, 0L, open) }, "otevření aplikace nečeká na odstup po synchronizaci")
         assertEquals(listOf("0 B", "300 B", "10 kB"), listOf(0L, 300L, 10_500L).map(DiagnosticsTexts::kb), "malý log nesmí vypadat jako prázdný")
         assertEquals(GarminLiveTexts.NOTHING, GarminLiveTexts.describe(LiveSnapshot(1)))
     }

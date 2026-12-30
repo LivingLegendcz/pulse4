@@ -156,4 +156,6 @@
     <string name="play_support_report_copied">Zpráva o stavu je ve schránce.</string>
     <string name="play_support_report_note">Verze, poslední chyby synchronizace a ukončení aplikace. Bez zdravotních a přihlašovacích údajů. Nic se neodesílá, zprávu pošlete sami.</string>
     <string name="play_support_report_failing">Synchronizace hlásí chybu: %1$s</string>
+    <string name="map_show_all">Celá trasa</string>
+    <string name="map_two_fingers">Mapu posunete a přiblížíte dvěma prsty</string>
 </resources>

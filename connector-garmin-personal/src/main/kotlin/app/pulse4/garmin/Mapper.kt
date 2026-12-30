@@ -15,7 +15,10 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.longOrNull
 
-/** Jednoduchá tečkovaná cesta (`a.b.0.c`) nad JSON; chybějící uzel = `null`, nikdy výjimka ani nula. */
+/**
+ * Jednoduchá tečkovaná cesta (`a.b.0.c`) nad JSON; chybějící uzel = `null`, nikdy výjimka ani nula. Položku pole jde
+ * vybrat i podle obsahu: `list.type=A|B.value` je první položka, jejíž `type` je `A` nebo `B`.
+ */
 object JsonPath {
     fun get(root: JsonElement, path: String): JsonElement? {
         if (path.isEmpty() || path == "$") return root
@@ -23,11 +26,16 @@ object JsonPath {
         for (part in path.split('.')) {
             cur = when (cur) {
                 is JsonObject -> cur[part] ?: return null
-                is JsonArray -> part.toIntOrNull()?.let { cur.getOrNull(it) } ?: return null
+                is JsonArray -> (if ('=' in part) matching(cur, part) else part.toIntOrNull()?.let(cur::getOrNull)) ?: return null
                 else -> return null
             }
         }
         return if (cur is JsonNull) null else cur
+    }
+
+    private fun matching(items: JsonArray, condition: String): JsonElement? {
+        val wanted = condition.substringAfter('=').split('|')
+        return items.firstOrNull { ((it as? JsonObject)?.get(condition.substringBefore('=')) as? JsonPrimitive)?.content in wanted }
     }
 
     fun string(root: JsonElement, path: String?): String? =

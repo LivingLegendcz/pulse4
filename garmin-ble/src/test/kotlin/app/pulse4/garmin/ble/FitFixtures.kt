@@ -113,4 +113,18 @@ object FitFixtures {
         )
         return if (fileId == null) encode(File.ACTIVITY, *mesgs) else encode(fileId, *mesgs)
     }
+
+    /** Zdravotní snímek tak, jak ho hodinky ukládají: soubor aktivity se sportem [sport], který veřejný profil FIT nezná. */
+    fun healthSnapshot(t0: Long = night + 10 * 3600, sport: Int? = 60, seconds: Float = 119f): ByteArray = encode(
+        File.ACTIVITY,
+        *(0 until 4).map { i ->
+            RecordMesg().apply { timestamp = DateTime(t0 + i * 30); heartRate = (78 + i).toShort(); enhancedRespirationRate = 13f + i }
+        }.toTypedArray(),
+        SessionMesg().apply {
+            startTime = DateTime(t0); totalElapsedTime = seconds; totalTimerTime = seconds
+            sport?.let { setFieldValue(SessionMesg.SportFieldNum, 0, it.toShort(), Fit.SUBFIELD_INDEX_MAIN_FIELD) }
+            avgHeartRate = 81; maxHeartRate = 85; setFieldValue(SessionMesg.RmssdHrvFieldNum, 0, 42, Fit.SUBFIELD_INDEX_MAIN_FIELD)
+            setFieldValue(SessionMesg.SdrrHrvFieldNum, 0, 57, Fit.SUBFIELD_INDEX_MAIN_FIELD)
+        },
+    )
 }

@@ -298,6 +298,7 @@ dependencies {
     // Testy.
     testImplementation(kotlin("test-junit"))
     testImplementation(libs.junit4)
+    testImplementation(libs.garmin.fit)
     testImplementation(libs.sqlite.jdbc)
 
     // Instrumentovane emulator testy.

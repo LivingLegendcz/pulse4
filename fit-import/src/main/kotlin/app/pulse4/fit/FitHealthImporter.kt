@@ -2,6 +2,7 @@
 
 package app.pulse4.fit
 
+import app.pulse4.domain.HealthSnapshot
 import app.pulse4.domain.MetricType
 import app.pulse4.domain.tr
 import com.garmin.fit.ActivityType
@@ -117,12 +118,17 @@ data class FitHealth(
     val naps: List<NapEvent> = emptyList(),
     /** Průběžné součty, které hodinky samy ukazují (kalorie, patra, minuty intenzity). */
     val dayTotals: List<DayTotal> = emptyList(),
+    /** Zdravotní snímky; soubor, který je nese, je sice typu aktivita, ale trénink to není. */
+    val snapshots: List<HealthSnapshot> = emptyList(),
 ) {
+    /** Soubor s tréninkem, který patří mezi aktivity. */
+    val isWorkout: Boolean get() = info?.isActivity == true && snapshots.isEmpty()
+
     val isEmpty: Boolean
         get() = heartRate.isEmpty() && stepSamples.isEmpty() && restingHeartRate.isEmpty() && stress.isEmpty() &&
             bodyBattery.isEmpty() && respiration.isEmpty() && spo2.isEmpty() && sleep.isEmpty() &&
             sleepAssessment == null && hrvSamples.isEmpty() && hrvSummary == null && restingHeartRateWeekAverage.isEmpty() &&
-            unstagedSleep == null && naps.isEmpty() && dayTotals.isEmpty() && altitude.isEmpty()
+            unstagedSleep == null && naps.isEmpty() && dayTotals.isEmpty() && altitude.isEmpty() && snapshots.isEmpty()
 
     val sleepContent: SleepContent
         get() = when {
@@ -235,6 +241,7 @@ object FitHealthImporter {
         val monitoringTotals = MonitoringTotals()
         var localOffsetS: Int? = null
         var assessment: SleepAssessment? = null
+        val snapshots = FitSnapshots()
         val hrv = ArrayList<TimedValue>()
         var hrvSummary: HrvStatusSummary? = null
         var count = 0
@@ -263,7 +270,9 @@ object FitHealthImporter {
                 MesgNum.RECORD -> {
                     val ts = fullTimestamp(m)?.let(::fitToMs)
                     add(bodyBattery, ts, m.getFieldLongValue(BODY_BATTERY_RECORD_FIELD)?.toDouble()) { it in 0.0..BODY_BATTERY_MAX }
+                    snapshots.addRecord(m)
                 }
+                MesgNum.SESSION -> snapshots.addSession(m)
                 MesgNum.RESPIRATION_RATE -> RespirationRateMesg(m).let { r ->
                     add(resp, r.timestamp?.date?.time, r.respirationRate?.toDouble()) { it.isFinite() && it > 0 }
                 }
@@ -428,6 +437,7 @@ object FitHealthImporter {
             localTimeOffsetS = localOffsetS,
             naps = naps.sortedBy { it.startMs },
             dayTotals = daySummary.totals(::fitToMs) + monitoringTotals.totals(::fitToMs),
+            snapshots = snapshots.result(),
         )
 
         /**

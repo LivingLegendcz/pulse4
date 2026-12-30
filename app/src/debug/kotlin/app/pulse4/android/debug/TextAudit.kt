@@ -59,7 +59,7 @@ internal class TextAudit(private val context: Context, private val sl: ServiceLo
         val measured = MetricType.entries.filter { sl.db.observations().countForType(it.name) > 0 }
         val activities = sl.db.activities().since(0)
         val perSport = activities.distinctBy { it.sport }.map { "activity/${it.id}" }
-        return listOf("today", "metrics", "activities", "training", "groups", "sharing_overview", "guardian_requests", "morning_hrv") +
+        return listOf("today", "metrics", "activities", "training", "groups", "sharing_overview", "guardian_requests", "morning_hrv", "health_snapshots") +
             SettingsPage.entries.map { it.route } + measured.map { "today_metric/${it.name}" } + measured.map { "metrics/${it.name}" } +
             perSport + listOfNotNull(activities.take(2).takeIf { it.size == 2 }?.let { "compare/${it[0].id},${it[1].id}" })
     }

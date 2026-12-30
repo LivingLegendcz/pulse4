@@ -778,6 +778,7 @@ class ImportService(private val context: Context, private val sl: ServiceLocator
     private val garminHttp by lazy { secureHttpClient() }
 
     companion object {
+        private const val SHORT_ACTIVITY_S = 150.0
         private val MULTISPORT_LEG_REGEX = Regex("""^(garmin|fit)-.+-s\d+$""")
         private val json = Wire.json
 
@@ -2234,6 +2235,15 @@ class ImportService(private val context: Context, private val sl: ServiceLocator
             )
         }
     }
+
+    /** Uložené soubory krátkých aktivit bez určeného sportu, mezi kterými může být zdravotní snímek ze starší verze. */
+    fun shortFileActivities(): List<File> = sl.db.activities().allSummariesNow()
+        .filter { it.id.startsWith("fit-") && it.sport == app.pulse4.domain.Sport.OTHER.name && (it.movingTimeS ?: Double.MAX_VALUE) <= SHORT_ACTIVITY_S }
+        .map { File(File(context.noBackupFilesDir, "fit"), "${it.id.removePrefix("fit-")}.fit.enc") }
+        .filter { it.isFile }
+
+    /** Smaže aktivitu založenou ze souboru s tímto hashem (soubor byl ve skutečnosti zdravotní snímek). */
+    fun removeFileActivity(fileHash: String) = roomActivityImportStore().delete("fit-$fileHash")
 
     /** D-05: starší importy z hodinek uložené jako ruční dostanou zdroj „přímo z hodinek“ (podle hashů uložených kopií). */
     fun relabelWatchImports(fileHashes: Collection<String>): Int =

@@ -403,8 +403,23 @@ class GarminDirectService(private val context: Context, private val sl: ServiceL
         sl.settings.put(RELABEL_FLAG, "1")
     }
 
+    /**
+     * Jednou po aktualizaci najde zdravotní snímky v uložených kopiích souborů. Dřívější verze je ukládala mezi aktivity
+     * jako dvouminutové „Ostatní“, proto se tyto záznamy smažou.
+     */
+    private fun collectSnapshotsOnce() = ImportService.runOnceWithFlag(sl.settings::getRaw, sl.settings::put, SNAPSHOTS_FLAG) {
+        val files = (sealedFits() + sl.importService.shortFileActivities()).distinctBy { it.name }
+        for (f in files) {
+            val health = runCatchingCancellable { (FitHealthImporter.parse(openFit(f)) as? FitHealthResult.Ok)?.health }.getOrNull()
+            if (health == null || health.snapshots.isEmpty()) continue
+            GarminDirectStore.store(sl.db, GarminDirectMapper.map(health, sl.settings.accountId, sl.settings.zoneId, deviceName ?: "Garmin"))
+            sl.importService.removeFileActivity(f.name.removeSuffix(".fit.enc"))
+        }
+    }
+
     /** Jednou po aktualizaci přepočítá denní čítače z uložených souborů, viz [GarminDirectStore.rebuildDayCounters]. */
     fun rebuildDayCountersOnce() {
+        collectSnapshotsOnce()
         ImportService.runOnceWithFlag(sl.settings::getRaw, sl.settings::put, DAY_COUNTERS_FLAG) {
             val files = sealedFits().mapNotNull { f ->
                 runCatchingCancellable { (FitHealthImporter.parse(openFit(f)) as? FitHealthResult.Ok)?.health }.getOrNull()
@@ -486,6 +501,7 @@ class GarminDirectService(private val context: Context, private val sl: ServiceL
         private const val K_FIRST_PAIRING = "garminBle.firstPairing"
         /** Příznak [relabelOldImportsOnce]; záloha ho eviduje mezi opravami obsahu ([ContentMigration]). */
         internal const val RELABEL_FLAG = "migration.garmin_direct_provider_v1"
+        internal const val SNAPSHOTS_FLAG = "migration.garmin_health_snapshots_v1"
         internal const val DAY_COUNTERS_FLAG = "migration.garmin_direct_day_counters_v2"
         private const val K_NOT_BEFORE = "garminBle.notBeforeMs"
         private const val K_DEVICE_INFO = "garminBle.deviceInfo"

@@ -63,6 +63,7 @@ private val garminAreas get() = listOf(
     SyncArea.HEART_RATE to tr("Tep", "Heart rate"),
     SyncArea.STEPS_STRESS to tr("Kroky a stres", "Steps and stress"),
     SyncArea.ACTIVITIES to tr("Sportovní aktivity", "Sports activities"),
+    SyncArea.HEALTH_SNAPSHOT to tr("Zdravotní snímky", "Health Snapshots"),
 )
 
 /** Všechno od Garminu na jedné stránce: účet Garmin Connect a čtení přímo z hodinek. */

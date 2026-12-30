@@ -34,6 +34,7 @@ Vše níže uvedené se zpracovává ve vašem telefonu. Nic z této tabulky se 
 | Složení těla: váha, tělesný tuk, beztuková hmota, svaly, kosti, voda v těle, viscerální tuk, cévní věk, rychlost pulzové vlny, bazální metabolismus, metabolický věk | Withings, Health Connect (z něj jen váha a tuk), ruční zadání, import CSV | Jen váha a tělesný tuk |
 | EKG a odvozené hodnoty (tep, QTc, QRS, klasifikace fibrilace síní) | Withings | Ne |
 | Tep, klidový tep, variabilita tepu (HRV), dech, SpO2 | Garmin, Withings, Health Connect (bez dechu a SpO2) | **Klidový tep: ano** (posílá ho pole „Tep: klidový tep“), řada tepu: ano, HRV: ano. Dech a SpO2: ne |
+| Zdravotní snímky (dvouminutová měření spuštěná na hodinkách: tep, HRV, dech, stres, SpO2) | Garmin | Ne |
 | Ranní test HRV (RMSSD, průměrný tep, počet úderů, název zařízení) | Váš Bluetooth hrudní pás nebo hodinky v režimu vysílání tepu | Ne |
 | Spánek (délka, fáze, skóre, zdřímnutí) | Garmin, Withings, Health Connect (bez skóre) | Délka a skóre: ano. **Fáze spánku a zdřímnutí se v této verzi neposílají**, přestože obrazovka sdílení pole „Spánek: fáze“ nabízí |
 | Body Battery, stres, kroky, vzdálenost, kalorie, vystoupaná patra a metry, nadmořská výška, minuty intenzity | Garmin; kroky také Withings a Health Connect | Body Battery: ano. Ostatní: ne |
@@ -86,7 +87,7 @@ Aplikace **nežádá** o oprávnění k poloze a polohu telefonu nečte. GPS tra
 
 ### 5.1 Garmin
 
-Pokud připojíte Garmin, aplikace kontaktuje servery Garminu přímo z telefonu s vašimi vlastními přihlašovacími údaji a stahuje vaše data (spánek, tep, HRV, Body Battery, stres, kroky, aktivity a původní soubory FIT). Existují dva způsoby připojení:
+Pokud připojíte Garmin, aplikace kontaktuje servery Garminu přímo z telefonu s vašimi vlastními přihlašovacími údaji a stahuje vaše data (spánek, tep, HRV, Body Battery, stres, kroky, zdravotní snímky, aktivity a původní soubory FIT). Existují dva způsoby připojení:
 
 - **Osobní API klíč Garmin** (`personal.connectapi.garmin.com`): zadáte klíč, který vám vydal Garmin.
 - **Přihlášení do Garmin Connect** (`sso.garmin.com`, `diauth.garmin.com`, `connectapi.garmin.com`): přihlásíte se e-mailem a heslem ke Garminu (a jednorázovým kódem, máte-li vícefázové ověření). Aplikace je použije jen k získání tokenů, heslo neukládá a tokeny drží v úložišti zapečetěném klíčem z Keystore. Stejný způsob se používá, když se rozhodnete odeslat tréninkový workout z Pulse4 do svého účtu Garmin, čímž se ve vašem účtu Garmin Connect vytvoří nebo upraví workout. Stejně se posílají i vaše úpravy aktivity stažené z Garminu (název, typ, poznámka, náročnost, pocit a ořez začátku nebo konce): když je v Pulse4 uložíte, změní se tatáž aktivita ve vašem účtu Garmin.

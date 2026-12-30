@@ -11,12 +11,12 @@
     "connector-garmin-personal:test": 849,
     "connector-withings:main": 1967,
     "connector-withings:test": 1564,
-    "domain:main": 815,
-    "domain:test": 589,
-    "fit-import:main": 995,
+    "domain:main": 887,
+    "domain:test": 615,
+    "fit-import:main": 1077,
     "fit-import:test": 621,
     "garmin-ble:main": 4441,
-    "garmin-ble:test": 2356,
+    "garmin-ble:test": 2394,
     "physio:main": 744,
     "physio:test": 900,
     "provider-router:main": 195,
@@ -93,11 +93,12 @@
     "training/src/main/kotlin/app/pulse4/training/Plan.kt:headRevision"
   ],
   "last_raise": {
-    "reason": "čtení dalších údajů z Health Connect (spánek, tep, HRV, kroky, aktivity)",
+    "reason": "zdravotní snímky z hodinek a z účtu Garmin",
     "limits": [
-      "lines app:main",
-      "lines connector-withings:main",
-      "lines connector-withings:test"
+      "lines domain:main",
+      "lines domain:test",
+      "lines fit-import:main",
+      "lines garmin-ble:test"
     ]
   }
 }

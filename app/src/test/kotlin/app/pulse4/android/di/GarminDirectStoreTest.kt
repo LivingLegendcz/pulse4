@@ -221,4 +221,35 @@ class GarminDirectStoreTest {
         assertEquals(listOf("0 B", "300 B", "10 kB"), listOf(0L, 300L, 10_500L).map(DiagnosticsTexts::kb), "malý log nesmí vypadat jako prázdný")
         assertEquals(GarminLiveTexts.NOTHING, GarminLiveTexts.describe(LiveSnapshot(1)))
     }
+
+    @Test
+    fun `snapshot saved earlier as an activity moves to snapshots`() = withJdbcRoomDb { db ->
+        val sl = ServiceLocator(testContext(createTempDirectory("snapshots").toFile()), dbOverride = db, sealerOverride = PlainSealer)
+        val start = com.garmin.fit.DateTime(1_166_000_000L)
+        fun fit(number: Int) = java.io.File.createTempFile("snapshot", ".fit").let { f ->
+            val enc = com.garmin.fit.FileEncoder(f, com.garmin.fit.Fit.ProtocolVersion.V2_0)
+            enc.write(com.garmin.fit.FileIdMesg().apply { type = com.garmin.fit.File.ACTIVITY; timeCreated = start })
+            enc.write(com.garmin.fit.RecordMesg().apply { timestamp = start; heartRate = 80 })
+            enc.write(
+                com.garmin.fit.SessionMesg().apply {
+                    startTime = start; totalElapsedTime = 119f; totalTimerTime = 119f; avgHeartRate = 81; maxHeartRate = 85
+                    setFieldValue(com.garmin.fit.SessionMesg.SportFieldNum, 0, number.toShort(), com.garmin.fit.Fit.SUBFIELD_INDEX_MAIN_FIELD)
+                },
+            )
+            enc.close()
+            f.readBytes().also { f.delete() }
+        }
+        // Dřívější verze: soubor snímku uložený vedle importu a z něj založená aktivita. Krátký běh zůstává.
+        val snapshot = fit(60)
+        assertTrue(sl.importService.importFit(snapshot, 1L) is FitImportResult.Rejected, "nový import už ze snímku aktivitu nezaloží")
+        sl.importService.importFit(fit(1), 1L)
+        val run = db.activities().allNow().single()
+        val hash = java.security.MessageDigest.getInstance("SHA-256").digest(snapshot).joinToString("") { "%02x".format(it) }
+        db.activities().upsert(run.copy(id = "fit-$hash", sport = app.pulse4.domain.Sport.OTHER.name, movingTimeS = 119.0))
+
+        sl.garminDirect.rebuildDayCountersOnce()
+
+        assertEquals(listOf(run.id), db.activities().allIds())
+        assertEquals(listOf(81.0), db.observations().latestRows(MetricType.HEALTH_SNAPSHOT.name, 9).map { it.value })
+    }
 }

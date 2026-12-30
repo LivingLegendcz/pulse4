@@ -118,6 +118,9 @@ class ReticulumBridge internal constructor(
     private val networkModeOverride: (() -> NetworkMode)?,
     /** L3 (R4-3): brána před prvním startem – ServiceLocator zde čeká na dokončení startovní migrace. */
     private val beforeStart: () -> Unit = {},
+    /** Vedlejší most ([SideServers]) sdílí s hlavním identitu, ratchety a příjem; sám drží jen spojení s [onlyServer]. */
+    private val root: ReticulumBridge? = null,
+    private val onlyServer: (() -> RelayServer)? = null,
 ) {
     constructor(
         context: Context,
@@ -135,6 +138,31 @@ class ReticulumBridge internal constructor(
         beforeStart = beforeStart,
     )
 
+    /** Servery domluvené jen s některými kontakty. */
+    internal val sides = SideServers(isRunning = { info != null }) { server ->
+        ReticulumBridge(
+            context, secrets, settings, filesDirOverride, identitySeedOverride, propagationNodeOverride,
+            networkModeOverride = { if (currentNetworkMode().usesGateway) NetworkMode.OWN_NODE else NetworkMode.MANUAL },
+            root = this, onlyServer = server,
+        )
+    }
+
+    /** Schránky, které se ohlásily, dokud uživatel žádnou vlastní nemá. */
+    internal val heardMailboxes: HeardMailboxes = root?.heardMailboxes ?: HeardMailboxes()
+
+    /** Které ze schránek [hashes] (typicky od kontaktů) jsou odtud opravdu dosažitelné; počká nejdéle [maxWaitMs]. */
+    fun reachableMailboxes(hashes: Collection<String>, maxWaitMs: Long): List<String> {
+        val sessions = hashes.filter(::isKnownMailbox).map(::mailboxSession)
+        val deadline = System.currentTimeMillis() + maxWaitMs
+        while (!isGatewayOnline && System.currentTimeMillis() < deadline) Thread.sleep(GATEWAY_READY_POLL_MS)
+        sessions.filter { it.info == null }.forEach { requestPathIfNeeded(it.hash, force = true) }
+        while (sessions.any { it.info == null } && System.currentTimeMillis() < deadline) Thread.sleep(GATEWAY_READY_POLL_MS)
+        return sessions.filter { it.info?.isUsable() == true }.map { it.hash }
+    }
+
+    /** Je telefon připojený aspoň k jednomu ze serverů, které používá? */
+    val isAnyServerOnline: Boolean get() = isGatewayOnline || sides.all().any { it.isGatewayOnline }
+
     private fun currentNetworkMode(): NetworkMode = networkModeOverride?.invoke() ?: settings?.networkMode ?: NetworkMode.MANUAL
 
     /** Pro testy bez [Settings]: vlastní schránky v pořadí uživatele. */
@@ -146,7 +174,8 @@ class ReticulumBridge internal constructor(
     internal var mailboxCooldown = EndpointCooldown()
 
     private fun ownMailboxes(): List<Mailbox> =
-        ownMailboxesOverride?.invoke()
+        root?.ownMailboxes()
+            ?: ownMailboxesOverride?.invoke()
             ?: propagationNodeOverride?.invoke()?.let { listOf(Mailbox(it.trim().lowercase())) }
             ?: settings?.mailboxes.orEmpty()
 
@@ -154,7 +183,7 @@ class ReticulumBridge internal constructor(
     private fun currentPropagationNode(): String =
         PreferredOrder.pick(ownMailboxes(), currentTransport(), mailboxCooldown::failedUntilMs)?.hash.orEmpty()
 
-    private fun relayServers(): List<RelayServer> = settings?.relayServers.orEmpty()
+    private fun relayServers(): List<RelayServer> = onlyServer?.let { listOf(it()) } ?: settings?.relayServers.orEmpty()
     private fun hasRelayServer(): Boolean = relayServers().any { it.enabled }
     private fun pickRelay(): RelayServer? = PreferredOrder.pick(relayServers(), currentTransport(), relayCooldown::failedUntilMs)
 
@@ -189,6 +218,10 @@ class ReticulumBridge internal constructor(
     private val pendingEvents = mutableListOf<BridgeEvent>()
     private val registeredContacts = ConcurrentHashMap<String, String>() // deliveryHash -> publicKeyB64
     private val legacyToPrimaryContact = ConcurrentHashMap<String, String>() // legacy pulse.delivery -> lxmf.delivery
+
+    /** Klíč kontaktu pro příjem: do vlastní schránky nebo po přímém linku může psát i kontakt, který tu jinak není. */
+    private fun contactKey(hash: String): String? = registeredContacts[hash] ?: root?.contactKey(hash)
+    private fun primaryOf(hash: String): String = legacyToPrimaryContact[hash] ?: root?.primaryOf(hash) ?: hash
     private val localPeerMap = ConcurrentHashMap<String, String>() // deliveryHash -> "http://ip:port"
     internal val routingState = GatewayRoutingState()
 
@@ -234,7 +267,7 @@ class ReticulumBridge internal constructor(
 
     @Volatile
     private var lastCachePruneMs: Long = 0L
-    private val downloadedTransientIds = LinkedHashSet<String>()
+    private val downloadedTransientIds: LinkedHashSet<String> = root?.downloadedTransientIds ?: LinkedHashSet()
 
     /** Stav schránek podle hashe: vlastní i schránky kontaktů. Zakládá [mailboxSession], uklízí [dropUnusedMailboxes]. */
     private val mailboxes = ConcurrentHashMap<String, MailboxSession>()
@@ -243,7 +276,7 @@ class ReticulumBridge internal constructor(
     private val contactMailboxes = ConcurrentHashMap<String, List<String>>()
 
     /** Kdy se naposledy vyzvedávalo z které vlastní schránky; přežije zastavení mostu, aby se zálohy neptaly pořád. */
-    private val lastInboxSyncAtMs = ConcurrentHashMap<String, Long>()
+    private val lastInboxSyncAtMs: ConcurrentHashMap<String, Long> = root?.lastInboxSyncAtMs ?: ConcurrentHashMap()
 
     private val resourceDispatcher = Dispatchers.Default.limitedParallelism(1)
     private val onResourceThread = ThreadLocal<Boolean>()
@@ -342,6 +375,7 @@ class ReticulumBridge internal constructor(
      * zpráv jemu; mezi vlastní schránky uživatele se nepřidávají.
      */
     fun setContactMailboxes(contactHash: String, hashes: List<String>) {
+        sides.withContact(contactHash).forEach { it.setContactMailboxes(contactHash, hashes) }
         val previous = if (hashes.isEmpty()) contactMailboxes.remove(contactHash) else contactMailboxes.put(contactHash, hashes)
         if (previous.orEmpty() == hashes || !isGatewayOnline) return
         hashes.forEach { requestPathIfNeeded(it) }
@@ -356,7 +390,8 @@ class ReticulumBridge internal constructor(
         val own = PreferredOrder.usable(ownMailboxes(), transport).map { it.hash }
         val all = (contactMailboxes[primary].orEmpty() + own).filter { it.length == 32 }.distinct()
         val (cooling, ready) = all.partition { mailboxCooldown.isCooling(it) }
-        return ready + cooling
+        // Na vedlejším serveru mají přednost schránky, které se na něm opravdu ozvaly.
+        return (if (root != null) ready.sortedBy { mailboxes[it]?.info == null } else ready) + cooling
     }
 
     /** Je kam ukládat aspoň někomu: máme vlastní schránku, nebo ji má některý kontakt. */
@@ -429,7 +464,7 @@ class ReticulumBridge internal constructor(
     @Volatile
     private var ownRatchets: List<RnsRatchets.Key> = emptyList()
     private val ownRatchetsLock = Any()
-    private val peerRatchets = ConcurrentHashMap<String, PeerRatchet>()
+    private val peerRatchets: ConcurrentHashMap<String, PeerRatchet> = root?.peerRatchets ?: ConcurrentHashMap()
     private var scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val networkWakeSignal = Channel<Unit>(Channel.CONFLATED)
 
@@ -516,6 +551,7 @@ class ReticulumBridge internal constructor(
             storedDuringSend[ev.eventId] = true
             depositProgress.remove(ev.eventId)
         }
+        root?.let { return it.emitEvent(ev) }
         val handler = onEventReceived
         if (handler != null) {
             // Jedna sekvenční fronta: pořadí emitování = pořadí zpracování (FAILED nepředběhne HANDED).
@@ -750,7 +786,7 @@ class ReticulumBridge internal constructor(
 
         loadOwnRatchets()
         loadPeerRatchets()
-        startLocalServer(deliveryHex)
+        if (root == null) startLocalServer(deliveryHex)
 
         val bi = BridgeInfo(
             deliveryHash = deliveryHex,
@@ -763,12 +799,13 @@ class ReticulumBridge internal constructor(
         if (currentNetworkMode().usesLocalNetwork) {
             startNsd(bi.deliveryHash)
         }
-        registerWifiCallback(bi.deliveryHash)
+        if (root == null) registerWifiCallback(bi.deliveryHash)
         registerDefaultNetworkCallback()
 
         if (currentNetworkMode().usesGateway) {
             startGatewayClient()
         }
+        sides.start()
 
         startedSinceNotify.set(true)
         return bi
@@ -779,6 +816,7 @@ class ReticulumBridge internal constructor(
     @Synchronized
     fun stop() {
         bridgeStopped.set(true)
+        sides.stop()
         releaseMulticast()
         stopNsdDiscovery()
         registrationListener?.let { old -> runCatchingCancellable { nsdManager?.unregisterService(old) } }
@@ -1275,6 +1313,7 @@ class ReticulumBridge internal constructor(
         runCatchingCancellable { java.io.File(resolveFilesDir(), "rns_peer_ratchets.json") }.getOrNull()
 
     private fun loadOwnRatchets() {
+        if (root != null) return
         synchronized(ownRatchetsLock) {
             if (ownRatchets.isNotEmpty()) return
             val stored = runCatchingCancellable { secrets?.get(SecretStore.RNS_RATCHETS) }.getOrNull()
@@ -1284,10 +1323,15 @@ class ReticulumBridge internal constructor(
     }
 
     /** Aktuální vlastní ratchet; při announce se otočí, pokud uplynul interval (RNS `rotate_ratchets`). */
-    private fun currentOwnRatchet(): RnsRatchets.Key? = synchronized(ownRatchetsLock) {
-        rotateOwnRatchetsIfDueLocked()
-        ownRatchets.firstOrNull()
+    private fun currentOwnRatchet(): RnsRatchets.Key? {
+        if (root != null) return root.currentOwnRatchet()
+        return synchronized(ownRatchetsLock) {
+            rotateOwnRatchetsIfDueLocked()
+            ownRatchets.firstOrNull()
+        }
     }
+
+    private fun ratchetRing(): List<RnsRatchets.Key> = root?.ratchetRing() ?: ownRatchets
 
     private fun rotateOwnRatchetsIfDueLocked() {
         val (ring, changed) = RnsRatchets.rotateIfDue(ownRatchets, nowSec())
@@ -1305,7 +1349,7 @@ class ReticulumBridge internal constructor(
 
     private fun ownRatchetPrivForId(ridHex: String): ByteArray? {
         val id = runCatchingCancellable { hexToBytes(ridHex) }.getOrNull() ?: return null
-        return RnsRatchets.findById(ownRatchets, id)?.priv32?.copyOf()
+        return RnsRatchets.findById(ratchetRing(), id)?.priv32?.copyOf()
     }
 
     /** Uloží ratchet z ověřeného announce kontaktu; announce ověřil podpis i hash destinace. */
@@ -1336,6 +1380,7 @@ class ReticulumBridge internal constructor(
     }
 
     private fun loadPeerRatchets() {
+        if (root != null) return
         val f = peerRatchetFile() ?: return
         if (!f.exists()) return
         runCatchingCancellable {
@@ -1347,16 +1392,19 @@ class ReticulumBridge internal constructor(
     }
 
     private fun persistPeerRatchets() {
+        if (root != null) return root.persistPeerRatchets()
         val f = peerRatchetFile() ?: return
         val list = peerRatchets.entries.map { (dest, r) ->
             StoredPeerRatchet(dest, Base64.getEncoder().encodeToString(r.pub32), r.receivedSec, r.announceSec)
         }
         runCatchingCancellable {
-            val tmp = java.io.File(f.parentFile, "${f.name}.tmp")
-            tmp.writeText(json.encodeToString(list))
-            if (!tmp.renameTo(f)) {
-                f.delete()
-                tmp.renameTo(f)
+            synchronized(peerRatchets) {
+                val tmp = java.io.File(f.parentFile, "${f.name}.tmp")
+                tmp.writeText(json.encodeToString(list))
+                if (!tmp.renameTo(f)) {
+                    f.delete()
+                    tmp.renameTo(f)
+                }
             }
         }
     }
@@ -1515,6 +1563,18 @@ class ReticulumBridge internal constructor(
      * @return `true`, když je spojení s uzlem k dispozici.
      */
     fun awaitGatewayReady(maxWaitMs: Long, isCancelled: () -> Boolean = { false }): Boolean {
+        val deadline = System.currentTimeMillis() + maxWaitMs
+        // Spojení se všemi servery se navazují souběžně, tady se na ně jen čeká.
+        sides.all().forEach { it.wakeConnection() }
+        val ready = awaitOwnGateway(maxWaitMs, isCancelled)
+        return sides.all().fold(ready) { any, side -> side.awaitOwnGateway(deadline - System.currentTimeMillis(), isCancelled) || any }
+    }
+
+    private fun wakeConnection() {
+        if (!isGatewayOnline) networkWakeSignal.trySend(Unit)
+    }
+
+    private fun awaitOwnGateway(maxWaitMs: Long, isCancelled: () -> Boolean): Boolean {
         if (!currentNetworkMode().usesGateway || !hasRelayServer()) return isGatewayOnline
         val deadline = System.currentTimeMillis() + maxWaitMs
         if (isGatewayOnline && System.currentTimeMillis() - lastGatewayInboundMs > GATEWAY_STALE_MS) {
@@ -1821,6 +1881,7 @@ class ReticulumBridge internal constructor(
     internal var transportOverride: (() -> CurrentTransport)? = null
 
     private fun currentTransport(): CurrentTransport {
+        if (root != null) return root.currentTransport()
         transportOverride?.let { return it() }
         val cm = systemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return CurrentTransport.UNKNOWN
         val caps = cm.activeNetwork?.let(cm::getNetworkCapabilities) ?: return CurrentTransport.NONE
@@ -1925,7 +1986,7 @@ class ReticulumBridge internal constructor(
         val prevMaxBytes = prevInfo?.maxDepositBytes()
         val newMaxBytes = info.maxDepositBytes()
         if (prevMaxBytes != null && (newMaxBytes == null || newMaxBytes > prevMaxBytes)) {
-            runCatchingCancellable { onPropagationChanged?.invoke() }
+            runCatchingCancellable { (root ?: this).onPropagationChanged?.invoke() }
         }
         val effectiveCost = effectiveRequiredStampCost(session)
         if (effectiveCost > LxmfStamper.MAX_ACCEPTABLE_STAMP_COST) {
@@ -1961,6 +2022,9 @@ class ReticulumBridge internal constructor(
             // Úspora baterie: veřejný hub přeposílá announce všech cílů v síti (i desítky za minutu). Ověření podpisu
             // Ed25519 je drahé, a tak se ověřují jen announce cílů, které nás zajímají; ostatní se zahodí hned.
             val announcedDest = announceDestinationHex(packet)
+            if (announcedDest != null && !isKnownMailbox(announcedDest) && !hasOwnMailbox() && heardMailboxes.wants(packet, announcedDest)) {
+                RnsAnnounceParser.parse(packet)?.takeIf { it.verified }?.let { heardMailboxes.note(it, packet[1].toInt() and 0xFF) }
+            }
             if (announcedDest == null || !isAnnounceRelevant(announcedDest)) {
                 ignoredAnnounceCount.incrementAndGet()
                 return
@@ -2219,7 +2283,7 @@ class ReticulumBridge internal constructor(
         val selfHash = info?.deliveryHash ?: return
         val lxmfMsg = LxmfCodec.unpack(result.data)
         if (lxmfMsg != null) {
-            val senderPub = registeredContacts[lxmfMsg.sourceHash]?.let { decodeContactPubKey64(it) }
+            val senderPub = contactKey(lxmfMsg.sourceHash)?.let { decodeContactPubKey64(it) }
             val verified = senderPub?.let { LxmfCodec.unpack(result.data, it.second.encoded)?.signatureValid } ?: false
             if (senderPub != null && verified) {
                 processIncomingEncryptedEnvelope(String(lxmfMsg.content, Charsets.UTF_8), selfHash)
@@ -2627,10 +2691,11 @@ class ReticulumBridge internal constructor(
      * postupně na každý zvlášť.
      */
     fun warmUpDirectLinks(recipients: Collection<String>) {
+        for ((side, theirs) in recipients.groupBy { sides.routeOf(primaryOf(it)) }) if (side != null) side.warmUpDirectLinks(theirs)
         if (!isGatewayOnline || currentNetworkMode() == NetworkMode.LOCAL_ONLY) return
         for (recipient in recipients) {
             val primary = legacyToPrimaryContact[recipient] ?: recipient
-            if (registeredContacts.containsKey(primary)) directLinks.warmUp(primary)
+            if (sides.routeOf(primary) == null && registeredContacts.containsKey(primary)) directLinks.warmUp(primary)
         }
     }
 
@@ -2640,7 +2705,7 @@ class ReticulumBridge internal constructor(
         override fun ownDeliveryHash(): String? = info?.deliveryHash
         override fun ownPublicKey64(): ByteArray? = info?.publicKeyB64?.let(::decodePub64)
         override fun ownSigningKey(): Ed25519PrivateKeyParameters? = ed25519PrivKey
-        override fun contactPublicKey(peerHash: String): ByteArray? = registeredContacts[peerHash]?.let(::decodePub64)
+        override fun contactPublicKey(peerHash: String): ByteArray? = contactKey(peerHash)?.let(::decodePub64)
 
         override fun contactHashOf(pub64: ByteArray): String? =
             derivePrimaryDeliveryHash(Base64.getEncoder().encodeToString(pub64))
@@ -2704,6 +2769,7 @@ class ReticulumBridge internal constructor(
         val last = contactReachableAtMs[peerHash]
         if (last != null && now - last < CONTACT_REACHABLE_MIN_INTERVAL_MS) return
         contactReachableAtMs[peerHash] = now
+        if (root != null) return root.notifyContactReachable(peerHash)
         val callback = onContactReachable ?: onLocalPeerDiscovered ?: return
         scope.launch(Dispatchers.IO) { runCatchingCancellable { callback(peerHash) } }
     }
@@ -2727,7 +2793,7 @@ class ReticulumBridge internal constructor(
     /** LXMF zpráva přijatá po přímém linku od kontaktu [peerHash], který se na linku prokázal. */
     private fun handleDirectLinkPayload(peerHash: String, data: ByteArray) {
         val selfHash = info?.deliveryHash
-        val peerEdPub32 = registeredContacts[peerHash]?.let { decodeContactPubKey64(it) }?.second?.encoded
+        val peerEdPub32 = contactKey(peerHash)?.let { decodeContactPubKey64(it) }?.second?.encoded
         val message = peerEdPub32?.let { LxmfCodec.unpack(data, it) }?.takeIf { it.signatureValid }
         if (selfHash == null || message == null) {
             PLog.w("PulseSync") { "Zpráva z přímého linku od $peerHash nemá platný LXMF podpis kontaktu, zahazuji" }
@@ -2742,7 +2808,12 @@ class ReticulumBridge internal constructor(
      * @return `true`, když byl výsledek ohlášen, nebo ho ohlásí probíhající přenos.
      */
     private fun sendOverInternet(destHash: String, payload: ByteArray, propagated: Boolean, eventId: String): Boolean {
+        sides.routeOf(primaryOf(destHash))?.let { return it.sendOverInternet(destHash, payload, propagated, eventId) }
         if (!isGatewayOnline) return false
+        if (root != null) {
+            failedDuringSend.remove(eventId)
+            storedDuringSend.remove(eventId)
+        }
         val primary = legacyToPrimaryContact[destHash] ?: destHash
         val mailbox = propagated && hasMailboxFor(primary)
         val linked = directLinks.hasUsableLink(primary) || (!mailbox && directLinks.awaitLink(primary, DIRECT_LINK_WAIT_MS))
@@ -2889,6 +2960,8 @@ class ReticulumBridge internal constructor(
      * spustí výpočet na pozadí a vrátí null; po dokončení se announce pošle znovu.
      */
     private fun ownAnnounceStampOrSchedule(dest16: ByteArray, pubKey64: ByteArray, nameHash10: ByteArray): ByteArray? {
+        // Stamp patří identitě, ne serveru: počítá ho jen hlavní most, jinak by každý další server stál desítky sekund CPU.
+        if (root != null) return root.ownAnnounceStampOrSchedule(dest16, pubKey64, nameHash10)
         val destHex = bytesToHex(dest16)
         ownAnnounceStamp?.let { if (it.first == destHex) return it.second }
         val material = RnsStamps.announceMaterial(dest16, pubKey64, nameHash10)
@@ -2924,7 +2997,7 @@ class ReticulumBridge internal constructor(
                 PLog.i("PulseSync") {
                     "Stamp pro RNS announce spočítán (hodnota ${RnsStamps.value(material, stamp)}) za ${System.currentTimeMillis() - startMs} ms"
                 }
-                if (!bridgeStopped.get()) sendRnsAnnounce()
+                if (!bridgeStopped.get()) (sides.all() + this@ReticulumBridge).forEach { it.sendRnsAnnounce() }
             } finally {
                 announceStampJobRunning.set(false)
             }
@@ -2995,8 +3068,23 @@ class ReticulumBridge internal constructor(
         return signer.generateSignature()
     }
 
+    /** Pošle zprávu jen přes server [serverKey], i když se s kontaktem zatím používá jiný (zkouška domluveného serveru). */
+    fun sendVia(serverKey: String, destHash: String, content: String, eventId: String): Boolean {
+        val self = info ?: return false
+        val via = sides[serverKey] ?: takeIf { relayUse().activeKey == serverKey } ?: return false
+        if (!via.isGatewayOnline) return false
+        val payload = BridgeEnvelopeCrypto.encode(encryptPayload(self.deliveryHash, destHash, content, eventId)).toByteArray(Charsets.UTF_8)
+        mailboxTargets(destHash).forEach { via.awaitMailboxInfo(via.mailboxSession(it)) }
+        return via.deliverHere(destHash, payload, eventId)
+    }
+
+    private fun deliverHere(destHash: String, payload: ByteArray, eventId: String): Boolean =
+        ((directLinks.hasUsableLink(destHash) || directLinks.awaitLink(destHash, DIRECT_LINK_HEAD_START_MS)) &&
+            deliverOverDirectLink(destHash, destHash, payload, true, eventId)) || depositToMailbox(destHash, payload, true, eventId)
+
     /** Uplatní změnu režimu připojení nebo seznamu serverů a schránek. */
     fun applyPropagationNode() {
+        sides.all().forEach { it.applyPropagationNode() }
         relayCooldown.clear()
         mailboxCooldown.clear()
         dropUnusedMailboxes()
@@ -3006,7 +3094,7 @@ class ReticulumBridge internal constructor(
         if (mode.usesLocalNetwork) resumeLocalNetworkPresence() else stopLocalNetworkPresence()
         if (mode.usesGateway) {
             startGatewayClient()
-            runCatchingCancellable { onPropagationChanged?.invoke() }
+            if (root == null) runCatchingCancellable { onPropagationChanged?.invoke() }
         } else {
             tcpJob?.cancel()
             gatewayGeneration.incrementAndGet()
@@ -3074,9 +3162,10 @@ class ReticulumBridge internal constructor(
         localPeerMap.remove(primary)
         lanServiceToPeer.entries.removeIf { it.value == primary }
         lanPairKeys.forget(primary)
-        if (peerRatchets.remove(primary) != null) persistPeerRatchets()
+        if (root == null && peerRatchets.remove(primary) != null) persistPeerRatchets()
         contactMailboxes.remove(primary)
         directLinks.closePeer(primary)
+        sides.removeContact(primary)
         nearbyLinks[primary]?.let(::detachNearby)
     }
 
@@ -3104,6 +3193,7 @@ class ReticulumBridge internal constructor(
     }
 
     private fun probeOverInternet(destHash: String, usePropagation: Boolean): RecipientProbe {
+        sides.routeOf(primaryOf(destHash))?.let { return it.probeOverInternet(destHash, usePropagation) }
         if (currentNetworkMode() == NetworkMode.LOCAL_ONLY || !isGatewayOnline) {
             // C-V02: „právě se připojuje“ není „nedostupný“: zkusit za chvíli, ne až za 5 minut.
             val connecting = currentNetworkMode().usesGateway && _gatewayHealth.value.state == GatewayHealthState.CONNECTING
@@ -3238,6 +3328,7 @@ class ReticulumBridge internal constructor(
 
     /** [files] = vklady na disku ([depositCacheFiles]); `null` = smazat bez dívání. */
     fun purgeDepositCache(eventId: String, recipientHash: String? = null, files: Set<String>? = null) {
+        sides.all().forEach { it.purgeDepositCache(eventId, recipientHash, files) }
         depositProgress.remove(eventId)
         eventToCacheKeys.remove(eventId)?.forEach { key ->
             removeCachedDepositByKey(key, eventId)
@@ -3286,6 +3377,7 @@ class ReticulumBridge internal constructor(
      * will be offered to first.
      */
     fun preparePropagationDeposit(destHash: String, content: String, eventId: String) {
+        sides.routeOf(primaryOf(destHash))?.let { return it.preparePropagationDeposit(destHash, content, eventId) }
         val selfInfo = info ?: return
         val primaryDestHash = legacyToPrimaryContact[destHash] ?: destHash
         // Přímé spojení má při odeslání přednost, stamp by byl zbytečná práce. Když nevyjde, spočítá se až pro zálohu.
@@ -3624,6 +3716,23 @@ class ReticulumBridge internal constructor(
      * z ostatních jednou za [BACKUP_INBOX_SYNC_MS], protože tam kontakty ukládají, jen když se k první nedostanou.
      */
     fun syncInbox(budgetMs: Long = INBOX_SYNC_BUDGET_MS, onEnvelope: ((BridgeEvent.Message) -> Boolean)? = null) {
+        val startedAtMs = System.currentTimeMillis()
+        syncOwnInbox(budgetMs, onEnvelope)
+        // Přes ostatní servery už jen schránky, ke kterým se tentokrát nedostal žádný předchozí.
+        for (side in sides.all()) side.syncMissedInbox(startedAtMs, budgetMs, onEnvelope)
+    }
+
+    private fun syncMissedInbox(sinceMs: Long, budgetMs: Long, onEnvelope: ((BridgeEvent.Message) -> Boolean)?) {
+        if (!isGatewayOnline || info == null) return
+        val deadline = System.currentTimeMillis() + budgetMs
+        for (mailbox in PreferredOrder.usable(ownMailboxes(), currentTransport())) {
+            if (System.currentTimeMillis() >= deadline) return
+            val missed = (lastInboxSyncAtMs[mailbox.hash] ?: 0L) < sinceMs
+            if (missed && !mailboxCooldown.isCooling(mailbox.hash)) syncMailbox(mailboxSession(mailbox.hash), deadline, onEnvelope)
+        }
+    }
+
+    private fun syncOwnInbox(budgetMs: Long, onEnvelope: ((BridgeEvent.Message) -> Boolean)?) {
         if (currentNetworkMode() == NetworkMode.LOCAL_ONLY || !isGatewayOnline || info == null) return
         val deadline = System.currentTimeMillis() + budgetMs
         val visited = HashSet<String>()
@@ -3730,10 +3839,10 @@ class ReticulumBridge internal constructor(
             storedBytes,
             xPriv,
             hexToBytes(selfInfo.identityHash),
-            ratchetPrivs = ownRatchets.map { it.privateKey },
+            ratchetPrivs = ratchetRing().map { it.privateKey },
         )
         val msg = lxmfWire?.let { LxmfCodec.unpack(it) }
-        val senderEdPub = msg?.let { m -> registeredContacts[m.sourceHash]?.let { decodeContactPubKey64(it) } }?.second
+        val senderEdPub = msg?.let { m -> contactKey(m.sourceHash)?.let { decodeContactPubKey64(it) } }?.second
         val decoded = if (lxmfWire != null && msg != null && senderEdPub != null &&
             LxmfCodec.unpack(lxmfWire, senderEdPub.encoded)?.signatureValid == true
         ) {
@@ -3762,8 +3871,8 @@ class ReticulumBridge internal constructor(
             rawJson = rawJson,
             xPriv = xPriv,
             expectedRecipients = expectedRecipients,
-            lookupContactPubKeyB64 = { sender -> registeredContacts[sender] },
-            normalizeSource = { sender -> legacyToPrimaryContact[sender] ?: sender },
+            lookupContactPubKeyB64 = ::contactKey,
+            normalizeSource = ::primaryOf,
             ratchetPrivForId = ::ownRatchetPrivForId,
         )
         return if (result != null) {
@@ -3782,7 +3891,7 @@ class ReticulumBridge internal constructor(
      * dozví: ověřený pozdrav jako žádost o spárování, cokoli jiného jako stopa „ozval se neznámý odesílatel“.
      */
     private fun noteUnknownSender(rawJson: String, selfHash: String, lxmfSource: String? = null) {
-        val handler = onUnknownSender
+        val handler = (root ?: this).onUnknownSender
         val xPriv = x25519PrivKey
         if (handler == null || xPriv == null) return
         val expectedRecipients = buildSet {
@@ -3794,7 +3903,7 @@ class ReticulumBridge internal constructor(
                 rawJson, xPriv, expectedRecipients, System.currentTimeMillis(), { derivePrimaryDeliveryHash(it) }, ::ownRatchetPrivForId,
             )
         }.getOrNull() ?: return
-        val known = registeredContacts.containsKey(stranger.address)
+        val known = contactKey(stranger.address) != null
         if (!known && (lxmfSource == null || lxmfSource.equals(stranger.address, ignoreCase = true))) {
             runCatchingCancellable { handler(stranger) }
         }
@@ -3845,7 +3954,7 @@ class ReticulumBridge internal constructor(
             envelope = env,
             xPriv = xPriv,
             expectedRecipients = expectedRecipients,
-            lookupContactPubKeyB64 = { sender -> registeredContacts[sender] },
+            lookupContactPubKeyB64 = ::contactKey,
             ratchetPrivForId = ::ownRatchetPrivForId,
         )?.content
     }.getOrNull()

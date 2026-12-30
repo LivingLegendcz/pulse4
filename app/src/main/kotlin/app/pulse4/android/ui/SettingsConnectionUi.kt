@@ -159,7 +159,7 @@ internal fun ConnectionSettings(sl: ServiceLocator) {
                             mode = m
                             scope.launch(Dispatchers.IO) {
                                 sl.settings.networkMode = m
-                                runCatchingCancellable { sl.bridge.applyPropagationNode() }
+                                runCatchingCancellable { sl.applyConnection() }
                                 feedback = connectionModeFeedback(title, m, sl.settings.gatewayHost)
                                 tick++
                             }
@@ -471,7 +471,7 @@ internal fun ConnectionSettings(sl: ServiceLocator) {
                                     if (sl.settings.networkMode == NetworkMode.LOCAL_ONLY) {
                                         sl.settings.networkMode = NetworkMode.AUTO
                                     }
-                                    runCatchingCancellable { sl.bridge.applyPropagationNode() }
+                                    runCatchingCancellable { sl.applyConnection() }
                                     newNodeHost = ""
                                     feedback = resources.getString(R.string.connection_relay_added, combined)
                                     tick++
@@ -580,7 +580,7 @@ internal fun ConnectionSettings(sl: ServiceLocator) {
                                     val hash = newMailbox
                                     scope.launch(Dispatchers.IO) {
                                         sl.settings.addMailbox(hash, first = false)
-                                        runCatchingCancellable { sl.bridge.applyPropagationNode() }
+                                        runCatchingCancellable { sl.applyConnection() }
                                         newMailbox = ""
                                         feedback = resources.getString(R.string.connection_mailbox_added)
                                         tick++
@@ -665,6 +665,7 @@ internal fun ConnectionSettings(sl: ServiceLocator) {
             }
         }
 
+        OtherServersCard(sl)
         NearbyHandoffCard(sl)
         SettingsCard {
             SettingsSwitch(

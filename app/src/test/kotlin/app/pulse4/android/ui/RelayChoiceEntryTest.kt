@@ -54,6 +54,9 @@ class RelayChoiceEntryTest {
         assertEquals(entry.listed, back.listed)
         assertEquals(listOf("my.example", "1", "ex"), listOf(back.ownHost, back.ownPort, back.filter))
         assertNull(rotated(null))
+        val asked = assertNotNull(rotated(RelayChoiceEntry.forQuestion(RelayQuestion.DIFFERENT, "Petr", relay, "id")))
+        assertEquals(listOf<Any?>("id", relay, false), listOf(asked.contactId, asked.offered, asked.offering))
+        assertTrue(assertNotNull(rotated(RelayChoiceEntry(RelayPage.SOURCES, "Petr", contactId = "id"))).offering)
         assertNull(assertNotNull(rotated(RelayChoiceEntry(RelayPage.WHERE))).listed)
     }
 
@@ -67,7 +70,11 @@ class RelayChoiceEntryTest {
         assertEquals(RelayPage.SOURCES to null, entry.page to entry.picked)
         assertTrue(entry.back())
         assertEquals(RelayPage.WHERE, entry.page)
-        entry.done(reticulum = true)
+        entry.done(reticulum = true, needsMailbox = true)
+        assertEquals(RelayPage.MAILBOX, assertNotNull(rotated(entry)).page, "a saved server without a mailbox asks for one")
+        assertFalse(entry.back())
+        entry.done()
+        assertTrue(entry.page == RelayPage.DONE && entry.confirmedReticulum)
         assertFalse(entry.back())
         val settings = RelayChoiceEntry(RelayPage.SOURCES).apply { open(RelayPage.OWN) }
         assertTrue(settings.back() && !settings.back())

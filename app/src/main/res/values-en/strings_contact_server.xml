@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A relay server for each contact and the mailbox step. The Czech original is in values/. -->
+<resources>
+    <string name="relay_use_only_with">Use only with: %1$s</string>
+    <string name="relay_use_only_with_note">With your other contacts you keep sending through the server you have now.</string>
+    <string name="relay_use_with_all">Use with everyone</string>
+    <string name="relay_use_with_all_note">It becomes your main server for new contacts and your current ones get an offer. Until they agree, you keep the present server with them.</string>
+    <string name="relay_offered_at_home">The address %1$s leads to a home network, not to the internet. Nothing was saved.</string>
+    <string name="server_offer_title">%1$s wants to use a different server with you</string>
+    <string name="server_offer_note">You now send through %1$s. You move to the new one once a test message gets through it.</string>
+    <string name="server_offer_first">You do not send to anyone at a distance yet. Agreeing turns it on and makes this your main server.</string>
+    <string name="server_offer_mailbox">Along with the server you add the mailbox this contact offers. It goes after your own.</string>
+    <string name="server_offer_keep">Keep the present server</string>
+    <string name="server_too_many">You already use four other servers with your contacts. First agree with someone on one of those.</string>
+    <string name="server_line">Server: %1$s</string>
+    <string name="server_status_offered">You offered %1$s. Waiting for an answer.</string>
+    <string name="server_status_testing">Trying the move to %1$s. Until then data go the old way.</string>
+    <string name="server_status_declined">The contact did not accept %1$s.</string>
+    <string name="server_status_failed">Your phones did not connect through %1$s within a week. You stay on %2$s.</string>
+    <string name="server_dialog_title">Server for %1$s</string>
+    <string name="server_dialog_current">You send through %1$s. A change affects nobody else.</string>
+    <string name="server_cancel">Cancel the move</string>
+    <string name="server_hide">Hide this message</string>
+    <string name="server_offer_main">Offer my main server</string>
+    <string name="server_offer_main_note">%2$s sees an offer to move to %1$s. Nothing changes without their consent.</string>
+    <string name="server_use_main_now">Move to the main one now</string>
+    <string name="server_use_main_now_note">Only when the present server stopped working. You connect at a distance once the other side sets it too.</string>
+    <string name="server_offer_other">Offer another server</string>
+    <string name="server_offer_other_note">You choose a server and %1$s gets an offer. Until they agree and a test succeeds, data go the old way.</string>
+    <string name="server_others_title">Contacts on another server</string>
+    <string name="server_others_note">With these people you send through a server other than your main one. The phone visits all servers in one check.</string>
+    <string name="server_others_offer">Offer them the main server</string>
+    <string name="server_others_offer_note">Everyone gets an offer. With those who do not accept, the present server stays.</string>
+    <string name="server_leaving_title">Really remove the server?</string>
+    <string name="server_leaving_text">Through this server you send with: %1$s. If you remove it or turn it off, your next server is used with them. You connect at a distance only if they are on it too, or if the servers are linked.</string>
+    <string name="server_leaving_confirm">Remove</string>
+    <string name="server_leaving_keep">Keep</string>
+    <string name="mailbox_title">One more thing: a mailbox</string>
+    <string name="mailbox_why">In the background phones connect only now and then, hardly ever at the same moment. A mailbox holds messages until you collect them. It cannot read them.</string>
+    <string name="mailbox_searching">Looking for a mailbox, this takes about 15 seconds…</string>
+    <string name="mailbox_none">None answered just now. Mailboxes may announce themselves only every six hours, so the app keeps listening.</string>
+    <string name="mailbox_search_again">Search again</string>
+    <string name="mailbox_of_contact">The mailbox %1$s uses</string>
+    <string name="mailbox_heard">A mailbox announced on the network</string>
+    <string name="mailbox_heard_note">The app does not know who runs it. It sees when and how many messages you collect, not what is in them.</string>
+    <string name="mailbox_use">Use this mailbox</string>
+    <string name="mailbox_understood">I understand that without a mailbox messages arrive only while both phones are connected at the same moment.</string>
+    <string name="mailbox_continue_without">Continue without a mailbox</string>
+    <string name="mailbox_later">You can also type a mailbox address: Settings → Connection, advanced options.</string>
+    <string name="notify_contact_server_title">Offer of another server</string>
+    <string name="notify_contact_server_text">%1$s wants to use a different relay server with you. Nothing changes without your consent.</string>
+</resources>

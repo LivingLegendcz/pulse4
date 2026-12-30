@@ -9,7 +9,7 @@ import kotlin.test.assertTrue
 
 class PairingTest {
     private val pub = Base64.getEncoder().encodeToString(ByteArray(64) { it.toByte() })
-    private val ok = PairingPayload(1, pub, "a".repeat(32), "Josef")
+    private val ok = PairingPayload(pub, "Josef")
 
     @Test fun `roundtrip and fingerprint is stable and grouped`() {
         val r = assertIs<PairingResult.Ok>(Pairing.parse(Pairing.encode(ok)))
@@ -24,33 +24,24 @@ class PairingTest {
         assertIs<PairingResult.Invalid>(Pairing.parse(Pairing.encode(ok32)))
     }
 
-    @Test fun `malformed, oversized, wrong version, short key and bad address are refused`() {
-        fun bad(t: String) = assertIs<PairingResult.Invalid>(Pairing.parse(t))
-        bad("nonsense"); bad("x".repeat(2000))
-        bad(Pairing.encode(ok.copy(v = 2)))
-        bad(Pairing.encode(ok.copy(pub = Base64.getEncoder().encodeToString(ByteArray(10)))))
-        bad(Pairing.encode(ok.copy(addr = "xyz")))
-        bad(Pairing.encode(ok.copy(name = " ")))
+    @Test fun `the code survives a messenger and the address is not in it`() {
+        val full = ok.copy(t = Pairing.newInvite(), mailbox = "ab".repeat(16), relay = "rns.example.cz:4242")
+        val code = Pairing.encode(full)
+        assertTrue(Regex("PULSE4:[A-Z2-7]+").matches(code), code)
+        assertTrue(code.length <= 190, "${code.length}")
+        // Wrapped, indented and in small letters it is still the same code.
+        val pasted = "  " + code.lowercase().chunked(40).joinToString("\n ") + "\n"
+        assertEquals(full, assertIs<PairingResult.Ok>(Pairing.parse(pasted)).payload)
     }
 
-    @Test fun `the code carries an invitation that older versions ignore and a damaged one does not spoil the code`() {
+    @Test fun `the code carries an invitation and a damaged one does not spoil the code`() {
         val invite = Pairing.newInvite()
-        assertTrue(Regex("[A-Za-z0-9_-]{22}").matches(invite), invite)
+        assertTrue(Regex("[A-Za-z0-9_-]{11}").matches(invite), invite)
         assertTrue(Pairing.newInvite() != invite)
-        val withInvite = ok.copy(t = invite)
-        assertEquals(withInvite, assertIs<PairingResult.Ok>(Pairing.parse(Pairing.encode(withInvite))).payload)
-
-        // A release that does not know the field reads the same code as before (unknown keys are ignored).
-        @kotlinx.serialization.Serializable
-        data class OldPayload(val v: Int, val pub: String, val addr: String, val name: String)
-        val old = Wire.json.decodeFromString(OldPayload.serializer(), Pairing.encode(withInvite))
-        assertEquals(OldPayload(1, pub, "a".repeat(32), "Josef"), old)
-        // A code without the field (an older release) parses with no invitation.
-        assertEquals(null, assertIs<PairingResult.Ok>(Pairing.parse(Pairing.encode(ok))).payload.t)
-        assertTrue("\"t\"" !in Pairing.encode(ok), "no empty field in the code")
-
-        assertEquals(null, assertIs<PairingResult.Ok>(Pairing.parse(Pairing.encode(ok.copy(t = "short")))).payload.t)
-        assertEquals(null, assertIs<PairingResult.Ok>(Pairing.parse(Pairing.encode(ok.copy(t = "has spaces and <tags> in it!")))).payload.t)
+        assertEquals(ok.copy(t = invite), assertIs<PairingResult.Ok>(Pairing.parse(Pairing.encode(ok.copy(t = invite)))).payload)
+        for (none in listOf(null, "short", "has spaces and <tags> in it!")) {
+            assertEquals(null, assertIs<PairingResult.Ok>(Pairing.parse(Pairing.encode(ok.copy(t = none)))).payload.t)
+        }
 
         assertTrue(Pairing.sameInvite(invite, invite))
         assertFalse(Pairing.sameInvite(invite, Pairing.newInvite()))
@@ -61,11 +52,15 @@ class PairingTest {
 
     @Test fun `every refusal of a code says why without any text of its own`() {
         fun why(t: String) = assertIs<PairingResult.Invalid>(Pairing.parse(t)).error
+        val code = Pairing.encode(ok)
         assertEquals(PairingError.TOO_LONG, why("x".repeat(2000)))
-        assertEquals(PairingError.UNREADABLE, why("nonsense"))
-        assertEquals(PairingError.UNSUPPORTED_VERSION, why(Pairing.encode(ok.copy(v = 2))))
-        assertEquals(PairingError.BAD_KEY, why(Pairing.encode(ok.copy(pub = Base64.getEncoder().encodeToString(ByteArray(10))))))
-        assertEquals(PairingError.BAD_ADDRESS, why(Pairing.encode(ok.copy(addr = "xyz"))))
+        for (text in listOf("", "nonsense", "PULSE4:", "PULSE4:18!", "https://example.org")) assertEquals(PairingError.UNREADABLE, why(text), text)
+        assertEquals(PairingError.OLD_VERSION, why("""{"v":1,"pub":"$pub","addr":"${"a".repeat(32)}","name":"Josef"}"""))
+        assertEquals(PairingError.UNSUPPORTED_VERSION, why("PULSE4:E" + code.substringAfter(':').drop(1)))
+        // Cut at any place or one letter changed: the code says it is not whole instead of offering another key.
+        for (cut in 10 until code.length - 1) assertIs<PairingResult.Invalid>(Pairing.parse(code.take(cut)), "$cut")
+        assertEquals(PairingError.INCOMPLETE, why(code.dropLast(20)))
+        assertEquals(PairingError.INCOMPLETE, why(code.replaceRange(30, 31, if (code[30] == 'A') "B" else "A")))
         assertEquals(PairingError.BAD_NAME, why(Pairing.encode(ok.copy(name = " "))))
     }
 
@@ -82,21 +77,19 @@ class PairingTest {
         // The name in the settings has no limit, and every release refuses a code whose name is over 40 characters.
         val long = "Bartoloměj Schwarzenberg-Hohenzollernský mladší"
         assertTrue(long.length > 40)
-        val code = Pairing.ownCode(pub, "a".repeat(32), "  $long\n", Pairing.newInvite())
+        val code = Pairing.ownCode(pub, "  $long\n", Pairing.newInvite())
 
-        val sent = Wire.json.decodeFromString(PairingPayload.serializer(), code)
+        val sent = assertIs<PairingResult.Ok>(Pairing.parse(code)).payload
         assertEquals("Bartoloměj Schwarzenberg-Hohenzollernský", sent.name, "one line, cut to what an older scanner accepts")
         assertTrue(sent.name.length <= 40)
-        assertEquals(sent, assertIs<PairingResult.Ok>(Pairing.parse(code)).payload)
 
         // A name made only of invisible characters would leave nothing to show: the code then names the key instead.
-        val unnamed = assertIs<PairingResult.Ok>(Pairing.parse(Pairing.ownCode(pub, "a".repeat(32), "\u200E\u200F", null)))
+        val unnamed = assertIs<PairingResult.Ok>(Pairing.parse(Pairing.ownCode(pub, "\u200E\u200F", null)))
         assertEquals(Pairing.fingerprint(pub), unnamed.payload.name)
         assertEquals(null, unnamed.payload.t)
     }
 
-    @Test fun `a code with a longer name from an older version still pairs and the name is cut`() {
-        // An older release writes the whole name into its code; refusing it left that person impossible to add.
+    @Test fun `a code with a longer name still pairs and the name is cut`() {
         val parsed = assertIs<PairingResult.Ok>(Pairing.parse(Pairing.encode(ok.copy(name = "x".repeat(41) + "\nOtisk: 1111"))))
         assertEquals("x".repeat(40), parsed.payload.name)
     }

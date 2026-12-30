@@ -3,6 +3,7 @@ package app.pulse4.android.di
 import app.pulse4.android.data.Mailbox
 import app.pulse4.android.data.NetworkRestriction
 import app.pulse4.android.data.RoomReceiverStore
+import app.pulse4.android.reticulum.HeardMailbox
 import app.pulse4.sync.Ack
 import app.pulse4.sync.AckSink
 import app.pulse4.sync.Kinds
@@ -49,6 +50,24 @@ class ContactMailboxServiceTest {
     }
 
     private fun pair() = Side(phones.phone("alice", "bob")) to Side(phones.phone("bob", "alice"))
+
+    @Test
+    fun `found mailboxes are only offered and an announced one is remembered until one is chosen`() {
+        val settings = pair().first.phone.settings
+        val third = "c3".repeat(16)
+        var heard = listOf(HeardMailbox(second, 1))
+        var applied = 0
+        fun finder() = MailboxFinder(settings, { listOf("Bob" to listOf(first, third)) }, { asked, _ -> asked.filter { it == first } }, { heard }, { applied++ })
+        assertEquals(listOf(FoundMailbox(first, "Bob"), FoundMailbox(second, null)), finder().search(0), "a contact's mailbox that does not answer is left out")
+        assertTrue(settings.mailboxes.isEmpty() && applied == 0, "nothing is set by itself")
+
+        heard = emptyList()
+        val found = finder().search(0)
+        assertEquals(second, found.last().hash, "known also after a restart")
+        finder().use(found.last())
+        assertEquals(listOf(second) to 1, settings.mailboxes.map { it.hash } to applied)
+        assertTrue(finder().known().none { it.contactName == null })
+    }
 
     @Test
     fun `contact learns the list and every later change but nothing is repeated`() {

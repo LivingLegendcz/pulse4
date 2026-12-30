@@ -21,6 +21,9 @@ enum class RequestKind(val route: String, val channel: RequestChannel, val asksF
     /** Někdo nás naskenoval a chce se spárovat (ověřený pozdrav s otiskem klíče). */
     PAIRING(REQUESTS_ROUTE, RequestChannel.CONTACTS),
 
+    /** Kontakt nabízí jiný propojovací server jen pro nás dva. */
+    CONTACT_SERVER("groups", RequestChannel.CONTACTS),
+
     /** Žádost o rodinné propojení od dítěte nebo od rodiče. */
     FAMILY_LINK(REQUESTS_ROUTE, RequestChannel.FAMILY),
 
@@ -106,7 +109,7 @@ object IncomingRequestPlanner {
      * Kolik ukázaných značek si telefon pamatuje; starší vypadnou. Musí pojmout [MAX_ANNOUNCED_PER_KIND] žádostí
      * každého druhu (hlídá to test), proto roste s počtem druhů.
      */
-    const val MAX_SHOWN = 400
+    const val MAX_SHOWN = 480
 
     /**
      * Kolik čekajících žádostí jednoho druhu smí být ohlášeno najednou. Další se ohlásí, až se některá z ohlášených

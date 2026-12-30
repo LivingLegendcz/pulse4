@@ -97,7 +97,7 @@ class PairingBothWaysTest {
         /** Oznámení, která by telefon ukázal (H2-03). */
         val notices = RecordingPoster()
         val notifier: IncomingRequestNotifier by lazy {
-            IncomingRequestNotifier(settings, notices).withBuiltInSources(pairing, db, share, selfId = { id }, nowMs = { now })
+            IncomingRequestNotifier(settings, notices).withBuiltInSources(pairing, null, db, share, selfId = { id }, nowMs = { now })
         }
         private val transport = ReticulumTransport(
             bridge, settings, db, outbox,

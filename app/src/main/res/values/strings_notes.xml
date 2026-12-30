@@ -30,6 +30,15 @@
     <string name="note_hrv_all_devices">Zapněte, jen když se vaše zařízení v seznamu neukáže. Seznam pak vypíše i ta, která tep neměří.</string>
     <string name="note_hrv_length">Delší měření dá spolehlivější výsledek. Držte se jedné délky, ať se dny dají srovnat.</string>
     <string name="note_hrv_finish">Ukončit a vyhodnotit použije, co je změřené dosud. Zrušit měření zahodí.</string>
+    <string name="hrv_no_beat_yet">Zařízení je připojené, ale tep zatím neposílá. Na hodinkách zapněte vysílání tepu (na Garminu „Vysílat tep“) a nechte ho běžet. Hrudní pás navlhčete a nasaďte.</string>
+    <string name="hrv_beat_stopped">Tep přestal chodit. Zkontrolujte, že zařízení dobře sedí a na hodinkách pořád běží vysílání tepu.</string>
+    <string name="hrv_reconnect">Připojit znovu</string>
+    <string name="note_hrv_reconnect">Měření začne samo, jakmile přijde první tep. Připojit znovu zkuste, když vysílání běží a tep pořád nechodí. Bez tepu se čekání po chvíli samo ukončí.</string>
+    <string name="hrv_via_watch">Údery čtu přímo z hodinek, vysílání tepu zapínat nemusíte. Je to zkušební způsob; když nevyjde, aplikace zkusí vysílání tepu.</string>
+    <string name="hrv_watch_no_beat_yet">Hodinky zatím neposlaly žádný úder. Mějte je pevně na ruce a nehýbejte s ní.</string>
+    <string name="hrv_watch_beat_stopped">Údery z hodinek přestaly chodit. Zkontrolujte, že hodinky pevně sedí, a nehýbejte rukou.</string>
+    <string name="hrv_watch_result">Změřeno přímo z hodinek. Je to zkušební způsob, přesnější je hrudní pás.</string>
+    <string name="hrv_watch_failed">Přímé čtení z hodinek nevyšlo: %1$s</string>
     <string name="note_hrv_delete">Smazat odebere jen toto měření, ostatní zůstanou.</string>
     <string name="note_pair_only">Tím se telefony jen spárují. Svá data začnete sdílet, až to sami zapnete.</string>
     <string name="note_pair_request">Přidáním se telefony jen spárují, data začnete sdílet, až to sami zapnete. Odmítnutím skryjete i další žádosti z tohoto telefonu.</string>

@@ -9,6 +9,7 @@ import kotlin.math.sin
 import kotlin.math.sqrt
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
@@ -75,9 +76,11 @@ class MorningHrvSessionTest {
         val s = MorningHrvSession(cfg)
         s.start(0)
         val strap = FakeStrap(s, 0, sendRr = false)
-        strap.runFor(31_000 + 16_000)
+        strap.runFor(12_000)
         assertTrue(s.snapshot(strap.nowMs).noRrWarning)
-        strap.runFor(120_000)
+        strap.runFor(8_000)
+        assertEquals(MorningHrvPhase.SETTLING, s.currentPhase)
+        strap.runFor(1_000)
         val out = assertIs<MorningHrvOutcome.Rejected>(s.result)
         assertEquals(MorningHrvRejectReason.NO_RR_INTERVALS, out.reason)
     }
@@ -295,6 +298,50 @@ class MorningHrvSessionTest {
         s.tick(strap.nowMs + 30_000)
         assertEquals(MorningHrvPhase.FINISHED, s.currentPhase)
         assertIs<MorningHrvOutcome.Accepted>(s.result)
+    }
+
+    @Test fun `connected device that sends no heartbeat gets a hint and then ends the waiting`() {
+        val s = MorningHrvSession(cfg).also { it.start(0) }
+        // Připojování má vlastní limit v aplikaci, čekání na tep běží až od připojení.
+        s.tick(99_000)
+        assertFalse(s.snapshot(99_000).silent)
+        s.signal.onConnected(100_000)
+        s.signal.onConnecting()
+        s.signal.onConnected(200_000)
+        s.signal.onConnected(205_000)
+        assertFalse(s.snapshot(209_999).silent)
+        assertTrue(s.snapshot(210_000).silent)
+        // Nulový tep bez intervalů není první tep.
+        s.onMeasurement(HeartRateMeasurement(0, SensorContact.NOT_DETECTED, null, emptyList()), 250_000)
+        s.tick(289_999)
+        assertEquals(MorningHrvPhase.WAITING_FOR_SIGNAL, s.currentPhase)
+        s.tick(290_000)
+        assertEquals(MorningHrvRejectReason.NO_SIGNAL, assertIs<MorningHrvOutcome.Rejected>(s.result).reason)
+        assertFalse(s.snapshot(290_000).silent)
+    }
+
+    @Test fun `late first heartbeat still starts the measurement`() {
+        val s = MorningHrvSession(cfg).also { it.start(0) }
+        s.signal.onConnected(0)
+        s.tick(80_000)
+        FakeStrap(s, 80_000).runFor(160_000)
+        assertEquals(Quality.OK, assertIs<MorningHrvOutcome.Accepted>(s.result).quality)
+    }
+
+    @Test fun `heartbeat that stops while connected ends early with what was measured`() {
+        fun silentAfter(ms: Long) = MorningHrvSession(cfg).also {
+            it.start(0)
+            it.signal.onConnected(0)
+            val last = FakeStrap(it, 0).apply { runFor(ms) }.nowMs
+            assertTrue(it.snapshot(last + 10_000).silent)
+            it.tick(last + 29_999)
+            assertEquals(MorningHrvPhase.MEASURING, it.currentPhase)
+            it.tick(last + 30_000)
+        }
+        assertEquals(MorningHrvRejectReason.SIGNAL_LOST, assertIs<MorningHrvOutcome.Rejected>(silentAfter(20_000).result).reason)
+        val out = assertIs<MorningHrvOutcome.Accepted>(silentAfter(31_000 + 70_000).result)
+        assertEquals(101_000, out.endUtcMs, "ticho na konci se do měření nepočítá")
+        assertTrue(MorningHrvWarning.SHORTENED in out.warnings)
     }
 
     @Test fun `cancel and measurements after finish are ignored`() {

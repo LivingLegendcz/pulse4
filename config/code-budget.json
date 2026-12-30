@@ -15,10 +15,10 @@
     "domain:test": 589,
     "fit-import:main": 995,
     "fit-import:test": 621,
-    "garmin-ble:main": 4441,
-    "garmin-ble:test": 2356,
-    "physio:main": 744,
-    "physio:test": 900,
+    "garmin-ble:main": 4504,
+    "garmin-ble:test": 2382,
+    "physio:main": 780,
+    "physio:test": 942,
     "provider-router:main": 195,
     "provider-router:test": 198,
     "rns-core:main": 2980,
@@ -93,11 +93,12 @@
     "training/src/main/kotlin/app/pulse4/training/Plan.kt:headRevision"
   ],
   "last_raise": {
-    "reason": "čtení dalších údajů z Health Connect (spánek, tep, HRV, kroky, aktivity)",
+    "reason": "čtení úderů srdce z hodinek pro ranní HRV a konec nekonečného čekání na tep",
     "limits": [
-      "lines app:main",
-      "lines connector-withings:main",
-      "lines connector-withings:test"
+      "lines garmin-ble:main",
+      "lines garmin-ble:test",
+      "lines physio:main",
+      "lines physio:test"
     ]
   }
 }

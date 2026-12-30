@@ -41,6 +41,8 @@ sealed interface PairingResult {
  * zprávy změnila). Uvnitř jsou bajty: verze a příznaky, klíč (64), pozvánka (8), schránka (16), server (délka, jméno,
  * port), jméno a kontrolní součet. Pozvánka, schránka a server jen s příznakem.
  */
+// Čísla v převodu jsou počty bitů Base32 a posuny v hlavičce popsané nahoře.
+@Suppress("MagicNumber", "TooManyFunctions")
 object Pairing {
     const val FORMAT = 1
     const val MAX_CHARS = 1024

@@ -355,7 +355,7 @@ class ContactServerService(
     }
 
     /** Nejdřív často, u dlouho nedostupného kontaktu čím dál řidčeji, ať se mu ve schránce nehromadí. */
-    private fun pauseBetweenTests(talk: Talk, nowMs: Long): Long = ((nowMs - talk.sinceMs) / 4).coerceIn(TEST_MIN_PAUSE_MS, TEST_MAX_PAUSE_MS)
+    private fun pauseBetweenTests(talk: Talk, nowMs: Long): Long = ((nowMs - talk.sinceMs) / TEST_BACKOFF_DIVISOR).coerceIn(TEST_MIN_PAUSE_MS, TEST_MAX_PAUSE_MS)
 
     private fun build(self: String, contact: String, message: ContactServer, nowMs: Long): WireMessage = MessageBuilder(self).build(
         recipient = contact,
@@ -386,6 +386,7 @@ class ContactServerService(
         const val GIVE_UP_MS = 7L * 24 * 3600 * 1000
         internal const val TEST_MIN_PAUSE_MS = 10 * 60_000L
         internal const val TEST_MAX_PAUSE_MS = 12 * 3600_000L
+        private const val TEST_BACKOFF_DIVISOR = 4
         private val OPEN = setOf(Status.OFFERED, Status.INCOMING, Status.TESTING)
         private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
 

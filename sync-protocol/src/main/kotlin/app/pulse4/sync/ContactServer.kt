@@ -34,8 +34,8 @@ data class ContactServer(
 
         /** `null`, když zpráva nemá platný tvar nebo server není dosažitelný z internetu. */
         fun parse(payload: String): ContactServer? {
-            val decoded = runCatchingCancellable { Wire.json.decodeFromString<ContactServer>(payload) }.getOrNull() ?: return null
-            val address = RelayAddress.parse(decoded.server)?.takeUnless { it.onlyAtHome } ?: return null
+            val decoded = runCatchingCancellable { Wire.json.decodeFromString<ContactServer>(payload) }.getOrNull()
+            val address = decoded?.let { RelayAddress.parse(it.server) }?.takeUnless { it.onlyAtHome } ?: return null
             val mailbox = decoded.mailbox?.lowercase()?.takeIf(ContactMailboxes::isValidHash)
             return decoded.copy(server = address.toString(), mailbox = mailbox).takeIf { it.ref > 0L }
         }

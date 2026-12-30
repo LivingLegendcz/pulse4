@@ -115,13 +115,16 @@ private fun Suggestion(advice: Result.Advice, thresholds: AthleteThresholds) {
         when (advice.level) {
             TrainingLevel.REST -> stringResource(R.string.daily_do_rest)
             TrainingLevel.LIGHT ->
-                if (minutes == null) stringResource(R.string.daily_do_light, sport) else stringResource(R.string.daily_do_light_min, sport, minutes)
+                if (minutes == null || advice.guide != null) stringResource(R.string.daily_do_light, sport)
+                else stringResource(R.string.daily_do_light_min, sport, minutes)
             TrainingLevel.REGULAR ->
-                if (minutes == null) stringResource(R.string.daily_do_regular, sport) else stringResource(R.string.daily_do_regular_min, sport, minutes)
+                if (minutes == null || advice.guide != null) stringResource(R.string.daily_do_regular, sport)
+                else stringResource(R.string.daily_do_regular_min, sport, minutes)
             TrainingLevel.HARD ->
                 if (advice.sport == Sport.STRENGTH) stringResource(R.string.daily_do_hard_strength) else stringResource(R.string.daily_do_hard, sport)
         }
     )
+    GuideFacts(advice)
     advice.maxRunM?.let { m ->
         DayDetail(stringResource(R.string.daily_max_run, "${fmt.number(fmt.convertDistanceKm(m), 0)} ${fmt.distanceUnit()}"))
     }
@@ -150,6 +153,7 @@ private fun SessionRow(@StringRes label: Int, session: RatedSession, nowMs: Long
         stringResource(label, ago((nowMs - session.endMs) / HOUR_MS)),
         stringResource(R.string.daily_session, stringResource(sportName(session.sport)), length, stringResource(strainName(session.strain))),
     ) { onOpenActivity(session.id) }
+    DayFacts(sessionFacts(session))
     session.shareOfUsual?.let { DayDetail(shareText(it)) }
 }
 

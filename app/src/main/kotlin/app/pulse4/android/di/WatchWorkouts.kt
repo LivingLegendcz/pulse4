@@ -1,0 +1,100 @@
+package app.pulse4.android.di
+
+import app.pulse4.android.data.RoomPlanStore
+import app.pulse4.domain.PLog
+import app.pulse4.domain.runCatchingCancellable
+import app.pulse4.fit.FitHealthImporter
+import app.pulse4.fit.FitHealthResult
+import app.pulse4.garmin.ble.WatchUpload
+import app.pulse4.training.ExportRecord
+import app.pulse4.training.RemoteScheduled
+import app.pulse4.training.ScheduledWorkout
+import app.pulse4.training.WatchFileId
+import app.pulse4.training.WatchFit
+import app.pulse4.training.WatchWorkout
+import java.time.LocalDate
+
+/** Kalendář tréninků v účtu Garmin a jejich soubory v podobě, jakou dostávají hodinky. */
+interface WatchCalendarApi {
+    fun listCalendar(from: String, to: String): List<RemoteScheduled>
+    fun downloadWorkoutFit(id: String): ByteArray
+}
+
+/**
+ * Odeslání tréninku přes Bluetooth rovnou do hodinek, bez čekání na synchronizaci Garmin Connect.
+ *
+ * Hodinky s každým rozvrhem nahradí celý svůj kalendář, proto se s tréninkem pošle všechno, co v něm na nejbližší dny
+ * má být: tréninky z kalendáře účtu a ty, které už Pulse4 přímo poslalo. Trénink, který je i v účtu, jde do hodinek
+ * v souboru od Garminu, aby ho pozdější synchronizace Garmin Connect nahradila a nepřidala podruhé.
+ */
+class WatchWorkouts internal constructor(
+    private val plan: (planId: String) -> List<ScheduledWorkout>,
+    private val exports: ExportService,
+    /** `null` = účet Garmin není připojený. */
+    private val account: () -> WatchCalendarApi?,
+    private val upload: suspend (List<WatchUpload>) -> Unit,
+    private val now: () -> Long = System::currentTimeMillis,
+) {
+    constructor(sl: ServiceLocator) : this(
+        plan = { RoomPlanStore(sl.db).head(it)?.workouts.orEmpty() },
+        exports = sl.exportService,
+        account = { sl.garminExt.takeIf { api -> runCatchingCancellable { api.ensureSession() }.getOrDefault(false) } },
+        upload = sl.garminDirect::upload,
+    )
+
+    /** Pošle [sw] a zapíše, že ho hodinky převzaly. Neúspěch vyhodí výjimku ze spojení s hodinkami. */
+    suspend fun send(planId: String, sw: ScheduledWorkout) {
+        val calendar = calendar(planId, sw)
+        // Nejdřív rozvrh, potom tréninky, na které odkazuje; stejné pořadí má i Garmin Connect.
+        val files = listOf(WatchUpload(WatchUpload.SCHEDULE, WatchFit.schedule(calendar, PLAN_NAME, now()))) +
+            calendar.distinctBy { it.id }.map { WatchUpload(WatchUpload.WORKOUT, it.fit) }
+        upload(files)
+        exports.markDelivered(planId, sw, now())
+    }
+
+    private fun calendar(planId: String, sw: ScheduledWorkout): List<WatchWorkout> {
+        val last = LocalDate.parse(sw.date).plusDays(DAYS_AHEAD).toString()
+        val records = exports.records(planId).associateBy { it.scheduledWorkoutId }
+        val planned = plan(planId).filter { it.date in sw.date..last && it.id != sw.id }
+        val remote = fromAccount(sw.date, last)
+        fun inAccount(w: ScheduledWorkout) = records[w.id]?.garminWorkoutId?.let { remote["${w.date} $it"] }
+        val mine = inAccount(sw) ?: own(sw)
+        val sentBefore = planned.filter { records[it.id].deliveredOn(it.date) && inAccount(it) == null }.map(::own)
+        val others = remote.values.filter { it !== mine } + sentBefore
+        return listOf(mine) + others.sortedBy { it.date }.take(MAX_WORKOUTS - 1)
+    }
+
+    /** Tréninky z kalendáře účtu podle dne a čísla. Co nejde stáhnout, chybí; do hodinek to doplní Garmin Connect. */
+    private fun fromAccount(from: String, to: String): Map<String, WatchWorkout> {
+        val api = account() ?: return emptyMap()
+        val entries = runCatchingCancellable { api.listCalendar(from, to) }.onFailure { warn(it) }.getOrDefault(emptyList())
+        val files = HashMap<String, Pair<WatchFileId, ByteArray>?>()
+        return entries.sortedBy { it.date }.take(MAX_WORKOUTS).mapNotNull { e ->
+            val file = files.getOrPut(e.workoutId) {
+                runCatchingCancellable { api.downloadWorkoutFit(e.workoutId).let { identify(it) to it } }.onFailure { warn(it) }.getOrNull()
+            }
+            file?.let { (id, fit) -> "${e.date} ${e.workoutId}" to WatchWorkout(e.date, id, fit) }
+        }.toMap()
+    }
+
+    private fun identify(fit: ByteArray): WatchFileId {
+        val info = (FitHealthImporter.parse(fit) as? FitHealthResult.Ok)?.health?.info
+        return WatchFileId(
+            requireNotNull(info?.manufacturer) { "manufacturer missing" }, info.product ?: 0,
+            requireNotNull(info.serialNumber) { "serial number missing" }, requireNotNull(info.timeCreatedMs) { "creation time missing" },
+        )
+    }
+
+    private fun own(sw: ScheduledWorkout) = WatchFit.workout(sw.workout, sw.id, sw.date)
+    private fun ExportRecord?.deliveredOn(date: String) = this != null && deviceVerifiedEvidence != null && this.date == date
+    private fun warn(e: Throwable) = PLog.w(TAG) { "Garmin calendar not complete: ${e.javaClass.simpleName}" }
+
+    private companion object {
+        const val TAG = "WatchWorkouts"
+        const val PLAN_NAME = "Pulse4"
+
+        /** Hodinky mají na tréninky omezené místo a přes Bluetooth je smazat nejde: jen dnešek a nejbližších pár dní. */
+        const val DAYS_AHEAD = 6L
+        const val MAX_WORKOUTS = 10
+    }
+}

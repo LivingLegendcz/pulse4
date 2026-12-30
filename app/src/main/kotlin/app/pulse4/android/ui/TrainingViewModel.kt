@@ -10,9 +10,11 @@ import app.pulse4.android.data.ProposalRow
 import app.pulse4.android.data.RoomPlanStore
 import app.pulse4.android.data.TemplateRow
 import app.pulse4.android.data.effectiveMovingTimeS
+import app.pulse4.android.di.GarminSyncFailures
 import app.pulse4.android.di.OwnPlanEditor
 import app.pulse4.android.di.ServiceLocator
 import app.pulse4.android.di.ServiceMigrations
+import app.pulse4.android.work.BleSessions
 import app.pulse4.domain.Sport
 import app.pulse4.domain.runCatchingCancellable
 import app.pulse4.provider.ProviderError
@@ -163,7 +165,7 @@ class TrainingViewModel(private val sl: ServiceLocator) : ViewModel() {
     }
 
     /** Jedna akce s plánem najednou: dvojí klepnutí nic nezdvojí. Výsledek [work] se ukáže v [into]. */
-    private fun act(into: MutableStateFlow<String?> = _status, work: (planId: String) -> String?) {
+    private fun act(into: MutableStateFlow<String?> = _status, work: suspend (planId: String) -> String?) {
         val id = _planId.value ?: return
         if (!_busy.compareAndSet(expect = false, update = true)) return
         viewModelScope.launch {
@@ -191,9 +193,9 @@ class TrainingViewModel(private val sl: ServiceLocator) : ViewModel() {
         viewModelScope.launch { withContext(Dispatchers.IO) { sl.db.plans().deleteTemplate(id) } }
     }
 
-    fun export(sw: ScheduledWorkout) = act { id -> send(id, sw).let { (_, text) -> text } }
+    fun export(sw: ScheduledWorkout) = act { id -> toAccount(id, sw).let { (_, text) -> text } }
 
-    /** Karta „Dnešní trénink“: uloží [workout] do plánu na [today] a pošle ho do hodinek přes Garmin Connect. */
+    /** Karta „Dnešní trénink“: uloží [workout] do plánu na [today] a pošle ho do hodinek. */
     fun sendToday(workout: Workout, today: LocalDate) = act(_sendProblem) { id ->
         // Druhé klepnutí dřív, než se karta přepočítá, pošle trénink uložený prvním; nezaloží další.
         fun saved() = RoomPlanStore(sl.db).head(id)?.workouts?.firstOrNull { it.date == today.toString() && it.workout.signature() == workout.signature() }
@@ -206,10 +208,25 @@ class TrainingViewModel(private val sl: ServiceLocator) : ViewModel() {
     /** Pošle do hodinek trénink, který už v plánu na dnešek je. */
     fun sendPlanned(sw: ScheduledWorkout) = act(_sendProblem) { id -> problem(id, sw) }
 
-    /** `null` po úspěchu: to, že je trénink odeslaný, karta pozná ze záznamu exportu. */
-    private fun problem(planId: String, sw: ScheduledWorkout): String? = send(planId, sw).let { (done, text) -> text.takeUnless { done } }
+    /**
+     * Zapíše trénink do účtu Garmin, když je připojený, a pošle ho rovnou do hodinek, když je telefon zná. `null` po
+     * úspěchu: kam se trénink dostal, pozná karta ze záznamu exportu. Účet, který selže, nevadí, když ho hodinky mají.
+     */
+    private suspend fun problem(planId: String, sw: ScheduledWorkout): String? {
+        _sendProblem.value = null
+        val direct = sl.garminDirect.canUpload
+        val account = if (!direct || sl.garminExt.connected) toAccount(planId, sw).let { (done, text) -> text.takeUnless { done } } else null
+        if (!direct) return account
+        _sendProblem.value = sl.context.getString(R.string.daily_sending)
+        return try {
+            BleSessions.runWatchUpload(sl.context) { sl.watchWorkouts.send(planId, sw) }
+            null
+        } catch (@Suppress("TooGenericExceptionCaught") e: Exception) {
+            listOfNotNull(GarminSyncFailures.uploadMessage(e) ?: throw e, account?.let { "Garmin Connect: $it" }).joinToString("\n")
+        }
+    }
 
-    private fun send(planId: String, sw: ScheduledWorkout): Pair<Boolean, String> = try {
+    private fun toAccount(planId: String, sw: ScheduledWorkout): Pair<Boolean, String> = try {
         val out = sl.exportService.run(planId, RoomPlanStore(sl.db).head(planId)?.revision ?: 0, sw.id, sw.date, sw.workout)
         (out is ExportOutcome.Finished) to PlanMessages.exported(out).text(sl.context)
     } catch (e: ProviderError) {

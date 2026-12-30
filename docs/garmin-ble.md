@@ -122,6 +122,25 @@ vykřičník u přehledu upozornění. Ten podle fóra Garminu znamená, že hod
 
 Bez Garmin Connect nejdou Garmin Pay (přidání karty), aktualizace hodinek, satelitní data a nahrávání do účtu Garmin.
 
+## Trénink rovnou do hodinek
+
+Tlačítko „Poslat do hodinek na dnešek“ v Trénincích pošle trénink přes Bluetooth, bez čekání na synchronizaci Garmin Connect
+(`WatchWorkouts` → `GarminDirectService.upload` → `FileUpload`). S připojeným účtem Garmin se trénink nejdřív zapíše i do něj.
+
+- **Co se posílá:** rozvrh (soubor FIT typu 7) a hned za ním všechny tréninky, na které odkazuje (typ 5). Hodinky si den spojí
+  jen s tréninkem z téže dávky a každý rozvrh **nahradí celý jejich kalendář**. Proto s dneškem jdou i tréninky na dalších
+  6 dní z kalendáře účtu a ty, které už Pulse4 poslalo přímo, dohromady nejvýš 10. Smazat trénink přes Bluetooth nejde.
+- **Bez dvojího tréninku:** trénink, který je v účtu, jde v souboru staženém z Garminu, tedy se stejnou totožností, jakou mu
+  dá i Garmin Connect. Vlastní soubor (`WatchFit`) se posílá bez účtu, nebo když se soubor z Garminu nepodaří stáhnout.
+- **Kudy:** přes stálé spojení, když běží. Jinak krátká vlastní relace; vedle Garmin Connect na páru, který hodinky označí
+  za volný. Relace po zápisu zavře své kanály.
+- **Když to nevyjde:** trénink zůstává v kalendáři účtu jako dřív, karta řekne důvod a nabídne otevřít Garmin Connect. Veřejný
+  způsob, jak synchronizaci Garmin Connect spustit z jiné aplikace, jsme nenašli.
+- **Co se může ztratit:** plán z Garmin Coach a jiné položky, které v kalendáři tréninků účtu nejsou, zmizí z kalendáře
+  v hodinkách do další synchronizace Garmin Connect. Bez připojeného účtu to platí pro všechny tréninky mimo Pulse4.
+
+**Neověřeno na fenixu 7:** celý zápis do hodinek. Jiné projekty ho ověřily na Forerunneru 255 a fēnixu 6X Pro.
+
 ## Omezení, která je potřeba vědět
 
 - Samostatné párování nových hodinek: hodinky drží jen jedno spojení s telefonem. Když už v telefonu spárované jsou, odebírat se nemusí
@@ -237,3 +256,5 @@ a výsledek zapsat do deníku v `docs/garmin-ble-provenance.md`.
 | 15 | Stálé spojení bez Garmin Connect vydrží a stahuje soubory | vzít Garmin Connect oprávnění „Zařízení v okolí“, vypnout a zapnout Bluetooth, zapnout stálé spojení | stav „spojené s jinou aplikací“, nebo opakované odpojování v záznamu |
 | 16 | Upozornění jde na hodinkách smazat a zmizí i po zavření v telefonu | vybrat aplikaci, poslat si zprávu | v záznamu chybí 5034 s příkazem 128 nebo odpověď na 5033 s druhem 2 |
 | 17 | Hledání telefonu i hodinek | ovládací prvek na hodinkách; „Najít hodinky“ na kartě | v záznamu chybí 5039, nebo odpověď na 5043 hlásí odmítnutí |
+| 18 | Trénink poslaný přímo se ukáže v kalendáři na dnešek, i vedle Garmin Connect | „Poslat do hodinek na dnešek“ s hodinkami u telefonu, Garmin Connect nesynchronizovat | karta hlásí důvod; nebo hodinky soubory převezmou a trénink je jen v seznamu tréninků, či nikde |
+| 19 | Pozdější synchronizace Garmin Connect trénink nezdvojí | po bodu 18 synchronizovat v Garmin Connect a podívat se do kalendáře i do seznamu tréninků | tentýž trénink dvakrát v seznamu |

@@ -1,7 +1,7 @@
 {
   "lines": {
-    "analytics:main": 1107,
-    "analytics:test": 807,
+    "analytics:main": 1207,
+    "analytics:test": 836,
     "app:main": 79657,
     "app:test": 41232,
     "backup:main": 577,
@@ -15,8 +15,8 @@
     "domain:test": 589,
     "fit-import:main": 995,
     "fit-import:test": 621,
-    "garmin-ble:main": 4251,
-    "garmin-ble:test": 2300,
+    "garmin-ble:main": 4441,
+    "garmin-ble:test": 2356,
     "physio:main": 744,
     "physio:test": 900,
     "provider-router:main": 195,
@@ -27,13 +27,13 @@
     "sharing-policy:test": 4687,
     "sync-protocol:main": 2679,
     "sync-protocol:test": 5456,
-    "training:main": 1298,
-    "training:test": 1548,
+    "training:main": 1423,
+    "training:test": 1628,
     "ui-logic:main": 5151,
     "ui-logic:test": 5506
   },
   "duplicated": {
-    "main": 656,
+    "main": 618,
     "test": 366
   },
   "long_files": {
@@ -43,7 +43,7 @@
     "app/src/main/kotlin/app/pulse4/android/reticulum/ExtendedGarminApi.kt": 1042,
     "app/src/main/kotlin/app/pulse4/android/reticulum/ReticulumBridge.kt": 3237,
     "app/src/main/kotlin/app/pulse4/android/ui/Body3DFigure.kt": 1522,
-    "app/src/main/kotlin/app/pulse4/android/ui/Common.kt": 2282,
+    "app/src/main/kotlin/app/pulse4/android/ui/Common.kt": 2279,
     "app/src/main/kotlin/app/pulse4/android/ui/GarminRunningTelemetry.kt": 1636,
     "app/src/main/kotlin/app/pulse4/android/ui/GroupsScreen.kt": 2950,
     "app/src/main/kotlin/app/pulse4/android/ui/GuardianUi.kt": 1179,
@@ -68,14 +68,10 @@
     "connector-withings/src/main/kotlin/app/pulse4/withings/WebConnector.kt:EXTRACELLULAR_WATER",
     "connector-withings/src/main/kotlin/app/pulse4/withings/WebConnector.kt:INTRACELLULAR_WATER",
     "connector-withings/src/main/kotlin/app/pulse4/withings/WebConnector.kt:samplingFrequencyHz",
-    "garmin-ble/src/main/kotlin/app/pulse4/garmin/ble/Gfdi.kt:CREATE_FILE",
     "garmin-ble/src/main/kotlin/app/pulse4/garmin/ble/Gfdi.kt:DIRECTORY_FILE_FILTER",
-    "garmin-ble/src/main/kotlin/app/pulse4/garmin/ble/Gfdi.kt:FIND_MY_PHONE_CANCEL",
-    "garmin-ble/src/main/kotlin/app/pulse4/garmin/ble/Gfdi.kt:FIND_MY_PHONE_REQUEST",
     "garmin-ble/src/main/kotlin/app/pulse4/garmin/ble/Gfdi.kt:MUSIC_CONTROL",
     "garmin-ble/src/main/kotlin/app/pulse4/garmin/ble/Gfdi.kt:MUSIC_CONTROL_CAPABILITIES",
     "garmin-ble/src/main/kotlin/app/pulse4/garmin/ble/Gfdi.kt:MUSIC_CONTROL_ENTITY_UPDATE",
-    "garmin-ble/src/main/kotlin/app/pulse4/garmin/ble/Gfdi.kt:UPLOAD_REQUEST",
     "garmin-ble/src/main/kotlin/app/pulse4/garmin/ble/Gfdi.kt:WEATHER_REQUEST",
     "garmin-ble/src/main/kotlin/app/pulse4/garmin/ble/GfdiSession.kt:watchConfiguration",
     "garmin-ble/src/main/kotlin/app/pulse4/garmin/ble/MultiLink.kt:RX_NOTIFY_V2_ALT1",
@@ -98,10 +94,12 @@
     "training/src/main/kotlin/app/pulse4/training/Plan.kt:headRevision"
   ],
   "last_raise": {
-    "reason": "Mapa se hýbe dvěma prsty s tlačítkem Celá trasa, srozumitelné texty tréninkového efektu a kardio zátěže",
+    "reason": "zápis tréninků a kalendáře do hodinek přes Bluetooth",
     "limits": [
-      "lines ui-logic:main",
-      "lines ui-logic:test"
+      "lines garmin-ble:main",
+      "lines garmin-ble:test",
+      "lines training:main",
+      "lines training:test"
     ]
   }
 }

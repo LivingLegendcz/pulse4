@@ -2,8 +2,10 @@ package app.pulse4.android.ui
 
 import app.pulse4.analytics.DailyTraining
 import app.pulse4.analytics.NightDeviation
+import app.pulse4.analytics.PersonalLoad
 import app.pulse4.analytics.Readiness
 import app.pulse4.analytics.SessionEffort
+import app.pulse4.android.data.ActivityRow
 import app.pulse4.android.data.AppDatabase
 import app.pulse4.android.data.RoomPlanStore
 import app.pulse4.android.data.Settings
@@ -11,6 +13,7 @@ import app.pulse4.android.data.toDomain
 import app.pulse4.android.di.ImportService
 import app.pulse4.domain.Activity
 import app.pulse4.domain.MetricType
+import app.pulse4.domain.Sport
 import app.pulse4.domain.WatchWindows
 import app.pulse4.domain.runCatchingCancellable
 import app.pulse4.provider.SyncArea
@@ -65,15 +68,23 @@ internal object DailyTrainingLoader {
         val rows = (DaySummaries.TYPES + MetricType.STRESS).flatMap { db.observations().forTypeInRange(it.name, from, today.toString()) }.map { it.toDomain() }
         val hrMax = settings.hrMaxReference(today)?.bpm
         val resting = db.observations().latest(MetricType.RESTING_HEART_RATE.name)?.value?.roundToInt()
-        val sessions = db.activities().since(nowMs - DailyTraining.HISTORY_DAYS * DAY_MS).mapNotNull { row ->
+        val historyFrom = nowMs - DailyTraining.HISTORY_DAYS * DAY_MS
+        fun rated(rows: List<ActivityRow>) = rows.mapNotNull { row ->
             val activity = runCatchingCancellable { Wire.json.decodeFromString(Activity.serializer(), row.json) }.getOrNull()
             activity?.takeUnless { isMultisportLeg(it) }?.let { SessionEffort.rate(it, hrMax, resting) }
         }
+        val sessions = rated(db.activities().since(historyFrom))
+        // Kdo má za 60 dní málo aktivit, toho srovnáme i s jeho staršími; ostatním se starší ani nečtou.
+        val older = if (sessions.count { it.sport != Sport.WALKING } > PersonalLoad.MIN_HISTORY) emptyList()
+        else rated(db.activities().since(nowMs - DailyTraining.OLDER_DAYS * DAY_MS).filter { it.startUtcMs < historyFrom })
         return DailyTraining.evaluate(
             DailyTraining.Input(
                 nowMs = nowMs,
                 zone = zone,
                 sessions = sessions,
+                older = older,
+                hrMaxBpm = hrMax,
+                restingBpm = resting,
                 readiness = Readiness.evaluate(loadReadinessInputs(db, today)).verdict,
                 nightBelow = (DaySummaries.of(rows, today).night as? NightDeviation.Result.Day)?.below,
                 recovery = DaySummaries.recovery(rows, today),

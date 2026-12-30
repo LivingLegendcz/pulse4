@@ -225,7 +225,7 @@ private fun ActivityEditDialog(a: Activity, target: EditTarget, onDismiss: () ->
     }
 }
 
-/** Společný rám dialogů úprav: obsah se posouvá, takže se nic neuřízne ani při velkém písmu. */
+/** Společný rám dialogů v detailu aktivity: obsah se posouvá, takže se nic neuřízne ani při velkém písmu. */
 @Composable
 internal fun EditDialog(title: String, confirm: String, enabled: Boolean, onDismiss: () -> Unit, onConfirm: () -> Unit, content: @Composable () -> Unit) {
     AlertDialog(

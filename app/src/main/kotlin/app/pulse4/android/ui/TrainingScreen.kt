@@ -177,9 +177,8 @@ fun TrainingScreen(sl: ServiceLocator, onOpenActivity: (String) -> Unit) {
 
     val dailyTraining by vm.dailyTraining.collectAsStateWithLifecycle()
     val sendProblem by vm.sendProblem.collectAsStateWithLifecycle()
-    val garminConnected by produceState(false, dailyTraining) {
-        value = withContext(Dispatchers.IO) { sl.secrets.getString(SecretStore.GARMIN_EXT_TOKENS) != null }
-    }
+    val garminConnected by produceState(false, dailyTraining) { value = withContext(Dispatchers.IO) { sl.garminExt.connected } }
+    val watchNearby by produceState(false, dailyTraining) { value = withContext(Dispatchers.IO) { sl.garminDirect.canUpload } }
     val editorPosition = remember { BringIntoViewRequester() }
 
     val activeHeroArt = if (draft.workout.sport == Sport.CYCLING) {
@@ -385,8 +384,8 @@ fun TrainingScreen(sl: ServiceLocator, onOpenActivity: (String) -> Unit) {
         dailyTraining?.let { training ->
             val planned = scheduledList.firstOrNull { it.id == (training as? DailyTraining.Result.Advice)?.planned?.id }
             val watch = WatchDelivery(
-                connected = garminConnected && planId != null, busy = busy, problem = sendProblem, planned = planned,
-                sent = planned?.let { exportRecords[it.id]?.movedTo(it.date) }?.let { it.level >= ExportLevel.SCHEDULED } == true,
+                account = garminConnected && planId != null, direct = watchNearby && planId != null, busy = busy, problem = sendProblem, planned = planned,
+                level = planned?.let { exportRecords[it.id]?.movedTo(it.date) }?.level ?: ExportLevel.LOCAL_ONLY,
                 onSend = { vm.sendToday(it, today) }, onSendPlanned = vm::sendPlanned,
             )
             DailyTrainingCard(training, java.time.ZoneId.of(sl.settings.zoneId), today, thresholds, watch, onOpenActivity) { suggested ->

@@ -1,35 +1,40 @@
 package app.pulse4.android.ui
 
 import android.text.format.Formatter
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Download
+import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.pulse4.android.Pulse4App
 import app.pulse4.android.R
 import app.pulse4.android.data.MapProvider
 import app.pulse4.android.di.ServiceLocator
+import app.pulse4.android.map.MapDownload
 import app.pulse4.android.map.OfflineMaps
 import app.pulse4.ui.MapArea
 import app.pulse4.ui.OpenFreeMap
@@ -65,7 +70,10 @@ internal fun rememberRouteMapStyle(provider: MapProvider, customStyleUrl: String
     }
 }
 
-/** Pod mapou OpenFreeMap: stažení okolí trasy do telefonu, průběh, nebo potvrzení, že se nic neposílá. */
+/**
+ * Pod mapou OpenFreeMap: malé tlačítko pro uložení okolí trasy, průběh stahování, nebo potvrzení, že je mapa uložená.
+ * Co se stáhne a co uvidí server, se ukáže až po klepnutí; stahovat se začne teprve po potvrzení.
+ */
 @Composable
 internal fun OfflineMapCard(sl: ServiceLocator, route: List<Pair<Double, Double>>, modifier: Modifier = Modifier) {
     val provider by sl.settings.mapProviderFlow.collectAsStateWithLifecycle()
@@ -75,38 +83,64 @@ internal fun OfflineMapCard(sl: ServiceLocator, route: List<Pair<Double, Double>
     val unfinished by maps.unfinished.collectAsStateWithLifecycle()
     val download by maps.download.collectAsStateWithLifecycle()
     val missing = remember(areas, route) { MapArea.covering(route) - areas.map { it.area }.toSet() }
-    if (missing.isEmpty()) {
-        Text(stringResource(R.string.map_offline_ready), modifier.fillMaxWidth(), style = MaterialTheme.typography.bodySmall, color = SettingsGood)
-        return
-    }
-    val progress = download
-    Surface(
-        shape = RoundedCornerShape(14.dp),
-        color = Color(0xB8080F1C),
-        border = BorderStroke(1.dp, Color(0x1FFFFFFF)),
-        modifier = modifier.fillMaxWidth(),
-    ) {
-        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            if (progress?.running == true) {
-                Text(stringResource(R.string.map_offline_running, progress.done, progress.total), style = MaterialTheme.typography.bodySmall, color = SettingsSoft)
-                LinearProgressIndicator(
-                    progress = { if (progress.total == 0) 0f else progress.done.toFloat() / progress.total },
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                TextButton(onClick = maps::cancel) { Text(stringResource(R.string.map_offline_cancel)) }
-            } else {
-                val interrupted = unfinished.any { it.area in missing }
-                val failed = progress?.failed == true
-                Button(onClick = { maps.start(missing) }, modifier = Modifier.fillMaxWidth()) {
-                    Text(stringResource(if (interrupted) R.string.map_offline_continue else R.string.map_offline_download), textAlign = TextAlign.Center)
-                }
-                if (interrupted || failed) {
-                    val reason = if (failed) R.string.map_offline_failed else R.string.map_offline_partial
-                    Text(stringResource(reason), style = MaterialTheme.typography.bodySmall, color = SettingsSoft)
-                }
-                Text(stringResource(R.string.map_offline_body), style = MaterialTheme.typography.bodySmall, color = SettingsSoft)
+    OfflineMapStatus(
+        stored = missing.isEmpty(),
+        interrupted = unfinished.any { it.area in missing },
+        download = download,
+        onStart = { maps.start(missing) },
+        onStop = maps::cancel,
+        modifier = modifier,
+    )
+}
+
+@Composable
+internal fun OfflineMapStatus(
+    stored: Boolean,
+    interrupted: Boolean,
+    download: MapDownload?,
+    onStart: () -> Unit,
+    onStop: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var asking by rememberSaveable { mutableStateOf(false) }
+    val note = MaterialTheme.typography.bodySmall
+    Column(modifier.fillMaxWidth()) {
+        if (stored) {
+            Text(stringResource(R.string.map_offline_ready), style = note, color = SettingsGood)
+        } else if (download?.running == true) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(stringResource(R.string.map_offline_running, download.done, download.total), Modifier.weight(1f), style = note, color = SettingsSoft)
+                TextButton(onClick = onStop) { Text(stringResource(R.string.map_offline_cancel)) }
+            }
+            LinearProgressIndicator(
+                progress = { if (download.total == 0) 0f else download.done.toFloat() / download.total },
+                modifier = Modifier.fillMaxWidth(),
+            )
+        } else {
+            val failed = download?.failed == true
+            if (interrupted || failed) {
+                Text(stringResource(if (failed) R.string.map_offline_failed else R.string.map_offline_partial), style = note, color = SettingsSoft)
+            }
+            // Pokračování už uživatel jednou potvrdil, znovu se neptá.
+            OutlinedButton(
+                onClick = { if (interrupted) onStart() else asking = true },
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+                modifier = Modifier.align(Alignment.End),
+            ) {
+                Icon(Icons.Outlined.Download, contentDescription = null, Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(stringResource(if (interrupted) R.string.map_offline_continue else R.string.map_offline_save))
             }
         }
+    }
+    if (asking) {
+        EditDialog(
+            title = stringResource(R.string.map_offline_ask_title),
+            confirm = stringResource(R.string.map_offline_download),
+            enabled = true,
+            onDismiss = { asking = false },
+            onConfirm = { asking = false; onStart() },
+        ) { Text(stringResource(R.string.map_offline_body)) }
     }
 }
 

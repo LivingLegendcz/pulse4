@@ -2,7 +2,7 @@
 
 *Czech version: [PRIVACY.cs.md](PRIVACY.cs.md)*
 
-*Status: draft for publication (the provider details in section 2 are still to be filled in). Last updated: 30 December 2026. Describes the app as of version 0.2.22.*
+*Status: draft for publication (the provider details in section 2 are still to be filled in). Last updated: 30 December 2026. Describes the app as of version 0.2.22 plus reading more data from Health Connect.*
 
 Pulse4 is a privacy-first Android app that gathers your fitness and health data from Garmin, Withings and Health Connect in one place. It has **no server of its own, no user accounts, no advertising and no analytics of its own**. This policy explains what the app does with your data, in plain terms and without promising more than the code does.
 
@@ -31,13 +31,13 @@ All of the following is processed on your phone. Nothing in this table is sent t
 
 | Data | Where it comes from | Can it be shared with circle members? |
 |---|---|---|
-| Body composition: weight, body fat, fat-free mass, muscle mass, bone mass, body water, visceral fat, vascular age, pulse-wave velocity, basal metabolic rate, metabolic age | Withings, Health Connect (weight and body fat only), manual entry, CSV import | Weight and body fat only |
+| Body composition: weight, body fat, fat-free mass, muscle mass, bone mass, body water, visceral fat, vascular age, pulse-wave velocity, basal metabolic rate, metabolic age | Withings, Health Connect (from it only weight and body fat), manual entry, CSV import | Weight and body fat only |
 | ECG recordings and derived values (heart rate, QTc, QRS, atrial-fibrillation classification) | Withings | No |
-| Heart rate, resting heart rate, heart-rate variability (HRV), respiration, SpO2 | Garmin, Withings | **Resting heart rate: yes** (it is what the field "Heart rate: resting heart rate" sends), heart-rate series: yes, HRV: yes. Respiration and SpO2: no |
+| Heart rate, resting heart rate, heart-rate variability (HRV), respiration, SpO2 | Garmin, Withings, Health Connect (not respiration and SpO2) | **Resting heart rate: yes** (it is what the field "Heart rate: resting heart rate" sends), heart-rate series: yes, HRV: yes. Respiration and SpO2: no |
 | Morning HRV test (RMSSD, average heart rate, beat count, device name) | Your Bluetooth chest strap or watch in heart-rate broadcast mode | No |
-| Sleep (duration, stages, score, naps) | Garmin | Duration and score: yes. **Sleep stages and naps are not sent in this version**, even though the sharing screen lists a "Sleep: stages" field |
-| Body Battery, stress, steps, distance, calories, floors and metres climbed, altitude, intensity minutes | Garmin | Body Battery: yes. The others: no |
-| Activities: sport, time, distance, laps, charts and **GPS tracks** | Garmin (including original FIT files), FIT import | Yes, in several detail levels, optionally with a privacy zone that hides the area around a place such as your home |
+| Sleep (duration, stages, score, naps) | Garmin, Withings, Health Connect (no score) | Duration and score: yes. **Sleep stages and naps are not sent in this version**, even though the sharing screen lists a "Sleep: stages" field |
+| Body Battery, stress, steps, distance, calories, floors and metres climbed, altitude, intensity minutes | Garmin; steps also Withings and Health Connect | Body Battery: yes. The others: no |
+| Activities: sport, time, distance, laps, charts and **GPS tracks** | Garmin (including original FIT files), FIT import, Withings; Health Connect (no route, laps or charts) | Yes, in several detail levels, optionally with a privacy zone that hides the area around a place such as your home |
 | Training plans and workouts | Created in the app | Yes, with a view, copy, propose or edit right |
 | Withings family profiles (names, birth dates) and your Withings e-mail address | Your Withings account | No (see below for the parent-to-child weight feature) |
 | Your display name, your contacts (display name, public key, address) and your circle memberships | Entered by you, exchanged by QR code | Display name is shared with contacts you pair with |
@@ -109,7 +109,9 @@ Withings receives your requests, your IP address and the usual technical request
 
 ### 5.3 Health Connect
 
-If you grant permission, the app reads **weight and body fat** from Android Health Connect (including in the background if you grant that separate permission). It does not write anything to Health Connect. Health Connect data stays on your phone and is handled as described in section 4.
+The app reads from Android Health Connect only what you allow; each item has its own permission: **weight, body fat, sleep, heart rate, resting heart rate, heart-rate variability, steps and activities**, and for activities also their **distance and calories**. If you grant the separate background permission, it reads them in the background too. The app does not ask for activity routes and does not write anything to Health Connect. Data from before you granted access can be read about 30 days back.
+
+If you also connect Garmin or Withings, their data takes priority and the same data from Health Connect is not counted. Health Connect data is stored in the encrypted database on your phone and handled as described in section 4. It leaves the phone only if you share the matching field with a contact (section 6).
 
 ### 5.3a Bluetooth heart-rate sensors
 
@@ -307,7 +309,7 @@ If you write to the contact in section 2, the provider will tell you what it can
 |---|---|
 | Internet, network state | Download from Garmin and Withings, map tiles (unless the map is turned off), Reticulum gateways |
 | Wi-Fi state, multicast, local network | Find and reach other Pulse4 phones on the same Wi-Fi |
-| Health Connect read: weight, body fat, background read | Optional import of weight and body fat |
+| Health Connect read: weight, body fat, sleep, heart rate, resting heart rate, heart-rate variability, steps, exercise, distance, total calories, background read | Optional import of these data from other apps on the phone; distance and calories only for the time of an activity |
 | Nearby devices (Bluetooth connect, scan and advertise; on Android 11 and older the legacy Bluetooth permission) | Optional morning HRV test with a Bluetooth chest strap or watch, optional experimental direct Garmin BLE sync, and handing data over between phones via Bluetooth. Scanning is used only while the handover screen or the heart-rate device list is open, advertising only on the handover screen, never to determine location |
 | Camera | Only while the QR scanner is open (pairing a contact, adding a Reticulum node); it is requested the first time you tap the scanner. The image is decoded on the phone and discarded at once; nothing is stored or sent. Without it you can paste the code as text |
 | Notification access (granted in the phone settings) | Only if you want notifications of the apps you pick on your watch without Garmin Connect. The content goes only to the watch and is not stored |

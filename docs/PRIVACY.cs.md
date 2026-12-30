@@ -2,7 +2,7 @@
 
 *English version: [PRIVACY.md](PRIVACY.md)*
 
-*Stav: návrh ke zveřejnění (údaje o poskytovateli v oddílu 2 je ještě třeba doplnit). Poslední aktualizace: 30. prosince 2026. Popisuje aplikaci ve verzi 0.2.22.*
+*Stav: návrh ke zveřejnění (údaje o poskytovateli v oddílu 2 je ještě třeba doplnit). Poslední aktualizace: 30. prosince 2026. Popisuje aplikaci ve verzi 0.2.22 a navíc čtení dalších údajů z Health Connect.*
 
 Pulse4 je Android aplikace s důrazem na soukromí, která na jednom místě sbírá vaše sportovní a zdravotní údaje z Garminu, Withings a Health Connect. **Nemá vlastní server, uživatelské účty, reklamy ani vlastní analytiku.** Tyto zásady vysvětlují prostým jazykem, co aplikace s vašimi údaji dělá, a neslibují víc, než kolik skutečně dělá kód.
 
@@ -31,13 +31,13 @@ Vše níže uvedené se zpracovává ve vašem telefonu. Nic z této tabulky se 
 
 | Údaje | Odkud pocházejí | Lze je sdílet s členy okruhu? |
 |---|---|---|
-| Složení těla: váha, tělesný tuk, beztuková hmota, svaly, kosti, voda v těle, viscerální tuk, cévní věk, rychlost pulzové vlny, bazální metabolismus, metabolický věk | Withings, Health Connect (jen váha a tuk), ruční zadání, import CSV | Jen váha a tělesný tuk |
+| Složení těla: váha, tělesný tuk, beztuková hmota, svaly, kosti, voda v těle, viscerální tuk, cévní věk, rychlost pulzové vlny, bazální metabolismus, metabolický věk | Withings, Health Connect (z něj jen váha a tuk), ruční zadání, import CSV | Jen váha a tělesný tuk |
 | EKG a odvozené hodnoty (tep, QTc, QRS, klasifikace fibrilace síní) | Withings | Ne |
-| Tep, klidový tep, variabilita tepu (HRV), dech, SpO2 | Garmin, Withings | **Klidový tep: ano** (posílá ho pole „Tep: klidový tep“), řada tepu: ano, HRV: ano. Dech a SpO2: ne |
+| Tep, klidový tep, variabilita tepu (HRV), dech, SpO2 | Garmin, Withings, Health Connect (bez dechu a SpO2) | **Klidový tep: ano** (posílá ho pole „Tep: klidový tep“), řada tepu: ano, HRV: ano. Dech a SpO2: ne |
 | Ranní test HRV (RMSSD, průměrný tep, počet úderů, název zařízení) | Váš Bluetooth hrudní pás nebo hodinky v režimu vysílání tepu | Ne |
-| Spánek (délka, fáze, skóre, zdřímnutí) | Garmin | Délka a skóre: ano. **Fáze spánku a zdřímnutí se v této verzi neposílají**, přestože obrazovka sdílení pole „Spánek: fáze“ nabízí |
-| Body Battery, stres, kroky, vzdálenost, kalorie, vystoupaná patra a metry, nadmořská výška, minuty intenzity | Garmin | Body Battery: ano. Ostatní: ne |
-| Aktivity: sport, čas, vzdálenost, okruhy, grafy a **GPS trasy** | Garmin (včetně původních souborů FIT), import FIT | Ano, v několika úrovních detailu, volitelně se zónou soukromí, která skryje okolí místa, např. domova |
+| Spánek (délka, fáze, skóre, zdřímnutí) | Garmin, Withings, Health Connect (bez skóre) | Délka a skóre: ano. **Fáze spánku a zdřímnutí se v této verzi neposílají**, přestože obrazovka sdílení pole „Spánek: fáze“ nabízí |
+| Body Battery, stres, kroky, vzdálenost, kalorie, vystoupaná patra a metry, nadmořská výška, minuty intenzity | Garmin; kroky také Withings a Health Connect | Body Battery: ano. Ostatní: ne |
+| Aktivity: sport, čas, vzdálenost, okruhy, grafy a **GPS trasy** | Garmin (včetně původních souborů FIT), import FIT, Withings; Health Connect (bez trasy, okruhů a grafů) | Ano, v několika úrovních detailu, volitelně se zónou soukromí, která skryje okolí místa, např. domova |
 | Tréninkové plány a tréninky | Vytvořeny v aplikaci | Ano, s právem zobrazit, kopírovat, navrhovat změny nebo upravovat |
 | Rodinné profily Withings (jména, data narození) a váš e-mail u Withings | Váš účet Withings | Ne (viz níže funkce váhy od rodiče k dítěti) |
 | Vaše zobrazované jméno, vaše kontakty (jméno, veřejný klíč, adresa) a členství v okruzích | Zadáváte vy, výměna přes QR kód | Zobrazované jméno se sdílí s kontakty, se kterými se spárujete |
@@ -109,7 +109,9 @@ Withings dostává vaše požadavky, IP adresu a běžné technické údaje pož
 
 ### 5.3 Health Connect
 
-Pokud udělíte oprávnění, aplikace čte z Android Health Connect **váhu a tělesný tuk** (i na pozadí, pokud udělíte toto samostatné oprávnění). Do Health Connect nic nezapisuje. Data z Health Connect zůstávají v telefonu a nakládá se s nimi podle oddílu 4.
+Aplikace čte z Android Health Connect jen to, co povolíte; každý údaj má vlastní oprávnění: **váhu, tělesný tuk, spánek, tep, klidový tep, variabilitu tepu, kroky a aktivity**, u aktivit také jejich **vzdálenost a kalorie**. Pokud udělíte samostatné oprávnění ke čtení na pozadí, čte je i na pozadí. O trasy aktivit nežádá a do Health Connect nic nezapisuje. Data z doby před povolením lze načíst asi 30 dní zpět.
+
+Připojíte-li také Garmin nebo Withings, mají jejich údaje přednost a totéž z Health Connect se nezapočítá. Data z Health Connect jsou uložená v šifrované databázi v telefonu a nakládá se s nimi podle oddílu 4. Telefon opustí jen tehdy, když příslušné pole sdílíte s kontaktem (oddíl 6).
 
 ### 5.3a Bluetooth snímače tepu
 
@@ -307,7 +309,7 @@ Napíšete-li na kontakt z oddílu 2, poskytovatel vám sdělí, co může a nem
 |---|---|
 | Internet, stav sítě | Stahování z Garminu a Withings, mapové dlaždice (pokud mapu nevypnete), brány Reticulum |
 | Stav Wi-Fi, multicast, místní síť | Hledání dalších telefonů s Pulse4 ve stejné Wi-Fi a spojení s nimi |
-| Čtení Health Connect: váha, tělesný tuk, čtení na pozadí | Volitelný import váhy a tělesného tuku |
+| Čtení Health Connect: váha, tělesný tuk, spánek, tep, klidový tep, variabilita tepu, kroky, cvičení, vzdálenost, celkové kalorie, čtení na pozadí | Volitelný import těchto údajů z jiných aplikací v telefonu; vzdálenost a kalorie jen v čase aktivity |
 | Zařízení v okolí (připojení, vyhledání a ohlášení přes Bluetooth; na Androidu 11 a starším klasické oprávnění Bluetooth) | Volitelný ranní test HRV s Bluetooth hrudním pásem nebo hodinkami, volitelná experimentální přímá BLE synchronizace Garmin a předání dat mezi telefony přes Bluetooth. Vyhledání se používá jen při otevřené obrazovce předání nebo seznamu snímačů tepu, ohlášení jen na obrazovce předání, nikdy ke zjišťování polohy |
 | Přístup k upozorněním (povoluje se v nastavení telefonu) | Jen když chcete upozornění vybraných aplikací na hodinkách bez Garmin Connect. Obsah jde jen do hodinek a nikam se neukládá |
 | Fotoaparát | Jen když je otevřená čtečka QR kódů (párování kontaktu, přidání uzlu Reticulum); aplikace o něj požádá při prvním klepnutí na čtečku. Obraz se přečte v telefonu a hned zahodí; nic se neukládá ani neodesílá. Bez oprávnění můžete kód vložit jako text |

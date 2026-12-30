@@ -64,7 +64,8 @@
     <string name="note_server_test">Only checks whether the server responds. None of your data is sent.</string>
     <string name="note_weighing_verdict">Mine: counts for you. Send to child: goes to their phone and disappears from your charts. Someone else\'s: never counts, not even after another download.</string>
     <string name="note_activities_load">Load downloads new activities from connected sources. FIT adds an activity from a file in the phone.</string>
-    <string name="note_hc_sync">Synchronize loads new weigh-ins right away.</string>
+    <string name="note_hc_sync">Sync loads new data right away.</string>
+    <string name="note_hc_allow_more">Opens the choice of data in Health Connect. Pulse4 does not read what you do not allow. If the choice does not open, use the Permissions button.</string>
     <string name="note_diag_clear">Deletes only the records used to find errors. Your measured data stays.</string>
     <string name="note_child_disconnect">Change profile picks another profile from the Withings account. Disconnect stops sending to the child, data already sent stays with them.</string>
     <string name="note_weight_filter_off">The filter is off, every weigh-in counts towards your trend.</string>

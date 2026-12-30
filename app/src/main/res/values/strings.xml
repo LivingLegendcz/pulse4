@@ -508,4 +508,5 @@
     <string name="source_manual">ruční zápis</string>
     <string name="source_garmin_watch">Garmin z hodinek</string>
     <string name="source_bluetooth">Bluetooth senzor</string>
+    <string name="today_load_failed">Dnešní přehled se nepodařilo načíst. Vaše data zůstala v telefonu.</string>
 </resources>

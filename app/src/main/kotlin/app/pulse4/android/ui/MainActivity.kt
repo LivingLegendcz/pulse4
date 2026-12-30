@@ -271,6 +271,8 @@ internal suspend fun runActivityStartup(sl: app.pulse4.android.di.ServiceLocator
     if (!sl.awaitStartupReady()) return
     runCatchingCancellable {
         refreshActiveFmt(sl)
+        // Přehled Dnes se načítá už pod úvodní animací.
+        TodayDashboard.warmUp(sl)
     }.onFailure { e ->
         if (e is kotlinx.coroutines.CancellationException) throw e
         PLog.e("MainActivity", e) { "Startup warmup failed" }
@@ -400,12 +402,15 @@ private fun Root(sl: app.pulse4.android.di.ServiceLocator, onCompletePlayUpdate:
     // running): first run asks child or adult, a MINOR without a verified guardian sees only the waiting screen.
     val onboardingRead by rememberOnboardingState(sl)
     val onboarding = onboardingRead?.state
-    // Start je hotový, jakmile je vidět první skutečná obrazovka (věková brána nebo hlavní UI);
+    // Start je hotový, jakmile je vidět první skutečná obrazovka (věková brána nebo hlavní UI bez krytu);
     // ukládá se jako timeToFullDisplay pro Play vitals a StartupBenchmark.
-    ReportDrawnWhen { onboardingRead != null }
+    var opened by remember { mutableStateOf(false) }
+    ReportDrawnWhen { opened || onboardingRead?.unreadable == true }
     // Stav věku zatím nejde přečíst: ani úvodní volba věku, ani aplikace; čtení se opakuje samo.
     if (onboarding == null && onboardingRead?.unreadable == true) { AgeStateUnreadableScreen(); return }
     if (onboarding == null || intro.holdsScreen) { StartupSplash(intro); return }
+    val inApp = onboarding == app.pulse4.android.di.OnboardingState.ADULT || onboarding == app.pulse4.android.di.OnboardingState.MINOR_READY
+    if (!inApp) androidx.compose.runtime.SideEffect { opened = true }
     when (onboarding) {
         app.pulse4.android.di.OnboardingState.UNKNOWN -> { FirstRunAgeScreen(sl); return }
         app.pulse4.android.di.OnboardingState.MINOR_WAITING_FOR_GUARDIAN -> {
@@ -420,6 +425,7 @@ private fun Root(sl: app.pulse4.android.di.ServiceLocator, onCompletePlayUpdate:
     // Uvítání po první volbě věku: připojit zdroj dat a sdílení, obojí přeskočitelné (bod 35).
     var welcomePending by remember { mutableStateOf(sl.settings.isWelcomePending()) }
     if (welcomePending) {
+        androidx.compose.runtime.SideEffect { opened = true }
         WelcomeSetupScreen(sl.settings, onFinish = { route ->
             sl.settings.markWelcomePending(false)
             welcomePending = false
@@ -428,6 +434,20 @@ private fun Root(sl: app.pulse4.android.di.ServiceLocator, onCompletePlayUpdate:
         return
     }
 
+    StartupCover(
+        intro,
+        waitFor = { TodayDashboard.warmUp(sl).await() },
+        // S přehledem z minula a při otevření z oznámení není na co čekat; po věkové bráně a uvítání není ani co krýt.
+        skipWait = remember { ScreenMemoryCache.todayDashboard != null || (navRequestFlow.value ?: "today") != "today" },
+        alreadyOpen = opened,
+        open = { opened = true },
+    ) { MainScreens(sl, onCompletePlayUpdate) }
+}
+
+/** Hlavní obrazovky se spodní lištou; skládají se až po věkové bráně a uvítání. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun MainScreens(sl: app.pulse4.android.di.ServiceLocator, onCompletePlayUpdate: () -> Unit) {
     val nav = rememberNavController()
     val main = listOf(
         Dest("today", tr("Dnes", "Today"), Icons.Outlined.CalendarToday),

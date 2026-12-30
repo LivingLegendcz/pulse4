@@ -28,6 +28,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -113,7 +114,7 @@ internal fun BackgroundWorkCard(sl: ServiceLocator, onOpen: (SettingsPage) -> Un
 }
 
 @Composable
-private fun CardTitle(text: String) {
+internal fun CardTitle(text: String) {
     Text(text, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = Color.White)
 }
 
@@ -201,11 +202,13 @@ internal fun mailboxMissing(sl: ServiceLocator): Boolean = BackgroundChangePolic
 @Composable
 private fun MissingMailboxSection(sl: ServiceLocator, refresh: Int, onOpen: (SettingsPage) -> Unit) {
     val missing by io(refresh) { mailboxMissing(sl) }
+    var choosing by rememberSaveable { mutableStateOf(false) }
+    if (choosing) MissingMailboxDialog(sl) { choosing = false }
     if (missing != true) return
     HorizontalDivider(color = CardBorder)
     CardTitle(stringResource(R.string.play_mailbox_title))
     CardNote(stringResource(R.string.play_mailbox_missing))
-    OutlinedButton(onClick = { onOpen(SettingsPage.CONNECTION) }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.play_mailbox_open)) }
+    OutlinedButton(onClick = { choosing = true }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.play_mailbox_open)) }
 }
 
 @Composable

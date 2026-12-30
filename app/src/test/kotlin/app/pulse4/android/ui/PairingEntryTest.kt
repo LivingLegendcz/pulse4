@@ -24,7 +24,7 @@ class PairingEntryTest {
     private val otherPub = Base64.getEncoder().encodeToString(ByteArray(64) { (it + 1).toByte() })
 
     private fun code(name: String = "Jana", key: String = pub) =
-        Pairing.encode(PairingPayload(Pairing.FORMAT, key, "ab".repeat(16), name, "0123456789abcdefghijkl"))
+        Pairing.encode(PairingPayload(key, name, "0123456789A"))
 
     /** What `rememberSaveable` does on rotation: save through the saver, build a fresh object from the saved value. */
     private fun rotated(entry: PairingEntry): PairingEntry {
@@ -46,7 +46,7 @@ class PairingEntryTest {
         val contact = assertNotNull(back.pending)
         assertEquals("Jana", contact.payload.name)
         assertEquals(pub, contact.payload.pub)
-        assertEquals("0123456789abcdefghijkl", contact.payload.t)
+        assertEquals("0123456789A", contact.payload.t)
         assertEquals(Pairing.fingerprint(pub), contact.fingerprint)
     }
 

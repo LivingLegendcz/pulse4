@@ -12,7 +12,7 @@ import app.pulse4.ui.ListedRelay
 import app.pulse4.ui.RelayQuestion
 
 /** Stránka výběru propojovacího serveru. */
-internal enum class RelayPage { WHERE, SAME, DIFFERENT, ASK_PARENT, SOURCES, DIRECTORY, OWN, CONFIRM, DONE }
+internal enum class RelayPage { WHERE, SAME, DIFFERENT, ASK_PARENT, SOURCES, DIRECTORY, OWN, CONFIRM, MAILBOX, DONE }
 
 /**
  * Rozpracovaný výběr propojovacího serveru: stránka, kontakt, jeho server a co uživatel zatím vybral nebo napsal.
@@ -20,9 +20,12 @@ internal enum class RelayPage { WHERE, SAME, DIFFERENT, ASK_PARENT, SOURCES, DIR
  *
  * @param contactName kontakt, po jehož uložení se aplikace ptá; `null` při změně z Kruhů nebo Nastavení
  * @param offered server z párovacího kódu kontaktu
+ * @param contactId adresa kontaktu [contactName]; se [first] = [RelayPage.SOURCES] se vybraný server jen nabídne jemu
  */
 @Stable
-internal class RelayChoiceEntry(val first: RelayPage, val contactName: String? = null, val offered: RelayAddress? = null, page: RelayPage = first) {
+internal class RelayChoiceEntry(val first: RelayPage, val contactName: String? = null, val offered: RelayAddress? = null, val contactId: String? = null, page: RelayPage = first) {
+    val offering: Boolean get() = contactId != null && first == RelayPage.SOURCES
+
     var page by mutableStateOf(page)
         private set
 
@@ -67,16 +70,17 @@ internal class RelayChoiceEntry(val first: RelayPage, val contactName: String? =
         return pasted ?: ownPort.toIntOrNull()?.let { RelayAddress.of(ownHost, it) }
     }
 
-    fun done(reticulum: Boolean) {
+    /** Server je uložený; bez vlastní schránky ([needsMailbox]) ještě přijde na řadu ona. */
+    fun done(reticulum: Boolean = confirmedReticulum, needsMailbox: Boolean = false) {
         confirmedReticulum = reticulum
         problem = null
-        page = RelayPage.DONE
+        page = if (needsMailbox) RelayPage.MAILBOX else RelayPage.DONE
     }
 
     /** O stránku zpět; `false` na první stránce (tam panel zavírá volající) a po uložení. */
     fun back(): Boolean {
         val target = when (page) {
-            first, RelayPage.DONE -> return false
+            first, RelayPage.DONE, RelayPage.MAILBOX -> return false
             RelayPage.DIRECTORY, RelayPage.OWN, RelayPage.CONFIRM -> RelayPage.SOURCES
             else -> first
         }
@@ -86,11 +90,11 @@ internal class RelayChoiceEntry(val first: RelayPage, val contactName: String? =
 
     companion object {
         /** Začátek výběru po uložení kontaktu; `null`, když se není na co ptát. */
-        fun forQuestion(question: RelayQuestion, contactName: String, offered: RelayAddress?): RelayChoiceEntry? = when (question) {
+        fun forQuestion(question: RelayQuestion, contactName: String, offered: RelayAddress?, contactId: String? = null): RelayChoiceEntry? = when (question) {
             RelayQuestion.NONE -> null
             RelayQuestion.WHERE -> RelayChoiceEntry(RelayPage.WHERE, contactName)
             RelayQuestion.USE_SAME -> RelayChoiceEntry(RelayPage.SAME, contactName, offered)
-            RelayQuestion.DIFFERENT -> RelayChoiceEntry(RelayPage.DIFFERENT, contactName, offered)
+            RelayQuestion.DIFFERENT -> RelayChoiceEntry(RelayPage.DIFFERENT, contactName, offered, contactId)
             RelayQuestion.ASK_PARENT -> RelayChoiceEntry(RelayPage.ASK_PARENT, contactName)
         }
 
@@ -100,7 +104,7 @@ internal class RelayChoiceEntry(val first: RelayPage, val contactName: String? =
                     emptyList()
                 } else {
                     listOf(
-                        entry.first.name, entry.contactName, entry.offered?.toString(), entry.page.name,
+                        entry.first.name, entry.contactName, entry.offered?.toString(), entry.contactId, entry.page.name,
                         entry.picked?.address?.toString(), entry.picked?.mailbox, entry.ownHost, entry.ownPort, entry.filter,
                         entry.listed?.let { rows -> ArrayList(rows.flatMap { listOf(it.name, it.address.toString()) }) }, entry.confirmedReticulum, entry.problem,
                     )
@@ -117,7 +121,7 @@ internal class RelayChoiceEntry(val first: RelayPage, val contactName: String? =
             val first = RelayPage.valueOf(text(next++)!!)
             val contact = text(next++)
             val offered = address(next++)
-            return RelayChoiceEntry(first, contact, offered, RelayPage.valueOf(text(next++)!!)).apply {
+            return RelayChoiceEntry(first, contact, offered, text(next++), RelayPage.valueOf(text(next++)!!)).apply {
                 val pickedAddress = address(next++)
                 val mailbox = text(next++)
                 picked = pickedAddress?.let { ScannedRelay(it, mailbox) }

@@ -59,7 +59,7 @@ import kotlinx.coroutines.withContext
  *   server a krok 2, ať druhá strana naskenuje náš kód)
  */
 @Composable
-internal fun AddContactSection(sl: ServiceLocator, entry: PairingEntry, onMessage: (String?) -> Unit, onSaved: (name: String, relay: RelayAddress?) -> Unit) {
+internal fun AddContactSection(sl: ServiceLocator, entry: PairingEntry, onMessage: (String?) -> Unit, onSaved: (saved: PairingOutcome.Saved, relay: RelayAddress?) -> Unit) {
     val resources = LocalResources.current
     val scope = rememberCoroutineScope()
     // Brání dvojímu uložení; běžící uložení otočení obrazovky nepřežije (kontakt se pak uloží znovu, pozdrav jde jeden).
@@ -68,7 +68,7 @@ internal fun AddContactSection(sl: ServiceLocator, entry: PairingEntry, onMessag
 
     QrScanButton(
         // Párovací kód Pulse4 (i ve formátu, který tato verze nezná); jiný QR čtečku nezavře.
-        accepts = { Pairing.parse(it) is PairingResult.Ok || "\"pub\"" in it },
+        accepts = { Pairing.parse(it) is PairingResult.Ok || it.startsWith(Pairing.PREFIX) || "\"pub\"" in it },
         rejectedHint = stringResource(R.string.pairing_scan_wrong_contact_code),
         onScanned = { scanned ->
             entry.paste = scanned
@@ -99,12 +99,12 @@ internal fun AddContactSection(sl: ServiceLocator, entry: PairingEntry, onMessag
                 // H2-01: uložení pošle druhé straně pozdrav s naším klíčem a zruší čekání fronty na ni.
                 val payload = pending.payload
                 val outcome = withContext(Dispatchers.IO) {
-                    runCatchingCancellable { sl.contactPairing.saveContact(payload.pub, payload.addr, payload.name, payload.t, mailbox = payload.mailbox) }.getOrNull()
+                    runCatchingCancellable { sl.contactPairing.saveContact(payload.pub, null, payload.name, payload.t, mailbox = payload.mailbox) }.getOrNull()
                 }
                 saving = false
                 if (outcome is PairingOutcome.Saved) {
                     entry.clear()
-                    onSaved(outcome.name, payload.relay?.let(RelayAddress::parse))
+                    onSaved(outcome, payload.relay?.let(RelayAddress::parse))
                 } else {
                     onMessage(pairingFailureText(outcome)?.let { resources.getString(it) })
                 }

@@ -28,17 +28,20 @@ class RelayAddress private constructor(val host: String, val port: Int) {
         private val NAME = Regex("[a-z0-9_]([a-z0-9_-]*[a-z0-9_])?(\\.[a-z0-9_]([a-z0-9_-]*[a-z0-9_])?)*")
         private val IPV6 = Regex("[0-9a-f:]*:[0-9a-f:]*(\\.[0-9.]+)?")
         private val IPV4 = Regex("[0-9]{1,3}(\\.[0-9]{1,3}){3}")
-        private val HOME_IPV4 = listOf("0.", "10.", "127.", "169.254.", "192.168.") + (16..31).map { "172.$it." }
+        private val HOME_IPV4 = listOf("0.", "10.", "127.", "169.254.", "192.168.") + (16..31).map { "172.$it." } + (64..127).map { "100.$it." }
+
+        /** Zkrácená číselná adresa (`127.1`, `0x7f.1`): systém by ji doplnil na jinou, než jakou člověk čte. */
+        private val SHORT_NUMERIC = Regex("(.*\\.)?(0x[0-9a-f]*|[0-9]+)")
         private val HOME_IPV6 = listOf("fc", "fd", "fe80")
 
         /** Značka „v textu port není“; dvojtečka v portu být nemůže, prázdný port („server:“) je chyba. */
         private const val NO_PORT = ":"
-        private val HOME_SUFFIXES = listOf(".local", ".localhost", ".lan", ".home.arpa", ".internal")
+        private val HOME_SUFFIXES = listOf(".local", ".localhost", ".lan", ".home.arpa", ".internal", "fritz.box")
 
         /** Adresa ze zvlášť zadaného jména a portu; `null`, když tak server jmenovat nejde (mezery, `https://`, cesta). */
         fun of(host: String, port: Int): RelayAddress? {
             val clean = host.trim().removeSurrounding("[", "]").trimEnd('.').lowercase()
-            val valid = clean.length <= MAX_HOST_CHARS && (NAME.matches(clean) || IPV6.matches(clean))
+            val valid = clean.length <= MAX_HOST_CHARS && (IPV4.matches(clean) || IPV6.matches(clean) || (NAME.matches(clean) && !SHORT_NUMERIC.matches(clean)))
             return if (valid && port in 1..MAX_PORT) RelayAddress(clean, port) else null
         }
 
@@ -58,6 +61,6 @@ class RelayAddress private constructor(val host: String, val port: Int) {
 
         private fun isPrivateIpv4(host: String): Boolean = HOME_IPV4.any(host::startsWith) && IPV4.matches(host)
 
-        private fun isPrivateIpv6(host: String): Boolean = ':' in host && (host == "::1" || host == "::" || HOME_IPV6.any(host::startsWith))
+        private fun isPrivateIpv6(host: String): Boolean = ':' in host && (host == "::1" || host == "::" || HOME_IPV6.any(host::startsWith) || isPrivateIpv4(host.substringAfterLast(':')))
     }
 }

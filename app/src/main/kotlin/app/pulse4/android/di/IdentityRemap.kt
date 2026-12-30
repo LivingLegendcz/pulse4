@@ -156,6 +156,8 @@ internal class RemapSigners(val old: (ByteArray) -> ByteArray, val new: (ByteArr
  *   the same ([LedgerRemap.MOVE]); otherwise it is forgotten and exchanged again.
  * - `connection.contactMailboxes`: the mailboxes of the old identity move when the app behind it stays the same,
  *   otherwise they are forgotten; the own list is sent to the new identity again ([ContactMailboxService.remap]).
+ * - `connection.contactServers`: the relay server agreed with the old identity stays agreed with the new one, an open
+ *   offer ends ([ContactServerService.remap]).
  * - `circles.goals`: the admin who set a circle's goal follows its new id and the new identity gets the goal again
  *   ([CircleGoalService.remap]).
  * - `circles.charters` (sixth audit, 2): signed, never rewritten. With the own identity the old key signs the role
@@ -232,7 +234,8 @@ internal class IdentityRemap(private val db: AppDatabase) {
 
         /** Settings a step of its own rewrites (not through the generic JSON walk of [JSON_SETTING_KEYS]). */
         val STRUCTURED_SETTING_KEYS = listOf(
-            CircleMemberKeys.KEY, PeerCapabilityExchange.KEY, CircleCharterStore.KEY, ContactMailboxService.KEY, CircleGoalService.KEY,
+            CircleMemberKeys.KEY, PeerCapabilityExchange.KEY, CircleCharterStore.KEY, ContactMailboxService.KEY, ContactServerService.KEY,
+            CircleGoalService.KEY,
         )
 
         /**
@@ -280,6 +283,7 @@ internal class IdentityRemap(private val db: AppDatabase) {
             "capability" to Step(::capabilities),
             "circle_charter" to Step(::charters),
             "contact_mailbox" to Step(::contactMailboxes),
+            "contact_server" to Step(::contactServers),
             "circle_goal" to Step(::circleGoals),
         )
 
@@ -656,6 +660,14 @@ internal class IdentityRemap(private val db: AppDatabase) {
                 sameApp = c.scope.ledger == LedgerRemap.MOVE, own = c.scope.ownIdentity,
             ) ?: return 0
             c.writeSetting(ContactMailboxService.KEY, next)
+            return 1
+        }
+
+        /** `connection.contactServers`: see [ContactServerService.remap]. */
+        private fun contactServers(c: Ctx): Int {
+            val raw = c.db.settings().get(ContactServerService.KEY)
+            val next = ContactServerService.remap(raw, c.change.oldId, c.change.newId, own = c.scope.ownIdentity) ?: return 0
+            c.writeSetting(ContactServerService.KEY, next)
             return 1
         }
 

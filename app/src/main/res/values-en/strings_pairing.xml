@@ -34,8 +34,8 @@
     <string name="pairing_code_too_long">This is not a Pulse4 pairing code: the text is too long.</string>
     <string name="pairing_code_unreadable">The code could not be read. Paste the whole pairing code text from the other phone.</string>
     <string name="pairing_code_unsupported_version">This pairing code comes from a newer version of Pulse4. Update the app on this phone.</string>
-    <string name="pairing_code_bad_key">The pairing code contains an invalid key.</string>
-    <string name="pairing_code_bad_address">The pairing code contains an invalid address.</string>
+    <string name="pairing_code_incomplete">The code is not complete. Copy it from the other phone again.</string>
+    <string name="pairing_code_old_version">This code comes from an older version of Pulse4. Update the app on the other phone and scan its new code.</string>
     <string name="pairing_code_bad_name">The pairing code contains an invalid name.</string>
     <string name="pairing_save_failed">The contact could not be saved. Please try again.</string>
     <string name="pairing_request_action_failed">The action could not be completed. Please try again.</string>

@@ -468,6 +468,42 @@ class ServiceLocator internal constructor(
         )
     }
 
+    /** Na kterém propojovacím serveru se s kterým kontaktem posílá. */
+    val contactServers by lazy {
+        ContactServerService(
+            db = { db },
+            settings = settings,
+            outbox = outbox,
+            selfId = { bridge.ensureStarted().deliveryHash },
+            applyServers = { plan -> bridge.sides.apply(plan, contactMailboxes::mailboxesOf) },
+            sendVia = { server, contact, wire, eventId -> bridge.sendVia(server, contact, wire.toString(Charsets.UTF_8), eventId) },
+            ownMailbox = contactMailboxes::ownForPairingCode,
+            onQueued = {
+                if (settings.networkMode != app.pulse4.android.data.NetworkMode.MANUAL) app.pulse4.android.work.Scheduler.shareNow(context)
+            },
+        )
+    }
+
+    /** Schránky, které jde nabídnout uživateli, dokud žádnou nemá. */
+    val mailboxFinder by lazy {
+        MailboxFinder(
+            settings = settings,
+            ofContacts = { db.contacts().allNow().map { it.displayName to contactMailboxes.mailboxesOf(it.identity) } },
+            reachable = { hashes, waitMs ->
+                bridge.ensureStarted()
+                bridgeNetworkUsage.use { bridge.reachableMailboxes(hashes, waitMs) }
+            },
+            heard = { bridge.heardMailboxes.found.value },
+            apply = ::applyConnection,
+        )
+    }
+
+    /** Nové nastavení serverů a schránek: nejdřív srovnat, s kým který server platí, pak se podle toho připojit. */
+    fun applyConnection() {
+        contactServers.maintain()
+        bridge.applyPropagationNode()
+    }
+
     /** Společný cíl kruhu: rozeslání zadání od správce a výpočet z toho, co členové sdílejí. */
     val circleGoals by lazy {
         CircleGoalService(
@@ -493,11 +529,15 @@ class ServiceLocator internal constructor(
                 shareService.expireStaleConsents()
                 requestNotifier.reconcileSoon()
                 runCatchingCancellable { contactMailboxes.maintain() }
+                runCatchingCancellable { contactServers.maintain() }
+                runCatchingCancellable { if (!bridge.hasOwnMailbox()) mailboxFinder.known() }
                 runCatchingCancellable { circleGoals.maintain() }
             },
+            afterConnect = { contactServers.sendTests() },
             onNotAContact = { source, content -> contactPairing.onRefusedHello(source, content) },
             afterReceive = {
                 contactMailboxes.afterReceive()
+                contactServers.afterReceive()
                 shareService.drainPendingRevokes()
                 contactPairing.afterReceive()
                 requestNotifier.reconcileSoon()
@@ -507,7 +547,7 @@ class ServiceLocator internal constructor(
             suspended = { IdentityTransfer.suspended(settings::getRaw) },
         ) {
             (
-            planHandlers.handlers() + contactMailboxes.handlers() + circleGoals.handlers() + buildGuardianConsentHandlers(shareService) + buildIdentityHandlers({ identity }, { familyContinuity }) + buildFamilyAndWeightHandlers(
+            planHandlers.handlers() + contactMailboxes.handlers() + contactServers.handlers() + circleGoals.handlers() + buildGuardianConsentHandlers(shareService) + buildIdentityHandlers({ identity }, { familyContinuity }) + buildFamilyAndWeightHandlers(
                 data = RoomPulseDataAccess(db),
                 settings = RealShareSettingsAccess(settings),
                 onSnapshotRequest = { childId, nowMs ->
@@ -558,7 +598,7 @@ class ServiceLocator internal constructor(
         )
     }
     /** Vybraný propojovací server: ptá se na něj párování, mění se v Kruzích a v Nastavení. */
-    val relaySelection by lazy { RelaySelection(settings) { bridge.applyPropagationNode() } }
+    val relaySelection by lazy { RelaySelection(settings, ::applyConnection) }
 
     /**
      * H2-03: systémová oznámení o žádostech, které čekají na rozhodnutí uživatele, a o zprávách, které má vidět.
@@ -568,7 +608,7 @@ class ServiceLocator internal constructor(
     val requestNotifier: IncomingRequestNotifier by lazy {
         val selfId = { bridge.ensureStarted().deliveryHash }
         IncomingRequestNotifier(context, settings)
-            .withBuiltInSources(contactPairing, db, shareService, selfId)
+            .withBuiltInSources(contactPairing, contactServers, db, shareService, selfId)
             .withPlanProposals(db, settings)
             .withFamilyNotices({ familyContinuity }, { identity }, db, selfId, ageState = { shareService.ageState() })
     }

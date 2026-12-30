@@ -3,6 +3,7 @@ package app.pulse4.android.di
 import app.pulse4.android.data.CircleMemberKey
 import app.pulse4.android.data.CircleMemberKeys
 import app.pulse4.android.data.ProposalRow
+import app.pulse4.android.data.RoomReceiverStore
 import app.pulse4.android.data.Settings
 import app.pulse4.android.notify.IncomingRequestNotifier
 import app.pulse4.android.notify.RecordingPoster
@@ -10,6 +11,9 @@ import app.pulse4.android.notify.withBuiltInSources
 import app.pulse4.android.notify.withPlanProposals
 import app.pulse4.sharing.AgeState
 import app.pulse4.sharing.Group
+import app.pulse4.sync.ContactServer
+import app.pulse4.sync.Kinds
+import app.pulse4.sync.MessageBuilder
 import app.pulse4.sync.Outcome
 import app.pulse4.sync.Wire
 import app.pulse4.training.ChangeProposal
@@ -39,8 +43,9 @@ class RequestNotificationSourcesTest : ConsentWorld() {
             contactDao = { party.db.contacts() }, settings = party.settings, outbox = party.outbox,
             self = { PairingSelf(party.id, party.pubB64, party.name) }, registerKey = { it }, unregisterKey = {},
         )
+        val servers = ContactServerService({ party.db }, party.settings, party.outbox, { party.id }, {}, { _, _, _, _ -> false })
         val notifier = IncomingRequestNotifier(party.settings, poster)
-            .withBuiltInSources(pairing, party.db, party.share, selfId = { party.id }, nowMs = { clock })
+            .withBuiltInSources(pairing, servers, party.db, party.share, selfId = { party.id }, nowMs = { clock })
             .withPlanProposals(party.db, party.settings)
 
         fun sync(at: Long = clock): Notes = apply {
@@ -79,6 +84,22 @@ class RequestNotificationSourcesTest : ConsentWorld() {
         alice.share.planAndEnqueue(now + 3)
         deliver(alice, carol, now + 3)
         assertEquals(1, carolNotes.sync().poster.posted.count { it.startsWith("CIRCLE_INVITATION:") })
+    }
+
+    @Test
+    fun `a contact's offer of another server is announced until it is answered`() {
+        val alice = adult("alice", 3); val bob = adult("bob", 4)
+        bob.knows(alice)
+        val notes = Notes(bob)
+        fun offer(ref: Long) = MessageBuilder(alice.id).build(
+            bob.id, Kinds.CONTACT_SERVER, ContactServer.OBJECT_TYPE, ContactServer.OBJECT_ID, ref,
+            ContactServer(ContactServer.Step.OFFER, "new.example.org:4965", ref).encode(), nowMs = now,
+        ).let { notes.servers.handlers().getValue(Kinds.CONTACT_SERVER).handle(it.envelope, it.payload, RoomReceiverStore(bob.db), now) }
+        offer(5)
+        notes.servers.afterReceive(now)
+        assertEquals("alice", notes.sync().visible(RequestKind.CONTACT_SERVER).single().from)
+        notes.servers.dismiss(alice.id, now)
+        assertTrue(notes.sync().visible(RequestKind.CONTACT_SERVER).isEmpty())
     }
 
     @Test

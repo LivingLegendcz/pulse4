@@ -55,6 +55,7 @@ import app.pulse4.android.reticulum.NodeTestResult
 import app.pulse4.android.reticulum.ReticulumBridge.EndpointUse
 import app.pulse4.domain.runCatchingCancellable
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -113,6 +114,8 @@ internal fun RelayServerList(
     val resources = LocalResources.current
     val scope = rememberCoroutineScope()
     var testing by remember { mutableStateOf<String?>(null) }
+    // Odebrání serveru, přes který si uživatel s někým posílá, se nejdřív potvrdí.
+    var leaving by remember { mutableStateOf<LeavingServer?>(null) }
     val items by produceState<List<RelayServer>?>(null) {
         withContext(Dispatchers.IO) { sl.settings.relayServersFlow }.collect { value = it }
     }
@@ -125,8 +128,11 @@ internal fun RelayServerList(
         testResult = { testResults["${it.host}:${it.port}"] },
         testingKey = testing,
         onAction = { item, action ->
-            scope.launch(Dispatchers.IO) {
-                if (action == EndpointAction.Test) {
+            fun run(confirmed: Boolean): Job = scope.launch(Dispatchers.IO) {
+                val names = if (!confirmed && action.turnsOff()) contactNamesOn(sl, item.key) else emptyList()
+                if (names.isNotEmpty()) {
+                    leaving = LeavingServer(names) { run(confirmed = true) }
+                } else if (action == EndpointAction.Test) {
                     testing = item.key
                     val result = sl.bridge.testNodeConnection(item.host, item.port)
                     withContext(Dispatchers.Main) { testResults["${item.host}:${item.port}"] = result }
@@ -143,8 +149,10 @@ internal fun RelayServerList(
                     applyLists(sl, onChanged, removedText(resources, action, R.string.connection_relay_removed))
                 }
             }
+            run(confirmed = false)
         },
     )
+    leaving?.let { LeavingServerDialog(it) { leaving = null } }
 }
 
 /** Vlastní schránky v pořadí, v jakém se používají. */
@@ -178,7 +186,7 @@ private fun removedText(resources: Resources, action: EndpointAction, text: Int)
     if (action == EndpointAction.Remove) resources.getString(text) else null
 
 private suspend fun applyLists(sl: ServiceLocator, onChanged: (String?) -> Unit, message: String?) {
-    runCatchingCancellable { sl.bridge.applyPropagationNode() }
+    runCatchingCancellable { sl.applyConnection() }
     withContext(Dispatchers.Main) { onChanged(message) }
 }
 

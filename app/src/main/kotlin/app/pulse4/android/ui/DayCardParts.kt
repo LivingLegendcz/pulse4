@@ -70,6 +70,21 @@ internal fun DayRow(label: String, value: String, onClick: (() -> Unit)? = null)
     }
 }
 
+/** Údaje vedle sebe (hodnota a pod ní popisek); na malém displeji se rozdělí do řádků. */
+@Suppress("FunctionNaming")
+@Composable
+internal fun DayFacts(facts: List<Pair<String, String>>) {
+    if (facts.isEmpty()) return
+    FitColumns(Modifier.fillMaxWidth().padding(vertical = 4.dp), alignTop = true) {
+        facts.forEach { (label, value) ->
+            Column {
+                Text(value, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold, color = Color.White)
+                Text(label, style = MaterialTheme.typography.labelMedium, color = DAY_QUIET)
+            }
+        }
+    }
+}
+
 @Suppress("FunctionNaming")
 @Composable
 internal fun ExplanationToggle(open: Boolean, onToggle: () -> Unit) {

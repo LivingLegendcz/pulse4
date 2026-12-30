@@ -31,7 +31,7 @@ class DailyTrainingTest {
     private val regular = (3..27 step 2).map { session(it * 24, Strain.LIGHT) }
 
     private fun result(vararg sessions: RatedSession, change: (DailyTraining.Input) -> DailyTraining.Input = { it }) =
-        DailyTraining.evaluate(change(DailyTraining.Input(now, zone, sessions.toList(), Readiness.Verdict.USUAL, nightBelow = false)))
+        DailyTraining.evaluate(change(DailyTraining.Input(now, zone, sessions.toList(), readiness = Readiness.Verdict.USUAL, nightBelow = false)))
 
     private fun advice(vararg sessions: RatedSession, change: (DailyTraining.Input) -> DailyTraining.Input = { it }) =
         assertIs<Result.Advice>(result(*sessions, change = change))
@@ -160,7 +160,11 @@ class DailyTrainingTest {
     @Test
     fun `effort uses own rating first, then the highest measured signal, then the kind of sport`() {
         val zones = { a: Activity -> a.copy(hrZoneTimesS = listOf(300.0, 900.0, 600.0, 500.0, 200.0), aerobicTrainingEffect = 2.5) }
-        assertEquals(Strain.HARD, strain(Sport.RUNNING, 45, change = zones))
+        // Zóny dávají vysokou zátěž, hodinky vyhodnotily základní vytrvalost, práh nebo intervaly.
+        fun labelled(label: String?) = strain(Sport.RUNNING, 44) { zones(it).copy(aerobicTrainingEffect = 3.2, trainingEffectLabel = label) }
+        assertEquals(listOf(Strain.MODERATE, Strain.MODERATE, Strain.MODERATE, Strain.HARD), listOf("AEROBIC_BASE", "LACTATE_THRESHOLD", null, "VO2MAX").map(::labelled))
+        assertEquals(Strain.LIGHT, strain(Sport.RUNNING, 44) { zones(it).copy(trainingEffectLabel = "AEROBIC_BASE") })
+        assertEquals(Strain.HARD, strain(Sport.RUNNING, 45) { zones(it).copy(aerobicTrainingEffect = null) })
         assertEquals(Strain.LIGHT, strain(Sport.RUNNING, 45) { zones(it).copy(perceivedEffort = 3) })
         assertEquals(Strain.HARD, strain(Sport.RUNNING, 45, hrMax = 190) { it.copy(avgHeartRate = 165) })
         assertEquals(Strain.LIGHT, strain(Sport.RUNNING, 45, hrMax = 190) { it.copy(avgHeartRate = 130) })
@@ -204,12 +208,40 @@ class DailyTrainingTest {
     fun `without enough comparable activities the general limits stay`() {
         val alone = last(loaded(20, 300.0, Strain.MODERATE), usualLoads.take(7))
         assertEquals(Strain.MODERATE to null, alone.strain to alone.shareOfUsual)
+        // Málo aktivit za 60 dní doplní starší; samy o sobě ale radu nezaloží.
+        val old = usualLoads.map { it.copy(id = "old" + it.id, startMs = it.startMs - 90 * 24 * hour, endMs = it.endMs - 90 * 24 * hour) }
+        assertEquals(3.0, advice(loaded(20, 300.0, minutes = 100.0)) { it.copy(older = old) }.last.shareOfUsual!!, 0.1)
+        assertEquals(Result.NoActivities, result { it.copy(older = old) })
         // Délka se srovnává jen ve stejném sportu, zátěž z jiného výpočtu vůbec.
         val ride = session(20, Strain.MODERATE, Sport.CYCLING, minutes = 200.0).copy(loads = mapOf(LoadUnit.DEVICE to 300.0, LoadUnit.TIME to 200.0))
         assertNull(last(ride).shareOfUsual)
         val loads = SessionEffort.rate(activity(Sport.RUNNING, 60) { it.copy(avgHeartRate = 150, hrZoneTimesS = listOf(0.0, 1800.0, 1800.0, 0.0, 0.0)) }, 190, 50)!!.loads
         assertEquals(setOf(LoadUnit.ZONES, LoadUnit.HEART_RATE, LoadUnit.TIME), loads.keys)
         assertEquals(150.0, loads.getValue(LoadUnit.ZONES), 0.01)
+    }
+
+    @Test
+    fun `someone who trains once a week gets at most one harder session in 7 days`() {
+        val weekly = (4..25 step 7).map { session(it * 24, Strain.LIGHT) }.toTypedArray()
+        assertEquals(TrainingLevel.HARD, advice(*weekly).level)
+        assertEquals(TrainingLevel.REGULAR, advice(*weekly, session(3 * 24, Strain.HARD)).level)
+        assertEquals(TrainingLevel.REGULAR, advice(*weekly.take(3).toTypedArray()).level)
+    }
+
+    @Test
+    fun `an easy run gets a pace, heart rate and distance from own runs only`() {
+        // 9 km za 50 min je 3 m/s; tep 155 je při klidovém 50 a maximu 190 tři čtvrtiny rozpětí.
+        val runs = (2..26 step 3).map { session(it * 24, Strain.LIGHT, km = 9.0).copy(avgHeartRate = 155) }.toTypedArray()
+        fun guide(vararg s: RatedSession, hrMax: Int? = 190) = advice(*s, session(20, Strain.HARD)) { it.copy(hrMaxBpm = hrMax, restingBpm = 50) }.guide!!
+        val byHeart = guide(*runs)
+        assertEquals(listOf(127, 148, 357, 455), listOf(byHeart.hrLow, byHeart.hrHigh, byHeart.paceFast, byHeart.paceSlow))
+        assertEquals(true to 2.5 * 35 * 60, byHeart.paceFromHeartRate to byHeart.distanceM!!)
+        val byPace = guide(*runs, hrMax = null)
+        assertEquals(listOf(null, null, 333, 383), listOf(byPace.hrLow, byPace.hrHigh, byPace.paceFast, byPace.paceSlow))
+        // Dva běhy na odhad tempa nestačí, tep známe i tak; na náročnější den a volno se čísla volného běhu nehodí.
+        val few = guide(session(9 * 24, Strain.LIGHT))
+        assertEquals(listOf(127, null, null), listOf(few.hrLow, few.paceFast, few.distanceM))
+        assertNull(regularPlus().guide)
     }
 
     @Test

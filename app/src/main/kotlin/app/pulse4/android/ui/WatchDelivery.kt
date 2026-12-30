@@ -59,5 +59,6 @@ internal fun TempoRun(minutes: Int, thresholds: AthleteThresholds) {
     }
     val from = fmt.pace(target.minSecPerKm.toDouble()).substringBefore(" ")
     DayDetail(stringResource(R.string.daily_tempo, minutes, from, fmt.pace(target.maxSecPerKm.toDouble())))
+    TempoFacts(minutes, thresholds, target)
     DayDetail(stringResource(if (thresholds.pace?.manual == true) R.string.daily_tempo_manual else R.string.daily_tempo_estimate))
 }

@@ -7,6 +7,7 @@ import java.io.StringWriter
 import java.time.ZoneId
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -38,6 +39,7 @@ class WatchCompanionTest {
     private val recorder = GfdiLogRecorder(log) { 0L }
     private val services = WatchServices(events, "Smazat", recorder, { zone }, { now })
     private val syncNow = Channel<Unit>(Channel.CONFLATED)
+    private val uploads = Channel<UploadJob>(1)
     private val syncs = ArrayList<Result<GarminDirectResult>>()
 
     private val sink = object : GarminDataSink {
@@ -54,7 +56,7 @@ class WatchCompanionTest {
     private fun TestScope.stay(w: FakeGarminWatch): Job = backgroundScope.launch {
         val config = GfdiSessionConfig(clientId = 99, zone = zone, hostCapabilities = HostCapabilities.COMPANION)
         GarminDirectSync(w, config, InMemorySyncLedger(), sink, "acc", recorder)
-            .stay(services, { FileSyncOptions() }, syncNow, {}, { syncs += it })
+            .stay(services, { FileSyncOptions() }, syncNow, uploads, {}, { syncs += it })
     }.also { settle() }
 
     private fun TestScope.settle() {
@@ -183,5 +185,26 @@ class WatchCompanionTest {
         w.disconnect()
         settle()
         assertTrue(job.isCompleted)
+    }
+
+    @Test fun `a workout goes over the open link between downloads and a broken link is reported`() = runTest {
+        val w = watch(reliable = true)
+        stay(w)
+        val files = listOf(WatchUpload(WatchUpload.SCHEDULE, ByteArray(300) { it.toByte() }), WatchUpload(WatchUpload.WORKOUT, ByteArray(900) { 7 }))
+        val sent = UploadJob(files).also { uploads.trySend(it) }
+        settle()
+        sent.done.await()
+        assertEquals(files.map { it.subType to it.bytes.toHex() }, w.uploaded.map { (type, data) -> type to data.toHex() })
+        assertEquals(1, syncs.size, "zápis nespustí stahování")
+        syncNow.trySend(Unit)
+        settle()
+        assertEquals(2, syncs.size)
+        assertEquals(emptyList(), w.violations)
+
+        val lost = UploadJob(List(20) { files.last() }).also { uploads.trySend(it) }
+        advanceTimeBy(1_000)
+        w.disconnect()
+        settle()
+        assertFailsWith<GarminProtocolException> { lost.done.await() }
     }
 }

@@ -3,6 +3,8 @@ package app.pulse4.android.di
 import app.pulse4.android.data.AppDatabase
 import app.pulse4.android.withJdbcRoomDb
 import app.pulse4.domain.Sport
+import app.pulse4.garmin.ble.GarminProtocolException
+import app.pulse4.garmin.ble.WatchUpload
 import app.pulse4.training.DurationSpec
 import app.pulse4.training.ExportLevel
 import app.pulse4.training.ExportOutcome
@@ -11,20 +13,24 @@ import app.pulse4.training.ExportStep
 import app.pulse4.training.GarminWorkoutApi
 import app.pulse4.training.RemoteScheduled
 import app.pulse4.training.RemoteWorkout
+import app.pulse4.training.ScheduledWorkout
 import app.pulse4.training.StepState
 import app.pulse4.training.StepType
+import app.pulse4.training.WatchFit
 import app.pulse4.training.Workout
 import app.pulse4.training.WorkoutNode
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
 import kotlin.test.Test
+import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlinx.coroutines.runBlocking
 
 /** Záznam exportu tréninku v databázi: musí existovat dřív, než se v Garmin Connect cokoli změní. */
 class ExportServiceTest {
@@ -38,7 +44,7 @@ class ExportServiceTest {
     )
 
     /** Garmin Connect v paměti; jednotlivá volání lze nechat selhat. */
-    private class FakeGarmin : GarminWorkoutApi {
+    private class FakeGarmin : GarminWorkoutApi, WatchCalendarApi {
         val stored = LinkedHashMap<String, Workout>()
         val calendar = ArrayList<RemoteScheduled>()
         var creates = 0
@@ -62,6 +68,8 @@ class ExportServiceTest {
             return id
         }
         override fun listCalendar(date: String) = calendar.filter { it.date == date }
+        override fun listCalendar(from: String, to: String) = calendar.filter { it.date in from..to }
+        override fun downloadWorkoutFit(id: String): ByteArray = WatchFit.workout(stored.getValue(id), id, "2026-01-01").fit
         override fun schedule(workoutId: String, date: String): String {
             calendar += RemoteScheduled("cal${calendar.size + 1}", workoutId, date)
             return calendar.last().calendarId
@@ -184,4 +192,44 @@ class ExportServiceTest {
     }
 
     private class ProcessDied : Error("simulated process death")
+
+    @Test
+    fun `the watch gets a calendar with the account's own files, earlier direct workouts and today's one`() = withJdbcRoomDb { db ->
+        val garmin = FakeGarmin()
+        val exports = service(db, garmin)
+        val today = ScheduledWorkout("sw1", workout, "me", "2026-12-20")
+        val direct = ScheduledWorkout("sw2", workout.copy(name = "Přímo"), "me", "2026-12-22")
+        val neverSent = ScheduledWorkout("sw3", workout.copy(name = "Jen v plánu"), "me", "2026-12-21")
+        val sent = ArrayList<List<WatchUpload>>()
+        var refuse = false
+        var connected = false
+        val watch = WatchWorkouts(
+            { listOf(today, direct, neverSent) }, exports, { garmin.takeIf { connected } },
+            { if (refuse) throw GarminProtocolException("no answer") else sent += it }, { 1_797_100_000_000 },
+        )
+        fun names() = sent.last().drop(1).map { file -> listOf("Přímo", "Jen v plánu", "Klus", "Cizí").first { it in String(file.bytes) } }
+        fun level() = exports.records("plan").single { it.scheduledWorkoutId == "sw1" }.level
+
+        runBlocking { watch.send("plan", direct) }
+        assertEquals(listOf("Přímo"), names())
+        runBlocking { watch.send("plan", today) }
+        assertEquals(listOf("Klus", "Přímo"), names(), "bez účtu: dnešek a co už v hodinkách je")
+        assertEquals(listOf(WatchUpload.SCHEDULE, WatchUpload.WORKOUT, WatchUpload.WORKOUT), sent.last().map { it.subType })
+        assertEquals(ExportLevel.DEVICE_VERIFIED, level())
+
+        garmin.stored["other"] = workout.copy(name = "Cizí")
+        garmin.calendar += listOf(RemoteScheduled("c1", "other", "2026-12-23"), RemoteScheduled("c2", "other", "2026-12-24"), RemoteScheduled("c3", "gone", "2026-12-24"))
+        connected = true
+        exports.export()
+        assertEquals(ExportLevel.SCHEDULED, level(), "nové odeslání začíná bez důkazu z minula")
+        runBlocking { watch.send("plan", today) }
+        assertEquals(listOf("Klus", "Přímo", "Cizí"), names(), "jeden soubor i pro dva dny, chybějící se vynechá")
+        assertContentEquals(garmin.downloadWorkoutFit("gw1"), sent.last()[1].bytes, "trénink z účtu jde v souboru od Garminu")
+        assertEquals(ExportLevel.DEVICE_VERIFIED, level())
+
+        exports.export()
+        refuse = true
+        assertFailsWith<GarminProtocolException> { runBlocking { watch.send("plan", today) } }
+        assertEquals(ExportLevel.SCHEDULED, level(), "když to přímo nevyjde, platí, že je trénink v účtu")
+    }
 }

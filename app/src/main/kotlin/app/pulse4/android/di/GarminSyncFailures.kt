@@ -5,6 +5,7 @@ import app.pulse4.domain.PLog
 import app.pulse4.domain.tr
 import app.pulse4.garmin.ble.GarminChannelBusyException
 import app.pulse4.garmin.ble.GarminProtocolException
+import app.pulse4.garmin.ble.WatchRefusedFile
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.TimeoutCancellationException
 
@@ -29,6 +30,19 @@ internal object GarminSyncFailures {
             "Stejná data stáhnete i z účtu Garmin („Synchronizovat Garmin nyní“) nebo kabelem USB-C.",
             "You can also download the same data from your Garmin account (“Sync Garmin now”) or over a USB-C cable.",
         )
+
+    /** Proč se trénink nedostal rovnou do hodinek; `null`, když jde o zrušení volajícím. */
+    fun uploadMessage(e: Exception): String? = when {
+        e is WatchRefusedFile && e.full -> tr(
+            "Hodinky nemají na další trénink místo. Smažte v nich staré tréninky a zkuste to znovu.",
+            "The watch has no room for another workout. Delete old workouts on it and try again.",
+        )
+        e is GarminChannelBusyException -> tr(
+            "Hodinky si teď povídají s jinou aplikací, nejspíš s Garmin Connect. Zkuste to za chvíli.",
+            "The watch is talking to another app now, most likely Garmin Connect. Try again in a moment.",
+        )
+        else -> message(e, tr("Odeslání do hodinek", "Sending to the watch"))
+    }
 
     /**
      * @param what začátek věty, např. „Synchronizace“ nebo „USB synchronizace“.

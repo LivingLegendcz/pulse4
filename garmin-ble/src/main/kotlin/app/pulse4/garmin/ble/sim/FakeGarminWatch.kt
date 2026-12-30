@@ -68,6 +68,12 @@ class FakeGarminWatch(
     private val live: Map<MlService, ByteArray> = emptyMap(),
     /** Co si hodinky vyžádají po ohlášení upozornění (údaje za id); `null` = upozornění odmítnou. */
     private val notificationQuery: ByteArray? = null,
+    /** Stav, kterým hodinky odpoví na založení souboru (0 = vezmou ho, 2 = nemají místo). */
+    private val createStatus: Int = 0,
+    /** Kolik žádostí o založení souboru nechají zaneprázdněné hodinky bez odpovědi. */
+    private var ignoredCreates: Int = 0,
+    /** Číslo přijaté části (od 0), kterou hodinky jednou odmítnou a chtějí znovu. */
+    private var resendUploadChunk: Int? = null,
 ) : GattLink {
     /**
      * Chování skutečných hodinek při pokračování zatím nikdo neověřil (Gadgetbridge pokračování nepoužívá), proto
@@ -145,6 +151,18 @@ class FakeGarminWatch(
     var transfersAborted = 0
         private set
     private var fileChunksSent = 0
+
+    /** Soubory, které telefon do hodinek celé zapsal: druh a obsah. */
+    val uploaded = ArrayList<Pair<Int, ByteArray>>()
+
+    /** Po kolika souborech přišel konec přenosu. */
+    val uploadsClosed = ArrayList<Int>()
+    private var upload: Upload? = null
+    private var uploadChunks = 0
+
+    private class Upload(val subType: Int, val size: Int) {
+        var data = ByteArray(0)
+    }
 
     val directory: List<DirectoryEntry> = files.mapIndexed { i, f ->
         DirectoryEntry(i + 1, f.dataType, f.subType, f.fileNumber, 0, 0, f.bytes.size.toLong(), f.garminDate)
@@ -247,6 +265,7 @@ class FakeGarminWatch(
         }
     }
 
+    @Suppress("CyclomaticComplexMethod") // jeden řádek na druh zprávy
     private fun onMessage(msg: GfdiMessage) {
         received += msg
         when (msg.id) {
@@ -263,10 +282,46 @@ class FakeGarminWatch(
                 exactly("SET_FILE_FLAG", msg.payload, SET_FILE_FLAG_BYTES)
                 send(GfdiResponse.ack(GfdiId.SET_FILE_FLAG).toMessage())
             }
+            GfdiId.CREATE_FILE -> if (exactly("CREATE_FILE", msg.payload, CREATE_FILE_BYTES)) onCreateFile(LeReader(msg.payload))
+            GfdiId.UPLOAD_REQUEST -> if (exactly("UPLOAD_REQUEST", msg.payload, UPLOAD_REQUEST_BYTES)) onUploadRequest(LeReader(msg.payload))
+            GfdiId.FILE_TRANSFER_DATA -> onUploadData(LeReader(msg.payload), msg.payload.size)
             GfdiId.NOTIFICATION_UPDATE -> if (exactly("NOTIFICATION_UPDATE", msg.payload, NOTIFICATION_UPDATE_BYTES)) onNotification(msg.payload)
             GfdiId.NOTIFICATION_DATA -> onNotificationData(LeReader(msg.payload))
             else -> send(GfdiResponse.status(msg.id, GfdiStatus.UNSUPPORTED).toMessage())
         }
+    }
+
+    /** Založení: `velikost u32 | 128 | druh u8 | index u16 | 0 | 0 | 0xFFFF | délka cesty u16 | náhodné ID u64`. */
+    private fun onCreateFile(r: LeReader) {
+        if (ignoredCreates-- > 0) return
+        val size = r.u32().toInt()
+        val dataType = r.u8()
+        val subType = r.u8()
+        if (dataType != 128 || List(4) { r.u16() } != listOf(0, 0, 0xFFFF, 0)) violation("CREATE_FILE: nečekané hodnoty")
+        if (upload?.let { it.data.size < it.size } == true) violation("CREATE_FILE: předchozí soubor není celý")
+        upload = Upload(subType, size)
+        send(GfdiResponse.ack(GfdiId.CREATE_FILE, LeWriter().u8(createStatus).u16(UPLOAD_INDEX).u8(dataType).u8(subType).u16(1).toByteArray()).toMessage())
+    }
+
+    /** Ohlášení přenosu: `index u16 | velikost u32 | posun u32 | CRC u16`. Hodinky vrátí vlastní semínko CRC. */
+    private fun onUploadRequest(r: LeReader) {
+        val asked = listOf(r.u16(), r.u32().toInt(), r.u32().toInt(), r.u16())
+        if (asked != listOf(UPLOAD_INDEX, upload?.size, 0, 0)) violation("UPLOAD_REQUEST: nečekané hodnoty")
+        send(GfdiResponse.ack(GfdiId.UPLOAD_REQUEST, LeWriter().u8(0).u32(0).u32(1L shl 20).u16(UPLOAD_SEED).toByteArray()).toMessage())
+    }
+
+    private fun onUploadData(r: LeReader, size: Int) {
+        val u = upload ?: return violation("FILE_TRANSFER_DATA bez založeného souboru")
+        if (size + GfdiCodec.HEADER + GfdiCodec.TRAILER > device.maxPacketSize) violation("FILE_TRANSFER_DATA: zpráva je delší než největší paket")
+        if (r.u8() != 0) violation("FILE_TRANSFER_DATA: příznaky mají být 0")
+        val crc = r.u16()
+        val offset = r.u32().toInt()
+        val whole = u.data + r.rest()
+        if (offset != u.data.size || crc != GarminCrc.update(UPLOAD_SEED, whole)) violation("FILE_TRANSFER_DATA: posun nebo CRC nesouhlasí")
+        val refuse = uploadChunks++ == resendUploadChunk
+        if (!refuse) u.data = whole
+        send(FileTransferData.ack(u.data.size.toLong(), if (refuse) FileTransferData.TRANSFER_RESEND else FileTransferData.TRANSFER_OK))
+        if (u.data.size == u.size) uploaded += u.subType to u.data
     }
 
     /** Ohlášení: `druh u8 | příznaky u8 | kategorie u8 | počet u8 | id u32 | příznaky telefonu u8`; na id se hodinky zeptají. */
@@ -306,6 +361,7 @@ class FakeGarminWatch(
         if (!exactly("SYSTEM_EVENT", payload, SYSTEM_EVENT_BYTES)) return
         val event = payload[0].toInt() and 0xFF
         if (event == SystemEvent.TIME_UPDATED.code) timeUpdatedAnnounced = true
+        if (event == SystemEvent.SYNC_COMPLETE.code && upload != null) uploadsClosed += uploaded.size
         if (event != SystemEvent.SYNC_READY.code) return
         if (announceSync) {
             send(GfdiMessage(GfdiId.CURRENT_TIME_REQUEST, LeWriter().u32(TIME_REFERENCE).toByteArray()))
@@ -510,6 +566,10 @@ class FakeGarminWatch(
         private const val NOTIFICATION_REMOVE = 2
         private const val DOWNLOAD_REQUEST_BYTES = 13
         private const val SET_FILE_FLAG_BYTES = 3
+        private const val CREATE_FILE_BYTES = 22
+        private const val UPLOAD_REQUEST_BYTES = 12
+        private const val UPLOAD_INDEX = 77
+        private const val UPLOAD_SEED = 0x1234
         private const val DOWNLOAD_INDEX_UNKNOWN = 1
         private const val DOWNLOAD_INVALID = 4
         private const val DOWNLOAD_CRC_INCORRECT = 6

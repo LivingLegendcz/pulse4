@@ -149,6 +149,7 @@ class GarminWorkoutExportContractTest {
             val failRead = standIn.failReadsWith?.takeIf { method == "GET" }
             val (code, answer) = when {
                 failRead != null -> failRead to "{}"
+                path.startsWith("/workout-service/workout/FIT/") && method == "GET" -> 200 to "fit $idInPath"
                 path == "/workout-service/workout" && method == "POST" ->
                     if (!isGarminWorkoutDto(parsed)) 400 to """{"message":"Invalid workout"}""" else {
                         val id = nextWorkoutId.incrementAndGet()
@@ -364,6 +365,8 @@ class GarminWorkoutExportContractTest {
         g.api.schedule(id, "2026-12-21")
 
         assertEquals(listOf(calendarId), g.api.listCalendar("2026-12-20").map { it.calendarId })
+        assertEquals(listOf("2026-12-20", "2026-12-21"), g.api.listCalendar("2026-12-20", "2026-12-26").map { it.date })
+        assertEquals("fit $id", String(g.api.downloadWorkoutFit(id)))
         val out = ExportRunner(g.api).run(record().copy(garminWorkoutId = id, createAttempted = true), workout)
 
         assertIs<ExportOutcome.Finished>(out, "message '${out.record.message}'")

@@ -14,6 +14,7 @@ import app.pulse4.fit.FitHealthImporter
 import app.pulse4.fit.FitHealthResult
 import app.pulse4.garmin.ble.DirectoryEntry
 import app.pulse4.garmin.ble.FileSyncOptions
+import app.pulse4.garmin.ble.GarminChannelBusyException
 import app.pulse4.garmin.ble.GarminDataSink
 import app.pulse4.garmin.ble.GarminDirectMapper
 import app.pulse4.garmin.ble.GarminDirectResult
@@ -25,6 +26,7 @@ import app.pulse4.garmin.ble.HostCapabilities
 import app.pulse4.garmin.ble.LiveSnapshot
 import app.pulse4.garmin.ble.LiveValueReader
 import app.pulse4.garmin.ble.TrafficRecorder
+import app.pulse4.garmin.ble.WatchUpload
 import app.pulse4.garmin.ble.tools.SwitchedTrafficLog
 import app.pulse4.domain.PLog
 import app.pulse4.domain.tr
@@ -253,7 +255,7 @@ class GarminDirectService(private val context: Context, private val sl: ServiceL
         val (used, values) = readLive(addr, nowMs, busy = listener.busySources.ifEmpty { setOf(GarminGatt.RX_NOTIFY_V2) })
         val free = values.tryOn.takeIf { values.isEmpty && it != used } ?: return values
         // Vlastní čas = vlastní záznam provozu; první odmítnutý pokus zůstane pro ladění.
-        return readLive(addr, nowMs + 1, busy = GarminGatt.V2_PAIRS.map { it.first }.toSet() - free).second
+        return readLive(addr, nowMs + 1, busy = allPairs - free).second
     }
 
     /** Jeden pokus vlastními kanály; uloží se stejně jako hodnoty ze souborů. Vrací i použitý pár. */
@@ -267,6 +269,35 @@ class GarminDirectService(private val context: Context, private val sl: ServiceL
         if (!values.isEmpty) sl.settings.put(K_LAST_SYNC, nowMs.toString())
         link.rxUuid to values
     }
+
+    /** Jde teď zkusit poslat soubor rovnou do hodinek? */
+    val canUpload: Boolean get() = address != null && BlePermissions.granted(context)
+
+    /**
+     * Zapíše soubory do hodinek: přes trvalé spojení, když běží, jinak vlastním krátkým spojením. To vedle Garmin
+     * Connect používá pár, na kterém Garmin Connect nemluví; obsazený pár hodinky odmítnou a řeknou, který je volný.
+     */
+    suspend fun upload(files: List<WatchUpload>): Unit = withContext(Dispatchers.IO) {
+        val addr = address ?: throw BleException(tr("Hodinky nejsou vybrané", "No watch is selected"))
+        if (!BlePermissions.granted(context)) throw BleException(tr("Chybí oprávnění „Zařízení v okolí“", "The “Nearby devices” permission is missing"))
+        if (runCatchingCancellable { sl.shareService.isAppGatedForGuardian() }.getOrDefault(true)) throw BleException(GUARDIAN_GATED)
+        if (!coexistenceMode && listening) return@withContext companion.upload(files)
+        mutex.withLock {
+            val nowMs = System.currentTimeMillis()
+            try {
+                upload(addr, nowMs, files, busy = if (coexistenceMode) listener.busySources.ifEmpty { setOf(GarminGatt.RX_NOTIFY_V2) } else emptySet())
+            } catch (e: GarminChannelBusyException) {
+                upload(addr, nowMs + 1, files, busy = allPairs - (e.tryOn ?: throw e))
+            }
+        }
+    }
+
+    private suspend fun upload(addr: String, nowMs: Long, files: List<WatchUpload>, busy: Set<UUID>) = withWatch(addr, nowMs) { client, recorder ->
+        client.requireBonded()
+        fileSync(GarminBleLink.open(client, this, busy), recorder, HostCapabilities.SYNC_AND_TIME) { nowMs }.upload(files)
+    }
+
+    private val allPairs get() = GarminGatt.V2_PAIRS.map { it.first }.toSet()
 
     /** Jedno spojení s hodinkami včetně záznamu provozu, který se uloží i po chybě. */
     private suspend fun <T> withWatch(addr: String, nowMs: Long, block: suspend CoroutineScope.(BleGattClient, TrafficRecorder) -> T): T = coroutineScope {

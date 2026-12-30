@@ -79,6 +79,24 @@ class SessionTest {
         assertEquals(emptyList(), w.violations)
     }
 
+    @Test fun `files are written in order, a busy watch gets a second try and the channels are closed`() = runTest {
+        val files = listOf(WatchUpload(WatchUpload.SCHEDULE, ByteArray(122) { 1 }), WatchUpload(WatchUpload.WORKOUT, ByteArray(1000) { it.toByte() }))
+        val w = FakeGarminWatch(emptyList(), maxWriteSize = 244, ignoredCreates = 1, resendUploadChunk = 2)
+        upload(w, files)
+        assertEquals(files.map { it.subType to it.bytes.toHex() }, w.uploaded.map { (type, data) -> type to data.toHex() })
+        assertEquals(listOf(1, 2), w.uploadsClosed, "konec přenosu po každém souboru")
+        assertTrue(w.closedAll)
+        assertEquals(emptyList(), w.violations)
+
+        val full = assertFailsWith<WatchRefusedFile> { upload(FakeGarminWatch(emptyList(), createStatus = 2), files) }
+        assertTrue(full.full)
+        assertFailsWith<GarminProtocolException> { upload(FakeGarminWatch(emptyList(), ignoredCreates = 9), files) }
+        assertFailsWith<GarminChannelBusyException> { upload(FakeGarminWatch(emptyList(), gfdiHeldByOtherClient = true), files) }
+    }
+
+    private suspend fun upload(w: FakeGarminWatch, files: List<WatchUpload>) =
+        GarminDirectSync(w, GfdiSessionConfig(clientId = 1, zone = zone), InMemorySyncLedger(), MemorySink(), "acc").upload(files)
+
     @Test fun `second sync skips already synced files`() = runTest {
         val ledger = InMemorySyncLedger()
         GarminDirectSync(watch(), GfdiSessionConfig(clientId = 1, zone = zone), ledger, MemorySink(), "acc").run()

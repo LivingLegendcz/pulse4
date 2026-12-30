@@ -10,6 +10,7 @@ import app.pulse4.training.ExportOutcome
 import app.pulse4.training.ExportRecord
 import app.pulse4.training.ExportRunner
 import app.pulse4.training.GarminWorkoutApi
+import app.pulse4.training.ScheduledWorkout
 import app.pulse4.training.Workout
 import java.util.UUID
 import kotlin.coroutines.cancellation.CancellationException
@@ -39,6 +40,12 @@ class ExportService internal constructor(
         plans().putExport(ExportRow(r.exportId, r.planId, r.scheduledWorkoutId, json.encodeToString(ExportRecord.serializer(), r)))
     }
 
+    /** Hodinky trénink převzaly přímo přes Bluetooth. Kroky exportu do účtu zůstávají, jak jsou. */
+    fun markDelivered(planId: String, sw: ScheduledWorkout, atMs: Long): Unit = synchronized(lock) {
+        val rec = records(planId).firstOrNull { it.scheduledWorkoutId == sw.id } ?: ExportRecord(UUID.randomUUID().toString(), planId, 0, sw.id, sw.date)
+        store(rec.movedTo(sw.date).copy(deviceVerifiedEvidence = "bluetooth $atMs", message = null))
+    }
+
     fun run(
         planId: String,
         revision: Long,
@@ -51,7 +58,8 @@ class ExportService internal constructor(
         val rec = existing ?: ExportRecord(UUID.randomUUID().toString(), planId, revision, scheduledWorkoutId, date)
         if (!ensureSession()) throw ProviderError.Unauthorized()
         // Trénink přesunutý v plánu: položka kalendáře ze starého dne neplatí a nový den se musí naplánovat znovu.
-        var last = rec.movedTo(date).copy(revision = revision)
+        // O tom, co je teď v hodinkách, řekne až nové odeslání.
+        var last = rec.movedTo(date).copy(revision = revision, deviceVerifiedEvidence = null)
         try {
             ExportRunner(api(), save = { last = it; store(it) }).run(last, w, forceOverwrite)
         } catch (e: CancellationException) {

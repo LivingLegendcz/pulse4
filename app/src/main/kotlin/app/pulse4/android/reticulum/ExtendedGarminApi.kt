@@ -2,6 +2,7 @@ package app.pulse4.android.reticulum
 
 import app.pulse4.domain.runCatchingCancellable
 import android.content.Context
+import app.pulse4.android.di.WatchCalendarApi
 import app.pulse4.android.net.readBytesBounded
 import app.pulse4.android.net.readStringBounded
 import app.pulse4.android.security.SecretStore
@@ -171,7 +172,7 @@ class ExtendedGarminApi internal constructor(
     private val ssoBaseUrl: String = SSO_BASE_URL,
     private val diTokenUrl: String = DI_TOKEN_URL,
     private val connectApiBaseUrl: String = "https://connectapi.garmin.com",
-) : GarminWorkoutApi, GarminActivityEditApi {
+) : GarminWorkoutApi, GarminActivityEditApi, WatchCalendarApi {
     constructor(context: Context, secrets: SecretStore) : this(
         secretStorage = object : GarminSecretStorage {
             override fun getString(key: String): String? = secrets.getString(key)
@@ -814,6 +815,9 @@ class ExtendedGarminApi internal constructor(
         return null
     }
 
+    /** Je připojený účet? Jen podle uložených údajů, bez dotazu na síť. */
+    val connected: Boolean get() = secretStorage.getString(SecretStore.GARMIN_EXT_TOKENS) != null
+
     /**
      * Proaktivní keepalive: zkontroluje expiraci přístupového tokenu a v případě potřeby
      * provede tichou obnovu přes DI-OAuth2 refresh token nebo dlouhodobý OAuth 1.0 token.
@@ -1120,12 +1124,14 @@ class ExtendedGarminApi internal constructor(
     }
 
     /**
-     * Položky kalendáře pro daný den přes `workoutScheduleByPeriod` (stejné volání jako přehled nadcházejících
+     * Položky kalendáře pro dané dny přes `workoutScheduleByPeriod` (stejné volání jako přehled nadcházejících
      * tréninků ve webové aplikaci). Položka nese `workoutScheduleId` a vnořený `workout.workoutId`.
      */
-    override fun listCalendar(date: String): List<RemoteScheduled> = call(false) {
-        val safeDate = requireSafeDate(date)
-        val res = connectApiJson("/workout-service/schedule/workoutScheduleByPeriod?startDate=$safeDate&endDate=$safeDate")
+    override fun listCalendar(date: String): List<RemoteScheduled> = listCalendar(date, date)
+
+    override fun listCalendar(from: String, to: String): List<RemoteScheduled> = call(false) {
+        val days = requireSafeDate(from)..requireSafeDate(to)
+        val res = connectApiJson("/workout-service/schedule/workoutScheduleByPeriod?startDate=${days.start}&endDate=${days.endInclusive}")
         val root = json.parseToJsonElement(res.ifBlank { "[]" })
         val entries = root as? JsonArray ?: (root as? JsonObject)?.values?.filterIsInstance<JsonArray>()?.singleOrNull() ?: JsonArray(emptyList())
         entries.mapNotNull { e ->
@@ -1133,10 +1139,15 @@ class ExtendedGarminApi internal constructor(
             fun JsonObject.text(key: String) = (this[key] as? JsonPrimitive)?.contentOrNull
             val scheduleId = o.text("workoutScheduleId") ?: o.text("scheduleId") ?: return@mapNotNull null
             val workoutId = (o["workout"] as? JsonObject)?.text("workoutId") ?: o.text("workoutId") ?: return@mapNotNull null
-            val entryDate = (o.text("calendarDate") ?: o.text("date"))?.take(safeDate.length)
-            if (entryDate != null && entryDate != safeDate) return@mapNotNull null
-            RemoteScheduled(scheduleId, workoutId, safeDate)
+            val entryDate = (o.text("calendarDate") ?: o.text("date"))?.take(from.length) ?: from.takeIf { from == to }
+            if (entryDate == null || entryDate !in days) return@mapNotNull null
+            RemoteScheduled(scheduleId, workoutId, entryDate)
         }
+    }
+
+    /** Trénink jako FIT soubor pro hodinky (adresa podle knihovny python-garminconnect). */
+    override fun downloadWorkoutFit(id: String): ByteArray = call(false) {
+        send("GET", "/workout-service/workout/FIT/${requireSafeId(id, "workoutId")}", null) { it.body.readBytesBounded(MAX_API_BODY_BYTES) }
     }
 
     override fun schedule(workoutId: String, date: String): String = call(true) {

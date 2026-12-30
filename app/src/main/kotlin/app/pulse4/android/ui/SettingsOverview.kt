@@ -238,7 +238,6 @@ private fun pageStatuses(sl: ServiceLocator): Map<SettingsPage, PageStatus> {
     val sources = webSources(sl)
     val grants by remember(sl) { sl.db.grants().all() }.collectAsStateWithLifecycle(null)
     val network by sl.settings.networkModeFlow.collectAsStateWithLifecycle()
-    val live by sl.settings.liveDeliveryEnabledFlow.collectAsStateWithLifecycle()
     val units by sl.settings.unitSystemFlow.collectAsStateWithLifecycle()
     val map by sl.settings.mapProviderFlow.collectAsStateWithLifecycle()
     val age by sl.settings.ageStateFlow.collectAsStateWithLifecycle()
@@ -275,7 +274,7 @@ private fun pageStatuses(sl: ServiceLocator): Map<SettingsPage, PageStatus> {
         }
         familyStatus(requests, age)?.let { put(SettingsPage.FAMILY, it) }
         put(SettingsPage.DISPLAY, PageStatus(displayLine(units, map)))
-        facts?.let { put(SettingsPage.BACKGROUND, PageStatus(stringResource(backgroundLine(BackgroundMode.of(live, it.watchQuiet))))) }
+        facts?.let { put(SettingsPage.BACKGROUND, PageStatus(stringResource(backgroundLine(BackgroundMode.of(it.watchQuiet))))) }
         put(SettingsPage.ABOUT, PageStatus(stringResource(R.string.settings_version, BuildConfig.VERSION_NAME)))
     }
 }
@@ -307,7 +306,6 @@ private fun connectionLine(mode: NetworkMode, server: String): String = when {
 private fun backgroundLine(mode: BackgroundMode): Int = when (mode) {
     BackgroundMode.SAVING -> R.string.play_mode_saving_title
     BackgroundMode.QUIET -> R.string.play_mode_quiet_title
-    BackgroundMode.LIVE -> R.string.settings_live_on
 }
 
 @Composable

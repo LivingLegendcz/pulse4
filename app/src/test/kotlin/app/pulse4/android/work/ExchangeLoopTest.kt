@@ -7,7 +7,7 @@ import kotlin.test.assertTrue
 
 /**
  * One step of the in-process exchange with contacts (plan new projections, pump the Reticulum transport).
- * The step is shared by the visible UI and the opt-in live delivery service; imports are not part of it.
+ * The loop runs only while the UI is visible; imports are not part of it.
  */
 class ExchangeLoopTest {
 
@@ -94,8 +94,7 @@ class ExchangeLoopTest {
 
     @Test
     fun `a request is not accepted while nothing hosts the loop so the caller hands it to WorkManager`() {
-        assertFalse(ExchangeLoop.isHostActive(ExchangeLoop.Host.UI))
-        assertFalse(ExchangeLoop.isHostActive(ExchangeLoop.Host.LIVE_SERVICE))
+        assertFalse(ExchangeLoop.isActive())
         assertFalse(ExchangeLoop.signal())
         assertFalse(ExchangeLoop.hasFreshHeartbeat(System.currentTimeMillis()))
     }

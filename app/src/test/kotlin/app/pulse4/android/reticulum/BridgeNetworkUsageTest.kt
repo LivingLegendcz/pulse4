@@ -27,20 +27,7 @@ class BridgeNetworkUsageTest {
 
     private val scheduler = ManualScheduler()
     private var stops = 0
-    private var mayStop = true
-    private val usage = BridgeNetworkUsage(GRACE, scheduler, canStopWhenIdle = { mayStop }) { stops++ }
-
-    @Test
-    fun `network stays up when stopping would lose delivery`() {
-        mayStop = false
-        usage.use { }
-        scheduler.runDue()
-        assertEquals(0, stops, "contacts without a mailbox: keep the connection")
-        mayStop = true
-        usage.use { }
-        scheduler.runDue()
-        assertEquals(1, stops, "the next idle moment stops it once a mailbox is set")
-    }
+    private val usage = BridgeNetworkUsage(GRACE, scheduler) { stops++ }
 
     @Test
     fun `network stops after the grace period once the last user leaves`() {

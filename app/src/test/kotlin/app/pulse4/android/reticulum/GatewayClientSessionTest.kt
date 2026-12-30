@@ -307,7 +307,7 @@ class GatewayClientSessionTest {
     }
 
     /**
-     * Cold start (WorkManager starts the process for ShareWorker, or the first tick of PulseSyncService):
+     * Cold start (WorkManager starts the process for ShareWorker, or the first tick of ExchangeLoop):
      * `pump()` calls `bridge.ensureStarted()`, which only launches the gateway connect, and a few milliseconds later
      * `probeRecipient()` reads `isGatewayOnline == false`. The pump then defers every queued item of that recipient
      * by 5 minutes and returns after its 0.5-1.5 s idle window, although the connect completes moments later.

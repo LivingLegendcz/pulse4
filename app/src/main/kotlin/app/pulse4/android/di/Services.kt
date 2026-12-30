@@ -451,9 +451,6 @@ class ServiceLocator internal constructor(
         BridgeNetworkUsage(
             graceMs = BRIDGE_IDLE_STOP_MS,
             scheduler = BridgeNetworkUsage.executorScheduler(),
-            // S vlastní schránkou počkají zprávy v ní do dalšího běhu pumpy; bez kontaktů nám nemá kdo psát. Kontakty bez
-            // schránky si zprávy předávají jen přímo, a tak tam spojení zůstává jako dřív (doručení má přednost).
-            canStopWhenIdle = { bridge.hasOwnMailbox() || db.contacts().allNow().isEmpty() },
         ) { bridge.stop() }
     }
 

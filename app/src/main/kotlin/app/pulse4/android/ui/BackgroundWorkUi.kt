@@ -40,17 +40,15 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.IntentCompat
 import androidx.core.content.PackageManagerCompat
 import androidx.lifecycle.compose.LifecycleResumeEffect
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.pulse4.android.ui.theme.MutedText
 import app.pulse4.android.R
 import app.pulse4.android.ble.CompanionPairing
+import app.pulse4.android.data.NetworkMode
 import app.pulse4.android.di.ServiceLocator
 import app.pulse4.android.work.BleSessions
-import app.pulse4.android.work.LiveDelivery
-import app.pulse4.android.work.PulseSyncService
 import app.pulse4.domain.runCatchingCancellable
+import app.pulse4.ui.BackgroundChangePolicy
 import app.pulse4.ui.BackgroundMode
-import app.pulse4.ui.LiveDeliveryState
 import app.pulse4.ui.SettingsPage
 import app.pulse4.ui.SourceHealth
 import app.pulse4.ui.SyncSchedule
@@ -83,14 +81,9 @@ internal suspend fun readUnusedAppRestrictions(context: Context): UnusedAppRestr
 internal fun unusedAppSettingsIntent(context: Context): Intent =
     IntentCompat.createManageUnusedAppRestrictionsIntent(context, context.packageName)
 
-internal fun setLiveDelivery(context: Context, sl: ServiceLocator, on: Boolean) {
-    sl.settings.liveDeliveryEnabled = on
-    PulseSyncService.syncState(context)
-}
-
 /**
- * Karta „Práce na pozadí“ v Nastavení: poctivý popis toho, co Android na pozadí dovolí (G-09), volitelné živé
- * doručování (I-04 / G-08) a stav uspávání nepoužívané aplikace (G-V03). Žádost o výjimku z optimalizace baterie
+ * Karta „Práce na pozadí“ v Nastavení: poctivý popis toho, co Android na pozadí dovolí (G-09), volba
+ * režimu, chybějící schránka a stav uspávání nepoužívané aplikace (G-V03). Žádost o výjimku z optimalizace baterie
  * tu záměrně není: zásady Google Play ji této aplikaci nedovolují.
  */
 @Composable
@@ -113,6 +106,7 @@ internal fun BackgroundWorkCard(sl: ServiceLocator, onOpen: (SettingsPage) -> Un
             WebDownloadSection(sl, onOpen)
             HorizontalDivider(color = CardBorder)
             BackgroundModeSection(sl, refresh, onRefresh = { refresh++ }, onFeedback = onFeedback)
+            MissingMailboxSection(sl, refresh, onOpen)
             UnusedAppSection(refresh, onRefresh = { refresh++ })
         }
     }
@@ -147,40 +141,30 @@ private fun WebDownloadSection(sl: ServiceLocator, onOpen: (SettingsPage) -> Uni
 private class QuietWatch(val address: String?, val supported: Boolean, val quiet: Boolean, val listening: Boolean)
 
 /**
- * Volba, co běží při zavřené aplikaci ([BackgroundMode]). Tichý režim čte hodinky, živé doručování drží spojení
- * s kontakty; volba Úsporně vypne obojí. Přechod na živé doručování tiché čtení hodinek nechá běžet.
+ * Volba, co běží při zavřené aplikaci ([BackgroundMode]): nic stálého, nebo tiché čtení hodinek. Spojení s kontakty
+ * se na pozadí nedrží v žádném režimu.
  */
 @Composable
 private fun BackgroundModeSection(sl: ServiceLocator, refresh: Int, onRefresh: () -> Unit, onFeedback: (String) -> Unit) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
-    val state by remember(sl) { LiveDelivery.stateFlow(sl) }.collectAsStateWithLifecycle(initialValue = null)
     val watch by io(refresh) {
         val s = sl.garminDirect.status()
         QuietWatch(s.address?.takeIf { s.permissionGranted }, CompanionPairing.canObservePresence(ctx), s.quiet && s.listen.enabled, s.listen.enabled)
     }
-    val notificationsGranted = remember(refresh) { ctx.notificationsGranted() }
     val done = BackgroundMode.entries.associateWith { stringResource(it.done()) }
 
     fun switchTo(mode: BackgroundMode) {
         scope.launch(Dispatchers.IO) {
             val switched = mode != BackgroundMode.QUIET || BleSessions.startQuiet(ctx)
-            if (switched) setLiveDelivery(ctx, sl, on = mode == BackgroundMode.LIVE)
             if (mode == BackgroundMode.SAVING && watch?.quiet == true) BleSessions.stopListening(ctx).join()
             onFeedback(if (switched) done.getValue(mode) else GarminDirectTexts.QUIET_REFUSED)
             onRefresh()
         }
     }
     val askForQuiet = rememberQuietConsent(onGranted = { switchTo(BackgroundMode.QUIET) }, onMessage = onFeedback)
-    // Zapnout lze i bez oznámení; služba pak běží, jen ji Android v liště neukazuje (karta to říká).
-    val notifLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
-        onRefresh()
-        switchTo(BackgroundMode.LIVE)
-    }
-    val settingsLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { onRefresh() }
-
     val w = watch
-    val selected = if (state == null || w == null) null else BackgroundMode.of(state != LiveDeliveryState.OFF, w.quiet)
+    val selected = w?.let { BackgroundMode.of(it.quiet) }
     CardTitle(stringResource(R.string.play_mode_title))
     Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         BackgroundMode.entries.forEach { mode ->
@@ -193,8 +177,6 @@ private fun BackgroundModeSection(sl: ServiceLocator, refresh: Int, onRefresh: (
             ModeRow(stringResource(mode.title()), stringResource(body), mode == selected, enabled = selected != null && body == mode.body()) {
                 when {
                     mode == selected -> Unit
-                    mode == BackgroundMode.LIVE && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !notificationsGranted ->
-                        notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
                     mode == BackgroundMode.QUIET && w?.quiet != true -> w?.address?.let(askForQuiet)
                     else -> switchTo(mode)
                 }
@@ -203,25 +185,27 @@ private fun BackgroundModeSection(sl: ServiceLocator, refresh: Int, onRefresh: (
     }
     val note = when {
         selected == BackgroundMode.QUIET -> R.string.play_mode_quiet_note
-        selected == BackgroundMode.LIVE && w?.quiet == true -> R.string.play_mode_live_quiet_note
-        selected != null && w?.listening == true && !w.quiet -> R.string.play_mode_watch_service_note
+        w?.listening == true -> R.string.play_mode_watch_service_note
         else -> null
     }
-    listOfNotNull(liveStateText(state), note).forEach { CardNote(stringResource(it), color = Color.White) }
-    if (selected == BackgroundMode.LIVE && !notificationsGranted) {
-        CardNote(stringResource(R.string.play_live_notifications_hidden), color = MaterialTheme.colorScheme.error)
-        OutlinedButton(
-            onClick = {
-                runCatchingCancellable {
-                    settingsLauncher.launch(
-                        Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
-                            .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, ctx.packageName),
-                    )
-                }
-            },
-            modifier = Modifier.fillMaxWidth(),
-        ) { Text(stringResource(R.string.play_live_allow_notifications)) }
-    }
+    note?.let { CardNote(stringResource(it), color = Color.White) }
+}
+
+internal fun mailboxMissing(sl: ServiceLocator): Boolean = BackgroundChangePolicy.mailboxMissing(
+    hasContacts = sl.db.contacts().allNow().isNotEmpty(),
+    manualNetwork = sl.settings.networkMode == NetworkMode.MANUAL,
+    hasOwnMailbox = sl.bridge.hasOwnMailbox(),
+)
+
+/** Bez vlastní schránky se telefony na pozadí skoro nepotkají: říct to a dovést uživatele k nastavení. */
+@Composable
+private fun MissingMailboxSection(sl: ServiceLocator, refresh: Int, onOpen: (SettingsPage) -> Unit) {
+    val missing by io(refresh) { mailboxMissing(sl) }
+    if (missing != true) return
+    HorizontalDivider(color = CardBorder)
+    CardTitle(stringResource(R.string.play_mailbox_title))
+    CardNote(stringResource(R.string.play_mailbox_missing))
+    OutlinedButton(onClick = { onOpen(SettingsPage.CONNECTION) }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.play_mailbox_open)) }
 }
 
 @Composable
@@ -241,27 +225,16 @@ private fun ModeRow(title: String, body: String, selected: Boolean, enabled: Boo
 private fun BackgroundMode.title(): Int = when (this) {
     BackgroundMode.SAVING -> R.string.play_mode_saving_title
     BackgroundMode.QUIET -> R.string.play_mode_quiet_title
-    BackgroundMode.LIVE -> R.string.play_live_switch_title
 }
 
 private fun BackgroundMode.body(): Int = when (this) {
     BackgroundMode.SAVING -> R.string.play_mode_saving_body
     BackgroundMode.QUIET -> R.string.play_mode_quiet_body
-    BackgroundMode.LIVE -> R.string.play_live_switch_body
 }
 
 private fun BackgroundMode.done(): Int = when (this) {
     BackgroundMode.SAVING -> R.string.play_mode_saving_done
     BackgroundMode.QUIET -> R.string.play_mode_quiet_done
-    BackgroundMode.LIVE -> R.string.play_live_feedback_on
-}
-
-/** Text ke stavu živého doručování; `null`, když je vypnuté nebo se stav teprve načítá. */
-internal fun liveStateText(state: LiveDeliveryState?): Int? = when (state) {
-    LiveDeliveryState.RUNNING -> R.string.play_live_state_running
-    LiveDeliveryState.PAUSED_MANUAL_NETWORK -> R.string.play_live_state_manual
-    LiveDeliveryState.WAITING_FOR_CONTACT -> R.string.play_live_state_no_contact
-    LiveDeliveryState.OFF, null -> null
 }
 
 /** Stav uspávání nepoužívané aplikace s tlačítkem do nastavení systému (G-V03). */

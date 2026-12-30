@@ -7,7 +7,7 @@ import app.pulse4.ui.SyncProvider
 
 /**
  * Executes the AUTOMATIC background work that [AutoSyncPlanner] says is due. Shared by the periodic
- * [ImportWorker] and the foreground [PulseSyncService] so both follow exactly the same rules.
+ * [ImportWorker] and [HealthConnectWorker] so both follow exactly the same rules.
  *
  * Design rules (each covered by `AutoSyncRunnerTest`):
  * - The Withings session keepalive runs on its own cadence and is never blocked by import intervals, the startup

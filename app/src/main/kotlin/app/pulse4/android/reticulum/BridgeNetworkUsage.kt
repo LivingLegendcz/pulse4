@@ -15,16 +15,12 @@ import java.util.concurrent.TimeUnit
  * jako vysokou spotřebu na pozadí.
  *
  * Uživatelé: každý běh pumpy transportu (worker, smyčka výměny, ruční akce) a smyčka výměny po celou dobu, kdy ji
- * drží viditelné UI nebo služba živého doručování.
+ * drží viditelné UI. Stálé spojení na pozadí se nedrží ani u kontaktů bez schránky: ty se potkají, jen když jsou oba
+ * telefony připojené ve stejnou chvíli, a karta „Práce na pozadí“ to říká.
  */
 class BridgeNetworkUsage(
     private val graceMs: Long,
     private val scheduler: Scheduler,
-    /**
-     * Smí se síť bez uživatele zastavit? `false` tam, kde by zastavení znamenalo ztrátu doručení: kontakty bez
-     * schránky (propagačního uzlu) si zprávy předávají jen přímo, když jsou oba telefony zrovna připojené.
-     */
-    private val canStopWhenIdle: () -> Boolean = { true },
     private val stopNetwork: () -> Unit,
 ) {
     fun interface Cancellable {
@@ -93,7 +89,6 @@ class BridgeNetworkUsage(
         synchronized(lock) {
             if (gen != generation || users != 0) return
             pendingStop = null
-            if (!runCatchingCancellable { canStopWhenIdle() }.getOrDefault(false)) return
             // Pod zámkem: souběžný acquire počká, až se síť zastaví, a jeho ensureStarted ji pak spustí znovu.
             runCatchingCancellable { stopNetwork() }
         }

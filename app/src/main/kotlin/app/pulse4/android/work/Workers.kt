@@ -87,11 +87,10 @@ class ShareWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx,
         val sl = applicationContext.services
         // R4-1: poškozený nebo zamčený klíč nesmí shodit worker; zkusí se znovu podle backoffu.
         if (!sl.awaitStartupReady()) return@withContext Result.retry()
-        runCatchingCancellable { LiveDeliveryRevival.check(applicationContext, sl) }
         val isManual = inputData.getBoolean(KEY_MANUAL, false)
         if (sl.settings.networkMode == NetworkMode.MANUAL && !isManual) return@withContext Result.success()
         val now = System.currentTimeMillis()
-        // Tiká-li v procesu smyčka výměny (viditelné UI nebo živé doručování), dělá totéž; nezdvojovat.
+        // Tiká-li v procesu smyčka výměny (viditelné UI), dělá totéž; nezdvojovat.
         if (!isManual && ExchangeLoop.hasFreshHeartbeat(now)) return@withContext Result.success()
         runCatchingCancellable {
             sl.shareService.planAndEnqueue(now)
@@ -177,7 +176,7 @@ object Scheduler {
     )
 
     /**
-     * Nová data k odeslání. Běží-li v procesu smyčka výměny (viditelné UI nebo živé doručování), obslouží
+     * Nová data k odeslání. Běží-li v procesu smyčka výměny (viditelné UI), obslouží
      * požadavek sama a hned; jinak ho převezme jednorázová úloha WorkManageru. Ruční požadavek jde vždy přes
      * úlohu, protože navíc obnovuje položky po neúspěšných pokusech.
      */

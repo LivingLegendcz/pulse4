@@ -28,7 +28,7 @@ Dva telefony (A a B), ideálně jeden s Androidem 14 nebo novějším. Stačí i
 ### Aktualizace a start
 
 - [ ] Aktualizace přes starší verzi: aplikace se otevře, data jsou na místě, žádná trvalá služba neběží (v oznámeních není nic od Pulse4).
-- [ ] Kdo měl ve starší verzi zapnutou službu na pozadí a má kontakt, uvidí jednou vysvětlení s volbami „Zapnout živé doručování“ a „Nechat vypnuté“. Podruhé se neukáže.
+- [ ] Kdo měl zapnuté živé doručování, uvidí po aktualizaci jednou vysvětlení „Změna práce na pozadí“; bez schránky i s tlačítkem „Nastavit schránku“. Podruhé se neukáže a po službě nezůstane oznámení ani kanál.
 - [ ] Nabídka aktualizace z Google Play: po odmítnutí se při otočení telefonu ani při návratu do aplikace znovu neukáže; pro stejnou verzi se znovu nabídne nejdřív po několika dnech.
 
 ### Zdroje dat
@@ -41,17 +41,11 @@ Dva telefony (A a B), ideálně jeden s Androidem 14 nebo novějším. Stačí i
 
 ### Práce na pozadí
 
-- [ ] Výchozí stav: živé doručování vypnuté, žádné trvalé oznámení, po restartu telefonu se žádná služba nespustí.
-- [ ] Zapnutí živého doručování (Nastavení → Reticulum → Práce na pozadí): aplikace požádá o oprávnění k oznámením, objeví se oznámení se stavem spojení a tlačítkem „Vypnout“.
-- [ ] B sdílí A novou hodnotu při zavřené aplikaci na A: s živým doručováním dorazí do několika minut, bez něj do příští úlohy nebo po otevření aplikace.
-- [ ] „Vypnout“ v oznámení službu ukončí a přepínač v Nastavení je vypnutý.
-- [ ] Živé doručování ukončené telefonem: do příští úlohy se obnoví, nebo se jednou ukáže oznámení „Živé doručování se přerušilo“; „Obnovit“ ho spustí bez otevření aplikace.
-- [ ] „Zastavit“ v systémovém seznamu aktivních aplikací: služba se nevrátí ani nenabídne, dokud aplikaci neotevřete.
+- [ ] Výchozí stav: volba Úsporně, žádné trvalé oznámení, po restartu telefonu se žádná služba nespustí.
+- [ ] B sdílí A novou hodnotu při zavřené aplikaci na A: se schránkou dorazí při další úloze nebo po otevření aplikace. Bez schránky karta „Práce na pozadí“ říká, že musí být oba telefony připojené naráz.
 - [ ] Karta ukazuje jen připojené účty (Garmin, Withings), u každého skutečný odstup z Nastavení a poslední stažení; po změně odstupu na stránce zdroje se text změní.
-- [ ] Přepínání Úsporně / Tiše s hodinkami / Živé doručování: bez hodinek je prostřední volba nedostupná a karta říká proč.
-- [ ] Restart telefonu se zapnutým živým doručováním: služba se obnoví. S vypnutým se nespustí.
-- [ ] Spánek telefonu (`adb shell dumpsys deviceidle force-idle`): živé doručování provede krok zhruba po 15 minutách; bez něj se sdílení provede až po probuzení (`adb shell dumpsys deviceidle unforce`). Texty na kartě tomu odpovídají.
-- [ ] Bez kontaktu nebo v ručním režimu sítě služba neběží a karta říká proč.
+- [ ] Přepínání Úsporně / Tiše s hodinkami: bez hodinek je druhá volba nedostupná a karta říká proč.
+- [ ] Spánek telefonu (`adb shell dumpsys deviceidle force-idle`): sdílení se provede až po probuzení (`adb shell dumpsys deviceidle unforce`). Texty na kartě tomu odpovídají.
 - [ ] Uspání nepoužívané aplikace: karta ukazuje stav a tlačítko vede do nastavení systému. Dotaz při startu se ukáže jen jednou a jen s připojeným zdrojem, hodinkami nebo kontaktem.
 - [ ] Ruční synchronizace hodinek a ranní měření HRV: po dobu spojení je vidět oznámení, po skončení zmizí. Měření doběhne i se zamčenou obrazovkou.
 - [ ] Aplikace nikde nežádá o výjimku z optimalizace baterie.

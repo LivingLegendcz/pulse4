@@ -105,7 +105,7 @@ internal object BackupContent {
 
     /**
      * Nastavení, která záloha nese: jen volby uživatele nezávislé na zařízení. Věk, souhlasy, tokeny, spárovaná
-     * zařízení, síťová konfigurace, živé doručování, stav migrací a kurzory importu sem nepatří.
+     * zařízení, síťová konfigurace, stav migrací a kurzory importu sem nepatří.
      *
      * Časové pásmo se přenáší jen jako výslovná volba ([ZONE_MODE] = pevné pásmo a k němu [FIXED_ZONE]); pásmo,
      * které jen kopíruje telefon, patří k zařízení a v záloze není (viz [exportable]). Mapový podklad se nepřenáší

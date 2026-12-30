@@ -18,8 +18,16 @@ data class MorningHrvConfig(
     val estimatedArtifactRatio: Double = 0.15,
     /** Nad tímto podílem artefaktů výsledek nejde uložit. */
     val maxArtifactRatio: Double = 0.20,
-    /** Po této době měření bez jediného RR intervalu zobrazit varování. */
-    val noRrWarningMs: Long = 15_000,
+    /** Tep chodí tak dlouho bez jediného RR intervalu: zobrazit varování. */
+    val noRrWarningMs: Long = 10_000,
+    /** Tep chodí tak dlouho bez jediného RR intervalu: skončit, výsledek z něj být nemůže. */
+    val noRrTimeoutMs: Long = 20_000,
+    /** Připojené zařízení tak dlouho neposlalo tep: zobrazit radu, co s tím. */
+    val silenceWarningMs: Long = 10_000,
+    /** Nejdelší čekání na první tep od připojení; nechává čas zapnout vysílání tepu na hodinkách. */
+    val firstBeatTimeoutMs: Long = 90_000,
+    /** Tep už chodil a tak dlouho mlčí: měření skončí s tím, co je naměřené. */
+    val signalLostTimeoutMs: Long = 30_000,
 ) {
     init {
         require(settleMs >= 0 && measureMs > 0) { "Neplatná délka fází" }
@@ -49,6 +57,10 @@ enum class MorningHrvWarning {
 enum class MorningHrvRejectReason {
     /** Zařízení posílá jen tep bez RR intervalů (typicky některé hodinky v režimu vysílání tepu). */
     NO_RR_INTERVALS,
+    /** Zařízení se připojilo, ale tep neposlalo ani jednou (typicky vypnuté vysílání tepu na hodinkách). */
+    NO_SIGNAL,
+    /** Tep přestal chodit dřív, než ho bylo dost na výsledek; spojení přitom trvalo. */
+    SIGNAL_LOST,
     TOO_FEW_BEATS,
     TOO_MANY_ARTIFACTS,
     DISCONNECTED,
@@ -79,6 +91,8 @@ data class MorningHrvSnapshot(
     val artifactRatio: Double?,
     val contact: SensorContact?,
     val noRrWarning: Boolean,
+    /** Zařízení je připojené, ale tep od něj nechodí (déle než [MorningHrvConfig.silenceWarningMs]). */
+    val silent: Boolean,
     val outcome: MorningHrvOutcome?,
 )
 
@@ -91,11 +105,15 @@ data class MorningHrvSnapshot(
  * Kde v řadě chybí údery (zahozená zpráva, nebo čas příchodu zpráv předběhne součet doručených RR,
  * viz [RrContinuityTracker]), vznikne hranice úseku: přes ni se nepočítá rozdíl a chybějící údery
  * se započítají do podílu artefaktů.
+ *
+ * Připojené zařízení, které tep neposílá, měření nedrží donekonečna: hlídá to [signal].
  */
 class MorningHrvSession(
     val config: MorningHrvConfig = MorningHrvConfig(),
     private val filter: RrArtifactFilter = RrArtifactFilter(),
 ) {
+    /** Hlášení o připojení a hlídání, jestli tep chodí. */
+    val signal = SignalWatch(config)
     private var phase = MorningHrvPhase.IDLE
     private var phaseStartMs = 0L
     private var measureStartMs = 0L
@@ -129,9 +147,9 @@ class MorningHrvSession(
         if (phase == MorningHrvPhase.IDLE || phase == MorningHrvPhase.FINISHED) return
         lastBpm = m.bpm.takeIf { it > 0 }
         lastContact = m.sensorContact
-        if (phase == MorningHrvPhase.WAITING_FOR_SIGNAL) {
-            if (config.settleMs > 0) enter(MorningHrvPhase.SETTLING, nowMs) else beginMeasuring(nowMs)
-        }
+        if (!signal.onMessage(m, nowMs)) return
+        // Ustálení nulové délky hned v tick() přejde do měření.
+        if (phase == MorningHrvPhase.WAITING_FOR_SIGNAL) enter(MorningHrvPhase.SETTLING, nowMs)
         tick(nowMs)
         // Kontinuita se sleduje už při ustálení, aby na začátku měření byla známá obvyklá prodleva zpráv. Měří se
         // časem příchodu zprávy, ne zpracování: dávka zpráv zpracovaná po zdržení není výpadek úderů.
@@ -164,6 +182,12 @@ class MorningHrvSession(
         if (phase == MorningHrvPhase.MEASURING && nowMs - measureStartMs >= config.measureMs) {
             evaluate(measureStartMs + config.measureMs, shortened = false)
         }
+        if (phase == MorningHrvPhase.IDLE || phase == MorningHrvPhase.FINISHED) return
+        when (val reason = signal.verdict(nowMs)) {
+            null -> Unit
+            MorningHrvRejectReason.SIGNAL_LOST -> onDisconnected(signal.silentSinceMs ?: nowMs, reason)
+            else -> reject(reason, null, nowMs)
+        }
     }
 
     /** Ruční ukončení: vyhodnotí, pokud je dat dost, jinak výsledek odmítne. */
@@ -175,19 +199,19 @@ class MorningHrvSession(
         }
     }
 
-    /** Spojení se ztratilo: dosavadní data se vyhodnotí, jen pokud splní minima. */
-    fun onDisconnected(nowMs: Long) {
+    /** Data přestala v čase [nowMs] chodit: co je naměřené, se vyhodnotí, jen pokud splní minima, jinak skončí z důvodu [reason]. */
+    fun onDisconnected(nowMs: Long, reason: MorningHrvRejectReason = MorningHrvRejectReason.DISCONNECTED) {
         tick(nowMs)
         when (phase) {
             MorningHrvPhase.MEASURING -> {
                 if (nowMs - measureStartMs >= config.minMeasureMs) {
                     evaluate(nowMs, shortened = true)
                 } else {
-                    reject(MorningHrvRejectReason.DISCONNECTED, HrvCalculator.compute(rr, filter, gapBefore, missingBeats), nowMs)
+                    reject(reason, HrvCalculator.compute(rr, filter, gapBefore, missingBeats), nowMs)
                 }
             }
             MorningHrvPhase.FINISHED -> Unit
-            else -> reject(MorningHrvRejectReason.DISCONNECTED, null, nowMs)
+            else -> reject(reason, null, nowMs)
         }
     }
 
@@ -210,7 +234,7 @@ class MorningHrvSession(
             cachedLiveKey = rr.size + missingBeats
         }
         val live = if (phase == MorningHrvPhase.MEASURING) cachedLive else null
-        val noRr = phase == MorningHrvPhase.MEASURING && rr.isEmpty() && nowMs - measureStartMs >= config.noRrWarningMs
+        val running = phase != MorningHrvPhase.FINISHED
         return MorningHrvSnapshot(
             phase = phase,
             phaseElapsedMs = if (total > 0) elapsed.coerceAtMost(total) else elapsed,
@@ -220,7 +244,8 @@ class MorningHrvSession(
             beats = rr.size,
             artifactRatio = live?.artifactRatio,
             contact = lastContact,
-            noRrWarning = noRr,
+            noRrWarning = running && signal.lacksRr(nowMs),
+            silent = running && signal.isSilent(nowMs),
             outcome = outcome,
         )
     }

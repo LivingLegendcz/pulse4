@@ -4,10 +4,13 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import app.pulse4.android.data.toRow
+import app.pulse4.android.di.GarminWatchBeats
 import app.pulse4.android.work.BleSessions
+import app.pulse4.domain.PLog
 import app.pulse4.domain.runCatchingCancellable
 import app.pulse4.domain.tr
 import app.pulse4.physio.MorningHrvConfig
+import app.pulse4.physio.MorningHrvOutcome
 import app.pulse4.physio.MorningHrvPhase
 import app.pulse4.physio.MorningHrvRecord
 import app.pulse4.physio.MorningHrvSession
@@ -33,7 +36,8 @@ import kotlinx.coroutines.withContext
  */
 class MorningHrvViewModel(application: Application) : AndroidViewModel(application) {
     val client = HeartRateBleClient(application)
-    val controller = MorningHrvController(client, viewModelScope)
+    val source = WatchFirstHrSource(client, GarminWatchBeats { services().garminDirect }, viewModelScope)
+    val controller = MorningHrvController(source, viewModelScope)
 
     /** Název zařízení posledního spuštěného měření (do původu uloženého záznamu). */
     private var deviceName: String? = null
@@ -88,12 +92,12 @@ class MorningHrvViewModel(application: Application) : AndroidViewModel(applicati
 }
 
 /**
- * Propojuje [HeartRateBleClient] s čistým stavovým automatem [MorningHrvSession]: přeposílá měření,
+ * Propojuje [HrSource] s čistým stavovým automatem [MorningHrvSession]: přeposílá měření,
  * každých 500 ms posouvá čas a publikuje [MorningHrvSnapshot] pro UI. Po skončení měření se spojení
  * samo ukončí (šetří baterii pásu i telefonu).
  */
 class MorningHrvController(
-    private val client: HeartRateBleClient,
+    private val client: HrSource,
     private val scope: CoroutineScope,
     private val clock: () -> Long = System::currentTimeMillis,
     private val connectTimeoutMs: Long = DEFAULT_CONNECT_TIMEOUT_MS,
@@ -124,6 +128,12 @@ class MorningHrvController(
             },
             scope.launch {
                 client.state.collect { st ->
+                    if (st is HrConnectionState.Connecting) {
+                        // I druhý pokus jinou cestou má na připojení celý limit.
+                        connectStartedAtMs = clock()
+                        s.signal.onConnecting()
+                    }
+                    if (st is HrConnectionState.Connected) s.signal.onConnected(clock())
                     if (st is HrConnectionState.Disconnected || st is HrConnectionState.Failed) {
                         if (s.currentPhase != MorningHrvPhase.FINISHED) {
                             s.onDisconnected(clock())
@@ -152,7 +162,7 @@ class MorningHrvController(
                 }
             },
         )
-        if (device.device != null) client.connect(device.device, device.name) else client.connect(device.address, device.name)
+        client.connect(device)
     }
 
     fun finishEarly() {
@@ -181,6 +191,7 @@ class MorningHrvController(
         _snapshot.value = snap
         if (snap.phase == MorningHrvPhase.FINISHED) {
             stopJobs()
+            (snap.outcome as? MorningHrvOutcome.Rejected)?.let { PLog.i("HrBle") { "morning HRV ended without a result: ${it.reason}" } }
             // Při chybě spojení nechat stav Failed/Disconnected viditelný (důvod se ukazuje v UI).
             val st = client.state.value
             if (st !is HrConnectionState.Failed && st !is HrConnectionState.Disconnected) client.close()

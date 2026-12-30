@@ -27,6 +27,9 @@ data class RatedSession(
     val loads: Map<LoadUnit, Double> = emptyMap(),
     /** Kolikrát větší zátěž proti obvyklé vlastní aktivitě; `null`, dokud není s čím srovnávat ([PersonalLoad]). */
     val shareOfUsual: Double? = null,
+    val avgHeartRate: Int? = null,
+    /** Hodinky k aktivitě spočítaly tréninkový efekt; při dvou kopiích téže aktivity má přednost před jen změřeným tepem. */
+    val ratedByDevice: Boolean = false,
 ) {
     /** Minuty vážené náročností 1/2/3, obdoba třízónového součtu zátěže (Foster et al. 2001, Lucía et al. 2003). */
     val load: Double get() = minutes * (strain.ordinal + 1)
@@ -37,8 +40,12 @@ data class RatedSession(
 
 /**
  * Náročnost aktivity ve třech stupních. Vlastní hodnocení 1–10 má přednost, s hranicemi 5 a 7 (Seiler & Kjerland 2006,
- * Scand J Med Sci Sports 16:49). Bez něj platí nejvyšší z dostupných údajů: čas v tepových zónách, tréninkový efekt
- * hodinek, a teprve když chybí oba, průměrný tep proti osobnímu maximu. Bez jakéhokoli údaje zbývá druh sportu.
+ * Scand J Med Sci Sports 16:49). Bez něj platí tréninkový efekt hodinek, který počítá s kondicí daného člověka, a čas
+ * v tepových zónách; teprve když chybí oba, průměrný tep proti osobnímu maximu. Bez jakéhokoli údaje zbývá druh sportu.
+ *
+ * Samotné zóny náročnost nadsazují: podle výchozích zón hodinek je i klidný běh často z velké části ve čtvrté. Když
+ * hodinky aktivitu vyhodnotily jako regeneraci nebo základní vytrvalost, zóny proto nerozhodují, u tempa a prahu (nebo
+ * bez štítku) dají nejvýš střední stupeň a vysoký jen u intervalů pro VO2max a rychlost.
  *
  * Hranice zón, efektu a délky jsou naše pravidla od oka, ne výsledek studie. Dlouhá aktivita se posune o stupeň výš,
  * protože i volné tempo po hodinách unaví. Co je pro koho dlouhé, řekne až srovnání s jeho vlastními aktivitami
@@ -64,6 +71,9 @@ object SessionEffort {
     private const val ANAEROBIC_TE_MODERATE = 2.0
     private const val ANAEROBIC_TE_HARD = 3.0
 
+    private val EASY_LABELS = setOf("RECOVERY", "AEROBIC_BASE")
+    private val SHARP_LABELS = setOf("VO2MAX", "ANAEROBIC_CAPACITY", "SPEED")
+
     private const val HR_SHARE_MODERATE = 0.75
     private const val HR_SHARE_HARD = 0.85
 
@@ -86,6 +96,7 @@ object SessionEffort {
         return RatedSession(
             a.id, a.sport, a.startUtcMs, a.startUtcMs + elapsedMs, minutes, a.distanceM, lengthened(base, minutes, a.sport), measured != null,
             intensity = base, ownRating = a.perceivedEffort != null, loads = loads(a, minutes, hrMaxBpm, restingBpm ?: USUAL_REST_BPM),
+            avgHeartRate = a.avgHeartRate?.takeIf { it > 0 }, ratedByDevice = (a.aerobicTrainingEffect ?: 0.0) > 0.0,
         )
     }
 
@@ -102,11 +113,19 @@ object SessionEffort {
     private fun measured(a: Activity, hrMaxBpm: Int?): Strain? =
         a.perceivedEffort?.let { grade(it.toDouble(), RPE_MODERATE.toDouble(), RPE_HARD.toDouble()) }
             ?: listOfNotNull(
-                zones(a.hrZoneTimesS),
+                zonesBesideDevice(a),
                 a.aerobicTrainingEffect?.takeIf { it > 0.0 }?.let { grade(it, TE_MODERATE, TE_HARD) },
                 a.anaerobicTrainingEffect?.takeIf { it > 0.0 }?.let { grade(it, ANAEROBIC_TE_MODERATE, ANAEROBIC_TE_HARD) },
             ).maxOrNull()
             ?: a.avgHeartRate?.takeIf { it > 0 }?.let { hr -> hrMaxBpm?.let { grade(hr.toDouble() / it, HR_SHARE_MODERATE, HR_SHARE_HARD) } }
+
+    private fun zonesBesideDevice(a: Activity): Strain? = zones(a.hrZoneTimesS)?.let { z ->
+        when {
+            (a.aerobicTrainingEffect ?: 0.0) <= 0.0 || a.trainingEffectLabel in SHARP_LABELS -> z
+            a.trainingEffectLabel in EASY_LABELS -> null
+            else -> minOf(z, Strain.MODERATE)
+        }
+    }
 
     private fun grade(value: Double, moderate: Double, hard: Double): Strain = when {
         value >= hard -> Strain.HARD

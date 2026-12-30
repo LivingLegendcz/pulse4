@@ -85,7 +85,18 @@
     <string name="daily_tempo_feel">Tempo run: 10 min easy, %1$d min brisk but still able to say a few words, and 10 min easy.</string>
     <string name="daily_tempo_estimate">The pace is estimated from your runs in the last 90 days. You can enter your own value below the ready-made workouts.</string>
     <string name="daily_tempo_manual">The pace is based on the threshold pace you entered.</string>
+    <string name="daily_fact_length">length</string>
+    <string name="daily_fact_distance">distance</string>
+    <string name="daily_fact_pace">pace</string>
+    <string name="daily_fact_pace_per">pace /%1$s</string>
+    <string name="daily_fact_speed">speed</string>
+    <string name="daily_fact_hr">heart rate</string>
+    <string name="daily_fact_avg_hr">average heart rate</string>
+    <string name="daily_about">about %1$s</string>
+    <string name="daily_pace_from_hr">The pace is estimated from your runs and your heart rate during them. Uphill or in the heat, go by heart rate instead.</string>
+    <string name="daily_pace_usual">The pace is based on how you usually run.</string>
+    <string name="daily_pace_missing">To estimate the pace we need at least %1$d of your runs with a distance.</string>
     <string name="daily_easy_workout">Easy workout</string>
-    <string name="daily_how_text">We calculate the effort of each activity from heart rate zones, from the value given by your watch, or from length and average heart rate, and compare it with your activities in the last 60 days. It is high when the activity was intense or clearly more than you usually do. After a high effort we suggest only easy movement for 48 hours, after a medium one for 24 hours. We compare sleep, HRV, resting heart rate, Body Battery, breathing and yesterday\'s stress with your previous weeks and suggest less when they get worse. We also suggest less after a demanding week or six days of effort in a row. A harder workout is suggested only to adults who train regularly, at most twice in 7 days. A tempo run has 15 or 20 brisk minutes, no faster than a pace you could hold for about an hour in a race.</string>
+    <string name="daily_how_text">We calculate the effort of each activity from heart rate zones, from the rating given by your watch, or from length and average heart rate, and compare it with your activities in the last 60 days. If there are only a few, we add older ones, at most a year back. It is high when the activity was intense or clearly more than you usually do. After a high effort we suggest only easy movement for 48 hours, after a medium one for 24 hours. We compare sleep, HRV, resting heart rate, Body Battery, breathing and yesterday\'s stress with your previous weeks and suggest less when they get worse. We also suggest less after a demanding week or six days of effort in a row. A harder workout is suggested only to adults who train at least once a week, at most twice in 7 days. A tempo run has 15 or 20 brisk minutes, no faster than a pace you could hold for about an hour in a race.</string>
     <string name="daily_how_sources">Recovery times come from a review of studies (Stanley et al., 2013), the running limit from a study of 5,205 runners (Frandsen et al., 2025). The effect of short sleep comes from a 2022 review of studies. How far above your usual effort counts as high is our own choice. This is general guidance, not medical advice: pain, illness or your doctor\'s instructions come first.</string>
 </resources>

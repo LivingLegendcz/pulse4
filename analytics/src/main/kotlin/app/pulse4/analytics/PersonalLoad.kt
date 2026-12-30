@@ -24,6 +24,7 @@ enum class LoadUnit {
  */
 object PersonalLoad {
     const val MIN_HISTORY = 8
+    private const val MAX_OLDER = 20
     private const val HIGH_PART = 0.8
     private const val LOW_PART = 0.2
     private const val CLEARLY_MORE = 1.25
@@ -33,7 +34,12 @@ object PersonalLoad {
     private const val MIN_RAISED_WALK_MIN = 90.0
     private const val VERY_LONG_MIN = 240.0
 
-    internal fun rate(sessions: List<RatedSession>): List<RatedSession> = sessions.map { s -> against(s, sessions.filter { it !== s }) }
+    /** [older] jsou aktivity starší než 60 dní (nejvýš rok): poslouží, jen když jich je v posledních 60 dnech málo. */
+    internal fun rate(sessions: List<RatedSession>, older: List<RatedSession>): List<RatedSession> = sessions.map { s ->
+        val others = sessions.filter { it !== s }
+        against(s, others).takeIf { it.shareOfUsual != null || older.isEmpty() }
+            ?: against(s, others + older.sortedByDescending { it.startMs }.take(MAX_OLDER))
+    }
 
     private fun against(s: RatedSession, others: List<RatedSession>): RatedSession = LoadUnit.entries.firstNotNullOfOrNull { unit ->
         val own = s.loads[unit]

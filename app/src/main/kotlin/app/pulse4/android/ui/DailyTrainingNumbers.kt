@@ -2,10 +2,17 @@ package app.pulse4.android.ui
 
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
+import app.pulse4.analytics.DailyTraining
+import app.pulse4.analytics.RatedSession
 import app.pulse4.analytics.RecoveryKind
 import app.pulse4.analytics.RecoveryReading
+import app.pulse4.analytics.SessionGuide
 import app.pulse4.android.R
 import app.pulse4.domain.MetricType
+import app.pulse4.domain.Sport
+import app.pulse4.training.TargetSpec
+import app.pulse4.ui.AthleteThresholds
+import app.pulse4.ui.SuggestedWorkout
 import kotlin.math.roundToInt
 
 private const val PERCENT = 100
@@ -20,6 +27,73 @@ internal fun shareText(share: Double): String {
         percent <= -SIMILAR_PERCENT -> stringResource(R.string.daily_share_less, -percent)
         else -> stringResource(R.string.daily_share_same)
     }
+}
+
+private const val S_PER_MIN = 60
+private const val M_PER_KM = 1000.0
+
+@Composable
+private fun distanceFact(m: Double, about: Boolean): Pair<String, String> {
+    val km = "${fmt.number(fmt.convertDistanceKm(m), 1)} ${fmt.distanceUnit()}"
+    return stringResource(R.string.daily_fact_distance) to if (about) stringResource(R.string.daily_about, km) else km
+}
+
+@Composable
+private fun paceFact(fast: Int, slow: Int): Pair<String, String> =
+    stringResource(R.string.daily_fact_pace_per, fmt.distanceUnit()) to listOf(fast, slow).joinToString("–") { fmt.pace(it.toDouble()).substringBefore(" ") }
+
+@Composable
+private fun lengthFact(minutes: Int): Pair<String, String> = stringResource(R.string.daily_fact_length) to "$minutes min"
+
+/** Čísla k navrženému volnému nebo běžnému tréninku a odkud jsou; co z vlastních dat spočítat nejde, chybí. */
+@Suppress("FunctionNaming")
+@Composable
+internal fun GuideFacts(advice: DailyTraining.Result.Advice) {
+    val g = advice.guide ?: return
+    val fast = g.paceFast
+    val slow = g.paceSlow
+    val hasPace = fast != null && slow != null
+    DayFacts(
+        listOfNotNull(
+            advice.minutes?.let { lengthFact(it) },
+            g.distanceM?.let { distanceFact(it, about = true) },
+            if (fast != null && slow != null) paceFact(fast, slow) else null,
+            g.hrLow?.let { stringResource(R.string.daily_fact_hr) to "$it–${g.hrHigh}" },
+        )
+    )
+    when {
+        advice.sport != Sport.RUNNING -> Unit
+        !hasPace -> DayDetail(stringResource(R.string.daily_pace_missing, SessionGuide.MIN_RUNS))
+        g.paceFromHeartRate -> DayDetail(stringResource(R.string.daily_pace_from_hr))
+        else -> DayDetail(stringResource(R.string.daily_pace_usual))
+    }
+}
+
+/** Běh v tempu: celková délka, odhad vzdálenosti a tempo svižné části. */
+@Suppress("FunctionNaming")
+@Composable
+internal fun TempoFacts(minutes: Int, thresholds: AthleteThresholds, pace: TargetSpec.Pace) = DayFacts(
+    listOf(
+        lengthFact(SuggestedWorkout.tempoTotalMinutes(minutes)),
+        distanceFact(SuggestedWorkout.tempoDistanceM(minutes, thresholds), about = true),
+        paceFact(pace.minSecPerKm, pace.maxSecPerKm),
+    )
+)
+
+/** Co o proběhlé aktivitě víme: vzdálenost, tempo (na kole rychlost) a průměrný tep. */
+@Composable
+internal fun sessionFacts(s: RatedSession): List<Pair<String, String>> {
+    val m = s.distanceM?.takeIf { it > 0.0 }
+    val seconds = s.minutes * S_PER_MIN
+    return listOfNotNull(
+        m?.let { distanceFact(it, about = false) },
+        when (s.sport) {
+            Sport.RUNNING, Sport.WALKING, Sport.HIKING -> m?.let { stringResource(R.string.daily_fact_pace) to fmt.pace(seconds / it * M_PER_KM) }
+            Sport.CYCLING -> m?.let { stringResource(R.string.daily_fact_speed) to fmt.speed(it / seconds) }
+            else -> null
+        },
+        s.avgHeartRate?.let { stringResource(R.string.daily_fact_avg_hr) to "$it" },
+    )
 }
 
 /** Spánek a další hodnoty regenerace: zhoršené s čísly, ostatní jen jmenovitě. */

@@ -25,7 +25,8 @@ enum class TrainingLevel { REST, LIGHT, REGULAR, HARD }
  *   Jedna zřetelně horší hodnota (spánek, tři poslední noci, HRV, klidový tep, Body Battery, dech, včerejší stres) jen
  *   ubere náročný trénink ([RecoveryReading]).
  * - **Nejvýš [MAX_HARD_PER_WEEK] náročné tréninky za 7 dní** a jen u člověka, který trénuje pravidelně (zvyklost
- *   vytrvalostního tréninku, Seiler 2010, Int J Sports Physiol Perform 5:276).
+ *   vytrvalostního tréninku, Seiler 2010, Int J Sports Physiol Perform 5:276). Kdo trénuje zhruba jednou týdně, má
+ *   nejvýš jeden (naše pravidlo).
  * - **Neobvykle náročný týden** jen ubere náročný trénink. Poměr zátěží není předpověď zranění: u 5 205 běžců
  *   s ním riziko nerostlo (Frandsen et al. 2025, Br J Sports Med). Rostlo po jednom běhu o víc než 10 % delším než
  *   nejdelší za 30 dní, proto [Result.Advice.maxRunM].
@@ -33,6 +34,9 @@ enum class TrainingLevel { REST, LIGHT, REGULAR, HARD }
  */
 object DailyTraining {
     const val HISTORY_DAYS = 60
+
+    /** Jak staré aktivity smějí posloužit ke srovnání tomu, kdo jich za [HISTORY_DAYS] dní má málo. */
+    const val OLDER_DAYS = 365
     const val HARD_RECOVERY_H = 48
     const val MODERATE_RECOVERY_H = 24
     const val MAX_HARD_PER_WEEK = 2
@@ -48,6 +52,10 @@ object DailyTraining {
         val nowMs: Long,
         val zone: ZoneId,
         val sessions: List<RatedSession>,
+        /** Aktivity starší než [HISTORY_DAYS] dní; samy o ničem nerozhodují, jen se s nimi srovnává. */
+        val older: List<RatedSession> = emptyList(),
+        val hrMaxBpm: Int? = null,
+        val restingBpm: Int? = null,
         val readiness: Readiness.Verdict? = null,
         /** Karta „Váš den“ hlásí den pod normálem; `null` = data z noci nejsou. */
         val nightBelow: Boolean? = null,
@@ -100,6 +108,8 @@ object DailyTraining {
             val nightKnown: Boolean,
             val planned: Planned?,
             val recovery: List<RecoveryReading> = emptyList(),
+            /** Tempo, tep a vzdálenost k volnému a běžnému běhu nebo jízdě. */
+            val guide: SessionGuide? = null,
         ) : Result {
             val planTooHard: Boolean
                 get() = planned != null && !doneToday && (level == TrainingLevel.REST || planned.demanding && level < TrainingLevel.HARD)
@@ -107,7 +117,7 @@ object DailyTraining {
     }
 
     fun evaluate(input: Input): Result {
-        val sessions = PersonalLoad.rate(distinct(input.sessions.filter { it.startMs in input.nowMs - HISTORY_DAYS * DAY_MS..input.nowMs })).sortedBy { it.endMs }
+        val sessions = PersonalLoad.rate(distinct(input.sessions.filter { it.startMs in input.nowMs - HISTORY_DAYS * DAY_MS..input.nowMs }), distinct(input.older)).sortedBy { it.endMs }
         val dataAgeMs = input.lastDataMs?.let { input.nowMs - maxOf(it, sessions.lastOrNull()?.endMs ?: it) } ?: 0L
         return when {
             input.lastDataMs != null && dataAgeMs > UNUSABLE_DAYS * DAY_MS -> Result.OldData(input.lastDataMs)
@@ -136,12 +146,13 @@ object DailyTraining {
             nightKnown = input.readiness != null || input.nightBelow != null || input.recovery.any { it.kind.lastNight },
             planned = input.planned,
             recovery = input.recovery,
+            guide = SessionGuide.of(input, sessions, level, target),
         )
     }
 
-    /** Stejná aktivita ze dvou zdrojů (hodinky a účet) se smí počítat jen jednou; zůstane ta s vyšší náročností. */
+    /** Stejná aktivita ze dvou zdrojů (hodinky a účet) se smí počítat jen jednou; zůstane ta s nejlepším hodnocením. */
     private fun distinct(sessions: List<RatedSession>): List<RatedSession> =
-        sessions.sortedWith(compareByDescending<RatedSession> { it.measured }.thenByDescending { it.strain }.thenByDescending { it.minutes })
+        sessions.sortedWith(compareByDescending<RatedSession> { it.ownRating }.thenByDescending { it.ratedByDevice }.thenByDescending { it.measured }.thenByDescending { it.strain }.thenByDescending { it.minutes })
             .fold(emptyList()) { kept, s -> if (kept.any { same(it, s) }) kept else kept + s }
 
     private fun same(a: RatedSession, b: RatedSession): Boolean {

@@ -59,7 +59,7 @@ class PairingRequestTrustTest {
             unregisterKey = { unregistered += it },
             onRequestChanged = { change, request -> changes += change to request },
             addressOf = ::addressOf,
-            newInvite = { "invitation-number-%02d".format(++invites) },
+            newInvite = { "invitation" + "AEIMQUYcgkosw"[invites++] },
         )
     }
 

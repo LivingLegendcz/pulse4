@@ -110,6 +110,9 @@ object Kinds {
     /** Kontaktům: do kterých schránek mi mají ukládat zprávy ([ContactMailboxes]). Starší verze druh nezná a odmítne ho. */
     const val CONTACT_MAILBOX = "contact.mailbox"
 
+    /** Kontaktu: domluva na propojovacím serveru jen pro nás dva ([ContactServer]). Starší verze druh nezná. */
+    const val CONTACT_SERVER = "contact.server"
+
     /** Správce -> členové kruhu: zadání společného cíle ([CircleGoal]), bez naměřených hodnot. Starší verze ho odmítne jako neznámý druh. */
     const val CIRCLE_GOAL = "circle.goal"
 

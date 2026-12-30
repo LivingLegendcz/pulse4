@@ -200,7 +200,7 @@ class DebugCommandReceiver : BroadcastReceiver() {
                 if (intent.getBooleanExtra("dump_pairing", false)) {
                     val info = sl.bridge.ensureStarted()
                     // Stejný kód, jaký ukazuje obrazovka párování (jméno v mezích, s pozvánkou).
-                    val json = Pairing.ownCode(info.publicKeyB64, info.deliveryHash, sl.settings.displayName, sl.contactPairing.invite.value)
+                    val json = Pairing.ownCode(info.publicKeyB64, sl.settings.displayName, sl.contactPairing.invite.value)
                     Log.i("Pulse4Pairing", "PAIRING_PAYLOAD:$json, port=${info.localPort}")
                 }
 
@@ -355,21 +355,16 @@ class DebugCommandReceiver : BroadcastReceiver() {
             is PairingResult.Ok -> {
                 sl.bridge.ensureStarted()
                 val derived = sl.bridge.addContact(r.payload.pub)
-                if (!Pairing.addressMatches(r.payload.addr, derived)) {
-                    sl.bridge.removeContact(derived)
-                    Log.e("Pulse4Contact", "REJECTED: Pairing address mismatch")
-                } else {
-                    sl.db.contacts().upsert(
-                        ContactRow(
-                            identity = derived,
-                            displayName = r.payload.name,
-                            publicKeyB64 = r.payload.pub,
-                            fingerprint = r.fingerprint,
-                            verifiedAtMs = System.currentTimeMillis()
-                        )
+                sl.db.contacts().upsert(
+                    ContactRow(
+                        identity = derived,
+                        displayName = r.payload.name,
+                        publicKeyB64 = r.payload.pub,
+                        fingerprint = r.fingerprint,
+                        verifiedAtMs = System.currentTimeMillis()
                     )
-                    Log.i("Pulse4Contact", "SUCCESS: Added contact (addr=$derived, fp=${r.fingerprint})")
-                }
+                )
+                Log.i("Pulse4Contact", "SUCCESS: Added contact (addr=$derived, fp=${r.fingerprint})")
             }
             is PairingResult.Invalid -> {
                 Log.e("Pulse4Contact", "Invalid pairing payload: ${r.error}")

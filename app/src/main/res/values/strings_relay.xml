@@ -14,7 +14,7 @@
     <string name="relay_same_use">Ověřit a použít stejný</string>
     <string name="relay_pick_other">Vybrat jiný</string>
     <string name="relay_different_title">%1$s používá jiný server než vy</string>
-    <string name="relay_different_note">Vy máte %1$s. Data mezi vámi projdou jen tehdy, když jsou oba servery vzájemně propojené. Jistější je mít stejný.</string>
+    <string name="relay_different_note">Váš hlavní je %1$s. Aby data mezi vámi prošla na dálku, použijte s tímto kontaktem jeho server.</string>
     <string name="relay_different_keep">Nechat můj server</string>
     <string name="relay_parent_title">Posílání na dálku nastaví rodič</string>
     <string name="relay_parent_note">Na společné Wi-Fi se telefony spojí samy. Aby to šlo i na dálku, požádejte rodiče, ať vybere propojovací server na svém telefonu. Pak naskenujte jeho párovací kód znovu.</string>

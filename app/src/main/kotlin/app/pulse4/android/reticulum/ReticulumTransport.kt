@@ -53,6 +53,8 @@ class ReticulumTransport(
     private val outbox: OutboxManager,
     /** Runs at the start of every [pump] (e.g. consent expiry sweep). Failures never break the pump. */
     private val beforePump: () -> Unit = {},
+    /** Po navázání spojení se servery, před odesíláním fronty. */
+    private val afterConnect: () -> Unit = {},
     /**
      * H2-01: the bridge could read the message (it knows the sender's key) but the receiver refused it because the
      * sender is not a contact; gets the authenticated sender and the message (a contact hello becomes a pairing request).
@@ -271,7 +273,7 @@ class ReticulumTransport(
      */
     private fun noteThere(localPeers: Set<String>, nowMs: Long) {
         val day = OwnPresence.dayOf(nowMs)
-        if (day == thereNotedDay || !(bridge.isGatewayOnline || localPeers.isNotEmpty())) return
+        if (day == thereNotedDay || !(bridge.isAnyServerOnline || localPeers.isNotEmpty())) return
         runCatchingCancellable { OwnPresence.note(db, nowMs) }.onSuccess { thereNotedDay = day }
     }
 
@@ -290,6 +292,7 @@ class ReticulumTransport(
         runCatchingCancellable { capabilities.parkUnsupported(nowMs) }
         // C-V02, C-05: počkat na rozdělané spojení s uzlem a prověřit spojení, po kterém dlouho nic nepřišlo.
         runCatchingCancellable { bridge.awaitGatewayReady(minOf(windowMs / 2, GATEWAY_READY_WAIT_MS), isCancelled) }
+        runCatchingCancellable { afterConnect() }
         val preLocalPeers = if (forceGateway) emptySet() else bridge.localPeerHashes()
         val preDue = outbox.due(nowMs, localPeers = preLocalPeers)
         // C-V04: jen místní Wi-Fi a příjemce bez známé adresy -> spustit další kolo hledání.

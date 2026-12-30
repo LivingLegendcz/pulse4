@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Server zvlášť pro každý kontakt a schránka při výběru serveru. Angličtina je ve values-en/. -->
+<resources>
+    <string name="relay_use_only_with">Použít jen s: %1$s</string>
+    <string name="relay_use_only_with_note">S ostatními kontakty si budete dál posílat přes dosavadní server.</string>
+    <string name="relay_use_with_all">Použít se všemi</string>
+    <string name="relay_use_with_all_note">Bude to váš hlavní server pro nové kontakty a stávajícím ho nabídneme. Dokud s ním nebudou souhlasit, zůstane s nimi ten dosavadní.</string>
+    <string name="relay_offered_at_home">Adresa %1$s vede do domácí sítě, ne na internet. Nic se neuložilo.</string>
+    <string name="server_offer_title">%1$s chce s vámi používat jiný server</string>
+    <string name="server_offer_note">Teď si posíláte přes %1$s. Na nový přejdete, až na něm projde zkušební zpráva.</string>
+    <string name="server_offer_first">Na dálku si zatím s nikým neposíláte. Souhlasem to zapnete a server bude i váš hlavní.</string>
+    <string name="server_offer_mailbox">Spolu se serverem si přidáte i schránku, kterou kontakt nabízí. Zařadí se za ty vaše.</string>
+    <string name="server_offer_keep">Nechat dosavadní server</string>
+    <string name="server_too_many">Se svými kontakty už používáte čtyři další servery. Nejdřív se s někým domluvte na některém z nich.</string>
+    <string name="server_line">Server: %1$s</string>
+    <string name="server_status_offered">Nabídli jste %1$s. Čeká se na odpověď.</string>
+    <string name="server_status_testing">Zkouší se přechod na %1$s. Zatím se posílá po staru.</string>
+    <string name="server_status_declined">Kontakt server %1$s nepřijal.</string>
+    <string name="server_status_failed">Přes %1$s se vaše telefony do týdne nespojily. Zůstává %2$s.</string>
+    <string name="server_dialog_title">Server pro kontakt %1$s</string>
+    <string name="server_dialog_current">Posíláte si přes %1$s. Změna se netýká nikoho jiného.</string>
+    <string name="server_cancel">Zrušit přechod</string>
+    <string name="server_hide">Skrýt tuto zprávu</string>
+    <string name="server_offer_main">Nabídnout můj hlavní server</string>
+    <string name="server_offer_main_note">Kontaktu %2$s se ukáže nabídka přejít na %1$s. Bez souhlasu se nic nezmění.</string>
+    <string name="server_use_main_now">Přejít na hlavní hned</string>
+    <string name="server_use_main_now_note">Jen když dosavadní server přestal fungovat. Na dálku se spojíte, až ho nastaví i druhá strana.</string>
+    <string name="server_offer_other">Nabídnout jiný server</string>
+    <string name="server_offer_other_note">Vyberete server a %1$s dostane nabídku. Do souhlasu a úspěšné zkoušky se posílá po staru.</string>
+    <string name="server_others_title">Kontakty na jiném serveru</string>
+    <string name="server_others_note">S těmito lidmi si posíláte přes jiný server než váš hlavní. Telefon obejde všechny servery při jedné kontrole.</string>
+    <string name="server_others_offer">Nabídnout jim hlavní server</string>
+    <string name="server_others_offer_note">Každému přijde nabídka. Kdo ji nepřijme, s tím zůstane dosavadní server.</string>
+    <string name="server_leaving_title">Opravdu server odebrat?</string>
+    <string name="server_leaving_text">Přes tento server si posíláte s: %1$s. Když ho odeberete nebo vypnete, použije se s nimi váš další server. Na dálku se spojíte, jen když na něm jsou také, nebo když jsou servery propojené.</string>
+    <string name="server_leaving_confirm">Odebrat</string>
+    <string name="server_leaving_keep">Nechat</string>
+    <string name="mailbox_title">Ještě schránka pro zprávy</string>
+    <string name="mailbox_why">Telefony se na pozadí spojují jen občas a skoro nikdy ve stejnou chvíli. Schránka zprávy podrží, než si je vyzvednete. Přečíst je nemůže.</string>
+    <string name="mailbox_searching">Hledám schránku, trvá to asi čtvrt minuty…</string>
+    <string name="mailbox_none">Teď se žádná neozvala. Schránky se samy hlásí třeba jen jednou za šest hodin, proto budeme poslouchat dál.</string>
+    <string name="mailbox_search_again">Hledat znovu</string>
+    <string name="mailbox_of_contact">Schránka, kterou používá %1$s</string>
+    <string name="mailbox_heard">Schránka ohlášená v síti</string>
+    <string name="mailbox_heard_note">Kdo ji provozuje, aplikace neví. Uvidí, kdy a kolik zpráv si vyzvedáváte, ne jejich obsah.</string>
+    <string name="mailbox_use">Použít tuto schránku</string>
+    <string name="mailbox_understood">Rozumím, že bez schránky dorazí zprávy, jen když jsou oba telefony připojené ve stejnou chvíli.</string>
+    <string name="mailbox_continue_without">Pokračovat bez schránky</string>
+    <string name="mailbox_later">Adresu schránky jde zadat i ručně: Nastavení → Připojení, pokročilé volby.</string>
+    <string name="notify_contact_server_title">Nabídka jiného serveru</string>
+    <string name="notify_contact_server_text">%1$s chce s vámi používat jiný propojovací server. Bez vašeho souhlasu se nic nezmění.</string>
+</resources>

@@ -4,6 +4,7 @@ import app.pulse4.android.data.AppDatabase
 import app.pulse4.android.data.CircleMemberKeys
 import app.pulse4.android.data.Settings
 import app.pulse4.android.di.ContactPairingService
+import app.pulse4.android.di.ContactServerService
 import app.pulse4.android.di.PlanRequests
 import app.pulse4.android.di.ShareService
 import app.pulse4.android.di.SuccessionView
@@ -45,6 +46,7 @@ internal data class NoticeSender(val name: String?, val circleMember: Boolean) {
  */
 internal fun IncomingRequestNotifier.withBuiltInSources(
     pairing: ContactPairingService,
+    servers: ContactServerService?,
     db: AppDatabase,
     share: ShareService,
     selfId: () -> String,
@@ -55,6 +57,14 @@ internal fun IncomingRequestNotifier.withBuiltInSources(
         // Jen žádosti s pozvánkou z vlastního kódu: pozdrav bez ní pošle kdokoli, kdo zná adresu telefonu ze sítě,
         // a oznámení (ani počet v banneru) nesmí jít vyvolat na dálku. V seznamu žádostí zůstává vidět.
         pairing.requests.value.pending.filter { it.invited }.map { IncomingRequest(RequestKind.PAIRING, it.address, from = it.name) }
+    }
+    servers?.let { s ->
+        registerSource(setOf(RequestKind.CONTACT_SERVER)) {
+            val known = names()
+            // Nová nabídka téhož kontaktu je nová žádost.
+            s.state.value.talks.filterValues { it.status == ContactServerService.Status.INCOMING }
+                .map { (contact, talk) -> IncomingRequest(RequestKind.CONTACT_SERVER, "$contact@${talk.ref}", from = known[contact]) }
+        }
     }
     registerSource(setOf(RequestKind.FAMILY_LINK)) {
         val self = selfId()

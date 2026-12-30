@@ -28,16 +28,13 @@ class ContactMailboxesTest {
     }
 
     @Test fun `pairing code carries the mailbox and codes without it stay valid`() {
-        val withMailbox = PairingPayload(1, pub, a, "Josef", mailbox = b.uppercase())
+        val withMailbox = PairingPayload(pub, "Josef", mailbox = b.uppercase())
         assertEquals(b, assertIs<PairingResult.Ok>(Pairing.parse(Pairing.encode(withMailbox))).payload.mailbox)
-
-        val old = """{"v":1,"pub":"$pub","addr":"$a","name":"Josef"}"""
-        assertNull(assertIs<PairingResult.Ok>(Pairing.parse(old)).payload.mailbox)
-        assertFalse("mailbox" in Pairing.encode(PairingPayload(1, pub, a, "Josef")), "a code without a mailbox must look like before")
+        assertNull(assertIs<PairingResult.Ok>(Pairing.parse(Pairing.encode(PairingPayload(pub, "Josef")))).payload.mailbox)
     }
 
     @Test fun `broken mailbox address does not prevent pairing`() {
-        val ok = assertIs<PairingResult.Ok>(Pairing.parse(Pairing.encode(PairingPayload(1, pub, a, "Josef", mailbox = "xyz"))))
+        val ok = assertIs<PairingResult.Ok>(Pairing.parse(Pairing.encode(PairingPayload(pub, "Josef", mailbox = "xyz"))))
         assertNull(ok.payload.mailbox)
     }
 }

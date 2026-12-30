@@ -2,6 +2,7 @@ package app.pulse4.android.reticulum
 
 import app.pulse4.sync.RelayAddress
 import java.io.IOException
+import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.Socket
 import java.net.SocketTimeoutException
@@ -19,6 +20,9 @@ enum class RelayCheck {
 
     /** Připojit se nejde. */
     UNREACHABLE,
+
+    /** Jméno, které poslal někdo jiný, vede do domácí sítě: tam se telefon na jeho slovo nepřipojuje. */
+    AT_HOME,
     ;
 
     val usable: Boolean get() = this == RETICULUM || this == CONNECTED
@@ -30,10 +34,12 @@ enum class RelayCheck {
  * se neposílá.
  */
 class RelayProbe(private val connectTimeoutMs: Int = 5_000, private val listenMs: Int = 1_500) {
-    /** Volat mimo hlavní vlákno. */
-    fun check(relay: RelayAddress): RelayCheck = Socket().use { socket ->
+    /** Volat mimo hlavní vlákno. [fromSomeoneElse] = adresu nenapsal uživatel, přišla od kontaktu. */
+    fun check(relay: RelayAddress, fromSomeoneElse: Boolean = false): RelayCheck = Socket().use { socket ->
         try {
-            socket.connect(InetSocketAddress(relay.host, relay.port), connectTimeoutMs)
+            val target = InetSocketAddress(relay.host, relay.port)
+            if (fromSomeoneElse && target.address?.let(::isAtHome) == true) return RelayCheck.AT_HOME
+            socket.connect(target, connectTimeoutMs)
         } catch (_: IOException) {
             return RelayCheck.UNREACHABLE
         }
@@ -47,6 +53,11 @@ class RelayProbe(private val connectTimeoutMs: Int = 5_000, private val listenMs
             RelayCheck.NOT_RETICULUM
         }
     }
+
+    /** Stejná pravidla jako pro napsanou adresu ([RelayAddress.onlyAtHome]), tady pro to, kam jméno opravdu vede. */
+    private fun isAtHome(address: InetAddress): Boolean =
+        address.isAnyLocalAddress || address.isLoopbackAddress || address.isLinkLocalAddress || address.isSiteLocalAddress ||
+            RelayAddress.of(address.hostAddress.orEmpty().substringBefore('%'), 1)?.onlyAtHome != false
 
     private companion object {
         const val HDLC_FLAG = 0x7E

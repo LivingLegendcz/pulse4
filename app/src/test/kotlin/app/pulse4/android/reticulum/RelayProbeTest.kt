@@ -36,6 +36,11 @@ class RelayProbeTest {
         assertEquals(RelayCheck.UNREACHABLE, probe.check(assertNotNull(RelayAddress.of("127.0.0.1", free))))
     }
 
+    @Test fun `a server offered by someone else may not lead into the home network`() {
+        assertEquals(RelayCheck.AT_HOME, probe.check(assertNotNull(RelayAddress.of("127.0.0.1", 4242)), fromSomeoneElse = true))
+        assertFalse(RelayCheck.AT_HOME.usable)
+    }
+
     @Test fun `only a kept connection may be saved`() {
         assertTrue(RelayCheck.RETICULUM.usable && RelayCheck.CONNECTED.usable)
         assertFalse(RelayCheck.NOT_RETICULUM.usable || RelayCheck.UNREACHABLE.usable)

@@ -248,8 +248,8 @@ internal fun pairingErrorText(error: PairingError): Int = when (error) {
     PairingError.TOO_LONG -> R.string.pairing_code_too_long
     PairingError.UNREADABLE -> R.string.pairing_code_unreadable
     PairingError.UNSUPPORTED_VERSION -> R.string.pairing_code_unsupported_version
-    PairingError.BAD_KEY -> R.string.pairing_code_bad_key
-    PairingError.BAD_ADDRESS -> R.string.pairing_code_bad_address
+    PairingError.INCOMPLETE -> R.string.pairing_code_incomplete
+    PairingError.OLD_VERSION -> R.string.pairing_code_old_version
     PairingError.BAD_NAME -> R.string.pairing_code_bad_name
 }
 

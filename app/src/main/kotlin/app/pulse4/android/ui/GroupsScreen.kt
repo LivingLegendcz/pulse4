@@ -545,6 +545,7 @@ private fun GroupsTreeRootView(
 
         // H2-01: žádosti o spárování a stopy nespárovaných telefonů
         PairingRequestsSection(sl, Modifier.padding(top = 12.dp))
+        ContactServerOffers(sl, contacts, Modifier.padding(top = 12.dp))
 
         // Bez propojovacího serveru: jak se teď posílá a kde to změnit
         RelayStatusSection(sl, contacts.isNotEmpty(), refreshKey = pairingOpen, Modifier.padding(top = 12.dp))
@@ -824,6 +825,7 @@ private fun GroupsTreeRootView(
                             }
                         }
                     }
+                    ContactServerLine(sl, c)
                 }
             }
         }
@@ -2770,12 +2772,14 @@ internal fun PairingModalDialog(
 
     // Otevřený výběr propojovacího serveru; `null` = žádná otázka.
     var relayChoice by androidx.compose.runtime.saveable.rememberSaveable(stateSaver = RelayChoiceEntry.Saver) { mutableStateOf<RelayChoiceEntry?>(null) }
-    val askForRelay = { name: String, offered: RelayAddress?, onReady: () -> Unit ->
+    val askForRelay = { name: String, contactId: String?, offered: RelayAddress?, onReady: () -> Unit ->
         scope.launch {
             val question = withContext(Dispatchers.IO) {
-                runCatchingCancellable { RelayChoice.afterPairing(sl.relaySelection.state(waitingForParent), offered) }.getOrDefault(RelayQuestion.NONE)
+                // Na serveru, který se s kontaktem už používá, není co řešit.
+                val news = offered?.takeIf { contactId == null || sl.contactServers.serverOf(contactId) != it.toString() }
+                runCatchingCancellable { RelayChoice.afterPairing(sl.relaySelection.state(waitingForParent), news) }.getOrDefault(RelayQuestion.NONE)
             }
-            relayChoice = RelayChoiceEntry.forQuestion(question, name, offered)
+            relayChoice = RelayChoiceEntry.forQuestion(question, name, offered, contactId)
             onReady()
         }
         Unit
@@ -2787,7 +2791,6 @@ internal fun PairingModalDialog(
         val info = sl.bridge.ensureStarted()
         val text = Pairing.ownCode(
             info.publicKeyB64,
-            info.deliveryHash,
             sl.settings.displayName,
             invite,
             mailbox = sl.contactMailboxes.ownForPairingCode(),
@@ -2828,7 +2831,7 @@ internal fun PairingModalDialog(
                 }
 
                 Spacer(Modifier.height(8.dp))
-                PairingRequestsSection(sl, Modifier.padding(bottom = 8.dp)) { name -> askForRelay(name, null) {} }
+                PairingRequestsSection(sl, Modifier.padding(bottom = 8.dp)) { name -> askForRelay(name, null, null) {} }
 
                 if (mode == 0) {
                     savedName?.let { PairingStepTwoNotice(sl, it) }
@@ -2882,11 +2885,11 @@ internal fun PairingModalDialog(
                         sl = sl,
                         entry = entry,
                         onMessage = { msg = it },
-                        onSaved = { name, relay ->
+                        onSaved = { saved, relay ->
                             msg = null
-                            savedName = name
+                            savedName = saved.name
                             // Vlastní kód až s otázkou na server: jinak by jen probliknul a byl by ještě bez serveru.
-                            askForRelay(name, relay) { mode = 0 }
+                            askForRelay(saved.name, saved.address, relay) { mode = 0 }
                         },
                     )
                 }

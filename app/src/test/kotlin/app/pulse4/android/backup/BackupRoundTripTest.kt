@@ -271,7 +271,7 @@ class BackupRoundTripTest {
             // evidence sdílení a mazání, účet Garmin, kurzory a příznaky.
             "age.birthDate", "age.birthDateCorrections", "liveDelivery.enabled", "liveDelivery.legacyNotice", "networkMode",
             "mapProvider", "share.planner.state", "share.pendingContactRemovals", "share.recipientSilence", "erasure.state",
-            "garmin.accountFingerprint", "garmin.accountChangePending", "consent.legacyCircleBindings", "hcImportVersion",
+            "garmin.accountFingerprint", "garmin.accountChangePending", "consent.legacyCircleBindings", "hcImportVersion", "hcTokenTypes", "hcDaily",
             "migration.garmin_night_key_v1", "migration.body_battery_day_peak_v1", "perm.unusedApp.asked", "update.declinedVersionCode",
         )
         // Pásmo, které jen kopíruje telefon, patří k zařízení: klíč je povolený jen pro výslovně zafixované pásmo.

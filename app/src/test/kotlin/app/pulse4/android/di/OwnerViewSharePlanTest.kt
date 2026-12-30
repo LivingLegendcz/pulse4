@@ -27,6 +27,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlinx.serialization.json.double
 import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.coroutines.runBlocking
 
 /**
  * Vlastníkův pohled na váhu (e-withings) nad plánovačem sdílení, který přepočítává jen změněné dny (a-sync).
@@ -136,14 +137,14 @@ class OwnerViewSharePlanTest {
         assertEquals(listOf<Double?>(77.0), p.sharedWeights())
         p.ackAll(now)
 
-        p.env.sl.healthConnect.setOriginCounted(scaleApp, counted = false)
+        runBlocking { p.env.sl.healthConnect.setOriginCounted(scaleApp, counted = false) }
 
         assertEquals(1, p.share.planAndEnqueue(now + 60_000))
         assertEquals(1, p.rowsToCoach().count { it.kind == Kinds.PROJECTION_REMOVE })
 
         // Vratné: po opětovném započítání se váha pošle znovu.
         p.ackAll(now + 60_000)
-        p.env.sl.healthConnect.setOriginCounted(scaleApp, counted = true)
+        runBlocking { p.env.sl.healthConnect.setOriginCounted(scaleApp, counted = true) }
         assertEquals(1, p.share.planAndEnqueue(now + 120_000))
         assertEquals(77.0, p.sharedWeights().last())
     }

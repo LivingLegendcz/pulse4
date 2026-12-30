@@ -2,15 +2,15 @@
   "lines": {
     "analytics:main": 1207,
     "analytics:test": 836,
-    "app:main": 79657,
+    "app:main": 80763,
     "app:test": 41232,
     "backup:main": 577,
     "backup:test": 378,
     "baselineprofile:main": 127,
     "connector-garmin-personal:main": 420,
     "connector-garmin-personal:test": 849,
-    "connector-withings:main": 1688,
-    "connector-withings:test": 1456,
+    "connector-withings:main": 1967,
+    "connector-withings:test": 1564,
     "domain:main": 815,
     "domain:test": 589,
     "fit-import:main": 995,
@@ -94,12 +94,11 @@
     "training/src/main/kotlin/app/pulse4/training/Plan.kt:headRevision"
   ],
   "last_raise": {
-    "reason": "zápis tréninků a kalendáře do hodinek přes Bluetooth",
+    "reason": "čtení dalších údajů z Health Connect (spánek, tep, HRV, kroky, aktivity)",
     "limits": [
-      "lines garmin-ble:main",
-      "lines garmin-ble:test",
-      "lines training:main",
-      "lines training:test"
+      "lines app:main",
+      "lines connector-withings:main",
+      "lines connector-withings:test"
     ]
   }
 }

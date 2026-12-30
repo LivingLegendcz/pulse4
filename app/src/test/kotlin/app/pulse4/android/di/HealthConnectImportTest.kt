@@ -104,13 +104,13 @@ class HealthConnectImportTest {
         env.import(hc, now)
         assertEquals(listOf(55.0, 72.4), env.weights())
 
-        env.sl.healthConnect.setOriginCounted("com.example.partner", counted = false)
+        runBlocking { env.sl.healthConnect.setOriginCounted("com.example.partner", counted = false) }
 
         assertEquals(listOf(72.4), env.weights())
         assertEquals(72.4, env.withings.latestBodyComposition()[MetricType.WEIGHT]?.value)
         assertEquals(listOf(false), env.sl.healthConnect.origins().filter { it.packageName == "com.example.partner" }.map { it.counted })
 
-        env.sl.healthConnect.setOriginCounted("com.example.partner", counted = true)
+        runBlocking { env.sl.healthConnect.setOriginCounted("com.example.partner", counted = true) }
         assertEquals(listOf(55.0, 72.4), env.weights())
     }
 

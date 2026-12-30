@@ -3,11 +3,12 @@
 <resources>
     <string name="withings_history_pending">awaiting your decision</string>
     <string name="withings_history_not_counted">not counted</string>
-    <string name="hc_intro">Reads weight and body fat written to Health Connect by any other app on the phone. No other account is needed.</string>
+    <string name="hc_intro">Reads weight, sleep, heart rate, HRV, steps and activities written to Health Connect by other apps on the phone. No other account is needed.</string>
     <string name="hc_origins_title">Apps writing to Health Connect</string>
-    <string name="hc_origins_hint">Measurements from all apps count. Switch off the ones you do not want in your charts, for example a second copy of the same weigh-in. The data stays stored and you can change this at any time.</string>
-    <string name="hc_origin_records">measurements: %1$d</string>
-    <string name="hc_no_records">Health Connect has no weight or body fat yet. Check that your scale\'s app is allowed to write to Health Connect.</string>
+    <string name="hc_origins_hint">When several apps write the same thing, or Pulse4 already has it directly from Garmin or Withings, it counts only once. Switch off the apps you do not want in your overviews. Measurements stay stored; activities of a switched-off app disappear and load again for the last 28 days once you switch it back on.</string>
+    <string name="hc_no_records">Health Connect has none of the allowed data yet. Check that the app of your watch or scale is allowed to write to Health Connect.</string>
+    <string name="hc_reading">Pulse4 may read: %1$s.</string>
+    <string name="hc_allow_more">Allow more data</string>
     <string name="hc_skipped_invalid">Records skipped for an implausible value: %1$d.</string>
     <string name="ecg_afib_none">No AFib detected</string>
     <string name="ecg_afib_detected">AFib detected</string>

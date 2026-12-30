@@ -65,18 +65,11 @@ Notes on the "owner decides" rows:
 
 ## 2. Foreground service declarations
 
-The app declares two foreground service types. Imports from Garmin, Withings and Health Connect never run in a foreground service; they are WorkManager jobs. Details are in [BACKGROUND_WORK.md](BACKGROUND_WORK.md) (Czech).
+The app declares one foreground service type. Imports from Garmin, Withings and Health Connect never run in a foreground service; they are WorkManager jobs. Details are in [BACKGROUND_WORK.md](BACKGROUND_WORK.md) (Czech).
 
-### 2.1 `specialUse`: live delivery (`PulseSyncService`)
+### 2.1 `specialUse`: removed
 
-- **What it does.** Keeps a peer-to-peer (Reticulum/LXMF) connection open so that end-to-end encrypted data shared by family members, and a child's requests for a guardian's approval, arrive without waiting for the next scheduled job.
-- **Why no other type fits.** `remoteMessaging` is defined for continuing text messages between the user's devices, `dataSync` is time-limited and not meant for a standing connection, and the work is not a call, media playback, location or a connected device.
-- **User control.** Off by default. The user turns it on in Settings (card "Práce na pozadí" / "Background work"). The service runs only while the switch is on, networking is not in manual mode and at least one contact exists. Its notification is visible, shows the connection state and has a "Vypnout" ("Turn off") action that really turns the switch off.
-- **What happens if the task is deferred or interrupted.** Nothing is lost: shared data and approval requests arrive with the next scheduled job (about every 15 minutes while the phone is awake, later in Doze) or when the app is opened. The user sees them later.
-- **Subtype text** (same as `PROPERTY_SPECIAL_USE_FGS_SUBTYPE` in the manifest): "Opt-in live delivery: keeps a peer-to-peer (Reticulum) link open so that end-to-end encrypted data shared by family members and guardian consent requests arrive without delay. Off by default; the user turns it on in Settings and can turn it off from the notification. It does not run cloud imports."
-- **Demo video script** (two phones, A and B, paired, B shares sleep with A): 1. On A open Settings, Reticulum tab, card "Background work"; show that live delivery is off and no notification exists. 2. Turn it on, accept the notification permission, show the notification with the "Turn off" action. 3. Put A's app in the background. On B trigger a new shared value and offer A the administration of a shared circle. Show A's request notification arriving while the app is closed, then open the app from it and show that the shared value has arrived as well. 4. Tap "Turn off" in the notification; show the notification gone and the switch off.
-
-If the owner prefers the first production release without any Play review of a `specialUse` service, the service declaration, its permission and the settings switch can be removed without touching the rest: everything else already runs on WorkManager.
+Live delivery (`PulseSyncService`) and `FOREGROUND_SERVICE_SPECIAL_USE` were removed after 0.2.22. Data from contacts arrives with the scheduled job (about every 15 minutes) or when the app is opened. **Owner:** if the `specialUse` declaration was filled in the Play Console, remove it once no active release contains the service.
 
 ### 2.2 `connectedDevice`: Bluetooth sessions (`BleSessionService`)
 
@@ -102,7 +95,7 @@ The handover ("Předat přes Bluetooth") runs only while its screen is visible a
 
 ### 2.5 Not requested
 
-No exemption from battery optimisation (`REQUEST_IGNORE_BATTERY_OPTIMIZATIONS` was removed), no exact alarms, no `remoteMessaging` or `dataSync` service.
+No exemption from battery optimisation (`REQUEST_IGNORE_BATTERY_OPTIMIZATIONS` was removed), no exact alarms, no `specialUse`, `remoteMessaging` or `dataSync` service.
 
 ## 3. Health apps declaration and Health Connect
 

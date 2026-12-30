@@ -64,8 +64,8 @@ internal fun RequestNotificationsSync(sl: ServiceLocator) {
 /**
  * Oznámení má smysl žádat, jakmile může přijít žádost: je spárovaný aspoň jeden kontakt, nebo už čeká žádost
  * o spárování od někoho, kdo naskenoval kód tohoto telefonu. Žádost bez pozvánky (pošle ji kdokoli, kdo zná adresu
- * telefonu ze sítě) se neohlašuje, a tak ani výzvu k oprávnění nevyvolá. Jinak se o oprávnění neptá (živé doručování
- * si ho řekne samo). `null`, dokud se kontakty načítají.
+ * telefonu ze sítě) se neohlašuje, a tak ani výzvu k oprávnění nevyvolá.
+ * `null`, dokud se kontakty načítají.
  */
 @Composable
 internal fun rememberRequestNotificationsUseful(sl: ServiceLocator): Boolean? {

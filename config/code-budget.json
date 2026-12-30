@@ -2,7 +2,7 @@
   "lines": {
     "analytics:main": 1207,
     "analytics:test": 836,
-    "app:main": 80763,
+    "app:main": 80244,
     "app:test": 41232,
     "backup:main": 577,
     "backup:test": 378,
@@ -29,8 +29,8 @@
     "sync-protocol:test": 5456,
     "training:main": 1423,
     "training:test": 1628,
-    "ui-logic:main": 5151,
-    "ui-logic:test": 5506
+    "ui-logic:main": 5137,
+    "ui-logic:test": 5478
   },
   "duplicated": {
     "main": 618,
@@ -48,7 +48,7 @@
     "app/src/main/kotlin/app/pulse4/android/ui/GroupsScreen.kt": 2950,
     "app/src/main/kotlin/app/pulse4/android/ui/GuardianUi.kt": 1179,
     "app/src/main/kotlin/app/pulse4/android/ui/OuraHorizonComponents.kt": 1616,
-    "app/src/main/kotlin/app/pulse4/android/ui/PersonalScreens.kt": 9917,
+    "app/src/main/kotlin/app/pulse4/android/ui/PersonalScreens.kt": 9815,
     "app/src/main/kotlin/app/pulse4/android/ui/SharingOverviewScreen.kt": 1218,
     "app/src/main/kotlin/app/pulse4/android/ui/TrainingScreen.kt": 1012,
     "app/src/main/kotlin/app/pulse4/android/ui/WithingsWebLoginDialog.kt": 1419,
@@ -86,7 +86,6 @@
     "rns-core/src/main/kotlin/app/pulse4/android/reticulum/LxmfCodec.kt:OFFER_REQUEST_PATH",
     "rns-core/src/main/kotlin/app/pulse4/android/reticulum/LxmfCodec.kt:PEERING_WORKBLOCK_ROUNDS",
     "rns-core/src/main/kotlin/app/pulse4/android/reticulum/RnsLinkCrypto.kt:AES128_CBC",
-    "rns-core/src/main/kotlin/app/pulse4/android/reticulum/RnsLinkCrypto.kt:GROUP",
     "rns-core/src/main/kotlin/app/pulse4/android/reticulum/RnsResource.kt:WINDOW_MAX_VERY_SLOW",
     "rns-core/src/main/kotlin/app/pulse4/android/reticulum/RnsStamps.kt:DESTINATION_COST",
     "sharing-policy/src/main/kotlin/app/pulse4/sharing/CircleMerge.kt:circleVersion",

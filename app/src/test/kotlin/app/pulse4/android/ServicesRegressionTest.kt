@@ -6,7 +6,7 @@ import app.pulse4.android.di.ServiceMigrations
 import app.pulse4.android.di.isValidChildBodyComposition
 import app.pulse4.android.di.mergeActivityGrantsForRecipient
 import app.pulse4.android.di.updateSentRowOnRevoke
-import app.pulse4.android.work.PulseSyncService
+import app.pulse4.android.work.ExchangeLoop
 import app.pulse4.domain.Activity
 import app.pulse4.domain.MetricType
 import app.pulse4.domain.PLog
@@ -50,8 +50,8 @@ class ServicesRegressionTest {
     }
 
     @Test
-    fun `R2 PLT-1 heartbeat is false before service ticks`() {
-        assertFalse(PulseSyncService.hasFreshHeartbeat(System.currentTimeMillis()))
+    fun `R2 PLT-1 heartbeat is false before the exchange loop ticks`() {
+        assertFalse(ExchangeLoop.hasFreshHeartbeat(System.currentTimeMillis()))
     }
 
     @Test

@@ -9,20 +9,20 @@ class StartupNoticesTest {
 
     @Test
     fun `nothing is shown when there is nothing to tell`() {
-        assertNull(nextStartupNotice(legacyNoticePending = false, unusedAppPrompt = false))
+        assertNull(nextStartupNotice(connectionNoticePending = false, unusedAppPrompt = false))
     }
 
     @Test
-    fun `the change after the always-on service is explained before anything else`() {
-        assertEquals(StartupNotice.LEGACY_BACKGROUND, nextStartupNotice(legacyNoticePending = true, unusedAppPrompt = true))
-        assertEquals(StartupNotice.LEGACY_BACKGROUND, nextStartupNotice(legacyNoticePending = true, unusedAppPrompt = false))
+    fun `the end of the standing connection is explained before anything else`() {
+        assertEquals(StartupNotice.CONNECTION_RETIRED, nextStartupNotice(connectionNoticePending = true, unusedAppPrompt = true))
+        assertEquals(StartupNotice.CONNECTION_RETIRED, nextStartupNotice(connectionNoticePending = true, unusedAppPrompt = false))
     }
 
     @Test
-    fun `the hibernation prompt follows once the legacy notice is answered`() {
+    fun `the hibernation prompt follows once that notice is answered`() {
         assertEquals(
             StartupNotice.UNUSED_APP_RESTRICTIONS,
-            nextStartupNotice(legacyNoticePending = false, unusedAppPrompt = true),
+            nextStartupNotice(connectionNoticePending = false, unusedAppPrompt = true),
         )
     }
 }

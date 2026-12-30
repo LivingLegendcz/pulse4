@@ -169,7 +169,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
-        // Volitelné živé doručování a dohnání importů se řídí odtud: aplikace je jistě v popředí.
+        // Dohnání importů se řídí odtud: aplikace je jistě v popředí.
         (application as? app.pulse4.android.Pulse4App)?.onAppForeground()
         runCatchingCancellable {
             appUpdateManager.appUpdateInfo.addOnSuccessListener { info ->
@@ -475,9 +475,9 @@ private fun MainScreens(sl: app.pulse4.android.di.ServiceLocator, onCompletePlay
     }
 
     // Oznámení (Android 13+) a místní síť (Android 17+) se žádají jednou, s vysvětlením (bod 34 analýzy).
-    // Po nich jednorázová upozornění k práci na pozadí (změna po staré službě, uspávání nepoužívané aplikace).
+    // Po nich jednorázová upozornění k práci na pozadí (konec stálého spojení, uspávání nepoužívané aplikace).
     StartupPermissionPrompts(sl.settings, networkMode, requestsPossible = rememberRequestNotificationsUseful(sl)) {
-        StartupBackgroundNotices(sl)
+        StartupBackgroundNotices(sl) { nav.openOver(it.route) }
     }
 
     val snackbarHostState = remember { androidx.compose.material3.SnackbarHostState() }

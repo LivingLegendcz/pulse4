@@ -188,7 +188,7 @@ class HygieneAndRecoveryTest {
         val root = File("..").takeIf { File("../app/src/main").isDirectory } ?: File(".")
         val ownedFiles = listOf(
             "app/src/main/kotlin/app/pulse4/android/ui/Common.kt",
-            "app/src/main/kotlin/app/pulse4/android/work/PulseSyncService.kt",
+            "app/src/main/kotlin/app/pulse4/android/work/ExchangeLoop.kt",
             "app/src/main/kotlin/app/pulse4/android/ui/MainActivity.kt",
             "app/src/main/kotlin/app/pulse4/android/work/Workers.kt",
             "app/src/main/kotlin/app/pulse4/android/di/HealthConnectSource.kt",

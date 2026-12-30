@@ -6,18 +6,14 @@ import android.os.StrictMode
 import android.util.Log
 import app.pulse4.android.di.ServiceLocator
 import app.pulse4.android.work.ExchangeLoop
-import app.pulse4.android.work.LiveDelivery
 import app.pulse4.android.work.BleSessions
-import app.pulse4.android.work.PulseSyncService
+import app.pulse4.android.work.RetiredLiveDelivery
 import app.pulse4.android.work.Scheduler
 import app.pulse4.domain.PLog
 import app.pulse4.ui.ForegroundCatchUp
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 
 class Pulse4App : Application() {
@@ -72,9 +68,6 @@ class Pulse4App : Application() {
         }
 
         services.onStorageReady = {
-            PulseSyncService.syncState(this)
-            // Po obnově úložiště může být databáze nová a při poškozeném klíči se sledování při startu ani nespustilo.
-            watchLiveDeliveryState()
             onStorageReady()
         }
         appScope.launch {
@@ -88,28 +81,7 @@ class Pulse4App : Application() {
             }
             onStorageReady()
         }
-
-        watchLiveDeliveryState()
     }
-
-    /**
-     * Žádná služba v popředí se při startu procesu nespouští (revize I-04 / G-08). Volitelné živé doručování se
-     * uvádí do souladu s nastavením jen z popředí: při otevření aplikace ([onAppForeground]) a tady při změně
-     * přepínače, režimu sítě nebo při prvním kontaktu. Opakované volání předchozí sledování nahradí.
-     */
-    private fun watchLiveDeliveryState() {
-        val watch = appScope.launch(start = CoroutineStart.LAZY) {
-            if (!services.awaitStartupReady()) return@launch
-            runCatchingCancellable {
-                LiveDelivery.stateFlow(services).drop(1).collect { PulseSyncService.syncState(this@Pulse4App) }
-            }.onFailure { e -> PLog.w("Pulse4App", e) { "Live delivery state watch failed" } }
-        }
-        // Sledování čte kontakty z databáze platné při svém spuštění: po obnově úložiště (G-10) ho nahradí nové.
-        liveDeliveryWatch.getAndSet(watch)?.cancel()
-        watch.start()
-    }
-
-    private val liveDeliveryWatch = java.util.concurrent.atomic.AtomicReference<Job?>(null)
 
     /**
      * G-10: práce, která potřebuje čitelné úložiště (transport, most, odložené migrace, keepalive).
@@ -117,6 +89,8 @@ class Pulse4App : Application() {
      */
     internal fun onStorageReady() {
         appScope.launch {
+            runCatchingCancellable { RetiredLiveDelivery.cleanUpOnce(this@Pulse4App, services) }
+                .onFailure { e -> PLog.w("Pulse4App", e) { "Live delivery clean-up failed" } }
             // Withings heslo (volitelně zapamatované uživatelem) zůstává šifrované v SecretStore (Keystore);
             // maže se pouze při odpojení účtu nebo při odmítnutí heslem.
             // Inicializace P2P transportu (zaregistruje kontakty pro dešifrování příchozích zpráv). Síť mostu se tu
@@ -153,16 +127,16 @@ class Pulse4App : Application() {
 
     /** Počet viditelných oken aplikace; jen na hlavním vlákně. */
     private var visibleUi = 0
-    private val releaseUiHost = Runnable { if (visibleUi == 0) ExchangeLoop.release(ExchangeLoop.Host.UI) }
+    private val releaseUiHost = Runnable { if (visibleUi == 0) ExchangeLoop.release() }
 
     /**
      * Dokud se uživatel na aplikaci dívá, vyměňuje data s kontakty smyčka přímo v procesu (rychlá odezva na
-     * souhlas rodiče i nová data). Bez viditelného UI ji zastupuje WorkManager, případně živé doručování.
+     * souhlas rodiče i nová data). Bez viditelného UI ji zastupuje WorkManager.
      */
     fun onUiVisible() {
         visibleUi++
         mainHandler.removeCallbacks(releaseUiHost)
-        ExchangeLoop.acquire(ExchangeLoop.Host.UI, this)
+        ExchangeLoop.acquire(this)
     }
 
     fun onUiHidden() {
@@ -194,8 +168,6 @@ class Pulse4App : Application() {
      * launch is covered by the delayed startup keepalive, and the coordinator applies its own cooldowns.
      */
     fun onAppForeground() {
-        // Živé doručování, které Android mezitím ukončil, se smí vrátit jen z popředí.
-        PulseSyncService.syncState(this)
         appScope.launch { if (BleSessions.listenMarker.isSet(this@Pulse4App)) BleSessions.startListening(this@Pulse4App) }
         catchUpInForeground()
         syncHealthConnectInForeground()

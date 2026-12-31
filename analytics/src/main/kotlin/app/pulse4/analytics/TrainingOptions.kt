@@ -105,7 +105,7 @@ internal class TrainingOptions(private val input: DailyTraining.Input, private v
             resting.size == BodyPart.entries.size || tooFresh() -> result(null, TrainingOption.Why.TooSoon(strengthFrom()))
             lightBecause { it is Reason.LongPause } || !input.adult -> result(StrengthFocus.BODYWEIGHT)
             tired.isNotEmpty() -> result(StrengthFocus.UPPER, TrainingOption.Why.LegsRest)
-            resting.isNotEmpty() -> resting.single().let { result(if (it == BodyPart.LEGS) StrengthFocus.UPPER else StrengthFocus.LEGS, TrainingOption.Why.Alternate(it)) }
+            resting.isNotEmpty() -> result(OTHER_HALF.getValue(resting.single()), TrainingOption.Why.Alternate(resting.single()))
             times(Sport.STRENGTH) == 0 -> result(StrengthFocus.BODYWEIGHT, TrainingOption.Why.NewToYou)
             else -> result(StrengthFocus.FULL)
         }
@@ -130,6 +130,7 @@ internal class TrainingOptions(private val input: DailyTraining.Input, private v
         /** Kolikrát za [DailyTraining.HISTORY_DAYS] dní stačí, aby pohyb nebyl nový. */
         const val FAMILIAR = 3
         const val WALK_MIN = 30
+        val OTHER_HALF = mapOf(BodyPart.LEGS to StrengthFocus.UPPER, BodyPart.UPPER to StrengthFocus.LEGS)
         val LEG_SPORTS = setOf(Sport.RUNNING, Sport.CYCLING, Sport.WALKING, Sport.HIKING)
         val SPORTS = mapOf(
             TrainingChoice.RUN to Sport.RUNNING, TrainingChoice.RIDE to Sport.CYCLING, TrainingChoice.STRENGTH to Sport.STRENGTH,

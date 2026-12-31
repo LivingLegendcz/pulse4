@@ -3,6 +3,9 @@ package app.pulse4.android.reticulum
 import java.util.concurrent.CompletableFuture
 import kotlinx.coroutines.Job
 
+/** Výsledek zkoušky schránky ([ReticulumBridge.checkMailbox]). */
+enum class MailboxCheck { WORKS, NO_SERVER, SILENT, REFUSES, NO_ACCESS, NOT_RETURNED }
+
 /**
  * Stav jedné schránky (LXMF propagation uzlu): link, údaje z jejího announce, omezení a rozdělané přenosy.
  * Schránek může být víc najednou: vlastní (odkud se vyzvedává) a schránky kontaktů (kam se jim ukládá), takže
@@ -62,6 +65,9 @@ internal class MailboxSession(val hash: String) {
 
     /** Přenosy větší než jeden paket; přístup jen z `resourceDispatcher`. */
     val resources = LinkResourceCoordinator()
+
+    /** Vyzvedávání a zkouška schránky se nesmí prolínat: na odpověď /get čeká vždy jen jeden dotaz. */
+    val syncLock = Any()
 
     val getLock = Any()
     var pendingGetResponse: CompletableFuture<ReticulumBridge.GetResponse>? = null

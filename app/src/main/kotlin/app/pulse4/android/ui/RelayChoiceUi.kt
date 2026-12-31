@@ -52,11 +52,14 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import app.pulse4.android.R
+import app.pulse4.android.data.ConnectionLists
 import app.pulse4.android.data.ContactRow
 import app.pulse4.android.di.FoundMailbox
 import app.pulse4.android.di.MailboxFinder
+import app.pulse4.android.di.MailboxSearch
 import app.pulse4.android.di.ServiceLocator
 import app.pulse4.android.net.RelayDirectoryClient
+import app.pulse4.android.reticulum.MailboxCheck
 import app.pulse4.android.reticulum.RelayCheck
 import app.pulse4.android.reticulum.RelayProbe
 import app.pulse4.android.ui.qr.QrScanButton
@@ -78,6 +81,7 @@ private val CardLine = Color(0xFF334155)
 
 /** Kolik serverů z adresáře je vidět najednou; zbytek po „Zobrazit další“. */
 private const val DIRECTORY_PAGE = 8
+private const val MAILBOX_ADDRESS_LENGTH = 32
 
 /** Akce společné všem stránkám výběru: [run] provede práci mimo hlavní vlákno a drží tlačítka vypnutá. */
 private class RelayActions(val busy: Boolean, val verify: () -> Unit, val onlyWith: () -> Unit, val withAll: () -> Unit, val wifiOnly: () -> Unit, val later: () -> Unit, val close: () -> Unit)
@@ -347,7 +351,11 @@ private fun OwnPage(entry: RelayChoiceEntry, busy: Boolean, onVerify: (ScannedRe
     PanelTextField(entry.ownPort, R.string.relay_own_port, KeyboardType.Number) { entry.ownPort = it.filter(Char::isDigit) }
     if (entry.ownHost.isNotBlank() && address == null) Text(stringResource(R.string.relay_own_invalid), style = MaterialTheme.typography.bodySmall, color = Problem)
     if (address?.onlyAtHome == true) Note(R.string.relay_own_only_home)
-    Button(enabled = address != null && !busy, onClick = { address?.let { onVerify(ScannedRelay(it, null)) } }, modifier = Modifier.fillMaxWidth()) {
+    MailboxAddressField(entry.ownMailbox, R.string.relay_own_mailbox) { entry.ownMailbox = it }
+    Note(R.string.relay_own_mailbox_note)
+    val mailbox = entry.ownMailbox.ifEmpty { null }
+    val ready = address != null && (mailbox == null || ConnectionLists.isMailboxHash(mailbox))
+    Button(enabled = ready && !busy, onClick = { address?.let { onVerify(ScannedRelay(it, mailbox)) } }, modifier = Modifier.fillMaxWidth()) {
         Text(stringResource(if (busy) R.string.relay_verifying else R.string.relay_verify_and_use), fontWeight = FontWeight.Bold)
     }
 }
@@ -369,22 +377,34 @@ private fun MailboxPage(sl: ServiceLocator, entry: RelayChoiceEntry, onClose: ()
     var attempt by remember { mutableStateOf(0) }
     var understood by rememberSaveable { mutableStateOf(false) }
     val servers by io("") { sl.mailboxFinder.servers().joinToString(", ") { it.substringBeforeLast(':') } }
-    val found by produceState<List<FoundMailbox>?>(null, attempt) {
+    val found by produceState<MailboxSearch?>(null, attempt) {
         value = null
-        value = withContext(Dispatchers.IO) { runCatchingCancellable { sl.mailboxFinder.search(MailboxFinder.SEARCH_MS) }.getOrDefault(emptyList()) }
+        // Schránka zapsaná u serveru se ukáže hned, hledání ji pak jen ověří.
+        value = withContext(Dispatchers.IO) { runCatchingCancellable { sl.mailboxFinder.onServers() }.getOrDefault(emptyList()) }
+            .takeIf { it.isNotEmpty() }?.let { MailboxSearch(true, it) }
+        value = withContext(Dispatchers.IO) { runCatchingCancellable { sl.mailboxFinder.search(MailboxFinder.SEARCH_MS) }.getOrDefault(MailboxSearch(false, emptyList())) }
     }
     // Z upozornění na chybějící schránku ani po volbě jen pro jeden kontakt se nikam dál nepokračuje.
     val finish = { if (entry.first == RelayPage.MAILBOX || entry.first == RelayPage.DIFFERENT) onClose() else entry.done() }
+    var chosen by rememberSaveable { mutableStateOf<String?>(null) }
     val use = { box: FoundMailbox ->
         scope.launch {
             withContext(Dispatchers.IO) { runCatchingCancellable { sl.mailboxFinder.use(box) } }
-            finish()
+            chosen = box.hash
         }
         Unit
     }
     Title(stringResource(R.string.mailbox_title))
+    chosen?.let { hash ->
+        var round by remember { mutableStateOf(0) }
+        val result by produceState<MailboxCheck?>(null, hash, round) {
+            value = null
+            value = withContext(Dispatchers.IO) { runCatchingCancellable { sl.checkMailbox(hash) }.getOrDefault(MailboxCheck.NOT_RETURNED) }
+        }
+        return MailboxCheckResult(result, onAgain = { round++ }, onOther = { chosen = null }, onDone = finish)
+    }
     Note(R.string.mailbox_why)
-    found?.let { MailboxChoice(it, servers.orEmpty(), onUse = use, onSearch = { attempt++ }) } ?: Note(R.string.mailbox_searching)
+    found?.let { MailboxChoice(it, servers.orEmpty(), onUse = use, onSearch = { attempt++ }) } ?: Text(stringResource(R.string.mailbox_searching), style = MaterialTheme.typography.bodySmall, color = Soft)
     // Z Nastavení stačí okno zavřít; při výběru serveru se bez schránky pokračuje jen s vědomím, co to znamená.
     if (entry.first == RelayPage.MAILBOX) return
     var without by rememberSaveable { mutableStateOf(false) }
@@ -402,16 +422,21 @@ private fun MailboxPage(sl: ServiceLocator, entry: RelayChoiceEntry, onClose: ()
     WideOutlinedButton(R.string.mailbox_continue_without, enabled = understood, onClick = finish)
 }
 
-/** Jedna doporučená schránka s tlačítkem; ostatní a všechny adresy až po rozbalení. Bez klepnutí se žádná nenastaví. */
+/**
+ * Jedna doporučená schránka s tlačítkem; ostatní a jejich adresy až po rozbalení. Když žádná není, řekne proč a co jde
+ * udělat. Bez klepnutí se žádná nenastaví.
+ */
 @Composable
-internal fun MailboxChoice(boxes: List<FoundMailbox>, servers: String, onUse: (FoundMailbox) -> Unit, onSearch: () -> Unit) {
+internal fun MailboxChoice(result: MailboxSearch, servers: String, onUse: (FoundMailbox) -> Unit, onSearch: () -> Unit) {
     var open by rememberSaveable { mutableStateOf(false) }
     var picked by rememberSaveable { mutableStateOf<String?>(null) }
-    val best = boxes.firstOrNull()?.takeIf { it.answered }
-    val others = if (best == null) boxes else boxes.drop(1)
+    val best = result.boxes.firstOrNull()
+    val others = result.boxes.drop(1)
     if (best == null) {
-        Text(stringResource(R.string.mailbox_none), style = MaterialTheme.typography.bodySmall, color = Soft)
-        WideOutlinedButton(R.string.mailbox_search_again, onClick = onSearch)
+        val (title, why) = if (result.connected) R.string.mailbox_none_title to R.string.mailbox_none else R.string.mailbox_offline_title to R.string.mailbox_offline
+        Text(stringResource(title), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = Color(0xFFFBBF24))
+        Text(stringResource(why, servers), style = MaterialTheme.typography.bodySmall, color = Soft)
+        WideOutlinedButton(if (result.connected) R.string.mailbox_search_again else R.string.mailbox_connect_again, onClick = onSearch)
     } else {
         val own = best.server != null
         if (!own) Text(stringResource(R.string.mailbox_not_on_yours, servers), style = MaterialTheme.typography.bodySmall, color = Soft)
@@ -421,28 +446,25 @@ internal fun MailboxChoice(boxes: List<FoundMailbox>, servers: String, onUse: (F
                 style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = if (own) PairingTeal else PairingMuted,
             )
             val title = if (own) R.string.mailbox_on_yours else if (best.contactName != null) R.string.mailbox_shared else R.string.mailbox_nearest
-            Text(best.name ?: stringResource(title), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = Color.White)
+            Text(best.server?.let { stringResource(title, it.substringBeforeLast(':')) } ?: best.name ?: stringResource(title), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = Color.White)
             val why = best.server?.let { stringResource(R.string.mailbox_on_yours_why, it.substringBeforeLast(':')) }
                 ?: best.contactName?.let { stringResource(R.string.mailbox_shared_why, it) }
             Text(why ?: stringResource(R.string.mailbox_nearest_why), style = MaterialTheme.typography.bodySmall, color = Soft)
+            if (!best.answered) Text(stringResource(R.string.mailbox_silent), style = MaterialTheme.typography.bodySmall, color = Color(0xFFFBBF24))
             if (open) MailboxAddress(best.hash)
             if (own) UseMailboxButton { onUse(best) } else WideOutlinedButton(R.string.mailbox_use) { onUse(best) }
         }
         if (!own) LinkButton(R.string.mailbox_search_again, onClick = onSearch)
     }
-    if (others.isNotEmpty()) {
-        val label = if (best == null) R.string.mailbox_earlier else R.string.mailbox_others
-        LinkButton(if (open) R.string.mailbox_others_hide else label) { open = !open }
-    }
+    if (others.isNotEmpty()) LinkButton(if (open) R.string.mailbox_others_hide else R.string.mailbox_others) { open = !open }
     if (open) others.forEachIndexed { index, box ->
         val selected = picked == box.hash
         val state = when {
-            box.answered && box.server != null -> stringResource(R.string.mailbox_runs_on, box.server.substringBeforeLast(':'))
+            box.server != null -> stringResource(R.string.mailbox_runs_on, box.server.substringBeforeLast(':'))
             box.contactName != null -> stringResource(R.string.mailbox_of_contact, box.contactName)
-            !box.answered -> stringResource(R.string.mailbox_silent)
             else -> box.hops?.let { stringResource(R.string.mailbox_distance, it) }
         }
-        PickRow(box.name ?: stringResource(R.string.mailbox_numbered, index + if (best == null) 1 else 2), selected, onSelect = { picked = box.hash }) {
+        PickRow(box.name ?: stringResource(R.string.mailbox_numbered, index + 2), selected, onSelect = { picked = box.hash }) {
             state?.let { Text(it, style = MaterialTheme.typography.labelMedium, color = PairingMuted) }
         }
         if (selected) {
@@ -450,7 +472,59 @@ internal fun MailboxChoice(boxes: List<FoundMailbox>, servers: String, onUse: (F
             UseMailboxButton { onUse(box) }
         }
     }
-    Note(R.string.mailbox_later)
+    OwnMailboxAddress(onUse)
+    if (best != null) Note(R.string.mailbox_later)
+}
+
+/** Jak dopadla zkušební zpráva; `null` = ještě se čeká. Schránka je v tu chvíli už nastavená. */
+@Composable
+internal fun MailboxCheckResult(result: MailboxCheck?, onAgain: () -> Unit, onOther: () -> Unit, onDone: () -> Unit) {
+    if (result == null) {
+        Text(stringResource(R.string.mailbox_check_running), style = MaterialTheme.typography.bodySmall, color = Soft)
+        return
+    }
+    val works = result == MailboxCheck.WORKS
+    Text(
+        stringResource(if (works) R.string.mailbox_check_works else R.string.mailbox_check_failed),
+        style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = if (works) PairingTeal else Color(0xFFFBBF24),
+    )
+    Text(stringResource(mailboxCheckText(result)), style = MaterialTheme.typography.bodySmall, color = Soft)
+    if (!works) {
+        WideOutlinedButton(R.string.mailbox_check_again, onClick = onAgain)
+        LinkButton(R.string.mailbox_check_other, onClick = onOther)
+    }
+    Button(onDone, Modifier.fillMaxWidth()) { Text(stringResource(R.string.mailbox_check_done), fontWeight = FontWeight.Bold) }
+}
+
+@StringRes
+internal fun mailboxCheckText(result: MailboxCheck): Int = when (result) {
+    MailboxCheck.WORKS -> R.string.mailbox_check_works_note
+    MailboxCheck.NO_SERVER -> R.string.mailbox_check_no_server
+    MailboxCheck.SILENT -> R.string.mailbox_check_silent
+    MailboxCheck.REFUSES -> R.string.mailbox_check_refuses
+    MailboxCheck.NO_ACCESS -> R.string.mailbox_check_no_access
+    MailboxCheck.NOT_RETURNED -> R.string.mailbox_check_not_returned
+}
+
+/** Kdo adresu své schránky zná, zadá ji rovnou tady a na hledání nečeká. */
+@Composable
+private fun OwnMailboxAddress(onUse: (FoundMailbox) -> Unit) {
+    var typing by rememberSaveable { mutableStateOf(false) }
+    var typed by rememberSaveable { mutableStateOf("") }
+    UnsavedDraft(typed.isNotEmpty())
+    if (!typing) return LinkButton(R.string.mailbox_enter) { typing = true }
+    MailboxAddressField(typed, R.string.connection_mailbox_address) { typed = it }
+    Note(R.string.mailbox_enter_note)
+    UseMailboxButton(enabled = ConnectionLists.isMailboxHash(typed)) { onUse(FoundMailbox(typed, null)) }
+}
+
+/** Pole pro adresu schránky; mezery a velká písmena z opsané adresy nevadí. */
+@Composable
+private fun MailboxAddressField(value: String, @StringRes label: Int, onChange: (String) -> Unit) {
+    PanelTextField(value, label) { text -> onChange(text.filterNot(Char::isWhitespace).lowercase()) }
+    if (value.length >= MAILBOX_ADDRESS_LENGTH && !ConnectionLists.isMailboxHash(value)) {
+        Text(stringResource(R.string.mailbox_enter_invalid), style = MaterialTheme.typography.bodySmall, color = Problem)
+    }
 }
 
 @Composable
@@ -458,8 +532,8 @@ private fun MailboxAddress(hash: String) =
     Text(hash.chunked(8).joinToString(" "), style = MaterialTheme.typography.labelSmall, fontFamily = JetBrainsMonoFamily, color = PairingMuted)
 
 @Composable
-private fun UseMailboxButton(onClick: () -> Unit) =
-    Button(onClick, Modifier.fillMaxWidth()) { Text(stringResource(R.string.mailbox_use), fontWeight = FontWeight.Bold) }
+private fun UseMailboxButton(enabled: Boolean = true, onClick: () -> Unit) =
+    Button(onClick, Modifier.fillMaxWidth(), enabled = enabled) { Text(stringResource(R.string.mailbox_use), fontWeight = FontWeight.Bold) }
 
 @Composable
 private fun DonePage(entry: RelayChoiceEntry, actions: RelayActions) {

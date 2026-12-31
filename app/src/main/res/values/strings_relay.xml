@@ -46,6 +46,8 @@
     <string name="relay_own_note">Adresa serveru sítě Reticulum s rozhraním TCP. Dostanete ji od toho, kdo ho provozuje.</string>
     <string name="relay_own_host">Adresa serveru</string>
     <string name="relay_own_port">Port (obvykle 4242)</string>
+    <string name="relay_own_mailbox">Adresa schránky (nepovinné)</string>
+    <string name="relay_own_mailbox_note">Schránka uloží zprávy, když je telefon vypnutý. Když adresu neznáte, nechte pole prázdné. Aplikace si ji k serveru zapíše sama, až se schránka ohlásí.</string>
     <string name="relay_own_invalid">Zadejte adresu bez https:// a mezer, například server.example.cz, a port od 1 do 65535.</string>
     <string name="relay_own_only_home">Tahle adresa platí jen ve vaší domácí síti. Mimo domov se na ni telefon nepřipojí.</string>
 

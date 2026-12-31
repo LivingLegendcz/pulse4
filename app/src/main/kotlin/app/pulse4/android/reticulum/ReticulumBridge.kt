@@ -14,6 +14,7 @@ import app.pulse4.android.data.usesGateway
 import app.pulse4.android.data.usesLocalNetwork
 import app.pulse4.android.data.CurrentTransport
 import app.pulse4.android.data.Mailbox
+import app.pulse4.android.data.PreferredEndpoint
 import app.pulse4.android.data.PreferredOrder
 import app.pulse4.android.data.RelayServer
 import app.pulse4.android.data.Settings
@@ -147,7 +148,7 @@ class ReticulumBridge internal constructor(
         )
     }
 
-    /** Schránky, které se ohlásily, dokud uživatel žádnou vlastní nemá. */
+    /** Schránky, které se ohlásily: na přidaných serverech vždy, cizí jen dokud uživatel žádnou vlastní nemá. */
     internal val heardMailboxes: HeardMailboxes = root?.heardMailboxes ?: HeardMailboxes()
 
     /** Ke kterým ze schránek [hashes] (od kontaktů i dřív ohlášených) odtud vede cesta; počká nejdéle [maxWaitMs]. */
@@ -156,7 +157,7 @@ class ReticulumBridge internal constructor(
         val sessions = known.map(::mailboxSession)
         fun heard() = heardMailboxes.found.value.map { it.hash }.filter(foreign::contains)
         val deadline = System.currentTimeMillis() + maxWaitMs
-        while (!isGatewayOnline && System.currentTimeMillis() < deadline) Thread.sleep(GATEWAY_READY_POLL_MS)
+        awaitOwnGateway(maxWaitMs) { false }
         sessions.filter { it.info == null }.forEach { requestPathIfNeeded(it.hash, force = true) }
         // Odpověď na dotaz po cestě k cizí schránce je její ohlášení, takže ji zapíše [heardMailboxes].
         (foreign - heard().toSet()).forEach { requestPathIfNeeded(it, force = true) }
@@ -472,6 +473,14 @@ class ReticulumBridge internal constructor(
     private var scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val networkWakeSignal = Channel<Unit>(Channel.CONFLATED)
 
+    /** Někdo chce spojení hned a pokus o něj ještě nezačal. */
+    @Volatile
+    private var connectRequested = false
+
+    /** Server, ke kterému se právě navazuje spojení. */
+    @Volatile
+    private var attemptKey: String? = null
+
     @Volatile
     private var tcpSocket: Socket? = null
     @Volatile
@@ -667,6 +676,13 @@ class ReticulumBridge internal constructor(
 
         /** Nejkratší odstup kontrol, jestli už jde vrátit se ze záložního serveru na preferovaný. */
         private const val RELAY_RETURN_CHECK_MS = 60_000L
+        private const val NETWORK_RECHECK_MS = 15_000L
+
+        /** Zkouška schránky: čekání na její údaje, počet a odstup dotazů, jestli zprávu nabízí zpátky. */
+        private const val MAILBOX_CHECK_WAIT_MS = 10_000L
+        private const val MAILBOX_CHECK_ATTEMPTS = 4
+        private const val MAILBOX_CHECK_PAUSE_MS = 700L
+        private const val MAILBOX_CHECK_TEXT = "Pulse4 mailbox check"
         private const val CONTACT_REACHABLE_MIN_INTERVAL_MS = 30_000L
 
         /** Odklad fronty příjemce, ke kterému teď nevede žádná cesta (brána ani Wi-Fi nejsou k dispozici). */
@@ -847,6 +863,8 @@ class ReticulumBridge internal constructor(
         tcpSocket = null
         tcpWriter = null
         isGatewayOnline = false
+        attemptKey = null
+        connectRequested = false
         _gatewayHealth.value = GatewayHealth(state = GatewayHealthState.UNCONFIGURED)
 
         clearLinkTracking(emitFailures = false)
@@ -1575,7 +1593,9 @@ class ReticulumBridge internal constructor(
     }
 
     private fun wakeConnection() {
-        if (!isGatewayOnline) networkWakeSignal.trySend(Unit)
+        if (isGatewayOnline) return
+        connectRequested = true
+        networkWakeSignal.trySend(Unit)
     }
 
     private fun awaitOwnGateway(maxWaitMs: Long, isCancelled: () -> Boolean): Boolean {
@@ -1587,9 +1607,11 @@ class ReticulumBridge internal constructor(
             while (isGatewayOnline && System.currentTimeMillis() < probeDeadline && !isCancelled()) Thread.sleep(GATEWAY_READY_POLL_MS)
             if (isGatewayOnline) lastGatewayInboundMs = System.currentTimeMillis()
         }
-        if (!isGatewayOnline) networkWakeSignal.trySend(Unit) else reannounceIfDue()
+        if (!isGatewayOnline) wakeConnection() else reannounceIfDue()
+        // Po delším výpadku je stav UNREACHABLE i ve chvíli, kdy vyžádaný pokus teprve začíná; bez čekání na něj by se
+        // fronta odložila o 5 minut, i když se spojení za okamžik naváže.
         while (!isGatewayOnline && System.currentTimeMillis() < deadline && !isCancelled() &&
-            _gatewayHealth.value.state == GatewayHealthState.CONNECTING
+            (connectRequested || attemptKey != null || _gatewayHealth.value.state == GatewayHealthState.CONNECTING)
         ) {
             Thread.sleep(GATEWAY_READY_POLL_MS)
         }
@@ -1623,6 +1645,7 @@ class ReticulumBridge internal constructor(
             tcpSocket = null
             tcpWriter = null
             isGatewayOnline = false
+            attemptKey = null
             routingState.onConnectionChanged(clearEndpoint = true)
             _gatewayHealth.value = GatewayHealth(state = GatewayHealthState.UNCONFIGURED)
             runCatchingCancellable { oldSocket?.close() }
@@ -1657,7 +1680,7 @@ class ReticulumBridge internal constructor(
                 val target = pickRelay()
                 if (target == null) {
                     _gatewayHealth.value = noAllowedRelayHealth()
-                    networkWakeSignal.receive()
+                    awaitNetwork()
                     continue
                 }
                 val host = target.host
@@ -1673,7 +1696,7 @@ class ReticulumBridge internal constructor(
                         consecutiveFailures = failures,
                         lastError = tr("Čeká na síť", "Waiting for the network"),
                     )
-                    networkWakeSignal.receive()
+                    awaitNetwork()
                     continue
                 }
                 var currentSocket: Socket? = null
@@ -1688,8 +1711,12 @@ class ReticulumBridge internal constructor(
                     s.tcpNoDelay = true
                     s.keepAlive = true
                     s.soTimeout = GATEWAY_IDLE_PROBE_MS.toInt()
+                    attemptKey = target.key
+                    connectRequested = false
                     s.connect(InetSocketAddress(host, port), 6000)
                     wasConnectedThisAttempt = true
+                    // Server se ozval: dřívější neúspěch už neplatí ani po pozdějším záměrném odpojení.
+                    relayCooldown.markOk(target.key)
                     connectedAtMs = System.currentTimeMillis()
                     // C-04: connect() nejde zrušit. Spojení, které mezitím nahradil nový výběr uzlu, se nesmí
                     // zveřejnit: přepsalo by živé spojení a jeho úklid by ho pak nechal „offline“.
@@ -1700,6 +1727,7 @@ class ReticulumBridge internal constructor(
                             tcpWriter = s.getOutputStream()
                             lastGatewayInboundMs = connectedAtMs
                             isGatewayOnline = true
+                            attemptKey = null
                         }
                         current
                     }
@@ -1806,9 +1834,14 @@ class ReticulumBridge internal constructor(
                         }
                     }
                     // Starší generace (nahrazená novým spojením) sdílený stav nového spojení nesmí bořit.
-                    if (gatewayGeneration.get() == gen) teardownGatewaySessionState()
+                    if (gatewayGeneration.get() == gen) {
+                        attemptKey = null
+                        teardownGatewaySessionState()
+                    }
                     runCatchingCancellable { currentSocket?.close() }
                 }
+                // Spojení ukončila aplikace sama (síť nikdo nepotřebuje, jiný server): server neselhal.
+                if (gatewayGeneration.get() != gen) return@launch
                 if (wasConnectedThisAttempt) {
                     // Stabilní relace backoff nuluje; spojení, které hned spadne (i čistým EOF), ho naopak zvyšuje.
                     failures = failuresAfterSession(failures, System.currentTimeMillis() - connectedAtMs)
@@ -1829,6 +1862,15 @@ class ReticulumBridge internal constructor(
                 }
             }
         }
+    }
+
+    /**
+     * Čeká na změnu sítě, ale občas se podívá i sám: ohlášení nové sítě přijde někdy dřív, než ji systém vydává za
+     * aktivní, a další už nepřijde. Vyžádaný pokus tím skončil, síť není.
+     */
+    private suspend fun awaitNetwork() {
+        connectRequested = false
+        withTimeoutOrNull(NETWORK_RECHECK_MS) { networkWakeSignal.receive() }
     }
 
     private fun closeMailboxLink(session: MailboxSession, sendClose: Boolean) {
@@ -1917,19 +1959,34 @@ class ReticulumBridge internal constructor(
         if (!stillAllowed) startGatewayClient()
     }
 
-    /** Které položky seznamů se právě používají a které nedávno selhaly; pro obrazovku Připojení. */
-    data class EndpointUse(val activeKey: String?, val failedKeys: Set<String>)
+    /**
+     * Stav položek seznamů pro obrazovku Připojení: která se používá, které nedávno selhaly, ke které se právě
+     * připojuje a které se na současné síti použít nesmějí.
+     */
+    data class EndpointUse(
+        val activeKey: String?,
+        val failedKeys: Set<String>,
+        val connectingKey: String? = null,
+        val waitingKeys: Set<String> = emptySet(),
+    )
+
+    private fun <T : PreferredEndpoint> waitingForNetwork(items: List<T>): Set<String> {
+        val transport = currentTransport()
+        return items.filter { transport == CurrentTransport.NONE || !it.network.allows(transport) }.mapTo(HashSet()) { it.key }
+    }
 
     fun relayUse(): EndpointUse {
         val health = _gatewayHealth.value
-        val active = relayServers().firstOrNull { it.host == health.host && it.port == health.port && isGatewayOnline }
-        return EndpointUse(active?.key, relayServers().map { it.key }.filterTo(HashSet()) { relayCooldown.isCooling(it) })
+        val servers = relayServers()
+        val active = servers.firstOrNull { it.host == health.host && it.port == health.port && isGatewayOnline }
+        val failed = servers.map { it.key }.filterTo(HashSet()) { relayCooldown.isCooling(it) }
+        return EndpointUse(active?.key, failed, attemptKey, waitingForNetwork(servers))
     }
 
     fun mailboxUse(): EndpointUse {
         val own = ownMailboxes()
         val active = currentPropagationNode().takeIf { it.isNotEmpty() && isGatewayOnline && !mailboxCooldown.isCooling(it) }
-        return EndpointUse(active, own.map { it.hash }.filterTo(HashSet()) { mailboxCooldown.isCooling(it) })
+        return EndpointUse(active, own.map { it.hash }.filterTo(HashSet()) { mailboxCooldown.isCooling(it) }, waitingKeys = waitingForNetwork(own))
     }
 
     /** Úklid stavu vázaného na jedno TCP spojení s bránou; volá jen aktuální generace klienta. */
@@ -2032,7 +2089,7 @@ class ReticulumBridge internal constructor(
             // Úspora baterie: veřejný hub přeposílá announce všech cílů v síti (i desítky za minutu). Ověření podpisu
             // Ed25519 je drahé, a tak se ověřují jen announce cílů, které nás zajímají; ostatní se zahodí hned.
             val announcedDest = announceDestinationHex(packet)
-            if (announcedDest != null && !hasOwnMailbox() && heardMailboxes.wants(packet, announcedDest)) {
+            if (announcedDest != null && (packet[1].toInt() == 0 || !hasOwnMailbox()) && heardMailboxes.wants(packet, announcedDest)) {
                 RnsAnnounceParser.parse(packet)?.takeIf { it.verified }?.let {
                     val server = _gatewayHealth.value
                     heardMailboxes.note(it, packet[1].toInt() and 0xFF, RelayServer(server.host, server.port).key)
@@ -3110,6 +3167,7 @@ class ReticulumBridge internal constructor(
             if (root == null) runCatchingCancellable { onPropagationChanged?.invoke() }
         } else {
             tcpJob?.cancel()
+            attemptKey = null
             gatewayGeneration.incrementAndGet()
             runCatchingCancellable { teardownGatewaySessionState() }
             runCatchingCancellable { tcpSocket?.close() }
@@ -3119,6 +3177,18 @@ class ReticulumBridge internal constructor(
             routingState.onConnectionChanged(clearEndpoint = true)
             _gatewayHealth.value = GatewayHealth(state = GatewayHealthState.UNCONFIGURED)
         }
+    }
+
+    /** Zkouška serveru na přání uživatele; její výsledek platí i pro stav v seznamu, aby si neodporovaly. */
+    fun checkServer(host: String, port: Int): NodeTestResult {
+        val result = testNodeConnection(host, port)
+        val key = RelayServer(result.host, port).key
+        when {
+            result.reachable -> relayCooldown.markOk(key)
+            relayUse().activeKey == key -> probeQuietGatewaySocket()
+            else -> relayCooldown.markFailed(key)
+        }
+        return result
     }
 
     fun testNodeConnection(host: String, port: Int, timeoutMs: Int = 3000): NodeTestResult {
@@ -3431,16 +3501,65 @@ class ReticulumBridge internal constructor(
             val encrypted = encryptedForAnotherMailbox(session, primaryDestHash, eventId)
                 ?: encryptForMailbox(primaryDestHash, payloadBytes)
                 ?: return@synchronized null
-            val stamp = runBlocking(Dispatchers.Default) {
-                LxmfStamper.generateStamp(
-                    material = LxmfStamper.transientId(encrypted),
-                    targetCost = targetCost,
-                    // LXMF 1.3.2: lxmd ≥ 1.3.1 přijímá stamp bez rozšířeného workblocku, starší jen s 1000 koly.
-                    expandRounds = session.info?.propagationStampWorkblockRounds() ?: LxmfStamper.PN_WORKBLOCK_ROUNDS,
-                    isCancelled = { bridgeStopped.get() || !scope.isActive || !isKnownMailbox(session.hash) },
-                )
-            } ?: return@synchronized null
-            (encrypted + stamp).also { putCachedDepositByKey(cacheKey, eventId, it) }
+            stampFor(session, encrypted, targetCost)?.let { encrypted + it }?.also { putCachedDepositByKey(cacheKey, eventId, it) }
+        }
+    }
+
+    private fun stampFor(session: MailboxSession, encrypted: ByteArray, targetCost: Double): ByteArray? = runBlocking(Dispatchers.Default) {
+        LxmfStamper.generateStamp(
+            material = LxmfStamper.transientId(encrypted),
+            targetCost = targetCost,
+            // LXMF 1.3.2: lxmd ≥ 1.3.1 přijímá stamp bez rozšířeného workblocku, starší jen s 1000 koly.
+            expandRounds = session.info?.propagationStampWorkblockRounds() ?: LxmfStamper.PN_WORKBLOCK_ROUNDS,
+            isCancelled = { bridgeStopped.get() || !scope.isActive || !isKnownMailbox(session.hash) },
+        )
+    }
+
+    /**
+     * Zkouška vlastní schránky [hash]: uloží do ní malou zprávu sám sobě, ověří, že ji schránka nabízí zpátky, a hned
+     * ji smaže. Blokující, i půl minuty (práce za uložení). Schránka už musí být nastavená.
+     */
+    fun checkMailbox(hash: String): MailboxCheck {
+        var result = MailboxCheck.NO_SERVER
+        for (bridge in listOf(this) + sides.all()) {
+            if (!bridge.isGatewayOnline) continue
+            result = bridge.checkMailboxHere(bridge.mailboxSession(hash))
+            if (result != MailboxCheck.SILENT) break
+        }
+        if (result == MailboxCheck.WORKS) mailboxCooldown.markOk(hash)
+        return result
+    }
+
+    private fun checkMailboxHere(session: MailboxSession): MailboxCheck {
+        val self = info?.deliveryHash ?: return MailboxCheck.NO_SERVER
+        val deadline = System.currentTimeMillis() + MAILBOX_CHECK_WAIT_MS
+        if (session.info == null) requestPathIfNeeded(session.hash, force = true)
+        while (session.info == null && isGatewayOnline && System.currentTimeMillis() < deadline) Thread.sleep(GATEWAY_READY_POLL_MS)
+        val offer = session.info ?: return MailboxCheck.SILENT
+        if (!offer.isUsable()) return MailboxCheck.REFUSES
+        val encrypted = encryptForMailbox(self, MAILBOX_CHECK_TEXT.toByteArray()) ?: return MailboxCheck.NOT_RETURNED
+        val stamp = stampFor(session, encrypted, effectiveRequiredStampCost(session)) ?: return MailboxCheck.NOT_RETURNED
+        val id = LxmfStamper.transientId(encrypted)
+        return synchronized(session.syncLock) {
+            session.retryAtMs = 0L
+            val link = ensurePropagationLink(session) ?: return MailboxCheck.SILENT
+            // Kdyby zkouška skončila dřív, smaže zprávu nejbližší vyzvednutí; jako příchozí se nikdy nezpracuje.
+            markInboxMessageForPurge(session, bytesToHex(id))
+            sendIdentifyOnLink(link)
+            link.buildEncryptedLinkPacket(RnsContext.NONE, LxmfCodec.packPropagationDepositRaw(encrypted + stamp))?.let(::sendRawRnsPacket)
+            var returned = false
+            for (attempt in 1..MAILBOX_CHECK_ATTEMPTS) {
+                Thread.sleep(MAILBOX_CHECK_PAUSE_MS)
+                val listed = executeGetWithErrorHandling(session, link, LxmfCodec.buildGetMessagesRequest(null, null)) ?: break
+                returned = listed.items.any { it is ByteArray && it.contentEquals(id) }
+                if (returned) break
+            }
+            if (returned) executeGetWithErrorHandling(session, link, LxmfCodec.buildGetMessagesRequest(emptyList(), listOf(id)))
+            when {
+                returned -> MailboxCheck.WORKS
+                session.status.state == PropagationAccessState.NO_ACCESS -> MailboxCheck.NO_ACCESS
+                else -> MailboxCheck.NOT_RETURNED
+            }
         }
     }
 
@@ -3454,7 +3573,8 @@ class ReticulumBridge internal constructor(
     private fun encryptForMailbox(primaryDestHash: String, payloadBytes: ByteArray): ByteArray? {
         val selfInfo = info ?: return null
         val edPriv = ed25519PrivKey ?: return null
-        val recPubBytes = registeredContacts[primaryDestHash]?.let { Base64.getDecoder().decode(it) }?.takeIf { it.size >= 64 } ?: return null
+        val recipientKey = if (primaryDestHash == selfInfo.deliveryHash) selfInfo.publicKeyB64 else registeredContacts[primaryDestHash]
+        val recPubBytes = recipientKey?.let { Base64.getDecoder().decode(it) }?.takeIf { it.size >= 64 } ?: return null
         // Bezpečnostní audit M5: na ratchet příjemce, pokud ho známe z čerstvého announce (jako RNS Identity.encrypt).
         val recXPub32 = freshPeerRatchet(primaryDestHash) ?: recPubBytes.copyOfRange(0, 32)
         val recIdent16 = MessageDigest.getInstance("SHA-256").digest(recPubBytes.copyOf(64)).copyOf(16)
@@ -3771,7 +3891,10 @@ class ReticulumBridge internal constructor(
      * Po jednom výpisu (fáze 1) stahuje po dávkách, dokud něco zbývá a není [deadline] (C-08); každá dávka se
      * ořízne na MDU linku (C-01) a stažené zprávy se na uzlu mažou hned v dalším kole, ne až při příštím pumpu.
      */
-    private fun syncMailbox(session: MailboxSession, deadline: Long, onEnvelope: ((BridgeEvent.Message) -> Boolean)?) {
+    private fun syncMailbox(session: MailboxSession, deadline: Long, onEnvelope: ((BridgeEvent.Message) -> Boolean)?) =
+        synchronized(session.syncLock) { syncMailboxLocked(session, deadline, onEnvelope) }
+
+    private fun syncMailboxLocked(session: MailboxSession, deadline: Long, onEnvelope: ((BridgeEvent.Message) -> Boolean)?) {
         if (System.currentTimeMillis() < session.throttledUntilMs) return
         val link = ensurePropagationLink(session) ?: return
         sendIdentifyOnLink(link, force = false)

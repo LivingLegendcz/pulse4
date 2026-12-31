@@ -19,7 +19,10 @@ class ConnectionListsUiTest {
         assertEquals(EndpointStatus.FAILED, endpointStatus(a, use))
         assertEquals(EndpointStatus.IN_USE, endpointStatus(b, use))
         assertEquals(EndpointStatus.OFF, endpointStatus(b.copy(enabled = false), use))
-        assertEquals(EndpointStatus.READY, endpointStatus(a, EndpointUse(null, emptySet())))
+        assertEquals(EndpointStatus.READY, endpointStatus(a, use.copy(failedKeys = emptySet())))
+        assertEquals(EndpointStatus.IDLE, endpointStatus(a, EndpointUse(null, emptySet())), "nothing is connected, so nothing is a backup")
+        assertEquals(EndpointStatus.CONNECTING, endpointStatus(a, EndpointUse(null, setOf(a.key), connectingKey = a.key)), "a new attempt replaces the old failure")
+        assertEquals(EndpointStatus.WAITING, endpointStatus(a, EndpointUse(null, setOf(a.key), waitingKeys = setOf(a.key))))
     }
 
     @Test

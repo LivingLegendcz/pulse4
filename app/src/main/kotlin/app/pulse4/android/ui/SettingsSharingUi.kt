@@ -147,12 +147,12 @@ internal fun GlobalSharingSection(
 
     // Popisek pod názvem se počítá z polí, která uložení nasdílí (SharingCategoryText), ne z pevného textu.
     val sectionDefs = listOf(
-        Triple(Category.SLEEP, tr("Spánek", "Sleep"), R.drawable.img_motif_sleep_night),
-        Triple(Category.BODY_BATTERY, tr("Body Battery & Regenerace", "Body Battery & Recovery"), R.drawable.img_motif_body_battery),
-        Triple(Category.HEART_RATE, tr("Tep", "Heart rate"), R.drawable.img_motif_heart_pulse),
-        Triple(Category.HRV, tr("Variabilita tepu (HRV)", "Heart rate variability (HRV)"), R.drawable.img_motif_hrv_autonomic),
-        Triple(Category.ACTIVITY, tr("Aktivity & Trasy", "Activities & Routes"), R.drawable.img_alpine_trail_hero),
-        Triple(Category.BODY_COMPOSITION, tr("Tělesné složení & Váha", "Body composition & Weight"), R.drawable.img_motif_body_silhouette)
+        Category.SLEEP to tr("Spánek", "Sleep"),
+        Category.BODY_BATTERY to tr("Body Battery & Regenerace", "Body Battery & Recovery"),
+        Category.HEART_RATE to tr("Tep", "Heart rate"),
+        Category.HRV to tr("Variabilita tepu (HRV)", "Heart rate variability (HRV)"),
+        Category.ACTIVITY to tr("Aktivity & Trasy", "Activities & Routes"),
+        Category.BODY_COMPOSITION to tr("Tělesné složení & Váha", "Body composition & Weight")
     )
 
     Column(Modifier.fillMaxSize()) {
@@ -172,114 +172,25 @@ internal fun GlobalSharingSection(
                 style = MaterialTheme.typography.bodySmall,
                 color = Color(0xFFCBD5E1)
             )
-            // Rychlá tlačítka
-            FitColumns(Modifier.fillMaxWidth(), spacing = 8.dp) {
-                Button(
-                    onClick = {
-                        enabledCategoryNames = Category.entries.map { it.name }.toSet()
-                        isDirty = true
-                    },
-                    modifier = Modifier.fillMaxWidth()
-                ) { Text(stringResource(R.string.ui_zapnout_vse)) }
-                OutlinedButton(
-                    onClick = {
-                        enabledCategoryNames = emptySet()
-                        isDirty = true
-                    },
-                    modifier = Modifier.fillMaxWidth()
-                ) { Text(stringResource(R.string.ui_vypnout_vse)) }
+            AllOrNothing { all ->
+                enabledCategoryNames = all.categories.map { it.name }.toSet()
+                extraActFieldNames = all.extras.map { it.name }.toSet()
+                isDirty = true
             }
             ButtonNote(stringResource(R.string.note_share_all))
 
-            sectionDefs.forEach { (cat, title, bgRes) ->
+            sectionDefs.forEach { (cat, title) ->
                 val subtitle = app.pulse4.ui.SharingCategoryText.forDirect(directGrants, cat, extraActivityFields)
-                val isOn = cat in enabledCategories
-                val catColor = cat.unifiedColor()
-                Card(
-                    shape = RoundedCornerShape(16.dp),
-                    border = BorderStroke(1.dp, if (isOn) catColor.copy(alpha = 0.55f) else Color(0xFF1E293B)),
-                    colors = CardDefaults.cardColors(containerColor = Color(0xFF0E1524)),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 4.dp)
-                        .clickable {
-                            enabledCategoryNames = if (isOn) enabledCategoryNames - cat.name else enabledCategoryNames + cat.name
-                            isDirty = true
-                        }
-                ) {
-                    Box(Modifier.fillMaxWidth()) {
-                        ArtworkImage(
-                            res = bgRes,
-                            contentDescription = null,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.matchParentSize(),
-                            alpha = if (isOn) 0.28f else 0.12f
-                        )
-                        Row(
-                            Modifier
-                                .fillMaxWidth()
-                                .background(
-                                    Brush.horizontalGradient(
-                                        listOf(Color(0xE60A101C), Color(0xCC0E1524))
-                                    )
-                                )
-                                .padding(horizontal = 12.dp, vertical = 10.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            androidx.compose.material3.Surface(
-                                shape = CircleShape,
-                                color = catColor.copy(alpha = if (isOn) 0.22f else 0.08f),
-                                border = BorderStroke(1.dp, catColor.copy(alpha = if (isOn) 0.55f else 0.22f)),
-                                modifier = Modifier.size(38.dp)
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Icon(
-                                        imageVector = cat.unifiedIcon(),
-                                        contentDescription = null,
-                                        tint = if (isOn) catColor else MutedText,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                }
-                            }
-                            Spacer(Modifier.width(12.dp))
-                            Column(Modifier.weight(1f).padding(end = 8.dp)) {
-                                Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.ExtraBold, color = Color.White)
-                                Text(subtitle, style = MaterialTheme.typography.labelSmall, color = Color(0xFFCBD5E1))
-                            }
-                            Switch(
-                                checked = isOn,
-                                onCheckedChange = { checked ->
-                                    enabledCategoryNames = if (checked) enabledCategoryNames + cat.name else enabledCategoryNames - cat.name
-                                    isDirty = true
-                                }
-                            )
-                        }
-                    }
+                SharingSwitch(cat, title, subtitle, checked = cat in enabledCategories) { on ->
+                    enabledCategoryNames = if (on) enabledCategoryNames + cat.name else enabledCategoryNames - cat.name
+                    isDirty = true
                 }
             }
 
             if (Category.ACTIVITY in enabledCategories) {
-                Spacer(Modifier.height(6.dp))
-                Text(stringResource(R.string.ui_citlive_detaily_aktivit_vychozi_je_pouze),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = Color(0xFFFDE68A)
-                )
-                listOf(
-                    Field.ACT_ROUTE to tr("GPS trasa (může odhalit polohu)", "GPS route (may reveal location)"),
-                    Field.ACT_EXACT_TIME to tr("Přesný čas startu a konce", "Exact start and end time"),
-                    Field.ACT_CHARTS to stringResource(R.string.sharing_activity_charts_option),
-                ).forEach { (field, label) ->
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Checkbox(
-                            checked = field in extraActivityFields,
-                            onCheckedChange = { checked ->
-                                extraActFieldNames = if (checked) extraActFieldNames + field.name else extraActFieldNames - field.name
-                                isDirty = true
-                            }
-                        )
-                        Text(label, style = MaterialTheme.typography.labelSmall, color = Color(0xFFCBD5E1))
-                    }
+                ActivityDetailChecks(extraActivityFields) { extras ->
+                    extraActFieldNames = extras.map { it.name }.toSet()
+                    isDirty = true
                 }
             }
 
@@ -373,6 +284,9 @@ internal fun GlobalSharingSection(
                                     style = MaterialTheme.typography.bodySmall,
                                     color = Color(0xFF34D399)
                                 )
+                            }
+                            if (Category.ACTIVITY in enabledCategories && (diff.activityFieldsChanged || diff.addedByRecipient.values.any { Category.ACTIVITY in it })) {
+                                ActivityDetailsLine(extraActivityFields)
                             }
                             diff.revealedHistory.forEach { history ->
                                 Text(revealedHistoryText(contactName(history.recipient), history), style = MaterialTheme.typography.bodySmall, color = Color(0xFFF59E0B))

@@ -51,26 +51,7 @@ object GrantEditor {
         if (Field.ACT_FULL_RECORD in fields) add(Field.ACT_ROUTE)
     }
 
-    // --- S1: Přepínač kategorie v kruhu (GroupsScreen) ---
-
-    sealed interface GroupToggleResult {
-        data class Save(val grant: ShareGrant) : GroupToggleResult
-        data class Revoke(val grantId: String) : GroupToggleResult
-        data object Noop : GroupToggleResult
-    }
-
-    /** S1: Páruje výhradně granty patřící tomuto kruhu (`g.groupId == groupId`). */
-    fun findGroupCategoryGrant(
-        activeGrants: List<ShareGrant>,
-        groupId: String?,
-        category: Category,
-    ): ShareGrant? {
-        if (groupId == null) return null
-        val catFields = fieldsOf(category)
-        return activeGrants.firstOrNull { g ->
-            g.active && g.groupId == groupId && g.fields.intersect(catFields).isNotEmpty()
-        }
-    }
+    // --- S1: Sdílení do kruhu ([CircleSharingEditor]) ---
 
     /** S1: Informativní počet členů kruhu, kteří danou kategorii už dostávají jinou cestou. */
     fun otherCoverageRecipients(
@@ -85,47 +66,6 @@ object GrantEditor {
             .flatMap { it.recipients }
             .toSet()
             .intersect(targetRecipients)
-    }
-
-    fun toggleGroupCategory(
-        activeGrants: List<ShareGrant>,
-        groupId: String?,
-        category: Category,
-        enable: Boolean,
-        targetRecipients: Set<String>,
-        ownerId: String,
-        today: LocalDate,
-        nowMs: Long,
-        newGrantId: String,
-        extraActivityFields: Set<Field> = emptySet(),
-    ): GroupToggleResult {
-        if (groupId == null) return GroupToggleResult.Noop
-        if (!enable) {
-            val existing = findGroupCategoryGrant(activeGrants, groupId, category) ?: return GroupToggleResult.Noop
-            val remaining = existing.fields - fieldsOf(category)
-            return if (remaining.isEmpty()) {
-                GroupToggleResult.Revoke(existing.id)
-            } else {
-                GroupToggleResult.Save(existing.copy(fields = remaining))
-            }
-        }
-        if (targetRecipients.isEmpty()) return GroupToggleResult.Noop
-        val fields = if (category == Category.ACTIVITY) {
-            defaultFieldsFor(category) + activityExtrasOf(extraActivityFields)
-        } else {
-            defaultFieldsFor(category)
-        }
-        return GroupToggleResult.Save(
-            ShareGrant(
-                id = newGrantId,
-                ownerId = ownerId,
-                recipients = targetRecipients,
-                fields = fields,
-                scope = TimeScope.continuousFrom(today.minusDays(60)),
-                groupId = groupId,
-                createdAtMs = nowMs,
-            )
-        )
     }
 
     // --- S2: Globální profil přímého sdílení (SettingsHubScreen) ---

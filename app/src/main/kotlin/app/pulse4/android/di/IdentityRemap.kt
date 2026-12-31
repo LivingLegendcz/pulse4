@@ -158,8 +158,8 @@ internal class RemapSigners(val old: (ByteArray) -> ByteArray, val new: (ByteArr
  *   otherwise they are forgotten; the own list is sent to the new identity again ([ContactMailboxService.remap]).
  * - `connection.contactServers`: the relay server agreed with the old identity stays agreed with the new one, an open
  *   offer ends ([ContactServerService.remap]).
- * - `circles.goals`: the admin who set a circle's goal follows its new id and the new identity gets the goal again
- *   ([CircleGoalService.remap]).
+ * - `circles.goals`, `circles.sharing`: the admin who set a circle's goal or what it asks for follows its new id and
+ *   the new identity gets it again ([CircleNoteType.remap]).
  * - `circles.charters` (sixth audit, 2): signed, never rewritten. With the own identity the old key signs the role
  *   over to the new identity ([CircleCharterHandover]); it is the last thing only that key can do.
  * - `guardian_consent`: never rewritten; the caller records an [app.pulse4.sharing.IdentityAlias] with the old key.
@@ -235,7 +235,7 @@ internal class IdentityRemap(private val db: AppDatabase) {
         /** Settings a step of its own rewrites (not through the generic JSON walk of [JSON_SETTING_KEYS]). */
         val STRUCTURED_SETTING_KEYS = listOf(
             CircleMemberKeys.KEY, PeerCapabilityExchange.KEY, CircleCharterStore.KEY, ContactMailboxService.KEY, ContactServerService.KEY,
-            CircleGoalService.KEY,
+            CircleGoalService.KEY, CircleSharingService.KEY,
         )
 
         /**
@@ -252,6 +252,7 @@ internal class IdentityRemap(private val db: AppDatabase) {
             CircleSuccessionService.TAKEOVERS_KEY to "dates by circle id, no identity",
             CircleSuccessionService.PROMPT_DISMISSED_KEY to "circle ids only",
             CircleDrafts.KEY to "dialog and circle ids only",
+            CircleSharingService.LOCAL_KEY to "circle ids and this user's own choice of data only",
             RecipientRecheck.KEY to "grant ids only",
             "consent.pendingNarrowings" to "grant ids only",
             "consent.pendingNarrowingsContent" to "grant ids only",
@@ -284,7 +285,7 @@ internal class IdentityRemap(private val db: AppDatabase) {
             "circle_charter" to Step(::charters),
             "contact_mailbox" to Step(::contactMailboxes),
             "contact_server" to Step(::contactServers),
-            "circle_goal" to Step(::circleGoals),
+            "circle_goal" to Step { noteOf(it, CircleGoalService.TYPE) },
         )
 
         private fun contacts(c: Ctx): Int {
@@ -671,12 +672,10 @@ internal class IdentityRemap(private val db: AppDatabase) {
             return 1
         }
 
-        /** `circles.goals`: see [CircleGoalService.remap]. */
-        private fun circleGoals(c: Ctx): Int {
-            val next = CircleGoalService.remap(
-                raw = c.db.settings().get(CircleGoalService.KEY), oldId = c.change.oldId, newId = c.change.newId, own = c.scope.ownIdentity,
-            ) ?: return 0
-            c.writeSetting(CircleGoalService.KEY, next)
+        /** `circles.goals` and `circles.sharing`: see [CircleNoteType.remap]. */
+        private fun noteOf(c: Ctx, type: CircleNoteType<*>): Int {
+            val next = type.remap(c.db.settings().get(type.key), c.change.oldId, c.change.newId, own = c.scope.ownIdentity) ?: return 0
+            c.writeSetting(type.key, next)
             return 1
         }
 

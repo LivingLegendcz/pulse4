@@ -20,6 +20,12 @@ class SharingCategoryTextTest {
         groupId = groupId, createdAtMs = 1L, revokedAtMs = if (revoked) 2L else null,
     )
 
+    /** Jak popisek skládá editor sdílení do kruhu. */
+    private fun forCircle(grants: List<ShareGrant>, circle: String, category: Category): String {
+        val own = grants.flatMap { CircleSharingEditor.grantsOf(grants, circle, it.ownerId) }.distinct()
+        return SharingCategoryText.forDirect(own, category, CircleSharingEditor.choiceOf(own).extras)
+    }
+
     @Test
     fun `a category that is off is described by exactly what switching it on shares`() {
         val expected = mapOf(
@@ -33,10 +39,10 @@ class SharingCategoryTextTest {
         )
         for (category in Category.entries) {
             assertEquals(GrantEditor.defaultFieldsFor(category), SharingCategoryText.fields(emptySet(), category))
-            assertEquals(expected.getValue(category), SharingCategoryText.forCircle(emptyList(), "club", category))
+            assertEquals(expected.getValue(category), forCircle(emptyList(), "club", category))
         }
         // The fixed texts used to promise more than the switch shares.
-        val off = Category.entries.joinToString(" | ") { SharingCategoryText.forCircle(emptyList(), "club", it) }
+        val off = Category.entries.joinToString(" | ") { forCircle(emptyList(), "club", it) }
         for (promise in listOf("skóre", "fáze", "průběh", "tuku", "tras")) assertFalse(promise in off.lowercase(), "\"$promise\" in: $off")
     }
 
@@ -49,12 +55,12 @@ class SharingCategoryTextTest {
             grant("act", setOf(Field.ACT_SUMMARY, Field.ACT_ROUTE, Field.ACT_FULL_RECORD, Field.ACT_CHARTS)),
             grant("body", setOf(Field.WEIGHT, Field.BODY_FAT)),
         )
-        assertEquals("Denní maximum energie, denní minimum a maximum, denní průběh", SharingCategoryText.forCircle(grants, "club", Category.BODY_BATTERY))
-        assertEquals("Doba spánku, skóre spánku", SharingCategoryText.forCircle(grants, "club", Category.SLEEP))
-        assertEquals("Souhrn aktivit, grafy, trasa", SharingCategoryText.forCircle(grants, "club", Category.ACTIVITY))
-        assertEquals("Hmotnost, procento tuku", SharingCategoryText.forCircle(grants, "club", Category.BODY_COMPOSITION))
+        assertEquals("Denní maximum energie, denní minimum a maximum, denní průběh", forCircle(grants, "club", Category.BODY_BATTERY))
+        assertEquals("Doba spánku, skóre spánku", forCircle(grants, "club", Category.SLEEP))
+        assertEquals("Souhrn aktivit, grafy, trasa", forCircle(grants, "club", Category.ACTIVITY))
+        assertEquals("Hmotnost, procento tuku", forCircle(grants, "club", Category.BODY_COMPOSITION))
         // Nothing is on for the heart rate: the default again.
-        assertEquals("Klidový tep", SharingCategoryText.forCircle(grants, "club", Category.HEART_RATE))
+        assertEquals("Klidový tep", forCircle(grants, "club", Category.HEART_RATE))
     }
 
     @Test
@@ -64,12 +70,11 @@ class SharingCategoryTextTest {
             grant("direct", setOf(Field.BB_LAST, Field.BB_MIN_MAX), groupId = null),
             grant("revoked", setOf(Field.BB_LAST, Field.BB_SERIES), revoked = true),
         )
-        assertEquals("Denní maximum energie", SharingCategoryText.forCircle(grants, "club", Category.BODY_BATTERY))
-        assertEquals("Denní maximum energie", SharingCategoryText.forCircle(grants, null, Category.BODY_BATTERY))
+        assertEquals("Denní maximum energie", forCircle(grants, "club", Category.BODY_BATTERY))
         // One grant that carries two categories is described per category.
         val mixed = listOf(grant("mixed", setOf(Field.HR_DAILY, Field.HR_SERIES, Field.HRV_DAILY)))
-        assertEquals("Klidový tep, průběh tepu během dne", SharingCategoryText.forCircle(mixed, "club", Category.HEART_RATE))
-        assertEquals("Noční HRV (rMSSD)", SharingCategoryText.forCircle(mixed, "club", Category.HRV))
+        assertEquals("Klidový tep, průběh tepu během dne", forCircle(mixed, "club", Category.HEART_RATE))
+        assertEquals("Noční HRV (rMSSD)", forCircle(mixed, "club", Category.HRV))
     }
 
     @Test

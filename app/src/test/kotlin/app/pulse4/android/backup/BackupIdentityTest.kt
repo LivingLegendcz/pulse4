@@ -123,7 +123,7 @@ class BackupIdentityTest {
     private val withTheIdentity = setOf(
         "circles.charters", "circles.memberKeys", "circles.ownTakeovers", "circles.coAdminPromptDismissed", "consent.pendingRecipientChecks",
         "consent.pendingNarrowings", "consent.pendingNarrowingsContent",
-        "connection.contactMailboxes", "circles.goals",
+        "connection.contactMailboxes", "circles.goals", "circles.sharing", "circles.sharingChoice",
     )
     private val onThisPhoneOnly = setOf(
         "notify.requests.shown", "pairing.requests", "pairing.invite", "circles.drafts", "circles.keysSent", "peer.capabilities",

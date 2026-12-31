@@ -22,13 +22,13 @@ import app.pulse4.sharing.Category
 import app.pulse4.sync.E2eeCrypto
 import app.pulse4.sync.OutboxManager
 import app.pulse4.sync.Pairing
-import app.pulse4.ui.GrantEditor
+import app.pulse4.ui.CircleSharingEditor
+import app.pulse4.ui.SharingChoice
 import java.io.File
 import java.nio.file.Files
 import java.time.LocalDate
 import java.time.ZoneId
 import kotlin.test.AfterTest
-import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
@@ -162,12 +162,10 @@ abstract class CircleBridgeWorld {
             ),
         )
         val unreachable = who.share.unpairedRecipients(groupId).toSet()
-        val res = GrantEditor.toggleGroupCategory(
-            activeGrants = emptyList(), groupId = group.id, category = Category.SLEEP, enable = true,
-            targetRecipients = group.members - who.id - unreachable, ownerId = who.id, today = today, nowMs = at,
-            newGrantId = "grant-sleep-${who.name}",
-        )
-        who.share.saveGrantWithPolicy(assertIs<GrantEditor.GroupToggleResult.Save>(res).grant).getOrThrow()
+        val plan = CircleSharingEditor.plan(
+            emptyList(), SharingChoice(setOf(Category.SLEEP)), group.id, group.members - who.id - unreachable, who.id, today, at,
+        ) { "grant-sleep-${who.name}" }
+        who.share.saveGrantWithPolicy(plan.widen.single()).getOrThrow()
         assertTrue(who.share.planAndEnqueue(at) > 0, "precondition: something was planned")
         return day.toString()
     }

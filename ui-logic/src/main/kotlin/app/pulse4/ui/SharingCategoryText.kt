@@ -20,13 +20,9 @@ object SharingCategoryText {
     fun describe(fields: Set<Field>): String =
         fields.sortedBy { it.ordinal }.map(::what).distinct().joinToString(", ").replaceFirstChar { it.uppercaseChar() }
 
-    /** Kategorie v kruhu [groupId]: pole jejího zapnutého grantu, jinak výchozí pole. */
-    fun forCircle(activeGrants: List<ShareGrant>, groupId: String?, category: Category): String =
-        describe(fields(GrantEditor.findGroupCategoryGrant(activeGrants, groupId, category)?.fields.orEmpty(), category))
-
     /**
-     * Kategorie v globálním sdílení. Uložení ponechá pole, která přímé granty v kategorii už mají, a nové kategorii dá
-     * výchozí pole ([GrantEditor.buildGlobalGrant]). U aktivit rozhodují zaškrtnuté podrobnosti [activityExtras]:
+     * Kategorie v globálním sdílení nebo v kruhu ([directGrants] jsou jen jeho sdílení). Uložení ponechá pole, která přímé granty v kategorii už mají, a nové kategorii dá
+     * výchozí pole ([GrantEditor.buildGlobalGrant], [CircleSharingEditor.plan]). U aktivit rozhodují zaškrtnuté podrobnosti [activityExtras]:
      * uložení nastaví souhrn a právě je.
      */
     fun forDirect(directGrants: List<ShareGrant>, category: Category, activityExtras: Set<Field>): String {

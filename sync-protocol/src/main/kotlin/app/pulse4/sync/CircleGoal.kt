@@ -43,51 +43,30 @@ enum class CircleGoalPeriod { WEEK, MONTH }
 /**
  * Společný cíl kruhu, obsah zprávy [Kinds.CIRCLE_GOAL]. Nastavuje ho správce a je to jen zadání: neobsahuje žádné
  * naměřené hodnoty ani příspěvky členů. Kolik je splněno, si každý telefon spočítá sám z aktivit, které už od členů
- * podle jejich sdílení má. Nenese ani volný text, takže se přes něj nedá nikomu (třeba dítěti) nic napsat.
+ * podle jejich sdílení má.
  *
- * @property rev pořadí změn cíle v kruhu; vyšší vyhrává ([supersedes])
  * @property setOn den nastavení (ISO); podle něj se pozná, jestli cíl platil už v minulém období
  * @property ended správce cíl ukončil; zůstává uložený, aby ho starší zpráva neobnovila
  */
 @Serializable
 data class CircleGoal(
-    val circleId: String,
-    val rev: Long,
+    override val circleId: String,
+    override val rev: Long,
     val metric: CircleGoalMetric,
     val sport: CircleGoalSport,
     val period: CircleGoalPeriod,
     val target: Long,
     val setOn: String,
     val ended: Boolean = false,
-) {
-    fun encode(): String = Wire.json.encodeToString(this)
+) : CircleNote {
+    override fun encode(): String = Wire.json.encodeToString(this)
 
-    val isValid: Boolean
-        get() = circleId.isNotBlank() && circleId.length <= MAX_ID && rev > 0 && target in metric.range && DAY.matches(setOn)
-
-    /**
-     * Nahradí tento cíl dosavadní [other]? Dva správci můžou cíl změnit současně se stejným pořadím; pak rozhodne
-     * obsah, aby všechny telefony skončily u téhož.
-     */
-    fun supersedes(other: CircleGoal?): Boolean =
-        other == null || rev > other.rev || (rev == other.rev && Wire.hashOf(encode()) > Wire.hashOf(other.encode()))
-
-    /**
-     * Pořadí smí být nejvýš den napřed proti hodinám telefonu, nebo o málo vyšší než dosavadní. Bez toho by jediná
-     * zpráva s obrovským číslem znemožnila cíl v kruhu kdykoli změnit.
-     */
-    fun plausibleAfter(other: CircleGoal?, nowMs: Long): Boolean =
-        rev <= nowMs + MAX_AHEAD_MS || (other != null && rev - other.rev in 0..MAX_STEP)
+    override val isValid: Boolean
+        get() = super.isValid && target in metric.range && DAY.matches(setOn)
 
     companion object {
         const val OBJECT_TYPE = "circle_goal"
-        const val MAX_AHEAD_MS: Long = 24L * 3600 * 1000
-        private const val MAX_STEP = 1_000L
-        private const val MAX_ID = 128
         private val DAY = Regex("""\d{4}-\d{2}-\d{2}""")
-
-        /** Pořadí pro změnu cíle [current]: čas, ale vždy vyšší než dosavadní (i po posunu hodin zpět nebo obnově ze zálohy). */
-        fun nextRev(current: CircleGoal?, nowMs: Long): Long = maxOf(nowMs, (current?.rev ?: 0L) + 1)
 
         /** `null`, když zpráva nemá platný tvar nebo nese hodnotu, kterou tato verze nezná. */
         fun parse(payload: String): CircleGoal? =

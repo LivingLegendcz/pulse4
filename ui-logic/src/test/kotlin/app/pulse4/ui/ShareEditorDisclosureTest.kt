@@ -138,11 +138,10 @@ class ShareEditorDisclosureTest {
             ),
         )
         assertTrue(Field.ACT_CHARTS in saved.fields, "an unchanged save dropped the charts")
-        val toggled = GrantEditor.toggleGroupCategory(
-            emptyList(), "circle", Category.ACTIVITY, enable = true, targetRecipients = setOf("bob"), ownerId = "alice",
-            today = today, nowMs = nowMs, newGrantId = "g3", extraActivityFields = setOf(Field.ACT_CHARTS),
-        )
-        assertEquals(setOf(Field.ACT_SUMMARY, Field.ACT_CHARTS), (toggled as GrantEditor.GroupToggleResult.Save).grant.fields)
+        val circle = CircleSharingEditor.plan(
+            emptyList(), SharingChoice(setOf(Category.ACTIVITY), setOf(Field.ACT_CHARTS)), "circle", setOf("bob"), "alice", today, nowMs,
+        ) { "g3" }
+        assertEquals(setOf(Field.ACT_SUMMARY, Field.ACT_CHARTS), circle.widen.single().fields)
     }
 
     @Test

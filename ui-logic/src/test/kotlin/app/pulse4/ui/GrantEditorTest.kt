@@ -45,39 +45,53 @@ class GrantEditorTest {
         val ownGroup = grant("own-grp", recipients = setOf("bob", "eva"), fields = setOf(Field.SLEEP_DURATION, Field.SLEEP_SCORE, Field.HR_DAILY), groupId = "grp-1")
 
         // Direct / other-group grants must never match grp-1
-        assertNull(GrantEditor.findGroupCategoryGrant(listOf(directBob, otherGroup), "grp-1", Category.SLEEP))
+        assertTrue(CircleSharingEditor.grantsOf(listOf(directBob, otherGroup), "grp-1", "alice").isEmpty())
         assertEquals(setOf("bob"), GrantEditor.otherCoverageRecipients(listOf(directBob), "grp-1", setOf("bob", "eva"), Category.SLEEP))
 
         // Turning off SLEEP on ownGroup narrows fields (keeps HR_DAILY), does not revoke
-        val narrowed = GrantEditor.toggleGroupCategory(
-            activeGrants = listOf(directBob, ownGroup),
-            groupId = "grp-1",
-            category = Category.SLEEP,
-            enable = false,
-            targetRecipients = setOf("bob", "eva"),
-            ownerId = "alice",
-            today = today,
-            nowMs = 2000L,
-            newGrantId = "new-1",
-        )
-        assertEquals(
-            GrantEditor.GroupToggleResult.Save(ownGroup.copy(fields = setOf(Field.HR_DAILY))),
-            narrowed,
-        )
-
+        fun off(grant: ShareGrant, left: Set<Category>) = circlePlan(listOf(directBob, grant), SharingChoice(left))
+        val narrowed = ownGroup.copy(fields = setOf(Field.HR_DAILY))
+        assertEquals(listOf(narrowed), off(ownGroup, setOf(Category.HEART_RATE)).narrow)
+        assertTrue(off(ownGroup, setOf(Category.HEART_RATE)).let { it.revoke.isEmpty() && it.widen.isEmpty() })
         // Turning off the last remaining category revokes ownGroup only
-        val revoked = GrantEditor.toggleGroupCategory(
-            activeGrants = listOf(directBob, ownGroup.copy(fields = setOf(Field.HR_DAILY))),
-            groupId = "grp-1",
-            category = Category.HEART_RATE,
-            enable = false,
-            targetRecipients = setOf("bob", "eva"),
-            ownerId = "alice",
-            today = today,
-            nowMs = 2000L,
-            newGrantId = "new-2",
-        )
-        assertEquals(GrantEditor.GroupToggleResult.Revoke("own-grp"), revoked)
+        assertEquals(listOf("own-grp"), off(narrowed, emptySet()).revoke)
+    }
+
+    private fun circlePlan(grants: List<ShareGrant>, choice: SharingChoice, targets: Set<String> = setOf("bob", "eva")): CircleSharingPlan {
+        var n = 0
+        return CircleSharingEditor.plan(CircleSharingEditor.grantsOf(grants, "grp-1", "alice"), choice, "grp-1", targets, "alice", today, 2000L) { "new-${++n}" }
+    }
+
+    @Test
+    fun `turning all on in a circle names the route and the history before it is confirmed`() {
+        val plan = circlePlan(emptyList(), SharingChoice.ALL)
+        assertEquals(Category.entries.toSet(), plan.widen.map { it.fields.first().category }.toSet())
+        assertEquals(Category.entries.size, plan.widen.size, "one sharing for each kind of data, a parent decides about each")
+        assertEquals(mapOf("bob" to Category.entries.toSet(), "eva" to Category.entries.toSet()), plan.gained)
+        assertEquals(GrantEditor.ACTIVITY_EXTRAS, plan.newExtras)
+        assertEquals(today.minusDays(60), plan.historyFrom)
+        assertEquals(SharingChoice.ALL, CircleSharingEditor.choiceOf(plan.widen))
+        assertTrue(circlePlan(plan.widen, SharingChoice.ALL).isEmpty, "saving the same again changes nothing")
+        val off = circlePlan(plan.widen, SharingChoice())
+        assertEquals(plan.widen.map { it.id }, off.revoke)
+        assertEquals(plan.gained, off.lost)
+    }
+
+    @Test
+    fun `a change in a circle takes away first and asks for the rest separately`() {
+        val both = grant("own", recipients = setOf("bob"), fields = setOf(Field.SLEEP_SCORE, Field.ACT_SUMMARY, Field.ACT_ROUTE), groupId = "grp-1")
+        val plan = circlePlan(listOf(both), SharingChoice(setOf(Category.ACTIVITY, Category.HRV), setOf(Field.ACT_CHARTS)))
+        assertEquals(listOf(both.copy(fields = setOf(Field.ACT_SUMMARY))), plan.narrow)
+        assertEquals(both.copy(fields = setOf(Field.ACT_SUMMARY, Field.ACT_CHARTS), recipients = setOf("bob", "eva")), plan.widen.first())
+        assertEquals(setOf(Field.HRV_DAILY), plan.widen.last().fields)
+        assertEquals(mapOf("bob" to setOf(Category.HRV), "eva" to setOf(Category.ACTIVITY, Category.HRV)), plan.gained)
+        assertEquals(mapOf("bob" to setOf(Category.SLEEP)), plan.lost)
+        // Alone in the circle nothing new starts, but what is on can be turned off.
+        assertTrue(circlePlan(emptyList(), SharingChoice.ALL, targets = emptySet()).isEmpty)
+        assertEquals(listOf("own"), circlePlan(listOf(both), SharingChoice(), targets = emptySet()).revoke)
+        // A sharing that also carries a training plan loses the data only.
+        val withPlan = both.copy(planRights = mapOf("p" to PlanRight.VIEW))
+        assertEquals(listOf(withPlan.copy(fields = emptySet())), circlePlan(listOf(withPlan), SharingChoice()).narrow)
     }
 
     @Test

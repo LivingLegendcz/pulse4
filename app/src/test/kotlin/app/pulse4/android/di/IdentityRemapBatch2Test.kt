@@ -506,11 +506,11 @@ class IdentityRemapBatch2Test {
 
     @Test
     fun `every setting the areas of batch 2 added has a decided place in the remap`() {
-        val rewritten = setOf("circles.memberKeys", "peer.capabilities", "circles.charters", "connection.contactMailboxes", "connection.contactServers", "circles.goals")
+        val rewritten = setOf("circles.memberKeys", "peer.capabilities", "circles.charters", "connection.contactMailboxes", "connection.contactServers", "circles.goals", "circles.sharing")
         val leftAlone = setOf(
             "circles.ownTakeovers", "circles.keysSent", "circles.coAdminPromptDismissed", "consent.pendingRecipientChecks",
             "consent.pendingNarrowings", "consent.pendingNarrowingsContent", "consent.coGuardianEvidence",
-            "pairing.invite", "pairing.requests", "circles.drafts", "notify.requests.shown", "share.pendingContactRemovals",
+            "pairing.invite", "pairing.requests", "circles.drafts", "circles.sharingChoice", "notify.requests.shown", "share.pendingContactRemovals",
             "identity.aliases", "identity.rotation", "identity.handedOverAtMs", "identity.moveBackupSavedAtMs", "identity.takeover",
         )
         assertEquals(rewritten, IdentityRemap.STRUCTURED_SETTING_KEYS.toSet())
@@ -521,7 +521,7 @@ class IdentityRemapBatch2Test {
         )
         assertEquals(emptySet(), rewritten intersect leftAlone)
         assertEquals(emptySet(), walked intersect (rewritten + leftAlone))
-        assertTrue(IdentityRemap.STEPS.map { it.first }.containsAll(listOf("circle_key", "capability", "circle_charter", "contact_mailbox", "contact_server", "circle_goal")))
+        assertTrue(IdentityRemap.STEPS.map { it.first }.containsAll(listOf("circle_key", "capability", "circle_charter", "contact_mailbox", "contact_server", "circle_goal", "circle_sharing")))
         assertEquals(setOf("charter"), JsonIds.OPAQUE_KEYS, "the signed history is the only thing the walk through JSON steps over")
     }
 

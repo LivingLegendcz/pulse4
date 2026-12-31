@@ -518,10 +518,17 @@ class ServiceLocator internal constructor(
             selfId = { bridge.ensureStarted().deliveryHash },
             effectiveGrants = { shareService.effectiveGrants() },
             mayBroadcast = { self, group, nowMs -> shareService.consent.mayBroadcastGroup(self, group, nowMs) },
-            onQueued = {
-                if (settings.networkMode != app.pulse4.android.data.NetworkMode.MANUAL) app.pulse4.android.work.Scheduler.shareNow(context)
-            },
+            onQueued = ::shareQueued,
         )
+    }
+
+    /** O která data kruh žádá a co do něj uživatel posílá. */
+    val circleSharing by lazy {
+        CircleSharingService({ db }, settings, outbox, { bridge.ensureStarted().deliveryHash }, { shareService }, onQueued = ::shareQueued)
+    }
+
+    private fun shareQueued() {
+        if (settings.networkMode != app.pulse4.android.data.NetworkMode.MANUAL) app.pulse4.android.work.Scheduler.shareNow(context)
     }
     val planService by lazy {
         PlanService(RoomPlanStore(db) { shareService.effectiveGrants(System.currentTimeMillis()) })
@@ -537,6 +544,7 @@ class ServiceLocator internal constructor(
                 runCatchingCancellable { contactServers.maintain() }
                 runCatchingCancellable { if (!bridge.hasOwnMailbox()) mailboxFinder.known() }
                 runCatchingCancellable { circleGoals.maintain() }
+                runCatchingCancellable { circleSharing.maintain() }
             },
             afterConnect = { contactServers.sendTests() },
             onNotAContact = { source, content -> contactPairing.onRefusedHello(source, content) },
@@ -552,7 +560,7 @@ class ServiceLocator internal constructor(
             suspended = { IdentityTransfer.suspended(settings::getRaw) },
         ) {
             (
-            planHandlers.handlers() + contactMailboxes.handlers() + contactServers.handlers() + circleGoals.handlers() + buildGuardianConsentHandlers(shareService) + buildIdentityHandlers({ identity }, { familyContinuity }) + buildFamilyAndWeightHandlers(
+            planHandlers.handlers() + contactMailboxes.handlers() + contactServers.handlers() + circleGoals.handlers() + circleSharing.handlers() + buildGuardianConsentHandlers(shareService) + buildIdentityHandlers({ identity }, { familyContinuity }) + buildFamilyAndWeightHandlers(
                 data = RoomPulseDataAccess(db),
                 settings = RealShareSettingsAccess(settings),
                 onSnapshotRequest = { childId, nowMs ->

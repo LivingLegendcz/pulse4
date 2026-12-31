@@ -1,6 +1,7 @@
 package app.pulse4.sync
 
 import app.pulse4.domain.Sport
+import app.pulse4.sharing.Category
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -45,9 +46,9 @@ class CircleGoalTest {
         assertFalse(goal.copy(rev = Long.MAX_VALUE).plausibleAfter(null, now))
         assertTrue(goal.copy(rev = now + 3_600_000).plausibleAfter(null, now), "clocks may differ a little")
         // An admin whose clock was once ahead can still change its goal after the clock was corrected.
-        val ahead = goal.copy(rev = now + 30 * CircleGoal.MAX_AHEAD_MS)
-        assertTrue(goal.copy(rev = CircleGoal.nextRev(ahead, now)).plausibleAfter(ahead, now))
-        assertEquals(now, CircleGoal.nextRev(null, now))
+        val ahead = goal.copy(rev = now + 30 * CircleNote.MAX_AHEAD_MS)
+        assertTrue(goal.copy(rev = CircleNote.nextRev(ahead, now)).plausibleAfter(ahead, now))
+        assertEquals(now, CircleNote.nextRev(null, now))
     }
 
     @Test
@@ -58,5 +59,16 @@ class CircleGoalTest {
     }
 
     @Test
-    fun `circle members may send the goal`() = assertTrue(Kinds.CIRCLE_GOAL in Kinds.circleScoped)
+    fun `circle members may send the goal and what the circle asks for`() =
+        assertTrue(Kinds.circleScoped.containsAll(listOf(Kinds.CIRCLE_GOAL, Kinds.CIRCLE_SHARING)))
+
+    @Test
+    fun `what the circle asks for survives the wire and an unknown kind of data is skipped`() {
+        val asked = CircleSharing.of("c1", now, setOf(Category.SLEEP, Category.ACTIVITY))
+        assertEquals(asked, CircleSharing.parse(asked.encode()))
+        assertEquals(emptySet(), CircleSharing.parse(CircleSharing.of("c1", now, emptySet()).encode())?.categories)
+        assertEquals(setOf(Category.ACTIVITY), CircleSharing.parse(asked.encode().replace("SLEEP", "FROM_A_LATER_VERSION"))?.categories)
+        assertNull(CircleSharing.parse(asked.copy(circleId = "x".repeat(500)).encode()))
+        assertNull(CircleSharing.parse(asked.copy(names = setOf("x".repeat(500))).encode()))
+    }
 }

@@ -254,12 +254,12 @@ class CircleGoalServiceTest {
         val (alice, bob, _) = three()
         alice.set(100, now)
         alice.sendTo(bob, now)
-        val received = CircleGoalService.decode(CircleGoalService.remap(bob.phone.settings.getRaw(CircleGoalService.KEY), "alice", "alice2", own = false))
-        assertEquals("alice2", received?.goals?.get(CIRCLE)?.from)
+        val received = CircleGoalService.TYPE.decode(CircleGoalService.TYPE.remap(bob.phone.settings.getRaw(CircleGoalService.KEY), "alice", "alice2", own = false))
+        assertEquals("alice2", received?.notes?.get(CIRCLE)?.from)
         val raw = alice.phone.settings.getRaw(CircleGoalService.KEY)
-        assertEquals(setOf("carl"), CircleGoalService.decode(CircleGoalService.remap(raw, "bob", "bob2", own = false))?.goals?.get(CIRCLE)?.sent?.keys)
-        assertEquals(emptySet(), CircleGoalService.decode(CircleGoalService.remap(raw, "alice", "alice2", own = true))?.goals?.get(CIRCLE)?.sent?.keys)
-        assertNull(CircleGoalService.remap(raw, "nobody", "other", own = false))
+        assertEquals(setOf("carl"), CircleGoalService.TYPE.decode(CircleGoalService.TYPE.remap(raw, "bob", "bob2", own = false))?.notes?.get(CIRCLE)?.sent?.keys)
+        assertEquals(emptySet(), CircleGoalService.TYPE.decode(CircleGoalService.TYPE.remap(raw, "alice", "alice2", own = true))?.notes?.get(CIRCLE)?.sent?.keys)
+        assertNull(CircleGoalService.TYPE.remap(raw, "nobody", "other", own = false))
     }
 
     private companion object {

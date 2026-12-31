@@ -1139,24 +1139,13 @@ private fun EditGrantDialog(
         mutableStateOf(grant.fields.map { it.category }.toSet())
     }
     var activityDetailsModified by remember(grant.id) { mutableStateOf(false) }
-    var includeActRoute by remember(grant.id) { mutableStateOf(Field.ACT_ROUTE in GrantEditor.activityExtrasOf(grant.fields)) }
-    var includeActExactTime by remember(grant.id) { mutableStateOf(Field.ACT_EXACT_TIME in grant.fields) }
-    var includeActCharts by remember(grant.id) { mutableStateOf(Field.ACT_CHARTS in grant.fields) }
+    var extras by remember(grant.id) { mutableStateOf(GrantEditor.activityExtrasOf(grant.fields)) }
 
     fun buildUpdated(): ShareGrant {
-        val explicitAct = if (activityDetailsModified) {
-            buildSet<Field> {
-                if (includeActRoute) add(Field.ACT_ROUTE)
-                if (includeActExactTime) add(Field.ACT_EXACT_TIME)
-                if (includeActCharts) add(Field.ACT_CHARTS)
-            }
-        } else {
-            null
-        }
         return GrantEditor.editGrant(
             existing = grant,
             selectedCategories = selectedCategories,
-            explicitActivityFields = explicitAct,
+            explicitActivityFields = extras.takeIf { activityDetailsModified },
         )
     }
     // Narrowing (and no change) is saved immediately even for a child; only widening goes to the guardian.
@@ -1197,23 +1186,14 @@ private fun EditGrantDialog(
                     }
                 }
 
+                AllOrNothing { all ->
+                    selectedCategories = all.categories
+                    extras = all.extras
+                    activityDetailsModified = true
+                }
+
                 if (Category.ACTIVITY in selectedCategories) {
-                    Text(stringResource(R.string.ui_citlive_detaily_aktivit_vychozi_je_pouze),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = Color(0xFFFDE68A)
-                    )
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Checkbox(checked = includeActRoute, onCheckedChange = { includeActRoute = it; activityDetailsModified = true })
-                        Text(stringResource(R.string.ui_gps_trasa_muze_odhalit_polohu), style = MaterialTheme.typography.labelSmall)
-                    }
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Checkbox(checked = includeActExactTime, onCheckedChange = { includeActExactTime = it; activityDetailsModified = true })
-                        Text(stringResource(R.string.ui_presny_cas_startu_a_konce), style = MaterialTheme.typography.labelSmall)
-                    }
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Checkbox(checked = includeActCharts, onCheckedChange = { includeActCharts = it; activityDetailsModified = true })
-                        Text(stringResource(R.string.sharing_activity_charts_option), style = MaterialTheme.typography.labelSmall)
-                    }
+                    ActivityDetailChecks(extras) { extras = it; activityDetailsModified = true }
                 }
 
                 if (isNew) NewSharingHistory(grant, contacts, today)

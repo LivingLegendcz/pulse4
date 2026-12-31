@@ -2,7 +2,6 @@ package app.pulse4.ui
 
 import app.pulse4.analytics.Baseline
 import app.pulse4.analytics.NightDeviation
-import app.pulse4.analytics.PersonalBand
 import app.pulse4.analytics.RatedSession
 import app.pulse4.domain.MetricObservation
 import app.pulse4.domain.MetricType
@@ -15,14 +14,30 @@ import java.time.ZoneId
 /** O čem karta „Váš den“ mluví: ráno o noci, potom o tom, co se dnes už stalo. */
 enum class DayStage { MORNING, DAY, EVENING }
 
-enum class DayVerdict { MORE_ACTIVE, CALMER, USUAL, TRAINED, UNDERWAY }
+enum class DayVerdict { MORE_STEPS, FEWER_STEPS, USUAL_STEPS, TRAINED, UNDERWAY }
+
+/**
+ * Kroky proti obvyklému dni, který karta ukazuje jako číslo. Rozhoduje rozdíl od něj, ne osobní pásmo: kroky mezi dny
+ * hodně kolísají, takže do pásma ± 2 SD se vejde i den s třetinou kroků a nadpis pak odporoval číslům pod sebou.
+ */
+object StepsVsUsual {
+    /** Do tohoto rozdílu je to „jako obvykle“; uvádí ho i vysvětlení na kartě. */
+    const val TOLERANCE_PERCENT = 15
+    private const val PERCENT = 100.0
+
+    fun of(steps: Double, usual: Double): DayVerdict = when {
+        steps > usual * (1 + TOLERANCE_PERCENT / PERCENT) -> DayVerdict.MORE_STEPS
+        steps < usual * (1 - TOLERANCE_PERCENT / PERCENT) -> DayVerdict.FEWER_STEPS
+        else -> DayVerdict.USUAL_STEPS
+    }
+}
 
 /** Hodnota teď; [usualNow] je obvyklá hodnota ve stejnou dobu, `null` bez dostatku dní měřených po hodinách. */
 data class ValueNow(val value: Double, val atMs: Long?, val usualNow: Double?)
 
 /**
- * Dosavadní průběh dne. Kroky během dne jen rostou, proto se s celým dnem srovnají až večer. Výjimka je překročení
- * obvyklého rozmezí: to platí v kteroukoli hodinu. Body Battery a stres se srovnávají jen se stejnou dobou jiných dní.
+ * Dosavadní průběh dne. Kroky během dne jen rostou, proto se s celým dnem srovnají až večer a jen z čerstvých dat.
+ * Výjimka je víc kroků než za obvyklý den: to platí v kteroukoli hodinu. Body Battery a stres se srovnávají jen se stejnou dobou jiných dní.
  */
 data class DayProgress(
     val stage: DayStage,
@@ -40,7 +55,8 @@ data class DayProgress(
         /** Starší vzorek Body Battery už není „teď“ a v jiném dni už není „ve stejnou dobu“. */
         private const val FRESH_MS = 2 * 3_600_000L
 
-        fun of(rows: List<MetricObservation>, activities: List<RatedSession>, nowMs: Long, zone: ZoneId): DayProgress {
+        /** [stepsSyncedMs] je poslední úspěšné stažení kroků; bez čerstvých dat by večer „méně kroků“ nemusela být pravda. */
+        fun of(rows: List<MetricObservation>, activities: List<RatedSession>, nowMs: Long, zone: ZoneId, stepsSyncedMs: Long? = null): DayProgress {
             val now = Instant.ofEpochMilli(nowMs).atZone(zone)
             val today = now.toLocalDate()
             val byType = rows.filter { !it.deleted && it.localDate != null }.groupBy { it.type }
@@ -48,9 +64,11 @@ data class DayProgress(
             val stepDays = days(MetricType.STEPS)
             val steps = stepDays[today]?.let { Aggregation.value(MetricType.STEPS, it) }
             val history = previous(today).mapNotNull { d -> stepDays[d]?.let { Aggregation.value(MetricType.STEPS, it) } }
-            val band = history.takeIf { it.size >= NightDeviation.MIN_HISTORY }?.let { PersonalBand.of(it) }
+            val usualSteps = usual(history)
             val battery = battery(days(MetricType.BODY_BATTERY), today, nowMs)
             val stress = stress(days(MetricType.STRESS), today)
+            val knownAt = listOfNotNull(stepsSyncedMs, battery?.atMs) + stepDays[today].orEmpty().mapNotNull { it.endUtcMs }
+            val fresh = knownAt.any { nowMs - it in 0..FRESH_MS }
             val nothingYet = steps == null && battery == null && stress == null
             val stage = when {
                 activities.isEmpty() && (now.toLocalTime() < NOON || nothingYet) -> DayStage.MORNING
@@ -59,9 +77,9 @@ data class DayProgress(
             }
             return DayProgress(
                 stage = stage,
-                verdict = verdict(stage, steps, band, activities.isNotEmpty()),
+                verdict = verdict(steps, usualSteps, activities.isNotEmpty(), wholeDay = stage == DayStage.EVENING && fresh),
                 steps = steps,
-                usualSteps = band?.median,
+                usualSteps = usualSteps,
                 battery = battery,
                 batteryPeak = days(MetricType.BODY_BATTERY)[today]?.let { Aggregation.value(MetricType.BODY_BATTERY, it) },
                 stress = stress,
@@ -69,12 +87,13 @@ data class DayProgress(
             )
         }
 
-        private fun verdict(stage: DayStage, steps: Double?, band: PersonalBand.Band?, trained: Boolean): DayVerdict = when {
-            steps != null && band != null && steps > band.high -> DayVerdict.MORE_ACTIVE
-            trained -> DayVerdict.TRAINED
-            stage != DayStage.EVENING || steps == null || band == null -> DayVerdict.UNDERWAY
-            steps < band.low -> DayVerdict.CALMER
-            else -> DayVerdict.USUAL
+        private fun verdict(steps: Double?, usual: Double?, trained: Boolean, wholeDay: Boolean): DayVerdict {
+            val compared = if (steps == null || usual == null) null else StepsVsUsual.of(steps, usual)
+            return when {
+                compared == DayVerdict.MORE_STEPS -> compared
+                trained -> DayVerdict.TRAINED
+                else -> compared?.takeIf { wholeDay } ?: DayVerdict.UNDERWAY
+            }
         }
 
         private fun previous(today: LocalDate) = (1L..NightDeviation.WINDOW_DAYS).map { today.minusDays(it) }

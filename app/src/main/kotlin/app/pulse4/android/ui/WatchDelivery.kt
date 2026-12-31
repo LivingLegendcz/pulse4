@@ -1,12 +1,40 @@
 package app.pulse4.android.ui
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.CloudDone
+import androidx.compose.material.icons.outlined.ErrorOutline
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
 import app.pulse4.analytics.DailyTraining
 import app.pulse4.android.R
 import app.pulse4.training.ExportLevel
+import app.pulse4.training.ExportRecord
 import app.pulse4.training.ScheduledWorkout
 import app.pulse4.training.TargetSpec
 import app.pulse4.training.Workout
@@ -16,20 +44,48 @@ import app.pulse4.ui.TextFit
 import app.pulse4.ui.WorkoutDraft
 import app.pulse4.ui.WorkoutPreset
 
+/** Průběh a výsledek odeslání tréninku z karty „Dnešní trénink“. */
+sealed interface WatchSend {
+    /** Právě se posílá: rovnou do hodinek, nebo do účtu Garmin. */
+    data class Running(val toWatch: Boolean) : WatchSend
+
+    /** Povedlo se; kam se trénink dostal, říká záznam exportu. [accountProblem] = hodinky ho mají, účet Garmin ne. */
+    data class Done(val accountProblem: String?) : WatchSend
+
+    /**
+     * Nepovedlo se. [toWatch] = cesta rovnou do hodinek, [inAccount] = v účtu Garmin trénink přesto je,
+     * [canUseAccount] = jde ho tam poslat a [ask] = na to se teď zeptat.
+     */
+    data class Failed(
+        val workout: ScheduledWorkout?,
+        val reason: String,
+        val toWatch: Boolean = true,
+        val inAccount: Boolean = false,
+        val canUseAccount: Boolean = false,
+        val ask: Boolean = canUseAccount,
+    ) : WatchSend
+}
+
 /** Odeslání dnešního tréninku do hodinek: přímo ([direct], telefon hodinky zná) a přes připojený účet Garmin ([account]). */
 internal class WatchDelivery(
     val account: Boolean,
     val direct: Boolean,
     val busy: Boolean,
-    val problem: String?,
-    /** Dnešní trénink z vlastního plánu a jak daleko se dostal. */
+    val state: WatchSend?,
+    /** Dnešní trénink z vlastního plánu a záznam, jak daleko se dostal. */
     val planned: ScheduledWorkout?,
-    val level: ExportLevel,
+    val record: ExportRecord?,
     val onSend: (Workout) -> Unit,
     val onSendPlanned: (ScheduledWorkout) -> Unit,
+    val onAccount: (ScheduledWorkout) -> Unit,
+    val onDecline: () -> Unit,
 ) {
     val offered get() = account || direct
+    val level get() = record?.level ?: ExportLevel.LOCAL_ONLY
     val sent get() = level >= ExportLevel.SCHEDULED
+
+    /** Neúspěch, který se týká dnešního tréninku; včerejší už nikoho nezajímá. */
+    val failed get() = (state as? WatchSend.Failed)?.takeIf { it.workout == null || planned == null || it.workout.date == planned.date }
 
     @Composable
     fun note(): String = when {
@@ -39,6 +95,76 @@ internal class WatchDelivery(
     }
 }
 
+/** Trénink neprošel přes Bluetooth: zeptá se, jestli ho poslat přes účet Garmin. */
+@Suppress("FunctionNaming")
+@Composable
+internal fun AskForAccount(watch: WatchDelivery) {
+    val failed = watch.failed?.takeIf { it.ask } ?: return
+    val workout = failed.workout ?: return
+    AlertDialog(
+        onDismissRequest = watch.onDecline,
+        title = { Text(stringResource(R.string.daily_ask_title), fontWeight = FontWeight.Bold) },
+        text = { DialogText(failed.reason + "\n\n" + stringResource(R.string.daily_ask_text)) },
+        confirmButton = { Button(onClick = { watch.onAccount(workout) }) { Text(stringResource(R.string.daily_ask_yes)) } },
+        dismissButton = { TextButton(onClick = watch.onDecline) { Text(stringResource(R.string.daily_ask_no)) } },
+    )
+}
+
+/** Jak odeslání dopadlo, barevně a s ikonou, aby se to neztratilo v textu karty; [brief] je jeden řádek pro sbalenou kartu. */
+@Suppress("FunctionNaming")
+@Composable
+internal fun WatchResult(watch: WatchDelivery, brief: Boolean = false) {
+    val failed = watch.failed
+    val running = (watch.state as? WatchSend.Running)?.takeIf { watch.busy }
+    when {
+        running != null -> ResultBox(null, DAY_CALM, stringResource(if (running.toWatch) R.string.daily_sending else R.string.daily_sending_account), brief)
+        failed != null -> ResultBox(
+            Icons.Outlined.ErrorOutline, DAY_BELOW, stringResource(if (failed.toWatch) R.string.daily_failed else R.string.daily_failed_account), brief,
+            listOfNotNull(failed.reason, stringResource(R.string.daily_failed_in_account).takeIf { failed.inAccount }),
+        ) {
+            val workout = failed.workout
+            if (failed.canUseAccount && workout != null) {
+                OutlinedButton(enabled = !watch.busy, onClick = { watch.onAccount(workout) }) { Text(stringResource(R.string.daily_ask_yes), color = Color.White) }
+            }
+            if (failed.inAccount) OpenGarminConnect()
+        }
+        watch.level == ExportLevel.DEVICE_VERIFIED -> ResultBox(
+            Icons.Outlined.CheckCircle, DAY_CALM, stringResource(R.string.daily_in_watch), brief,
+            listOfNotNull(
+                watch.record?.deliveredAtMs?.let { stringResource(R.string.daily_in_watch_at, fmt.hourMinute(it)) },
+                stringResource(R.string.daily_in_watch_where),
+                (watch.state as? WatchSend.Done)?.accountProblem?.let { stringResource(R.string.daily_not_in_account, it) },
+            ),
+        )
+        watch.sent -> ResultBox(
+            Icons.Outlined.CloudDone, DAY_BELOW, stringResource(R.string.daily_sent), brief, listOf(stringResource(R.string.daily_sent_next)),
+        ) { OpenGarminConnect() }
+    }
+}
+
+/** Bez ikony se točí kolečko: ještě se posílá. */
+@Suppress("FunctionNaming", "LongParameterList")
+@Composable
+private fun ResultBox(
+    icon: ImageVector?, color: Color, title: String, brief: Boolean, details: List<String> = emptyList(), actions: @Composable () -> Unit = {},
+) {
+    val frame = if (brief) Modifier.padding(top = 6.dp) else
+        Modifier.padding(vertical = 8.dp).background(color.copy(alpha = 0.12f), BOX).border(1.dp, color.copy(alpha = 0.6f), BOX).padding(12.dp)
+    Column(Modifier.fillMaxWidth().then(frame).semantics { liveRegion = LiveRegionMode.Polite }) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            val size = Modifier.size(if (brief) 18.dp else 24.dp)
+            if (icon == null) CircularProgressIndicator(size, color, strokeWidth = 2.dp) else Icon(icon, contentDescription = null, size, tint = color)
+            Text(title, style = if (brief) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = color)
+        }
+        if (!brief) {
+            details.forEach { DayDetail(it) }
+            actions()
+        }
+    }
+}
+
+private val BOX = RoundedCornerShape(14.dp)
+
 /** Co jde s návrhem udělat: poslat do hodinek, nebo si ho nejdřív upravit v editoru. */
 @Suppress("FunctionNaming")
 @Composable
@@ -46,18 +172,13 @@ internal fun DailyTrainingActions(advice: DailyTraining.Result.Advice, threshold
     val draft = SuggestedWorkout.of(advice, stringResource(R.string.daily_easy_workout), thresholds)
     val planned = watch.planned?.takeUnless { advice.doneToday }
     if (watch.offered && (draft != null || planned != null)) {
-        if (watch.level == ExportLevel.DEVICE_VERIFIED) {
-            DayDetail(stringResource(R.string.daily_in_watch))
-        } else if (watch.sent) {
-            DayDetail(stringResource(R.string.daily_sent))
-            OpenGarminConnect()
-        }
+        WatchResult(watch)
+        val send = { if (planned != null) watch.onSendPlanned(planned) else draft?.let { watch.onSend(it.workout) } ?: Unit }
         WithNote(watch.note()) {
-            Button(enabled = !watch.busy, onClick = { if (planned != null) watch.onSendPlanned(planned) else draft?.let { watch.onSend(it.workout) } }) {
-                Text(stringResource(if (watch.sent) R.string.daily_send_again else R.string.daily_send))
-            }
+            // Po úspěchu už tlačítko nemá přebíjet výsledek nad ním.
+            if (watch.sent) OutlinedButton(enabled = !watch.busy, onClick = send) { Text(stringResource(R.string.daily_send_again)) }
+            else Button(enabled = !watch.busy, onClick = send) { Text(stringResource(R.string.daily_send)) }
         }
-        watch.problem?.let { DayDetail(it) }
     }
     if (draft != null) {
         WithNote(stringResource(R.string.daily_prepare_note)) {

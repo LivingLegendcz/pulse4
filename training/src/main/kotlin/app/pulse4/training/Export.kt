@@ -71,6 +71,8 @@ data class ExportRecord(
         steps[ExportStep.UPSERT] == StepState.DONE && steps[ExportStep.VERIFY_STORED] == StepState.DONE -> ExportLevel.IN_GARMIN_CONNECT
         else -> ExportLevel.LOCAL_ONLY
     }
+    /** Kdy hodinky trénink převzaly přes Bluetooth. */
+    val deliveredAtMs: Long? get() = deviceVerifiedEvidence?.removePrefix(BLUETOOTH)?.toLongOrNull()
     val marker: String get() = "[p4-${exportId.take(6)}]"
 
     /**
@@ -96,6 +98,11 @@ data class ExportRecord(
             deviceVerifiedEvidence = null,
             message = null,
         )
+    }
+
+    companion object {
+        /** Začátek [deviceVerifiedEvidence], za kterým je čas předání. */
+        const val BLUETOOTH = "bluetooth "
     }
 }
 

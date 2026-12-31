@@ -480,7 +480,7 @@ private fun OutgoingGrantsTab(
                 val consentState = grantStates[grant.id]
                 if (consentState != null && consentState != ConsentUiState.NOT_REQUIRED) {
                     Spacer(Modifier.height(8.dp))
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FlowRow(itemVerticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         ConsentStateChip(consentState)
                         if (consentState == ConsentUiState.NEEDS_APPROVAL) {
                             TextButton(onClick = {
@@ -592,12 +592,26 @@ private fun IncomingSharingTab(
                     .padding(vertical = 5.dp)
             ) {
                 Column(Modifier.padding(14.dp)) {
-                    Row(
+                    ContentWithActions(
                         Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                        below = Alignment.Start,
+                        rowSpacing = 6.dp,
+                        actions = {
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(freshnessColor.copy(alpha = 0.16f))
+                                    .padding(horizontal = 8.dp, vertical = 4.dp)
+                            ) {
+                                Text(freshness.text,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = freshnessColor
+                                )
+                            }
+                        },
                     ) {
-                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(Icons.Outlined.Person, contentDescription = null, tint = Color(0xFF2DD4BF), modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(8.dp))
                             Column {
@@ -614,18 +628,6 @@ private fun IncomingSharingTab(
                                     color = Color(0xFF94A3B8)
                                 )
                             }
-                        }
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(freshnessColor.copy(alpha = 0.16f))
-                                .padding(horizontal = 8.dp, vertical = 4.dp)
-                        ) {
-                            Text(freshness.text,
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = freshnessColor
-                            )
                         }
                     }
 

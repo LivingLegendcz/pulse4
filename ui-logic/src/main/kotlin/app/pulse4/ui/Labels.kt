@@ -53,15 +53,12 @@ object Labels {
         else -> TransportReasonLabels.describe(reason) ?: reason
     }
 
+    /** Krátký štítek vedle názvu tréninku; co přesně se ví o hodinkách, říká věta pod ním. */
     fun export(l: ExportLevel) = when (l) {
-        ExportLevel.LOCAL_ONLY -> tr("Uloženo lokálně", "Saved on the phone")
+        ExportLevel.LOCAL_ONLY -> tr("Jen v telefonu", "Only on the phone")
         ExportLevel.IN_GARMIN_CONNECT -> tr("Uloženo v Garmin Connect", "Saved in Garmin Connect")
-        ExportLevel.SCHEDULED -> tr("Naplánováno", "Scheduled")
-        ExportLevel.DEVICE_REQUESTED -> tr(
-            "Požadavek na zařízení odeslán (přijetí hodinkami není ověřeno)",
-            "Request sent to the device (receipt by the watch is not verified)",
-        )
-        ExportLevel.DEVICE_VERIFIED -> tr("Přijetí hodinkami ověřeno", "Receipt by the watch verified")
+        ExportLevel.SCHEDULED, ExportLevel.DEVICE_REQUESTED -> tr("V kalendáři Garminu", "In the Garmin calendar")
+        ExportLevel.DEVICE_VERIFIED -> tr("V hodinkách", "On the watch")
     }
 
     fun proposal(s: ProposalStatus) = when (s) {

@@ -157,7 +157,7 @@ If these risks are not acceptable for the first production release, the fallback
 
 ## 5. Privacy policy and other App content answers
 
-- **Privacy policy URL** (Play Console and in-app link): Czech `https://github.com/LivingLegendcz/pulse4/blob/main/docs/PRIVACY.cs.md`, English `https://github.com/LivingLegendcz/pulse4/blob/main/docs/PRIVACY.md`. The app opens the one matching its language (`play_privacy_policy_url`). Before publishing: fill in the provider's name in section 2 of the policy, and consider a rendered page (GitHub Pages); if the address changes, change the string and the Console together.
+- **Privacy policy URL** (Play Console and in-app link): Czech `https://github.com/LivingLegendcz/pulse4/blob/main/docs/PRIVACY.cs.md`, English `https://github.com/LivingLegendcz/pulse4/blob/main/docs/PRIVACY.md`. The app opens the one matching its language (`play_privacy_policy_url`). Consider a rendered page (GitHub Pages); if the address changes, change the string and the Console together.
 - **In-app links:** Settings, About; the diagnostics screen and its consent dialog; the Health Connect rationale screen.
 - **Account deletion:** not applicable (no accounts are created).
 - **Government app, financial features, news:** no.

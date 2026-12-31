@@ -9,7 +9,7 @@
     "baselineprofile:main": 127,
     "connector-garmin-personal:main": 420,
     "connector-garmin-personal:test": 849,
-    "connector-withings:main": 1967,
+    "connector-withings:main": 2017,
     "connector-withings:test": 1564,
     "domain:main": 887,
     "domain:test": 615,
@@ -93,9 +93,9 @@
     "training/src/main/kotlin/app/pulse4/training/Plan.kt:headRevision"
   ],
   "last_raise": {
-    "reason": "karta Váš den mluví ráno o noci, přes den a večer o dosavadním dni (přání uživatele 31. 12. 2026)",
+    "reason": "ověření relace Withings pozná nová data z váhy i hodinek, import nečeká na interval",
     "limits": [
-      "lines ui-logic:main"
+      "lines connector-withings:main"
     ]
   }
 }

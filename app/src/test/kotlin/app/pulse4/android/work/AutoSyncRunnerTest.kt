@@ -34,6 +34,8 @@ class AutoSyncRunnerTest {
         override fun garminEnabled() = hasGarmin
         override fun withingsEnabled() = hasWithings
         override fun withingsKeepalive() { calls += "withingsKeepalive"; if (withingsKeepaliveThrows) error("boom") }
+        var newData = false
+        override fun withingsNewData() = newData
         override fun garminKeepalive() { calls += "garminKeepalive" }
         override fun runImport(nowMs: Long, scope: ImportScope): Boolean {
             calls += "import:$scope"; scopes += scope
@@ -82,6 +84,28 @@ class AutoSyncRunnerTest {
         AutoSyncRunner(env).tick(null, 0L)
         assertEquals(listOf(ImportScope.WITHINGS), env.scopes)
         assertFalse(env.calls.contains("garminKeepalive"), "garmin keepalive belongs to the garmin task")
+    }
+
+    @Test
+    fun `new data at withings are imported before the interval, but never when the automatic import is off`() {
+        val env = FakeEnv().apply {
+            hasGarmin = false
+            intervals[SyncProvider.WITHINGS] = 360
+            last[SyncProvider.WITHINGS] = now - 40 * min
+        }
+        AutoSyncRunner(env).tick(null, 0L)
+        assertTrue(env.scopes.isEmpty(), "nothing new, the interval holds")
+
+        env.newData = true
+        val r = AutoSyncRunner(env).tick(null, 0L)
+        assertEquals(listOf(ImportScope.WITHINGS), env.scopes)
+        assertTrue(SyncTask.WITHINGS_IMPORT in r.ran)
+        assertEquals(env.now, env.last[SyncProvider.WITHINGS])
+
+        AutoSyncRunner(env).tick(null, 0L, tasks = AutoSyncRunner.LOCAL_TASKS)
+        env.intervals[SyncProvider.WITHINGS] = 0
+        AutoSyncRunner(env).tick(null, 0L)
+        assertEquals(1, env.scopes.size)
     }
 
     @Test

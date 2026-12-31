@@ -65,6 +65,7 @@ enum class WorkoutPreset(private val workoutNameText: Tr, val kind: WorkoutKind)
         else -> TargetSpec.None
     }
 
+    @Suppress("CyclomaticComplexMethod") // tabulka: jedna předvolba na řádek
     fun build(t: AthleteThresholds): WorkoutDraft {
         val target = target(t)
         val nodes = when (this) {
@@ -93,6 +94,8 @@ enum class WorkoutPreset(private val workoutNameText: Tr, val kind: WorkoutKind)
     }
 
     companion object {
+        /** Rozcvičení a závěr u cvičení. */
+        private const val EASY_S = 300
         private val THRESHOLD_SPEED = 0.98..1.03
         private val TEMPO_SPEED = 0.95..1.0
         private val VO2MAX_SPEED = 1.06..1.12
@@ -113,7 +116,7 @@ enum class WorkoutPreset(private val workoutNameText: Tr, val kind: WorkoutKind)
 
         /** Rozcvičení a tři série od každého cviku; výdrže jsou na čas. Váhu si každý doplní sám. */
         private fun strength(vararg keys: String, restS: Int = 90): List<WorkoutNode> =
-            listOf(time(StepType.WARMUP, 300)) + keys.map { ExerciseForm.new(entry(it)).copy(sets = "3", rest = "$restS").build() }
+            listOf(time(StepType.WARMUP, EASY_S)) + keys.map { ExerciseForm.new(entry(it)).copy(sets = "3", rest = "$restS").build() }
 
         /** Kola cviků na čas: [betweenS] mezi cviky, [restS] mezi koly. */
         private fun circuit(rounds: Int, workS: Int, betweenS: Int, restS: Int, vararg keys: String): List<WorkoutNode> {
@@ -121,7 +124,7 @@ enum class WorkoutPreset(private val workoutNameText: Tr, val kind: WorkoutKind)
                 val pause = if (i == keys.lastIndex) restS else betweenS
                 listOfNotNull(pose(key, workS), if (pause > 0) time(StepType.REST, pause) else null)
             }
-            return listOf(time(StepType.WARMUP, 300), WorkoutNode.Repeat(rounds, steps), time(StepType.COOLDOWN, 300))
+            return listOf(time(StepType.WARMUP, EASY_S), WorkoutNode.Repeat(rounds, steps), time(StepType.COOLDOWN, EASY_S))
         }
 
         private fun poses(seconds: Int, vararg keys: String): List<WorkoutNode> = keys.map { pose(it, seconds) }

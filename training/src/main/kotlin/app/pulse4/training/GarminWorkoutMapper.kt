@@ -118,7 +118,11 @@ object GarminWorkoutMapper {
                 put("weightUnit", GarminWorkoutCodes.weightUnit())
             }
         }
-        when (val t = s.target) {
+        target(s.target)
+    }
+
+    private fun JsonObjectBuilder.target(t: TargetSpec) {
+        when (t) {
             TargetSpec.None -> put("targetType", GarminWorkoutCodes.targetType(GarminWorkoutCodes.TARGET_NONE))
             // Tempo se posílá jako rychlost v m/s; pomalejší tempo je dolní mez.
             is TargetSpec.Pace -> range(

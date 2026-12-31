@@ -107,7 +107,7 @@ private fun NumberField(value: String, label: String, ok: Boolean, modifier: Mod
 @Composable
 private fun ClockFields(label: String, minutes: String, seconds: String, ok: Boolean, unit: String, onChange: (String, String) -> Unit) = Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
     NumberField(minutes, label, ok, Modifier.weight(1f), "min") { onChange(it, seconds) }
-    NumberField(seconds, " ", ok, Modifier.weight(1f), unit) { onChange(minutes, it.take(2)) }
+    NumberField(seconds, tr("Sekundy", "Seconds"), ok, Modifier.weight(1f), unit) { onChange(minutes, it.take(2)) }
 }
 
 /** Jeden krok; [initial] je krok, který se upravuje, `null` přidává nový ([first] v prázdném tréninku začne rozcvičením). */
@@ -180,7 +180,9 @@ private fun clock(s: Int) = if (s < S_PER_MIN) "$s s" else if (s % S_PER_MIN == 
 private fun GoalEntry(form: StepForm, onChange: (StepForm) -> Unit) {
     val goals = StepForm.goals(form.kind)
     val goal = form.goal ?: return
-    if (goal != Goal.PACE || !form.linked) Section(tr("Hodinky ohlídají (nepovinné)", "The watch keeps an eye on (optional)"))
+    val linked = goal == Goal.PACE && form.linked
+    // Tempo patří ke vzdálenosti a času nad ním, jiný cíl má vlastní oddíl; volby stojí v obou případech u hodnot.
+    if (!linked) Section(tr("Hodinky hlídají (nepovinné)", "The watch checks (optional)"))
     if (goal == Goal.PACE) {
         Column(Modifier.padding(top = 8.dp)) {
             val (min, sec) = form.pace.split(':').let { it[0] to it.getOrElse(1) { "" } }
@@ -202,7 +204,7 @@ private fun GoalEntry(form: StepForm, onChange: (StepForm) -> Unit) {
         }
     }
     if (goals.size > 1) {
-        if (form.linked) Section(tr("Místo tempa hlídat", "Instead of pace, watch"))
+        if (linked) Section(tr("Hodinky hlídají", "The watch checks"))
         Choices(goals.map { it to it.title() }, goal) { onChange(form.goal(it)) }
     }
 }

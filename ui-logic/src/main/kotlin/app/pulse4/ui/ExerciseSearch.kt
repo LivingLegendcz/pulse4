@@ -33,16 +33,18 @@ object ExerciseSearch {
         val pool = index.filter { group == null || it.entry.group == group }
         val all = words(text)
         val query = all.filter { it !in STOP }.ifEmpty { all }
-        if (query.isEmpty()) return pool.map { it.entry }.filter { it.common }
+        return if (query.isEmpty()) pool.map { it.entry }.filter { it.common } else ranked(pool, query)
+    }
+
+    private fun ranked(pool: List<Indexed>, query: List<String>): List<ExerciseCatalog.Entry> {
         val matches = query.map(::matching)
-        val scored = pool.mapNotNull { item ->
+        val hits = pool.mapNotNull { item ->
             val scores = query.indices.mapNotNull { score(query[it], matches[it], item) }
             if (scores.isEmpty()) null else Hit(item.entry, query.size - scores.size, scores.sum() + penalty(item.entry, query))
         }
-        val missing = scored.minOfOrNull { it.missing } ?: return emptyList()
         // Jedno sedící slovo ze tří už je jiný cvik.
-        if (missing * 2 > query.size) return emptyList()
-        return scored.filter { it.missing == missing }.sortedWith(compareBy({ it.score }, { if (it.entry.common) 0 else it.entry.title.length })).map { it.entry }.take(LIMIT)
+        val missing = hits.minOfOrNull { it.missing }?.takeIf { it * 2 <= query.size }
+        return hits.filter { it.missing == missing }.sortedWith(compareBy({ it.score }, { if (it.entry.common) 0 else it.entry.title.length })).map { it.entry }.take(LIMIT)
     }
 
     /** Partie, kterou nabídka u druhu tréninku ukáže napřed. */
@@ -63,19 +65,18 @@ object ExerciseSearch {
 
     /** Slova katalogu, která slovu dotazu odpovídají, s cenou. Překlepy se zkoušejí, jen když nic nezačíná stejně. */
     private fun matching(q: String): Map<String, Int> {
-        val direct = vocabulary.mapNotNull { w ->
-            when {
-                w == q -> 0
-                w.startsWith(q) -> PREFIX
-                w.length >= MIN_STEM && q.length - w.length in 1..ENDING && q.startsWith(w) -> PREFIX
-                stem(w, q) -> INFLECTED
-                q.length >= MIN_INSIDE && q in w -> INSIDE
-                else -> null
-            }?.let { w to it }
-        }.toMap()
+        val direct = vocabulary.mapNotNull { w -> direct(q, w)?.let { w to it } }.toMap()
         if (direct.values.any { it < INSIDE } || q.length < MIN_TYPO) return direct
         val allowed = if (q.length < LONG) 1 else 2
         return direct + vocabulary.mapNotNull { w -> typos(q, w, allowed)?.let { w to TYPO + it } }
+    }
+
+    private fun direct(q: String, w: String): Int? = when {
+        w == q -> 0
+        w.startsWith(q) || (w.length >= MIN_STEM && q.startsWith(w) && q.length - w.length <= ENDING) -> PREFIX
+        stem(w, q) -> INFLECTED
+        q.length >= MIN_INSIDE && q in w -> INSIDE
+        else -> null
     }
 
     /** „dřepy“ a „dřepu“, „kladkou“ a „kladka“: stejný začátek a jen jiná koncovka. */
@@ -91,7 +92,8 @@ object ExerciseSearch {
         for (i in 1..q.length) for (j in 1..w.length) {
             val change = if (q[i - 1] == w[j - 1]) 0 else 1
             d[i][j] = minOf(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + change)
-            if (i > 1 && j > 1 && q[i - 1] == w[j - 2] && q[i - 2] == w[j - 1]) d[i][j] = minOf(d[i][j], d[i - 2][j - 2] + 1)
+            val swapped = i > 1 && j > 1 && q.regionMatches(i - 2, "${w[j - 1]}${w[j - 2]}", 0, 2)
+            if (swapped) d[i][j] = minOf(d[i][j], d[i - 2][j - 2] + 1)
         }
         val best = minOf(d[q.length][w.length], d[q.length].drop(MIN_TYPO).minOrNull()?.plus(1) ?: Int.MAX_VALUE)
         return best.takeIf { it <= allowed }

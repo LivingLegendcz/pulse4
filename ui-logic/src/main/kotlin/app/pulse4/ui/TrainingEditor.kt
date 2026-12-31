@@ -22,7 +22,7 @@ object WorkoutText {
             d.seconds % S_PER_MIN == 0 -> "${d.seconds / S_PER_MIN} min"
             else -> "${d.seconds / S_PER_MIN}:%02d min".format(d.seconds % S_PER_MIN)
         }
-        is DurationSpec.Distance -> if (d.meters < M_PER_KM) "${d.meters} m" else "${ExerciseForm.decimal(d.meters / M_PER_KM, 3)} km"
+        is DurationSpec.Distance -> if (d.meters < M_PER_KM) "${d.meters} m" else "${ExerciseForm.decimal(d.meters / M_PER_KM, StepForm.PLACES_M)} km"
         DurationSpec.LapButton -> tr("do stisknutí tlačítka Lap", "until you press Lap")
     }
 
@@ -46,7 +46,7 @@ object WorkoutText {
     }
 
     /** Co krok obnáší, bez druhu kroku nebo názvu cviku; ty jsou v editoru nadpisem. */
-    fun detail(s: WorkoutNode.Step): String = step(s).substringAfter(" · ")
+    fun detail(s: WorkoutNode.Step): String = step(s).substringAfter(" · ").replace(" @ ", " · ")
 
     fun title(s: WorkoutNode.Step): String = s.exercise?.let(ExerciseCatalog::title) ?: stepType(s.stepType).replaceFirstChar(Char::uppercase)
 
@@ -54,9 +54,12 @@ object WorkoutText {
     fun sets(r: WorkoutNode.Repeat): String =
         listOfNotNull(repeats(r), detail(r.steps[0]), r.steps.getOrNull(1)?.let { tr("pauza ", "rest ") + duration(it.duration) }).joinToString(" · ")
 
-    /** Nadpis opakovaného bloku: „4 série“, u intervalů „4× opakovat“. */
-    fun repeats(r: WorkoutNode.Repeat): String =
-        if (r.steps.any { it.exercise != null }) CzechPlural.count(r.count.toLong(), "série", "série", "sérií", "set", "sets") else tr("${r.count}× opakovat", "Repeat ${r.count}×")
+    /** Nadpis opakovaného bloku: „4 série“ jednoho cviku, „4 kola“ více cviků, u intervalů „4× opakovat“. */
+    fun repeats(r: WorkoutNode.Repeat): String = when (r.steps.count { it.exercise != null }) {
+        0 -> tr("${r.count}× opakovat", "Repeat ${r.count}×")
+        1 -> CzechPlural.count(r.count.toLong(), "série", "série", "sérií", "set", "sets")
+        else -> CzechPlural.count(r.count.toLong(), "kolo", "kola", "kol", "round", "rounds")
+    }
 
     fun stepType(t: StepType) = when (t) {
         StepType.WARMUP -> tr("rozcvičení", "warm-up"); StepType.WORK -> tr("úsek", "work"); StepType.RECOVERY -> tr("zotavení", "recovery"); StepType.REST -> tr("odpočinek", "rest"); StepType.COOLDOWN -> tr("závěr", "cool-down")
@@ -67,6 +70,7 @@ object WorkoutText {
 data class NodePath(val node: Int, val child: Int? = null)
 
 /** Neměnný stav editoru. Změna druhu vymaže kroky (cíle i cviky se mezi druhy liší). */
+@Suppress("TooManyFunctions") // každá úprava tréninku je jedna krátká neměnná funkce
 data class WorkoutDraft(val workout: Workout) {
     val issues: List<Issue> get() = WorkoutValidator.validate(workout)
     val valid get() = issues.isEmpty()

@@ -57,6 +57,7 @@ data class ExerciseForm(
         private const val MAX_TIME_S = 3600
         private const val G_PER_STEP = 10
         private const val STEPS_PER_KG = 100
+        private const val MAX_KG_STEPS = 1e6
         private const val DEFAULT_TIME = "40"
         private const val DEFAULT_REPS = "10"
 
@@ -76,7 +77,7 @@ data class ExerciseForm(
 
         /** Váha v gramech po desítkách; čte čárku i tečku. */
         fun grams(text: String): Int? =
-            text.trim().replace(',', '.').toDoubleOrNull()?.let { (it * STEPS_PER_KG).coerceIn(0.0, Int.MAX_VALUE / 100.0).roundToInt() * G_PER_STEP }?.takeIf { it in Exercise.WEIGHT_G }
+            text.trim().replace(',', '.').toDoubleOrNull()?.let { (it * STEPS_PER_KG).coerceIn(0.0, MAX_KG_STEPS).roundToInt() * G_PER_STEP }?.takeIf { it in Exercise.WEIGHT_G }
 
         /** `40`, `12,5`; bez jednotky a s čárkou podle jazyka. */
         fun kilograms(grams: Int): String = decimal(grams / Exercise.G_PER_KG, 2)
@@ -84,8 +85,8 @@ data class ExerciseForm(
         /** Formulář pro uzel, který z něj mohl vzniknout; `null` u kroku bez cviku a u bloku s více cviky. */
         fun of(node: WorkoutNode, inBlock: Boolean = false): ExerciseForm? {
             val steps = if (node is WorkoutNode.Repeat) node.steps else listOf(node as WorkoutNode.Step)
-            val s = steps.firstOrNull() ?: return null
-            val e = s.exercise ?: return null
+            val s = steps.firstOrNull()
+            val e = s?.exercise ?: return null
             val form = ExerciseForm(
                 e.category, e.name, e.reps == null, (e.reps ?: (s.duration as? DurationSpec.Time)?.seconds)?.toString().orEmpty(), e.weightG?.let(::kilograms).orEmpty(),
                 sets = "${(node as? WorkoutNode.Repeat)?.count ?: 1}",

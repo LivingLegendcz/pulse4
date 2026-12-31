@@ -104,9 +104,7 @@ object WorkoutValidator {
         val exercises = w.kind?.hasExercises == true
         var totalFlatSteps = 0L
         var allCountsValid = true
-        if (w.kind == WorkoutKind.SWIM && w.nodes.flatMap { if (it is WorkoutNode.Repeat) it.steps else listOf(it as WorkoutNode.Step) }
-                .any { s -> (s.duration as? DurationSpec.Distance)?.let { it.meters % POOL_M != 0 } == true }
-        ) out += Issue("nodes", tr("Vzdálenost v bazénu musí být násobek $POOL_M m", "A pool distance must be a multiple of $POOL_M m"))
+        if (w.kind == WorkoutKind.SWIM) pool(w, out)
         w.nodes.forEachIndexed { i, n ->
             when (n) {
                 is WorkoutNode.Step -> {
@@ -125,13 +123,16 @@ object WorkoutValidator {
                 }
             }
         }
-        if (allCountsValid && totalFlatSteps > caps.maxFlatSteps) {
-            out += Issue("nodes", tr(
-                if (exercises) "Trénink má více než ${caps.maxFlatSteps} kroků" else "Po rozbalení opakování je kroků více než ${caps.maxFlatSteps}",
-                if (exercises) "The workout has more than ${caps.maxFlatSteps} steps" else "After expanding the repeats there are more than ${caps.maxFlatSteps} steps",
-            ))
-        }
+        if (allCountsValid && totalFlatSteps > caps.maxFlatSteps) out += tooLong(caps.maxFlatSteps, exercises)
         return out
+    }
+
+    private fun tooLong(max: Int, exercises: Boolean) = Issue("nodes", if (exercises) tr("Trénink má více než $max kroků", "The workout has more than $max steps")
+    else tr("Po rozbalení opakování je kroků více než $max", "After expanding the repeats there are more than $max steps"))
+
+    private fun pool(w: Workout, out: MutableList<Issue>) {
+        val distances = w.nodes.flatMap { if (it is WorkoutNode.Repeat) it.steps else listOf(it as WorkoutNode.Step) }.mapNotNull { it.duration as? DurationSpec.Distance }
+        if (distances.any { it.meters % POOL_M != 0 }) out += Issue("nodes", tr("Vzdálenost v bazénu musí být násobek $POOL_M m", "A pool distance must be a multiple of $POOL_M m"))
     }
 
     private fun step(path: String, s: WorkoutNode.Step, allowed: Set<Class<out TargetSpec>>, exercises: Boolean, out: MutableList<Issue>) {
@@ -141,7 +142,8 @@ object WorkoutValidator {
             DurationSpec.LapButton -> Unit
         }
         s.exercise?.let { e ->
-            if (!exercises || !e.wellFormed || (e.reps != null && s.duration != DurationSpec.LapButton)) out += Issue("$path.exercise", tr(
+            val byReps = e.reps == null || s.duration == DurationSpec.LapButton
+            if (!exercises || !e.wellFormed || !byReps) out += Issue("$path.exercise", tr(
                 "Cvik musí mít 1–999 opakování nebo čas a váhu nejvýš 500 kg",
                 "An exercise needs 1–999 reps or a time, and a weight of at most 500 kg",
             ))
@@ -150,7 +152,11 @@ object WorkoutValidator {
             "Tento cíl vybraný sport nebo zařízení nepodporuje",
             "The selected sport or device does not support this target",
         ))
-        when (val t = s.target) {
+        target(path, s.target, out)
+    }
+
+    private fun target(path: String, t: TargetSpec, out: MutableList<Issue>) {
+        when (t) {
             is TargetSpec.Pace -> range(path, t.minSecPerKm, t.maxSecPerKm, 60..1800, "tempo", out)
             is TargetSpec.HeartRate -> range(path, t.minBpm, t.maxBpm, 30..250, "tep", out)
             is TargetSpec.Power -> range(path, t.minW, t.maxW, 0..3000, tr("výkon", "power"), out)

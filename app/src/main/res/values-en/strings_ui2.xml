@@ -36,10 +36,6 @@
         <item quantity="one">%d activity</item>
         <item quantity="other">%d activities</item>
     </plurals>
-    <plurals name="ui2_sharing_sections">
-        <item quantity="one">Sharing %d section</item>
-        <item quantity="other">Sharing %d sections</item>
-    </plurals>
     <plurals name="ui2_members_receiving_otherwise">
         <item quantity="one">%d member already receives this data another way</item>
         <item quantity="other">%d members already receive this data another way</item>

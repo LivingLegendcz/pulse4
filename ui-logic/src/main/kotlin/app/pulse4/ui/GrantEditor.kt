@@ -1,8 +1,6 @@
 package app.pulse4.ui
 
 import app.pulse4.domain.runCatchingCancellable
-import app.pulse4.domain.Provider
-import app.pulse4.domain.Tr
 import app.pulse4.sharing.Category
 import app.pulse4.sharing.Field
 import app.pulse4.sharing.PlanRight
@@ -23,19 +21,6 @@ object GrantEditor {
         Field.ACT_FULL_RECORD,
         Field.ACT_EXACT_TIME,
     )
-
-    enum class SourceChoice(private val labelText: Tr, val providers: Set<Provider>?) {
-        ALL(Tr("Všechny zdroje", "All sources"), null),
-        WITHINGS_ONLY(Tr("Pouze Withings", "Withings only"), setOf(Provider.WITHINGS_API)),
-        GARMIN_ONLY(Tr("Pouze Garmin", "Garmin only"), setOf(Provider.GARMIN_PERSONAL, Provider.GARMIN_EXTENDED, Provider.GARMIN_DIRECT)),
-        WITHINGS_AND_GARMIN(
-            Tr("Withings + Garmin"),
-            setOf(Provider.WITHINGS_API, Provider.GARMIN_PERSONAL, Provider.GARMIN_EXTENDED, Provider.GARMIN_DIRECT),
-        ),
-        ;
-
-        val label: String get() = labelText()
-    }
 
     fun fieldsOf(category: Category): Set<Field> =
         Field.entries.filter { it.category == category }.toSet()
@@ -65,24 +50,6 @@ object GrantEditor {
         addAll(fields.intersect(ACTIVITY_EXTRAS))
         if (Field.ACT_FULL_RECORD in fields) add(Field.ACT_ROUTE)
     }
-
-    fun sourceChoiceFrom(sources: Set<Provider>?): SourceChoice? {
-        if (sources == null) return SourceChoice.ALL
-        val hasWithings = Provider.WITHINGS_API in sources
-        val hasGarmin = Provider.GARMIN_PERSONAL in sources || Provider.GARMIN_EXTENDED in sources || Provider.GARMIN_DIRECT in sources
-        return when {
-            hasWithings && hasGarmin -> SourceChoice.WITHINGS_AND_GARMIN
-            hasWithings && !hasGarmin -> SourceChoice.WITHINGS_ONLY
-            !hasWithings && hasGarmin -> SourceChoice.GARMIN_ONLY
-            else -> null
-        }
-    }
-
-    fun resolveSources(
-        choice: SourceChoice?,
-        originalSources: Set<Provider>?,
-        sourceModified: Boolean,
-    ): Set<Provider>? = if (!sourceModified) originalSources else choice?.providers
 
     // --- S1: Přepínač kategorie v kruhu (GroupsScreen) ---
 
@@ -129,7 +96,6 @@ object GrantEditor {
         ownerId: String,
         today: LocalDate,
         nowMs: Long,
-        sources: Set<Provider>?,
         newGrantId: String,
         extraActivityFields: Set<Field> = emptySet(),
     ): GroupToggleResult {
@@ -158,7 +124,6 @@ object GrantEditor {
                 scope = TimeScope.continuousFrom(today.minusDays(60)),
                 groupId = groupId,
                 createdAtMs = nowMs,
-                sources = sources,
             )
         )
     }
@@ -169,8 +134,6 @@ object GrantEditor {
         val enabledCategories: Set<Category>,
         val selectedRecipients: Set<String>,
         val extraActivityFields: Set<Field> = emptySet(),
-        val sources: Set<Provider>? = null,
-        val sourceChoice: SourceChoice? = SourceChoice.ALL,
         val incompatibleDirectGrants: Boolean = false,
     )
 
@@ -181,7 +144,6 @@ object GrantEditor {
         val removedCategories: Set<Category>,
         val addedByRecipient: Map<String, Set<Category>> = emptyMap(),
         val removedByRecipient: Map<String, Set<Category>> = emptyMap(),
-        val sourcesChanged: Boolean = false,
         val activityFieldsChanged: Boolean = false,
         val hasChanges: Boolean = false,
         val oldScope: TimeScope? = null,
@@ -299,13 +261,10 @@ object GrantEditor {
         val cats = allFields.map { it.category }.toSet()
         val recipients = if (direct.isEmpty()) emptySet() else direct.flatMap { it.recipients }.toSet()
         val extraAct = activityExtrasOf(allFields)
-        val sources = if (incompatible) null else direct.firstOrNull()?.sources
         return GlobalFormState(
             enabledCategories = cats,
             selectedRecipients = recipients,
             extraActivityFields = extraAct,
-            sources = sources,
-            sourceChoice = sourceChoiceFrom(sources),
             incompatibleDirectGrants = incompatible,
         )
     }
@@ -315,7 +274,6 @@ object GrantEditor {
         targetCategories: Set<Category>,
         targetRecipients: Set<String>,
         targetExtraActivityFields: Set<Field> = emptySet(),
-        targetSources: Set<Provider>? = existingDirectGrants.firstOrNull()?.sources,
         today: LocalDate? = null,
         targetScope: TimeScope? = null,
     ): GlobalSaveDiff {
@@ -338,10 +296,6 @@ object GrantEditor {
             if (added.isNotEmpty()) addedByRecipient[r] = added
             if (removed.isNotEmpty()) removedByRecipient[r] = removed
         }
-
-        val incompatible = hasIncompatibleDirectGrants(existingDirectGrants)
-        val oldSources = if (existingDirectGrants.isEmpty()) null else existingDirectGrants.first().sources
-        val sourcesChanged = existingDirectGrants.isNotEmpty() && !incompatible && targetSources != oldSources
 
         val oldExtraAct = activityExtrasOf(existingDirectGrants.flatMap { it.fields }.toSet())
         val newExtraAct = if (Category.ACTIVITY in effectiveNewCategories) {
@@ -385,7 +339,7 @@ object GrantEditor {
         val hasChanges = if (existingDirectGrants.isEmpty()) {
             effectiveNewRecipients.isNotEmpty() && effectiveNewCategories.isNotEmpty()
         } else {
-            addedByRecipient.isNotEmpty() || removedByRecipient.isNotEmpty() || sourcesChanged || activityFieldsChanged || scopeChanged || scopeWidened || planRightsWidened
+            addedByRecipient.isNotEmpty() || removedByRecipient.isNotEmpty() || activityFieldsChanged || scopeChanged || scopeWidened || planRightsWidened
         }
 
         return GlobalSaveDiff(
@@ -395,7 +349,6 @@ object GrantEditor {
             removedCategories = oldCategories - effectiveNewCategories,
             addedByRecipient = addedByRecipient,
             removedByRecipient = removedByRecipient,
-            sourcesChanged = sourcesChanged,
             activityFieldsChanged = activityFieldsChanged,
             hasChanges = hasChanges,
             revealedHistory = today?.let { HistoryDisclosure.revealed(newScope, addedByRecipient.keys, it) }.orEmpty(),
@@ -435,7 +388,6 @@ object GrantEditor {
         extraActivityFields: Set<Field> = emptySet(),
         today: LocalDate,
         nowMs: Long,
-        sources: Set<Provider>? = existingDirectGrants.firstOrNull()?.sources,
         scope: TimeScope = preservedGlobalScope(existingDirectGrants, today),
     ): ShareGrant? {
         if (hasIncompatibleDirectGrants(existingDirectGrants)) return null
@@ -464,7 +416,8 @@ object GrantEditor {
             scope = scope,
             groupId = null,
             createdAtMs = nowMs,
-            sources = sources,
+            // Starší omezení zdroje má už jen účet nezletilého; zrušit ho může jen rodič (ShareService.liftSourceLimits).
+            sources = existingDirectGrants.firstOrNull()?.sources,
         )
     }
 
@@ -477,8 +430,6 @@ object GrantEditor {
     fun editGrant(
         existing: ShareGrant,
         selectedCategories: Set<Category>,
-        selectedSourceChoice: SourceChoice?,
-        sourceModified: Boolean,
         explicitActivityFields: Set<Field>? = null,
     ): ShareGrant {
         val existingCategories = existing.fields.map { it.category }.toSet()
@@ -494,13 +445,6 @@ object GrantEditor {
                 activityExtrasOf(explicitActivityFields)
         }
 
-        val newSources = resolveSources(selectedSourceChoice, existing.sources, sourceModified)
-        if (newFields == existing.fields && newSources == existing.sources) {
-            return existing
-        }
-        return existing.copy(
-            fields = newFields,
-            sources = newSources,
-        )
+        return if (newFields == existing.fields) existing else existing.copy(fields = newFields)
     }
 }

@@ -6,6 +6,7 @@ import app.pulse4.domain.Provider
 import app.pulse4.provider.ProviderError
 import app.pulse4.sharing.Category
 import app.pulse4.sharing.Field
+import app.pulse4.sharing.Group
 import app.pulse4.sharing.PlanRight
 import app.pulse4.sharing.ShareGrant
 import app.pulse4.sharing.TimeScope
@@ -57,7 +58,6 @@ class GrantEditorTest {
             ownerId = "alice",
             today = today,
             nowMs = 2000L,
-            sources = null,
             newGrantId = "new-1",
         )
         assertEquals(
@@ -75,7 +75,6 @@ class GrantEditorTest {
             ownerId = "alice",
             today = today,
             nowMs = 2000L,
-            sources = null,
             newGrantId = "new-2",
         )
         assertEquals(GrantEditor.GroupToggleResult.Revoke("own-grp"), revoked)
@@ -129,30 +128,18 @@ class GrantEditorTest {
         )
         val form = GrantEditor.initialGlobalForm(listOf(withingsOnly))
         assertFalse(form.incompatibleDirectGrants)
-        assertEquals(setOf(Provider.WITHINGS_API), form.sources)
-        assertEquals(GrantEditor.SourceChoice.WITHINGS_ONLY, form.sourceChoice)
 
         // No-op diff has hasChanges == false
         val noopDiff = GrantEditor.computeGlobalDiff(
             existingDirectGrants = listOf(withingsOnly),
             targetCategories = setOf(Category.BODY_COMPOSITION),
             targetRecipients = setOf("bob"),
-            targetSources = setOf(Provider.WITHINGS_API),
         )
         assertFalse(noopDiff.hasChanges)
         assertTrue(noopDiff.addedByRecipient.isEmpty())
         assertTrue(noopDiff.removedByRecipient.isEmpty())
 
-        // Changing sources is detected as a change and preserved in buildGlobalGrant
-        val sourceChangedDiff = GrantEditor.computeGlobalDiff(
-            existingDirectGrants = listOf(withingsOnly),
-            targetCategories = setOf(Category.BODY_COMPOSITION),
-            targetRecipients = setOf("bob"),
-            targetSources = null,
-        )
-        assertTrue(sourceChangedDiff.hasChanges)
-        assertTrue(sourceChangedDiff.sourcesChanged)
-
+        // An old source limit is not widened by an edit; only ShareService lifts it
         val rebuilt = assertNotNull(
             GrantEditor.buildGlobalGrant(
                 id = "d2",
@@ -191,14 +178,11 @@ class GrantEditorTest {
             fields = setOf(Field.SLEEP_DURATION),
             sources = setOf(Provider.WITHINGS_API, Provider.GARMIN_PERSONAL, Provider.GARMIN_EXTENDED),
         )
-        assertEquals(GrantEditor.SourceChoice.WITHINGS_AND_GARMIN, GrantEditor.sourceChoiceFrom(original.sources))
 
         // Saving without changes returns identical grant
         val unchanged = GrantEditor.editGrant(
             existing = original,
             selectedCategories = setOf(Category.SLEEP),
-            selectedSourceChoice = GrantEditor.sourceChoiceFrom(original.sources),
-            sourceModified = false,
         )
         assertEquals(original, unchanged)
 
@@ -207,11 +191,28 @@ class GrantEditorTest {
         val withActivity = GrantEditor.editGrant(
             existing = original,
             selectedCategories = setOf(Category.SLEEP, Category.ACTIVITY),
-            selectedSourceChoice = GrantEditor.SourceChoice.WITHINGS_AND_GARMIN,
-            sourceModified = true,
         )
         assertEquals(setOf(Field.SLEEP_DURATION, Field.ACT_SUMMARY), withActivity.fields)
         GrantEditor.SENSITIVE_ACTIVITY_FIELDS.forEach { assertFalse(it in withActivity.fields) }
+    }
+
+    @Test
+    fun `one contact sees only what is sent to it and can be dropped from a shared grant alone`() {
+        val shared = grant("d1", recipients = setOf("bob", "eva"))
+        val circle = grant("c1", recipients = setOf("bob", "tom"), groupId = "grp-1")
+        val group = Group("grp-1", "G", "alice", "alice", setOf("alice", "tom"), 1)
+        fun sentTo(id: String) = ContactSharing.grantsTo(listOf(shared, circle), mapOf(group.id to group), id).map { it.id }
+        assertEquals(listOf("d1"), sentTo("bob"), "bob left the circle, so it sends him nothing")
+        assertEquals(listOf("c1"), sentTo("tom"))
+        assertEquals(emptyList(), sentTo("kim"))
+
+        assertEquals(setOf("eva"), ContactSharing.without(shared, "bob")?.recipients)
+        assertNull(ContactSharing.without(circle, "tom"), "a circle sharing is revoked as a whole")
+        assertNull(ContactSharing.without(grant("d2"), "bob"))
+
+        val fresh = ContactSharing.newGrant("n1", "alice", "kim", today, 5L)
+        assertEquals(setOf(Field.SLEEP_DURATION), GrantEditor.editGrant(fresh, setOf(Category.SLEEP)).fields)
+        assertEquals(setOf("kim"), fresh.recipients)
     }
 
     @Test

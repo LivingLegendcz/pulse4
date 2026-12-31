@@ -44,6 +44,7 @@ fun SettingsHubScreen(
     initialPage: SettingsPage = SettingsPage.OVERVIEW,
     garminDeviceFirst: Boolean = false,
     onOpenSharingOverview: (() -> Unit)? = null,
+    onOpenContactSharing: (String) -> Unit = {},
 ) {
     // Místo se ukládá jako dvě hodnoty, které se vejdou do Bundle.
     var page by rememberSaveable(initialPage) { mutableStateOf(initialPage) }
@@ -57,18 +58,27 @@ fun SettingsHubScreen(
         page = target
         direct = false
     }
-    BackHandler(enabled = SettingsPlace(page, direct).backGoesToOverview(showExperimental)) { open(SettingsPage.OVERVIEW) }
+    // Neuložené volby v „Co sdílím“ se neztratí potichu.
+    var unsavedSharing by rememberSaveable { mutableStateOf(false) }
+    val confirm = rememberConfirmAction()
+    ConfirmActionHost(confirm)
+    val leaveTitle = stringResource(R.string.sharing_leave_title)
+    val leaveText = stringResource(R.string.sharing_leave_text)
+    val leaveDiscard = stringResource(R.string.sharing_discard)
+    val warnUnsaved = page == SettingsPage.SHARING && unsavedSharing
+    fun back() = if (warnUnsaved) confirm.ask(leaveTitle, leaveText, leaveDiscard) { open(SettingsPage.OVERVIEW) } else open(SettingsPage.OVERVIEW)
+    BackHandler(enabled = warnUnsaved || SettingsPlace(page, direct).backGoesToOverview(showExperimental)) { back() }
 
     val shown = page.shown(showExperimental)
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-        SettingsHeader(shown) { open(SettingsPage.OVERVIEW) }
+        SettingsHeader(shown) { back() }
         when (shown) {
             SettingsPage.OVERVIEW -> SettingsOverview(sl, showExperimental, overviewScroll, query, onQuery = { query = it }, onOpen = ::open)
             SettingsPage.GARMIN -> GarminSettings(sl, garminDeviceFirst)
             SettingsPage.WITHINGS -> WithingsSettings(sl)
             SettingsPage.HEALTH_CONNECT -> SettingsPageColumn { HealthConnectCard(sl) }
             SettingsPage.WEIGHT -> WeightSettings(sl)
-            SettingsPage.SHARING -> GlobalSharingSection(sl, onOpenSharingOverview)
+            SettingsPage.SHARING -> GlobalSharingSection(sl, onOpenSharingOverview, onOpenContactSharing) { unsavedSharing = it }
             SettingsPage.CONNECTION -> ConnectionSettings(sl)
             SettingsPage.FAMILY -> FamilySettingsSection(sl)
             SettingsPage.HIDDEN_PLACES -> HiddenPlacesSettings(sl)

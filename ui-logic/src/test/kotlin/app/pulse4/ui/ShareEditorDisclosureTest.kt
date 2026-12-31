@@ -140,7 +140,7 @@ class ShareEditorDisclosureTest {
         assertTrue(Field.ACT_CHARTS in saved.fields, "an unchanged save dropped the charts")
         val toggled = GrantEditor.toggleGroupCategory(
             emptyList(), "circle", Category.ACTIVITY, enable = true, targetRecipients = setOf("bob"), ownerId = "alice",
-            today = today, nowMs = nowMs, sources = null, newGrantId = "g3", extraActivityFields = setOf(Field.ACT_CHARTS),
+            today = today, nowMs = nowMs, newGrantId = "g3", extraActivityFields = setOf(Field.ACT_CHARTS),
         )
         assertEquals(setOf(Field.ACT_SUMMARY, Field.ACT_CHARTS), (toggled as GrantEditor.GroupToggleResult.Save).grant.fields)
     }
@@ -150,7 +150,7 @@ class ShareEditorDisclosureTest {
         val older = directGrant(setOf("bob"), TimeScope.continuousFrom(today.minusDays(30)), setOf(Field.ACT_SUMMARY, Field.ACT_FULL_RECORD))
         assertEquals(setOf(Field.ACT_ROUTE), GrantEditor.activityExtrasOf(older.fields))
         assertEquals(setOf(Field.ACT_ROUTE), GrantEditor.initialGlobalForm(listOf(older)).extraActivityFields)
-        val unticked = GrantEditor.editGrant(older, setOf(Category.ACTIVITY), null, sourceModified = false, explicitActivityFields = emptySet())
+        val unticked = GrantEditor.editGrant(older, setOf(Category.ACTIVITY), explicitActivityFields = emptySet())
         assertEquals(setOf(Field.ACT_SUMMARY), unticked.fields, "the route stayed shared through the hidden full-record field")
         assertFalse(Field.ACT_FULL_RECORD in GrantEditor.ACTIVITY_EXTRAS)
     }

@@ -30,13 +30,12 @@ class RotationStateTest {
         ),
         "GroupsScreen.kt" to listOf(
             "activeTab", "activeField", "windowDays", "filterMode", "selectedActsForCompare",
-            // Circle sharing editor: the chosen sources decide what is shared, so a rotation must not quietly put
-            // them back to "all sources"; the open confirmation keeps its ticked options.
-            "selectedSourceMode", "pendingGroupEnableCat", "pendingGroupDisableCat", "includeActRoute", "includeActExactTime",
+            // Circle sharing editor: the open confirmation keeps its ticked options.
+            "pendingGroupEnableCat", "pendingGroupDisableCat", "includeActRoute", "includeActExactTime",
             "includeActCharts",
         ),
         "SettingsSharingUi.kt" to listOf(
-            "enabledCategoryNames", "selectedRecipients", "extraActFieldNames", "selectedSourceChoiceName", "sourceModified", "isDirty",
+            "enabledCategoryNames", "selectedRecipients", "extraActFieldNames", "isDirty",
             // Direct sharing editor: the open confirmations and the ticked consent survive too.
             "showConfirmSaveDialog", "pendingRevokeGrantId", "confirmedWidening",
         ),

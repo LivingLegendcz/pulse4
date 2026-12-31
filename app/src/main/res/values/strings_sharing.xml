@@ -39,4 +39,44 @@
     <string name="sharing_erase_wipe_early">Některé žádosti o odebrání ještě neodešly. Když budete pokračovat, tito příjemci je nedostanou a vaše data jim zůstanou.</string>
     <string name="sharing_erase_wipe_adult">Smaže se vše, co aplikace v telefonu má: data, účty zdrojů, kontakty, klíče i vaše identita v síti. Aplikace se ukončí a začne znovu od začátku.</string>
     <string name="sharing_erase_wipe_minor">Smažou se vaše zdravotní data, aktivity a přijatá data a aplikace se odhlásí z Garmin Connect a Withings, aby se data nestáhla znovu. Účet nezletilého si ponechá kontakty, rodinnou vazbu a nastavení věku; ty může zrušit jen zákonný zástupce.</string>
+    <!-- Sdílení s jedním kontaktem: karta v Kruzích a obrazovka, kterou otevírá. -->
+    <string name="contact_sends">Posíláte: %1$s</string>
+    <string name="contact_sends_nothing">Neposíláte nic</string>
+    <string name="contact_receives">Dostáváte: %1$s</string>
+    <string name="contact_receives_nothing">Zatím nic nedostáváte</string>
+    <string name="contact_daily">denní hodnoty</string>
+    <string name="contact_sharing_open">Sdílení</string>
+    <plurals name="circle_daily_from">
+        <item quantity="one">denní hodnoty od %d člena</item>
+        <item quantity="few">denní hodnoty od %d členů</item>
+        <item quantity="many">denní hodnoty od %d člena</item>
+        <item quantity="other">denní hodnoty od %d členů</item>
+    </plurals>
+    <plurals name="circle_sends">
+        <item quantity="one">Posíláte: %d druh dat</item>
+        <item quantity="few">Posíláte: %d druhy dat</item>
+        <item quantity="many">Posíláte: %d druhu dat</item>
+        <item quantity="other">Posíláte: %d druhů dat</item>
+    </plurals>
+    <string name="sharing_contact_subtitle">Co posíláte vy a co dostáváte</string>
+    <string name="sharing_contact_out">Co posíláte</string>
+    <string name="sharing_contact_out_empty">Kontakt od vás zatím nic nevidí.</string>
+    <string name="sharing_contact_in">Co dostáváte</string>
+    <string name="sharing_contact_in_empty">Co vám kontakt pošle, si zapíná ve svém telefonu.</string>
+    <string name="sharing_contact_start">Začít posílat data</string>
+    <string name="sharing_contact_start_more">Posílat další data</string>
+    <string name="sharing_contact_start_note">Vyberete, co se má posílat jen tomuto kontaktu. Nic neodejde, dokud výběr nepotvrdíte.</string>
+    <string name="sharing_contact_start_title">Posílat data: %1$s</string>
+    <string name="sharing_edit_applies_to">Změna platí pro všechny, kdo toto sdílení dostávají: %1$s.</string>
+    <string name="sharing_pick_recipient">Nejdřív výše vyberte, s kým chcete sdílet. Zatím se nic neposílá.</string>
+    <string name="sharing_now_title">Komu teď co posíláte</string>
+    <string name="sharing_now_no_contact">Nikomu nic neposíláte. Nejdřív přidejte kontakt v Kruzích.</string>
+    <string name="sharing_unsaved">Neuložené změny. Dokud je neuložíte, nic se nemění.</string>
+    <string name="sharing_save_separate">Kontaktům posíláte každému něco jiného. Upravte je jednotlivě nahoře.</string>
+    <string name="sharing_save_no_contact">Není komu posílat. Nejdřív přidejte kontakt v Kruzích.</string>
+    <string name="sharing_pick_data">Zapněte aspoň jeden druh dat, který se má posílat.</string>
+    <string name="sharing_no_change">Tato volba na posílání nic nemění.</string>
+    <string name="sharing_discard">Zahodit změny</string>
+    <string name="sharing_leave_title">Odejít bez uložení?</string>
+    <string name="sharing_leave_text">Změny sdílení jste neuložili. Když odejdete, zahodí se a posílat se bude dál to, co dosud.</string>
 </resources>

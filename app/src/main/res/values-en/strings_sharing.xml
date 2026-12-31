@@ -35,4 +35,40 @@
     <string name="sharing_erase_wipe_early">Some removal requests have not been sent yet. If you continue, those recipients will not get them and will keep your data.</string>
     <string name="sharing_erase_wipe_adult">Everything the app holds on this phone is deleted: data, source accounts, contacts, keys and your network identity. The app closes and starts from scratch.</string>
     <string name="sharing_erase_wipe_minor">Your health data, activities and received data are deleted and the app signs out of Garmin Connect and Withings, so the data is not downloaded again. A minor\'s account keeps its contacts, family link and age setting; only a guardian can end those.</string>
+    <!-- Sharing with one contact: the card in Circles and the screen it opens. -->
+    <string name="contact_sends">You send: %1$s</string>
+    <string name="contact_sends_nothing">You send nothing</string>
+    <string name="contact_receives">You receive: %1$s</string>
+    <string name="contact_receives_nothing">You receive nothing yet</string>
+    <string name="contact_daily">daily values</string>
+    <string name="contact_sharing_open">Sharing</string>
+    <plurals name="circle_daily_from">
+        <item quantity="one">daily values from %d member</item>
+        <item quantity="other">daily values from %d members</item>
+    </plurals>
+    <plurals name="circle_sends">
+        <item quantity="one">You send: %d kind of data</item>
+        <item quantity="other">You send: %d kinds of data</item>
+    </plurals>
+    <string name="sharing_contact_subtitle">What you send and what you receive</string>
+    <string name="sharing_contact_out">What you send</string>
+    <string name="sharing_contact_out_empty">The contact sees nothing from you yet.</string>
+    <string name="sharing_contact_in">What you receive</string>
+    <string name="sharing_contact_in_empty">What the contact sends you is turned on in their phone.</string>
+    <string name="sharing_contact_start">Start sending data</string>
+    <string name="sharing_contact_start_more">Send more data</string>
+    <string name="sharing_contact_start_note">You choose what to send to this contact only. Nothing leaves until you confirm the choice.</string>
+    <string name="sharing_contact_start_title">Send data: %1$s</string>
+    <string name="sharing_edit_applies_to">The change applies to everyone who gets this sharing: %1$s.</string>
+    <string name="sharing_pick_recipient">First choose above whom to share with. Nothing is sent yet.</string>
+    <string name="sharing_now_title">What you send now and to whom</string>
+    <string name="sharing_now_no_contact">You send nothing to anyone. Add a contact in Circles first.</string>
+    <string name="sharing_unsaved">Unsaved changes. Nothing changes until you save them.</string>
+    <string name="sharing_save_separate">You send something different to each contact. Edit them one by one at the top.</string>
+    <string name="sharing_save_no_contact">There is nobody to send to. Add a contact in Circles first.</string>
+    <string name="sharing_pick_data">Turn on at least one kind of data to send.</string>
+    <string name="sharing_no_change">This choice does not change what is sent.</string>
+    <string name="sharing_discard">Discard changes</string>
+    <string name="sharing_leave_title">Leave without saving?</string>
+    <string name="sharing_leave_text">You have not saved the sharing changes. If you leave, they are discarded and the same data as before keeps being sent.</string>
 </resources>

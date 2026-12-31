@@ -669,6 +669,7 @@ private fun MainScreens(sl: app.pulse4.android.di.ServiceLocator, onCompletePlay
             WelcomeSharingReminder(sl.settings, entry?.destination?.route) { nav.navigate("groups") { launchSingleTop = true } }
             // The default NavHost transition is a 700 ms cross-fade during which both destinations are composed;
             // tab switches should feel instant, so every transition is disabled.
+            val openContactSharing: (String) -> Unit = { id -> nav.navigate("sharing_contact/${Uri.encode(id)}") }
             NavHost(
                 nav, "today", Modifier.weight(1f).fillMaxSize(),
                 enterTransition = { androidx.compose.animation.EnterTransition.None },
@@ -746,11 +747,15 @@ private fun MainScreens(sl: app.pulse4.android.di.ServiceLocator, onCompletePlay
                         val encoded = ids.joinToString(",") { Uri.encode(it) }
                         nav.navigate("compare/$encoded")
                     },
-                    onOpenSharingOverview = { nav.navigate("sharing_overview") }
+                    onOpenSharingOverview = { nav.navigate("sharing_overview") },
+                    onOpenContactSharing = openContactSharing,
                 )
             }
             composable("sharing_overview") {
                 SharingOverviewScreen(sl = sl, onBack = { nav.popBackStack() })
+            }
+            composable("sharing_contact/{id}") { backStack ->
+                SharingOverviewScreen(sl = sl, onBack = { nav.popBackStack() }, contactId = backStack.arguments?.getString("id"))
             }
             composable("guardian_requests") {
                 SharingOverviewScreen(sl = sl, onBack = { nav.popBackStack() }, initialTab = 2)
@@ -758,7 +763,8 @@ private fun MainScreens(sl: app.pulse4.android.di.ServiceLocator, onCompletePlay
             composable("settings") {
                 SettingsHubScreen(
                     sl = sl,
-                    onOpenSharingOverview = { nav.navigate("sharing_overview") }
+                    onOpenSharingOverview = { nav.navigate("sharing_overview") },
+                    onOpenContactSharing = openContactSharing,
                 )
             }
             composable("settings_sources") {
@@ -766,14 +772,16 @@ private fun MainScreens(sl: app.pulse4.android.di.ServiceLocator, onCompletePlay
                     sl = sl,
                     initialPage = app.pulse4.ui.SettingsPage.GARMIN,
                     garminDeviceFirst = true,
-                    onOpenSharingOverview = { nav.navigate("sharing_overview") }
+                    onOpenSharingOverview = { nav.navigate("sharing_overview") },
+                    onOpenContactSharing = openContactSharing,
                 )
             }
             composable("settings/{page}") { backStack ->
                 SettingsHubScreen(
                     sl = sl,
                     initialPage = app.pulse4.ui.SettingsPage.fromRoute(backStack.arguments?.getString("page")),
-                    onOpenSharingOverview = { nav.navigate("sharing_overview") }
+                    onOpenSharingOverview = { nav.navigate("sharing_overview") },
+                    onOpenContactSharing = openContactSharing,
                 )
             }
         }

@@ -30,10 +30,9 @@ class RotationStateTest {
         ),
         "GroupsScreen.kt" to listOf(
             "activeTab", "activeField", "windowDays", "filterMode", "selectedActsForCompare",
-            // Circle sharing editor: the open confirmation keeps its ticked options.
-            "pendingGroupEnableCat", "pendingGroupDisableCat", "includeActRoute", "includeActExactTime",
-            "includeActCharts",
         ),
+        // Circle sharing editor: the open choice and its confirmation survive.
+        "CircleSharingUi.kt" to listOf("editing", "asking", "categoryNames", "extraNames", "confirming", "askedNames"),
         "SettingsSharingUi.kt" to listOf(
             "enabledCategoryNames", "selectedRecipients", "extraActFieldNames", "isDirty",
             // Direct sharing editor: the open confirmations and the ticked consent survive too.

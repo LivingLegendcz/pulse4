@@ -33,6 +33,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import app.pulse4.android.R
 import app.pulse4.android.ui.theme.MutedText
@@ -54,8 +55,8 @@ private fun activityDetails(): List<Pair<Field, String>> = listOf(
 /** „Zapnout vše“ a „Vypnout vše“; stejně všude, kde se vybírá, co posílat. Samy nic neuloží. */
 @Composable
 internal fun AllOrNothing(onChoice: (SharingChoice) -> Unit) = FitColumns(Modifier.fillMaxWidth(), spacing = 8.dp) {
-    Button({ onChoice(SharingChoice.ALL) }, Modifier.fillMaxWidth()) { Text(stringResource(R.string.ui_zapnout_vse)) }
-    OutlinedButton({ onChoice(SharingChoice()) }, Modifier.fillMaxWidth()) { Text(stringResource(R.string.ui_vypnout_vse)) }
+    Button({ onChoice(SharingChoice.ALL) }, Modifier.fillMaxWidth()) { Text(stringResource(R.string.ui_zapnout_vse), textAlign = TextAlign.Center) }
+    OutlinedButton({ onChoice(SharingChoice()) }, Modifier.fillMaxWidth()) { Text(stringResource(R.string.ui_vypnout_vse), textAlign = TextAlign.Center) }
 }
 
 /** Zaškrtávací podrobnosti aktivit; ukazují se, jen když se aktivity posílají. */

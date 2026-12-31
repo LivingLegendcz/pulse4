@@ -5,7 +5,7 @@ import app.pulse4.android.reticulum.HeardMailbox
 
 /**
  * Schránka, kterou si uživatel může nastavit; [contactName] = používá ji kontakt, `null` = sama se ohlásila v síti.
- * [server] = běží přímo na tomto přidaném serveru; `null` = neběží, nebo to nejde poznat. [answered] = při posledním hledání k ní vedla cesta; jen takovou jde doporučit.
+ * [server] = běží přímo na tomto přidaném serveru; `null` = neběží, nebo to nejde poznat. [answered] = při posledním hledání se ozvala.
  */
 data class FoundMailbox(
     val hash: String,
@@ -13,8 +13,11 @@ data class FoundMailbox(
     val name: String? = null,
     val hops: Int? = null,
     val server: String? = null,
-    val answered: Boolean = false,
+    val answered: Boolean = true,
 )
+
+/** Výsledek hledání; [connected] = `false`: telefon se nepřipojil k žádnému serveru, takže o schránkách nic neví. */
+data class MailboxSearch(val connected: Boolean, val boxes: List<FoundMailbox>)
 
 /**
  * Schránky, které jde nabídnout uživateli bez vlastní: ty, které používají jeho kontakty (dají se hned ověřit), a ty,
@@ -24,6 +27,8 @@ class MailboxFinder(
     private val settings: Settings,
     /** Jméno kontaktu a jeho schránky. */
     private val ofContacts: () -> List<Pair<String, List<String>>>,
+    /** Připojí telefon k serveru; `false` = nepovedlo se. */
+    private val connect: () -> Boolean,
     private val reachable: (hashes: Collection<String>, maxWaitMs: Long) -> List<String>,
     private val heard: () -> List<HeardMailbox>,
     /** Servery, které má uživatel přidané (`host:port`); schránky na nich mají přednost. */
@@ -41,24 +46,29 @@ class MailboxFinder(
         return (contacts + heard).distinctBy { it.hash }
     }
 
+    /** Schránky zapsané u přidaných serverů. Jednou poznaná se nabízí hned, i když se zrovna neozývá. */
+    fun onServers(): List<FoundMailbox> = known().filter { it.server != null }
+
     /**
-     * Ověří přes server, ke kterým schránkám vede cesta, a do [maxWaitMs] čeká, jestli se ohlásí nějaká další. První
-     * je ta nejvhodnější: ozvala se a běží na přidaném serveru, jinak ji používá kontakt, jinak ta nejblíž. Schránka kontaktu bez odpovědi se vynechá.
+     * Připojí se, ověří přes server, ke kterým schránkám vede cesta, a do [maxWaitMs] čeká, jestli se ohlásí nějaká
+     * další. První je ta nejvhodnější: běží na přidaném serveru, jinak ji používá kontakt, jinak ta nejblíž. Cizí
+     * schránka, která se neozvala, se vynechá: nedá se poznat, čí je a jestli ještě funguje.
      */
-    fun search(maxWaitMs: Long): List<FoundMailbox> {
+    fun search(maxWaitMs: Long): MailboxSearch {
+        if (!connect()) return MailboxSearch(connected = false, onServers().map { it.copy(answered = false) })
         val deadline = System.currentTimeMillis() + maxWaitMs
         // Když se už nějaká ohlásila, na ostatní se čeká jen chvíli: jedna zaniklá nesmí zdržet celý výběr.
         val answered = reachable(known().map { it.hash }, if (heard().isEmpty()) maxWaitMs else minOf(maxWaitMs, SHORT_WAIT_MS)).toSet()
         while (answered.isEmpty() && heard().isEmpty() && System.currentTimeMillis() < deadline) Thread.sleep(POLL_MS)
         val live = answered + heard().map { it.hash }
-        return known().map { it.copy(answered = it.hash in live) }
-            .filter { it.answered || it.contactName == null }
-            .sortedWith(compareBy({ !it.answered }, { it.server == null }, { it.contactName == null }, { it.hops ?: UNKNOWN_HOPS }))
+        val boxes = known().map { it.copy(answered = it.hash in live) }.filter { it.answered || it.server != null }.sortedWith(compareBy({ it.server == null }, { !it.answered }, { it.contactName == null }, { it.hops ?: UNKNOWN_HOPS }))
+        return MailboxSearch(connected = true, boxes)
     }
 
     fun use(mailbox: FoundMailbox) {
         settings.addMailbox(mailbox.hash, mailbox.contactName ?: mailbox.name)
-        settings.put(KEY, "")
+        // Cizí už nejsou potřeba; ty na přidaných serverech zůstanou u nich zapsané.
+        store(onServers().map { HeardMailbox(it.hash, 0, it.name, it.server) })
         apply()
     }
 
@@ -71,8 +81,11 @@ class MailboxFinder(
     private fun remember(found: List<HeardMailbox>) {
         val before = stored()
         val next = (found + before).sortedBy { it.server == null }.distinctBy { it.hash }.take(MAX_REMEMBERED)
-        if (next != before) settings.put(KEY, next.joinToString("\n") { "${it.hash},${it.hops},${it.server.orEmpty()},${it.name.orEmpty()}" })
+        if (next != before) store(next)
     }
+
+    private fun store(rows: List<HeardMailbox>) =
+        settings.put(KEY, rows.joinToString("\n") { "${it.hash},${it.hops},${it.server.orEmpty()},${it.name.orEmpty()}" })
 
     companion object {
         /** Ohlášené schránky; jen v tomto telefonu, do zálohy nepatří. */

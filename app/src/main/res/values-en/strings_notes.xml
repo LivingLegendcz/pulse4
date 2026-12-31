@@ -66,7 +66,7 @@
     <string name="note_server_pick">A guide helps you find a server to exchange data over a distance.</string>
     <string name="note_server_share">Shows a QR code with the server address. Whoever scans it can use the same one.</string>
     <string name="note_server_import">Takes the server from the QR code of someone close to you.</string>
-    <string name="note_server_test">Only checks whether the server responds. None of your data is sent.</string>
+    <string name="note_server_test">Checks whether the server responds. If it does, the app connects to it right away.</string>
     <string name="note_weighing_verdict">Mine: counts for you. Send to child: goes to their phone and disappears from your charts. Someone else\'s: never counts, not even after another download.</string>
     <string name="note_activities_load">Load downloads new activities from connected sources. FIT adds an activity from a file in the phone.</string>
     <string name="note_hc_sync">Sync loads new data right away.</string>

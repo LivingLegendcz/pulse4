@@ -555,6 +555,7 @@ private fun GroupsTreeRootView(
         CircleConsentSection(sl)
         // Šestý audit (2): pozvánky do kruhů, které telefon nemůže ověřit, čekají na rozhodnutí uživatele.
         CircleInvitationSection(sl, contacts, onJoined = onOpenGroup)
+        CircleSharingRequests(sl, meId, contacts)
         NearbyHandoffCard(sl, Modifier.padding(top = 12.dp))
 
         Spacer(Modifier.height(18.dp))
@@ -1028,7 +1029,7 @@ private fun GroupTreeFolderCard(
  * Po rozkliknutí skupiny ze stromu zobrazí drobečkovou navigaci a rozdělí data skupiny na:
  * 0 -> Sdílené metriky (společný graf + žebříček členů skupiny)
  * 1 -> Sdílené aktivity (aktivity členů této skupiny + Compare)
- * 2 -> Členové & Co sdílím (správa členů a kategorií sdílených do této skupiny)
+ * 2 -> Členové (správa členů a jejich rolí)
  */
 @Composable
 private fun GroupDetailBranchView(
@@ -1210,6 +1211,7 @@ private fun GroupDetailBranchView(
         Spacer(Modifier.height(8.dp))
         // Review B-13: a claim to take over the circle, or the prompt to name a co-admin.
         if (currentGroup != null) CircleSuccessionSection(sl, currentGroup, meId, circleContacts)
+        if (currentGroup != null) CircleSharingSection(sl, currentGroup, meId, circleContacts)
         if (currentGroup != null) CircleGoalSection(sl, currentGroup, meId, circleContacts, remember(receivedActs, receivedDaily) { ReceivedForGoal(receivedActs, receivedDaily) })
 
         when (activeTab) {
@@ -1287,6 +1289,7 @@ private fun GroupMetricsComparisonSection(
         Field.HRV_DAILY -> "ms"
         Field.BB_LAST -> "b."
         Field.HR_DAILY -> "bpm"
+        Field.STEPS_DAILY -> app.pulse4.ui.ComparisonScale.STEPS_UNIT
         else -> ""
     }
 
@@ -1568,8 +1571,9 @@ private fun GroupMetricsComparisonSection(
                             }
                             if (avgVal != null && entry.count >= 2) {
                                 val rangeDecimals = if (activeField == Field.WEIGHT || activeField == Field.SLEEP_DURATION) 1 else 0
+                                fun range(v: Double) = if (activeField == Field.STEPS_DAILY) fmt.grouped(v.toLong()) else fmt.number(v, rangeDecimals)
                                 Text(
-                                    "Ø ${formatGroupFieldValue(activeField, avgVal)} · ${fmt.number(entry.min ?: avgVal, rangeDecimals)}–${fmt.number(entry.max ?: avgVal, rangeDecimals)}",
+                                    "Ø ${formatGroupFieldValue(activeField, avgVal)} · ${range(entry.min ?: avgVal)}–${range(entry.max ?: avgVal)}",
                                     style = MaterialTheme.typography.labelSmall,
                                     fontFamily = JetBrainsMonoFamily,
                                     color = Color(0xFFCBD5E1),
@@ -1964,34 +1968,6 @@ private fun GroupBranchMembersAndSharingSection(
         )
     }
 
-    // Popisek pod názvem se počítá z polí grantu (SharingCategoryText), aby říkal, co se opravdu sdílí.
-    val categories = listOf(
-        Triple(Category.SLEEP, tr("Spánek", "Sleep"), R.drawable.img_motif_sleep_night),
-        Triple(Category.HRV, tr("HRV a regenerace", "HRV and recovery"), R.drawable.img_motif_hrv_autonomic),
-        Triple(Category.BODY_BATTERY, "Body Battery", R.drawable.img_motif_body_battery),
-        Triple(Category.HEART_RATE, tr("Klidový tep", "Resting heart rate"), R.drawable.img_motif_heart_pulse),
-        Triple(Category.ACTIVITY, tr("Aktivity & GPS trasy", "Activities & GPS routes"), R.drawable.img_alpine_trail_hero),
-        Triple(Category.BODY_COMPOSITION, tr("Váha & Tělo", "Weight & Body"), R.drawable.img_motif_body_silhouette)
-    )
-
-    val targetRecipients = remember(currentGroup, contacts, passedOn, meId) {
-        if (currentGroup != null) {
-            // Review H2-V01: only members this phone can reach; the others are named and offered once reachable.
-            app.pulse4.sharing.MembershipPolicy.reachableTargets(currentGroup, meId, contacts.mapTo(HashSet()) { it.identity } + passedOn.keys)
-        } else {
-            contacts.map { it.identity }.toSet()
-        }
-    }
-    val unpairedTargets = currentGroup?.let { g -> (g.members - meId - targetRecipients).sorted() }.orEmpty()
-    val unpairedNote = if (unpairedTargets.isEmpty()) {
-        ""
-    } else {
-        " " + androidx.compose.ui.res.pluralStringResource(
-            R.plurals.circles_share_skips_unpaired, unpairedTargets.size, unpairedTargets.size,
-            unpairedTargets.joinToString(", ") { nameOf(it) },
-        )
-    }
-
     Column {
         // Banner pro převzetí správy kruhu
         // Review B-12: an expired offer is not offered to the target; its initiator is told that it expired.
@@ -2063,7 +2039,7 @@ private fun GroupBranchMembersAndSharingSection(
             }
         }
 
-        // 1. Přepínače kategorií sdílených do tohoto kruhu (pouze pro skutečné kruhy; virtuální 'Všichni přátelé' odkazuje na globální profil)
+        // 1. „Všichni přátelé“ nejsou kruh, sdílení s nimi je v přehledu. Do kruhu se sdílí z karty nad záložkami (CircleSharingSection).
         if (currentGroup == null) {
             Card(
                 shape = RoundedCornerShape(20.dp),
@@ -2093,289 +2069,8 @@ private fun GroupBranchMembersAndSharingSection(
                     }
                 }
             }
-        } else {
-        Card(
-            shape = RoundedCornerShape(20.dp),
-            border = BorderStroke(1.dp, Color(0xFF232A3B)),
-            colors = CardDefaults.cardColors(containerColor = Color(0xFF0A101B)),
-            modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)
-        ) {
-            Column(Modifier.padding(16.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Outlined.Share, contentDescription = null, tint = Color(0xFF2DD4BF), modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        tr("Co sdílím do kruhu '${currentGroup.name}'", "What I share with the circle '${currentGroup.name}'"),
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = Color.White
-                    )
-                }
-                Spacer(Modifier.height(4.dp))
-                Text(stringResource(R.string.ui_zapnete_biometricke_domeny_ktere_chcete_automaticky_2),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = Color(0xFF94A3B8)
-                )
-
-                if (isMinorAccount) {
-                    Spacer(Modifier.height(8.dp))
-                    Card(
-                        shape = RoundedCornerShape(12.dp),
-                        border = BorderStroke(1.dp, Color(0xFFF59E0B).copy(alpha = 0.5f)),
-                        colors = CardDefaults.cardColors(containerColor = Color(0xFF1F1607)),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text(
-                            tr(
-                                "Účet nezletilého: každé nové nebo rozšířené sdílení se odešle rodiči ke schválení a zapne se až po jeho souhlasu. ",
-                                "Minor's account: every new or extended sharing is sent to a parent for approval and turns on only with their consent. ",
-                            ) +
-                                tr(
-                                    "Zúžení a vypnutí se projeví hned. Data, která už byla doručena, nemusí jít vzít zpět.",
-                                    "Narrowing and turning off apply right away. Data already delivered may not be recoverable.",
-                                ),
-                            Modifier.padding(10.dp),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = Color(0xFFFDE68A)
-                        )
-                    }
-                    ChildRequestsSection(sl = sl, groupId = currentGroup.id, onNotice = { notice = it })
-                }
-
-                Spacer(Modifier.height(10.dp))
-                var pendingGroupEnableCat by rememberSaveable { mutableStateOf<Pair<Category, String>?>(null) }
-                var pendingGroupDisableCat by rememberSaveable { mutableStateOf<Pair<Category, String>?>(null) }
-                var includeActRoute by rememberSaveable { mutableStateOf(false) }
-                var includeActExactTime by rememberSaveable { mutableStateOf(false) }
-                var includeActCharts by rememberSaveable { mutableStateOf(false) }
-
-                pendingGroupEnableCat?.let { (cat, catTitle) ->
-                    AlertDialog(
-                        onDismissRequest = { pendingGroupEnableCat = null },
-                        containerColor = Color(0xFF0A101B),
-                        titleContentColor = Color.White,
-                        textContentColor = Color(0xFFCBD5E1),
-                        title = { Text(tr("Zapnout sdílení: $catTitle", "Turn on sharing: $catTitle"), fontWeight = FontWeight.ExtraBold) },
-                        text = {
-                            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Text(stringResource(R.string.ui_zapnutim_sdileni_do_kruhu_se_clenum),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = Color(0xFFFDE68A)
-                                )
-                                if (cat == Category.ACTIVITY) {
-                                    Text(stringResource(R.string.ui_vychozi_volba_sdili_pouze_souhrn_aktivity),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = Color.White
-                                    )
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Checkbox(checked = includeActRoute, onCheckedChange = { includeActRoute = it })
-                                        Text(stringResource(R.string.ui_gps_trasa_muze_odhalit_polohu), style = MaterialTheme.typography.labelSmall)
-                                    }
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Checkbox(checked = includeActExactTime, onCheckedChange = { includeActExactTime = it })
-                                        Text(stringResource(R.string.ui_presny_cas_startu_a_konce), style = MaterialTheme.typography.labelSmall)
-                                    }
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Checkbox(checked = includeActCharts, onCheckedChange = { includeActCharts = it })
-                                        Text(stringResource(R.string.sharing_activity_charts_option), style = MaterialTheme.typography.labelSmall)
-                                    }
-                                }
-                            }
-                        },
-                        confirmButton = {
-                            Button(onClick = {
-                                val extraAct = buildSet {
-                                    if (includeActRoute) add(Field.ACT_ROUTE)
-                                    if (includeActExactTime) add(Field.ACT_EXACT_TIME)
-                                    if (includeActCharts) add(Field.ACT_CHARTS)
-                                }
-                                pendingGroupEnableCat = null
-                                scope.launch {
-                                    val preparedGrant = withContext(Dispatchers.IO) {
-                                        val now = System.currentTimeMillis()
-                                        val self = sl.bridge.ensureStarted().deliveryHash
-                                        val today = LocalDate.now(ZoneId.of(sl.settings.zoneId))
-                                        val res = GrantEditor.toggleGroupCategory(
-                                            activeGrants = activeGrants,
-                                            groupId = currentGroup.id,
-                                            category = cat,
-                                            enable = true,
-                                            targetRecipients = targetRecipients,
-                                            ownerId = self,
-                                            today = today,
-                                            nowMs = now,
-                                            newGrantId = UUID.randomUUID().toString(),
-                                            extraActivityFields = extraAct,
-                                        )
-                                        (res as? GrantEditor.GroupToggleResult.Save)?.grant
-                                    } ?: return@launch
-                                    // Non-ADULT: the service stores a PENDING guardian request instead of the grant and fails with
-                                    // ConsentPendingException (its message tells the child the request was sent).
-                                    notice = withContext(Dispatchers.IO) {
-                                        val now = System.currentTimeMillis()
-                                        sl.shareService.saveGrantWithPolicy(preparedGrant).fold(
-                                            onSuccess = {
-                                                sl.shareService.planAndEnqueue(now)
-                                                tr("Sdílení dat '$catTitle' do kruhu zapnuto.$unpairedNote", "Sharing of '$catTitle' with the circle is on.$unpairedNote")
-                                            },
-                                            onFailure = { it.message ?: tr("Aktivace sdílení selhala.", "Turning on sharing failed.") }
-                                        )
-                                    }
-                                }
-                            }) { Text(if (isMinorAccount) tr("Odeslat rodiči ke schválení", "Send to parent for approval") else tr("Potvrdit a zapnout", "Confirm and turn on")) }
-                        },
-                        dismissButton = {
-                            TextButton(onClick = { pendingGroupEnableCat = null }) { Text(stringResource(R.string.ui_zrusit)) }
-                        }
-                    )
-                }
-
-                pendingGroupDisableCat?.let { (cat, catTitle) ->
-                    AlertDialog(
-                        onDismissRequest = { pendingGroupDisableCat = null },
-                        containerColor = Color(0xFF0A101B),
-                        titleContentColor = Color.White,
-                        textContentColor = Color(0xFFCBD5E1),
-                        title = { Text(tr("Odvolat sdílení: $catTitle?", "Revoke sharing: $catTitle?"), fontWeight = FontWeight.ExtraBold) },
-                        text = {
-                            DialogText(stringResource(R.string.ui_budouci_synchronizace_teto_sekce_pro_kruh),
-                                style = MaterialTheme.typography.bodySmall
-                            )
-                        },
-                        confirmButton = {
-                            Button(onClick = {
-                                pendingGroupDisableCat = null
-                                scope.launch {
-                                    notice = withContext(Dispatchers.IO) {
-                                        val now = System.currentTimeMillis()
-                                        val self = sl.bridge.ensureStarted().deliveryHash
-                                        val today = LocalDate.now(ZoneId.of(sl.settings.zoneId))
-                                        when (val res = GrantEditor.toggleGroupCategory(
-                                            activeGrants = activeGrants,
-                                            groupId = currentGroup.id,
-                                            category = cat,
-                                            enable = false,
-                                            targetRecipients = targetRecipients,
-                                            ownerId = self,
-                                            today = today,
-                                            nowMs = now,
-                                            newGrantId = "",
-                                        )) {
-                                            is GrantEditor.GroupToggleResult.Save -> {
-                                                sl.shareService.saveGrantWithPolicy(res.grant).fold(
-                                                    onSuccess = {
-                                                        sl.shareService.planAndEnqueue(now)
-                                                        tr("Sdílení dat '$catTitle' bylo zúženo.", "Sharing of '$catTitle' was narrowed.")
-                                                    },
-                                                    onFailure = { it.message ?: tr("Úprava sdílení selhala.", "Changing the sharing failed.") }
-                                                )
-                                            }
-                                            is GrantEditor.GroupToggleResult.Revoke -> {
-                                                sl.shareService.revoke(res.grantId, now)
-                                                sl.shareService.planAndEnqueue(now)
-                                                sl.shareService.scheduleShare()
-                                                tr("Sdílení dat '$catTitle' bylo odvoláno.", "Sharing of '$catTitle' was revoked.")
-                                            }
-                                            GrantEditor.GroupToggleResult.Noop -> tr("Žádná změna.", "No change.")
-                                        }
-                                    }
-                                }
-                            }) { Text(stringResource(R.string.ui_odvolat)) }
-                        },
-                        dismissButton = {
-                            TextButton(onClick = { pendingGroupDisableCat = null }) { Text(stringResource(R.string.ui_zrusit)) }
-                        }
-                    )
-                }
-
-                if (targetRecipients.isEmpty()) {
-                    Text(stringResource(R.string.ui_v_tomto_kruhu_zatim_neni_zadny),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = Color(0xFFF59E0B)
-                    )
-                } else {
-                    categories.forEach { (cat, title, bgRes) ->
-                        val subtitle = app.pulse4.ui.SharingCategoryText.forCircle(activeGrants, currentGroup.id, cat)
-                        val catColor = cat.unifiedColor()
-                        val matchingGrant = GrantEditor.findGroupCategoryGrant(activeGrants, currentGroup.id, cat)
-                        val isEnabled = matchingGrant != null
-                        val otherCoverage = GrantEditor.otherCoverageRecipients(activeGrants, currentGroup.id, targetRecipients, cat)
-                        val grantSourceText = matchingGrant?.let { g ->
-                            g.sources?.let { " · " + app.pulse4.ui.Labels.sources(it) }.orEmpty() +
-                                (consentUiLabel(grantStates[g.id] ?: ConsentUiState.NOT_REQUIRED)?.let { " · $it" } ?: "")
-                        }.orEmpty()
-                        val otherInfoText = if (!isEnabled && otherCoverage.isNotEmpty()) {
-                            " · " + pluralStringResource(R.plurals.ui2_members_receiving_otherwise, otherCoverage.size, otherCoverage.size)
-                        } else {
-                            ""
-                        }
-
-                        Card(
-                            shape = RoundedCornerShape(14.dp),
-                            border = BorderStroke(1.dp, if (isEnabled) catColor.copy(alpha = 0.55f) else Color(0xFF1E293B)),
-                            colors = CardDefaults.cardColors(containerColor = Color(0xFF0E1524)),
-                            modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)
-                        ) {
-                            Box(Modifier.fillMaxWidth()) {
-                                ArtworkImage(
-                                    res = bgRes,
-                                    contentDescription = null,
-                                    contentScale = ContentScale.Crop,
-                                    modifier = Modifier.matchParentSize(),
-                                    alpha = if (isEnabled) 0.28f else 0.12f
-                                )
-                                Row(
-                                    Modifier
-                                        .fillMaxWidth()
-                                        .background(
-                                            Brush.horizontalGradient(
-                                                listOf(Color(0xE60B111E), Color(0xCC0E1524))
-                                            )
-                                        )
-                                        .padding(horizontal = 12.dp, vertical = 10.dp),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(38.dp)
-                                                .background(catColor.copy(alpha = if (isEnabled) 0.22f else 0.10f), RoundedCornerShape(11.dp)),
-                                            contentAlignment = Alignment.Center
-                                        ) {
-                                            Icon(
-                                                cat.unifiedIcon(),
-                                                contentDescription = null,
-                                                tint = if (isEnabled) catColor else MutedText,
-                                                modifier = Modifier.size(19.dp)
-                                            )
-                                        }
-                                        Spacer(Modifier.width(10.dp))
-                                        Column {
-                                            Text(title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.ExtraBold, color = Color.White)
-                                            Text("$subtitle$grantSourceText$otherInfoText", style = MaterialTheme.typography.labelSmall, color = Color(0xFFCBD5E1))
-                                        }
-                                    }
-                                    Switch(
-                                        checked = isEnabled,
-                                        onCheckedChange = { enable ->
-                                            if (enable) {
-                                                includeActRoute = false
-                                                includeActExactTime = false
-                                                includeActCharts = false
-                                                pendingGroupEnableCat = cat to title
-                                            } else {
-                                                pendingGroupDisableCat = cat to title
-                                            }
-                                        }
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
+        } else if (isMinorAccount) {
+            ChildRequestsSection(sl = sl, groupId = currentGroup.id, onNotice = { notice = it })
         }
 
         Spacer(Modifier.height(12.dp))
@@ -2835,6 +2530,8 @@ private fun CreateGroupModalDialog(
     // Rozepsaný kruh (název, vybraní členové, chyba) přežije otočení obrazovky.
     var name by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
     var members by androidx.compose.runtime.saveable.rememberSaveable(stateSaver = AddressSetSaver) { mutableStateOf(setOf<String>()) }
+    var askedNames by androidx.compose.runtime.saveable.rememberSaveable(stateSaver = StringSetSaver) { mutableStateOf(setOf<String>()) }
+    val asked = Category.entries.filterTo(LinkedHashSet()) { it.name in askedNames }
     var errorMsg by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
     val isMinorAccount by sl.settings.isMinorFlow.collectAsStateWithLifecycle()
     // H2-12: dvojí klepnutí nezaloží dva kruhy (a nepošle rodiči dvě žádosti). Dialog má označení uložené ve svém stavu:
@@ -2857,6 +2554,8 @@ private fun CreateGroupModalDialog(
                     // A non-ADULT sends no membership message until a guardian approves the new circle.
                     if (sl.shareService.ageState() != app.pulse4.sharing.AgeState.ADULT) {
                         sl.shareService.requestCircleMembership(g, app.pulse4.sharing.MembershipAction.CREATE)
+                    } else if (asked.isNotEmpty()) {
+                        sl.circleSharing.ask(g.id, asked)
                     }
                 }.id
             }
@@ -2911,6 +2610,11 @@ private fun CreateGroupModalDialog(
                             )
                         }
                     }
+                }
+                if (!isMinorAccount) {
+                    Text(stringResource(R.string.circle_ask_create), Modifier.padding(top = 8.dp), style = MaterialTheme.typography.labelMedium)
+                    AskedDataChips(asked) { next -> askedNames = next.mapTo(HashSet()) { it.name } }
+                    ButtonNote(stringResource(R.string.circle_ask_note))
                 }
                 if (isMinorAccount) {
                     Text(stringResource(R.string.ui_kruh_se_zalozi_az_po_souhlasu),

@@ -14,10 +14,12 @@ import app.pulse4.android.net.readStringBounded
 import app.pulse4.android.net.secureHttpClient
 import app.pulse4.android.notify.IncomingRequestNotifier
 import app.pulse4.android.notify.withBuiltInSources
+import app.pulse4.android.notify.withCircleSharing
 import app.pulse4.android.notify.withFamilyNotices
 import app.pulse4.android.notify.withPlanProposals
 import app.pulse4.android.reticulum.BridgeInfo
 import app.pulse4.android.reticulum.BridgeNetworkUsage
+import app.pulse4.android.reticulum.MailboxCheck
 import app.pulse4.android.reticulum.ExtendedGarminApi
 import app.pulse4.android.reticulum.GatewayHealth
 import app.pulse4.android.reticulum.ReticulumBridge
@@ -366,6 +368,7 @@ class ServiceLocator internal constructor(
          * na doběhnutí odpovědí (ACK, proof) po skončení pumpy; delší držení by zbytečně budilo telefon.
          */
         internal const val BRIDGE_IDLE_STOP_MS = 30_000L
+        private const val CONNECT_NOW_MS = 8_000L
 
         /**
          * Typy zpráv rodičovského souhlasu a rodinných vazeb, které se doručují okamžitým pumpem.
@@ -447,6 +450,10 @@ class ServiceLocator internal constructor(
             gatewayHealthScope.launch {
                 b.gatewayHealth.collect { _gatewayHealth.value = it }
             }
+            // Schránka na serveru uživatele se hlásí třeba jen jednou za šest hodin: zapsat hned, než proces skončí.
+            gatewayHealthScope.launch(Dispatchers.IO) {
+                b.heardMailboxes.found.collect { heard -> if (heard.any { it.server != null }) runCatchingCancellable { mailboxFinder.known() } }
+            }
         }
     }
 
@@ -497,6 +504,7 @@ class ServiceLocator internal constructor(
                 bridge.ensureStarted()
                 bridgeNetworkUsage.use { bridge.reachableMailboxes(hashes, waitMs) }
             },
+            connect = ::connectNow,
             heard = { bridge.heardMailboxes.found.value },
             servers = { settings.relayServers.filter { it.enabled }.mapTo(LinkedHashSet()) { it.key } + contactServers.agreedServers() },
             apply = ::applyConnection,
@@ -507,6 +515,27 @@ class ServiceLocator internal constructor(
     fun applyConnection() {
         contactServers.maintain()
         bridge.applyPropagationNode()
+    }
+
+    /**
+     * Připojí se k serveru hned, bez čekání na další plánovaný pokus, a po výpadku rovnou pošle, co kvůli němu čekalo.
+     * Blokující. @return `true`, když je telefon připojený aspoň k jednomu serveru.
+     */
+    fun connectNow(): Boolean {
+        bridge.ensureStarted()
+        val wasOnline = bridge.isAnyServerOnline
+        if (!bridgeNetworkUsage.use { bridge.awaitGatewayReady(CONNECT_NOW_MS) }) return false
+        if (!wasOnline) {
+            outbox.resetBackoffForManualSync(System.currentTimeMillis())
+            triggerImmediatePump()
+        }
+        return true
+    }
+
+    /** Pošle si přes schránku zkušební zprávu a zase ji smaže. Blokující. */
+    fun checkMailbox(hash: String): MailboxCheck {
+        connectNow()
+        return bridgeNetworkUsage.use { bridge.checkMailbox(hash) }
     }
 
     /** Společný cíl kruhu: rozeslání zadání od správce a výpočet z toho, co členové sdílejí. */
@@ -543,7 +572,7 @@ class ServiceLocator internal constructor(
                 requestNotifier.reconcileSoon()
                 runCatchingCancellable { contactMailboxes.maintain() }
                 runCatchingCancellable { contactServers.maintain() }
-                runCatchingCancellable { if (!bridge.hasOwnMailbox()) mailboxFinder.known() }
+                runCatchingCancellable { mailboxFinder.known() }
                 runCatchingCancellable { circleGoals.maintain() }
                 runCatchingCancellable { circleSharing.maintain() }
             },
@@ -623,6 +652,7 @@ class ServiceLocator internal constructor(
         val selfId = { bridge.ensureStarted().deliveryHash }
         IncomingRequestNotifier(context, settings)
             .withBuiltInSources(contactPairing, contactServers, db, shareService, selfId)
+            .withCircleSharing(db, circleSharing, selfId)
             .withPlanProposals(db, settings)
             .withFamilyNotices({ familyContinuity }, { identity }, db, selfId, ageState = { shareService.ageState() })
     }

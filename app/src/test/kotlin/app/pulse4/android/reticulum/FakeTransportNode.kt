@@ -15,6 +15,7 @@ import java.util.concurrent.CopyOnWriteArrayList
  * non-link packets, and silently drops every frame above the interface limit (`TCPInterface.check_frame_len`).
  */
 internal class FakeTransportNode(
+    listenPort: Int = 0,
     /** Frames above this size are dropped without any signal to the sender (HW_MTU of the interface). */
     @Volatile var maxFrameBytes: Int = 16_384,
 ) : AutoCloseable {
@@ -48,7 +49,7 @@ internal class FakeTransportNode(
     val received = CopyOnWriteArrayList<Frame>()
     val droppedOversize = CopyOnWriteArrayList<Frame>()
 
-    private val server = ServerSocket(0, 50, InetAddress.getLoopbackAddress())
+    private val server = ServerSocket(listenPort, 50, InetAddress.getLoopbackAddress())
     val port: Int get() = server.localPort
     private val clients = CopyOnWriteArrayList<Client>()
     private val announces = ConcurrentHashMap<String, Pair<Client, ByteArray>>()

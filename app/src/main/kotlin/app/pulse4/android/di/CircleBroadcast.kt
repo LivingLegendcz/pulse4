@@ -182,7 +182,8 @@ internal class CircleBroadcast<T : CircleNote>(
      */
     private fun isCurrent(sent: Sent, rev: Long, nowMs: Long): Boolean {
         val row = if (sent.done) null else row(sent)
-        val refused = row?.state == DeliveryState.REJECTED_BY_PEER.name
+        // „Nesmíš“ (člen o kruhu nebo o správci ještě neví) fronta ukládá jako zrušenou položku s důvodem.
+        val refused = row?.state == DeliveryState.REJECTED_BY_PEER.name || row?.lastError == RejectReason.NOT_PERMITTED.name
         val wait = if (refused) (REFUSED_RETRY_MS shl (2 * sent.tries.coerceAtMost(MAX_TRIES))).coerceAtMost(RETRY_MS) else RETRY_MS
         val fresh = sent.done || nowMs - sent.atMs < wait
         return sent.rev == rev && (fresh || row?.let(::willArrive) == true)

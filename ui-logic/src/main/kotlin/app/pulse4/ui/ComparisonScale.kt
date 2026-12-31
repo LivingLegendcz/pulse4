@@ -1,5 +1,7 @@
 package app.pulse4.ui
 
+import app.pulse4.domain.tr
+
 /**
  * Osy Y srovnávacího grafu (MultiSeriesLineChart).
  *
@@ -85,7 +87,11 @@ object ComparisonScale {
         return Plan(scales, axisSeries?.id, axisScale, axisUnit, decimals(axisUnit, axisScale.span))
     }
 
+    /** Jednotka kroků v grafech: vždy celá čísla s oddělenými tisíci, na ose bez slova. */
+    val STEPS_UNIT: String get() = tr("kroků", "steps")
+
     fun decimals(unit: String, span: Double): Int = when {
+        unit == STEPS_UNIT -> 0
         unit in WEIGHT_UNITS -> if (span <= WEIGHT_FINE_SPAN) 2 else 1
         span <= FINE_SPAN -> 2
         unit == "bpm" || unit == "ms" || unit == "b." -> 0

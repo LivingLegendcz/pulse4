@@ -58,33 +58,41 @@ class ContactMailboxServiceTest {
         var heard = listOf(HeardMailbox(second, 3, "Brno, sever"))
         var answering = setOf(first)
         var applied = 0
-        fun finder() = MailboxFinder(settings, { listOf("Bob" to listOf(first, third)) }, { asked, _ -> asked.filter { it in answering } }, { heard }, { setOf("home.example:4242") }, { applied++ })
-        assertEquals(listOf(FoundMailbox(first, "Bob", answered = true), FoundMailbox(second, null, "Brno, sever", 3, answered = true)), finder().search(0), "a contact's mailbox that does not answer is left out")
+        var online = true
+        fun finder() = MailboxFinder(settings, { listOf("Bob" to listOf(first, third)) }, { online }, { asked, _ -> asked.filter { it in answering } }, { heard }, { setOf("home.example:4242") }, { applied++ })
+        assertEquals(listOf(FoundMailbox(first, "Bob"), FoundMailbox(second, null, "Brno, sever", 3)), finder().search(0).boxes, "a contact's mailbox that does not answer is left out")
         assertTrue(settings.mailboxes.isEmpty() && applied == 0, "nothing is set by itself")
 
         heard = emptyList()
-        val found = finder().search(0)
-        assertEquals(FoundMailbox(second, null, "Brno, sever", 3), found.last(), "known also after a restart, but silent now")
+        assertEquals(FoundMailbox(second, null, "Brno, sever", 3), finder().known().last(), "known also after a restart")
+        assertEquals(listOf(first), finder().search(0).boxes.map { it.hash }, "but a stranger's one that is silent now is not offered")
 
         val near = "d4".repeat(16)
         settings.put(MailboxFinder.KEY, "$second $near") // saved by 0.2.23
         heard = listOf(HeardMailbox(near, 1))
         answering = emptySet()
-        assertEquals(listOf(near to true, second to false), finder().search(0).map { it.hash to it.answered }, "the one that answered goes first")
+        assertEquals(listOf(near), finder().search(0).boxes.map { it.hash }, "only the one that answered")
         heard = listOf(HeardMailbox(second, 5), HeardMailbox(near, 1))
-        assertEquals(listOf(near, second), finder().search(0).map { it.hash }, "then the nearest")
+        assertEquals(listOf(near, second), finder().search(0).boxes.map { it.hash }, "then the nearest")
 
         answering = setOf(first)
         val local = HeardMailbox(third, 0, server = "home.example:4242")
         heard = listOf(local, HeardMailbox(near, 1))
-        assertEquals(listOf(third, first, near), finder().search(0).map { it.hash }.take(3), "a mailbox on an added server beats a contact's and a near one")
+        assertEquals(listOf(third, first, near), finder().search(0).boxes.map { it.hash }.take(3), "a mailbox on an added server beats a contact's and a near one")
+        heard = emptyList()
+        answering = emptySet()
+        assertEquals(listOf(third to false), finder().search(0).boxes.map { it.hash to it.answered }, "once recognized on an added server it is offered even when silent")
+        online = false
+        assertEquals(false to listOf(third), finder().search(0).let { it.connected to it.boxes.map(FoundMailbox::hash) }, "and without a connection, which is told apart from finding nothing")
+        online = true
         heard = listOf(local.copy(hash = second, server = "gone.example:4242"))
-        assertEquals(null, finder().search(0).first { it.hash == second }.server, "a server that was removed is not the user's any more")
+        assertEquals(null, finder().search(0).boxes.first { it.hash == second }.server, "a server that was removed is not the user's any more")
 
         heard = emptyList()
-        finder().use(found.last())
+        finder().use(FoundMailbox(second, null, "Brno, sever", 3))
         assertEquals(listOf(second) to 1, settings.mailboxes.map { it.hash } to applied)
-        assertTrue(finder().known().none { it.contactName == null })
+        assertEquals(listOf(third), finder().onServers().map { it.hash }, "the mailbox stays noted with its server")
+        assertTrue(finder().known().none { it.contactName == null && it.server == null })
     }
 
     @Test

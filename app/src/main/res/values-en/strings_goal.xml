@@ -22,7 +22,7 @@
     <string name="goal_nothing_yet">nothing yet</string>
     <string name="goal_not_sharing">no shared activities</string>
     <string name="goal_not_sharing_me">you do not share activities</string>
-    <string name="goal_not_sharing_hint">Your activities do not count because you do not send them to this circle. Turn them on in the circle under “What I send to the circle”.</string>
+    <string name="goal_not_sharing_hint">Your activities do not count because you do not send them to this circle. Turn them on in the circle under “What I share with the circle”.</string>
     <string name="goal_previous_week">Last week: %1$s</string>
     <string name="goal_previous_month">Last month: %1$s</string>
     <string name="goal_privacy">Counted only from what members share with you, so others may see a slightly different total.</string>
@@ -60,12 +60,12 @@
     <string name="goal_metric_steps">Steps</string>
     <string name="goal_metric_ascent">Elevation gain</string>
     <string name="goal_target_steps">steps</string>
-    <string name="goal_steps_per_day">With %2$d members it is about %1$s steps a day for each.</string>
+    <string name="goal_steps_per_day">About %1$s steps a day each for %2$d members.</string>
     <string name="goal_counts_steps">All steps of the day count, not only from sport. Whoever does not send them to the circle gets a request and confirms it themselves.</string>
     <string name="goal_counts_activities">Activities count. Whoever does not send them to the circle gets a request and confirms it themselves.</string>
     <string name="goal_not_sending_steps">does not send steps</string>
     <string name="goal_not_sending_steps_me">you do not send steps</string>
-    <string name="goal_not_sending_steps_hint">Your steps do not count because you do not send them to this circle. Turn them on in the circle under “What I send to the circle”.</string>
+    <string name="goal_not_sending_steps_hint">Your steps do not count because you do not send them to this circle. Turn them on in the circle under “What I share with the circle”.</string>
     <string name="goal_steps_missing">Whoever has no steps here does not send them to the circle or has an older version of the app.</string>
     <plurals name="goal_steps">
         <item quantity="one">%1$s step</item>

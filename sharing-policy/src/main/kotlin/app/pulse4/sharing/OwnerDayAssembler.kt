@@ -91,13 +91,15 @@ object OwnerDayAssembler {
             values[Field.BODY_FAT] = JsonPrimitive(it.value)
             fieldTimestamps[Field.BODY_FAT] = tsOf(it)
         }
-        val steps = DailySources.ofPreferredProvider(of(MetricType.STEPS))
-        if (steps.isNotEmpty()) {
-            values[Field.STEPS_DAILY] = JsonPrimitive(steps.sumOf { it.value })
-            fieldTimestamps[Field.STEPS_DAILY] = steps.maxOf(::tsOf)
-        }
+        DailySources.ofPreferredProvider(of(MetricType.STEPS)).putSum(Field.STEPS_DAILY, values, fieldTimestamps)
 
         return OwnerDay(date, values, day.maxOfOrNull(::tsOf), fieldTimestamps)
+    }
+
+    private fun List<MetricObservation>.putSum(field: Field, values: MutableMap<Field, JsonElement>, times: MutableMap<Field, Long>) {
+        if (isEmpty()) return
+        values[field] = JsonPrimitive(sumOf { it.value })
+        times[field] = maxOf { it.endUtcMs ?: it.startUtcMs }
     }
 
     /** Sestaví den jen z pozorování povolených zdrojovým filtrem grantu (`ShareGrant.sources`). */

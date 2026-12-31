@@ -123,7 +123,7 @@ private fun TargetField(metric: CircleGoalMetric, text: String, target: Long?, p
     val days = if (period == CircleGoalPeriod.WEEK) DAYS_IN_WEEK else DAYS_IN_MONTH
     val note = when {
         target == null -> stringResource(R.string.goal_target_invalid, CircleGoalText.limit(metric, metric.range.first, fmt), CircleGoalText.limit(metric, metric.range.last, fmt))
-        metric == CircleGoalMetric.STEPS -> stringResource(R.string.goal_steps_per_day, fmt.grouped(CircleGoalText.stepsPerDay(target, days, members)), members)
+        metric == CircleGoalMetric.STEPS && members > 1 -> stringResource(R.string.goal_steps_per_day, fmt.grouped(CircleGoalText.stepsPerDay(target, days, members)), members)
         else -> null
     }
     OutlinedTextField(

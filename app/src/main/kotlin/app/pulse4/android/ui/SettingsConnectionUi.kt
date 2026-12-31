@@ -23,6 +23,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
@@ -47,6 +48,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.pulse4.android.R
 import app.pulse4.android.data.ConnectionLists
 import app.pulse4.android.data.NetworkMode
+import app.pulse4.android.data.RelayServer
 import app.pulse4.android.di.ServiceLocator
 import app.pulse4.android.ui.theme.JetBrainsMonoFamily
 import app.pulse4.android.ui.theme.MutedText
@@ -108,6 +110,11 @@ internal fun ConnectionSettings(sl: ServiceLocator) {
     var newNodeHost by remember { mutableStateOf("") }
     var newNodePort by remember { mutableStateOf("4242") }
     UnsavedDraft(newMailbox.isNotEmpty() || newNodeHost.isNotBlank())
+
+    // Stav se čte průběžně, takže se změní i sám. Kdo stránku otevřel, chce se připojit teď, ne až při dalším pokusu.
+    val serverMailboxes = rememberServerMailboxes(sl)
+    val relayUse = rememberEndpointUse { sl.bridge.relayUse() }
+    LaunchedEffect(Unit) { withContext(Dispatchers.IO) { runCatchingCancellable { sl.connectNow() } } }
 
     SettingsPageColumn {
         // Dokud uživatel nerozhodl, kam data posílat, je tu jen tahle otázka; podrobná volba by se ptala na totéž.
@@ -259,17 +266,22 @@ internal fun ConnectionSettings(sl: ServiceLocator) {
             } else if (mode == NetworkMode.LOCAL_ONLY || host.isBlank()) {
                 tr("Pouze místní Wi-Fi", "Local Wi-Fi only")
             } else {
-                "$host:$port"
+                relayUse.activeKey ?: "$host:$port"
             }
+            val noServer = mode == NetworkMode.LOCAL_ONLY || host.isBlank()
             val (statusBadge, statusColor) = when {
                 ownNodeMissing -> stringResource(R.string.ui_net_bez_uzlu) to Color(0xFFF59E0B)
-                mode == NetworkMode.LOCAL_ONLY || host.isBlank() -> tr("Lokální Wi-Fi", "Local Wi-Fi") to Color(0xFF38BDF8)
-                sl.bridge.isGatewayOnline -> tr("Připojeno", "Connected") to Color(0xFF10B981)
-                else -> tr("Nepřipojeno", "Not connected") to Color(0xFFF59E0B)
+                else -> tr("Lokální Wi-Fi", "Local Wi-Fi") to Color(0xFF38BDF8)
             }
 
             SettingsCard(stringResource(R.string.ui_pripojovaci_uzel)) {
-                Text(statusBadge, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = statusColor)
+                if (noServer) {
+                    Text(statusBadge, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = statusColor)
+                } else {
+                    val server = RelayServer(host, port.toIntOrNull() ?: RelayServer.DEFAULT_PORT)
+                    val status = if (relayUse.activeKey != null) EndpointStatus.IN_USE else endpointStatus(server, relayUse)
+                    EndpointStatusText(status, nodeTestResults[activeNodeText], MaterialTheme.typography.labelMedium)
+                }
 
                 Text(
                     activeNodeText,
@@ -293,6 +305,7 @@ internal fun ConnectionSettings(sl: ServiceLocator) {
                     scope = scope,
                     host = host,
                     port = port,
+                    use = relayUse,
                     testResults = nodeTestResults,
                     testingNodeKey = testingNodeKey,
                     onTestingNodeKey = { testingNodeKey = it },
@@ -305,6 +318,7 @@ internal fun ConnectionSettings(sl: ServiceLocator) {
                 if (relayCount > 1) {
                     RelayServerList(
                         sl = sl,
+                        use = relayUse,
                         testResults = nodeTestResults,
                         onChanged = { message ->
                             feedback = message
@@ -398,10 +412,14 @@ internal fun ConnectionSettings(sl: ServiceLocator) {
                                 letterSpacing = 0.8.sp
                             )
                             Text(
-                                if (host.isBlank()) tr("Používaný server: žádný (jen stejná Wi-Fi)", "Server in use: none (same Wi-Fi only)") else tr("Používaný server: $host:$port", "Server in use: $host:$port"),
+                                when {
+                                    host.isBlank() -> tr("Používaný server: žádný (jen stejná Wi-Fi)", "Server in use: none (same Wi-Fi only)")
+                                    relayUse.activeKey == null -> tr("Teď nejste připojeni k žádnému serveru", "You are not connected to any server now")
+                                    else -> tr("Používaný server: ${relayUse.activeKey}", "Server in use: ${relayUse.activeKey}")
+                                },
                                 style = MaterialTheme.typography.bodySmall,
                                 fontFamily = JetBrainsMonoFamily,
-                                color = Color(0xFF2DD4BF),
+                                color = if (host.isNotBlank() && relayUse.activeKey == null) Color(0xFFF59E0B) else Color(0xFF2DD4BF),
                                 fontWeight = FontWeight.Bold
                             )
                         }
@@ -417,6 +435,7 @@ internal fun ConnectionSettings(sl: ServiceLocator) {
                         scope = scope,
                         host = host,
                         port = port,
+                        use = relayUse,
                         testResults = nodeTestResults,
                         testingNodeKey = testingNodeKey,
                         onTestingNodeKey = { testingNodeKey = it },
@@ -429,6 +448,7 @@ internal fun ConnectionSettings(sl: ServiceLocator) {
 
                     RelayServerList(
                         sl = sl,
+                        use = relayUse,
                         testResults = nodeTestResults,
                         onChanged = { message ->
                             feedback = message
@@ -439,25 +459,25 @@ internal fun ConnectionSettings(sl: ServiceLocator) {
                     Spacer(Modifier.height(10.dp))
                     Text(stringResource(R.string.ui_pridat_novy_uzel_do_seznamu), style = MaterialTheme.typography.labelSmall, color = Color(0xFF94A3B8))
                     Spacer(Modifier.height(4.dp))
+                    OutlinedTextField(
+                        value = newNodeHost,
+                        onValueChange = { newNodeHost = it },
+                        label = { Text(stringResource(R.string.ui_adresa_ip_uzlu)) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
                     Row(
                         Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        OutlinedTextField(
-                            value = newNodeHost,
-                            onValueChange = { newNodeHost = it },
-                            label = { Text(stringResource(R.string.ui_adresa_ip_uzlu)) },
-                            singleLine = true,
-                            modifier = Modifier.weight(1.8f)
-                        )
                         OutlinedTextField(
                             value = newNodePort,
                             onValueChange = { newNodePort = it.filter(Char::isDigit) },
                             label = { Text(stringResource(R.string.ui_port)) },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                             singleLine = true,
-                            modifier = Modifier.weight(0.9f)
+                            modifier = Modifier.weight(1f)
                         )
                         Button(
                             enabled = newNodeHost.isNotBlank(),
@@ -546,8 +566,8 @@ internal fun ConnectionSettings(sl: ServiceLocator) {
                         Spacer(Modifier.height(6.dp))
                         Text(
                             tr(
-                                "Propojovací server: ${if (sl.bridge.isGatewayOnline) "připojeno" else "nepřipojeno"}",
-                                "Relay server: ${if (sl.bridge.isGatewayOnline) "connected" else "not connected"}",
+                                "Propojovací server: ${if (relayUse.activeKey != null) "připojeno" else "nepřipojeno"}",
+                                "Relay server: ${if (relayUse.activeKey != null) "connected" else "not connected"}",
                             ),
                             style = MaterialTheme.typography.labelSmall,
                             fontFamily = JetBrainsMonoFamily,
@@ -698,7 +718,8 @@ internal fun ConnectionSettings(sl: ServiceLocator) {
             nodeName = host,
             host = host,
             port = port.toIntOrNull() ?: 4242,
-            propagationNode = propagationNode,
+            // Kdo vlastní schránku nemá, předá aspoň tu, která běží na tomhle serveru.
+            propagationNode = propagationNode.ifBlank { serverMailboxes["$host:$port".lowercase()].orEmpty() },
             onDismiss = { showQrShare = false }
         )
     }

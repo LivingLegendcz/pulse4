@@ -105,7 +105,9 @@ data class Activity(
     val sport: Sport,
     val startUtcMs: Long,
     val zoneId: String,
+    /** U souhrnu z účtu Garmin čas stopek, jinak celý čas od začátku do konce. Délku ukazuje [durationS]. */
     val totalTimeS: Double,
+    /** U souhrnu z účtu Garmin čas pohybu, jinak čas bez pauz. */
     val movingTimeS: Double? = null,
     val distanceM: Double? = null,
     val ascentM: Double? = null,
@@ -172,3 +174,23 @@ data class Activity(
     val poolLengthM: Double? = null,
     val swimStroke: String? = null,
 )
+
+/** Délka aktivity: čas stopek, tedy bez pauz, ale i se stáním a odpočinkem mezi sériemi. Totéž ukazují hodinky a Garmin Connect. */
+val Activity.durationS: Double get() = ActivityDuration.of(id, totalTimeS, movingTimeS) ?: 0.0
+
+object ActivityDuration {
+    private val LEG = Regex("-s\\d+$")
+
+    /**
+     * Zdroje ukládají časy různě: účet Garmin čas stopek a čas pohybu, soubor z hodinek, Withings a Health Connect celý
+     * čas a čas bez pauz. Rozhoduje [id], takže to platí i pro dřív uložené a přijaté aktivity.
+     */
+    fun of(id: String, totalS: Double?, movingS: Double?): Double? {
+        val total = totalS?.takeIf { it > 0.0 }
+        val moving = movingS?.takeIf { it > 0.0 }
+        return if (isAccountSummary(id)) total ?: moving else moving ?: total
+    }
+
+    /** Souhrn z účtu Garmin, ne soubor z hodinek ani úsek vícesportovní aktivity (ten se skládá ze souboru). */
+    fun isAccountSummary(id: String): Boolean = id.startsWith("garmin-") && !LEG.containsMatchIn(id)
+}

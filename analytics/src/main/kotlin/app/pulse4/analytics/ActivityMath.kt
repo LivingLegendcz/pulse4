@@ -36,6 +36,8 @@ data class ActivityDefinitions(
 
 data class ActivitySummary(
     val totalTimeS: Double,
+    /** Čas záznamu bez dlouhých mezer (zastavené hodinky); odpovídá času stopek. */
+    val recordedTimeS: Double,
     val movingTimeS: Double,
     val distanceM: Double,
     val ascentM: Double,
@@ -46,8 +48,9 @@ data class ActivitySummary(
 
 object ActivityMath {
     fun summarize(points: List<TrackPoint>, def: ActivityDefinitions = ActivityDefinitions()): ActivitySummary {
-        if (points.size < 2) return ActivitySummary(0.0, 0.0, 0.0, 0.0, 0.0, null)
+        if (points.size < 2) return ActivitySummary(0.0, 0.0, 0.0, 0.0, 0.0, 0.0, null)
         val total = (points.last().tMs - points.first().tMs) / 1000.0
+        var recorded = 0.0
         var moving = 0.0
         var activeNoMotion = 0.0
         var hasGps = false
@@ -61,6 +64,7 @@ object ActivityMath {
             if (p.lat != null && p.lon != null) hasGps = true
             val dt = (p.tMs - prev.tMs) / 1000.0
             if (dt <= 0.0) { prev = p; continue }
+            if (dt <= def.maxSparseGapS) recorded += dt
             val d = segmentDistance(prev, p)
             if (d != null && d > 0.0) hasPositiveMotion = true
             // Mezera nad limitem je pauza (zastavení záznamu), nepočítá se ani do pohybu, ani do vzdálenosti –
@@ -92,7 +96,7 @@ object ActivityMath {
         val (asc, desc) = elevationChange(points.mapNotNull { it.elevationM }, def.ascentHysteresisM)
         // Tempo jen z úseků, které mají známou vzdálenost; pohyb bez polohy ho nezkresluje.
         val pace = if (movingWithDistance > 0 && dist > 0) movingWithDistance / (dist / 1000.0) else null
-        return ActivitySummary(total, moving, dist, asc, desc, pace)
+        return ActivitySummary(total, recorded, moving, dist, asc, desc, pace)
     }
 
     private fun segmentDistance(a: TrackPoint, b: TrackPoint): Double? {

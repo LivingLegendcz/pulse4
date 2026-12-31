@@ -2,6 +2,7 @@ package app.pulse4.analytics
 
 import app.pulse4.domain.Activity
 import app.pulse4.domain.Sport
+import app.pulse4.domain.durationS
 import kotlin.math.exp
 
 /** Jak moc jedna aktivita zatížila: podle toho se počítá, za jak dlouho dává smysl další náročnější trénink. */
@@ -86,7 +87,7 @@ object SessionEffort {
 
     /** Kratší než [MIN_MINUTES] je omyl nebo přesun, ne aktivita; do doporučení nevstupuje. */
     fun rate(a: Activity, hrMaxBpm: Int?, restingBpm: Int? = null): RatedSession? {
-        val minutes = (a.movingTimeS?.takeIf { it > 0.0 } ?: a.totalTimeS) / S_PER_MIN
+        val minutes = a.durationS / S_PER_MIN
         if (!minutes.isFinite() || minutes < MIN_MINUTES) return null
         val measured = measured(a, hrMaxBpm)
         val byKind = measured ?: byKind(a.sport)

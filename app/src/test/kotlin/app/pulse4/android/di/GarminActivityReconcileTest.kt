@@ -60,7 +60,7 @@ class GarminActivityReconcileTest {
         id = r.id, startUtcMs = r.startUtcMs, sport = r.sport, title = r.title, distanceM = r.distanceM,
         movingTimeS = r.movingTimeS, ascentM = r.ascentM, avgHeartRate = r.avgHeartRate, maxHeartRate = r.maxHeartRate,
         caloriesKcal = r.caloriesKcal, aerobicTe = r.aerobicTe, anaerobicTe = r.anaerobicTe, trainingLoad = r.trainingLoad,
-        avgPowerW = r.avgPowerW, avgCadence = r.avgCadence, zoneId = r.zoneId,
+        avgPowerW = r.avgPowerW, avgCadence = r.avgCadence, zoneId = r.zoneId, durationS = r.durationS,
     )
 
     private fun gmt(ms: Long) = Instant.ofEpochMilli(ms).toString().replace('T', ' ').removeSuffix("Z")
@@ -490,5 +490,20 @@ class GarminActivityReconcileTest {
         importFromWatch(store, longRun())
         sync(store, listOf(cloud(777001, start = startMs + 60_000)))
         assertEquals(setOf("fit-0a1b2c", "garmin-777001"), store.activities.keys)
+    }
+
+    @Test
+    fun duration_is_the_watch_timer_whatever_the_source_calls_moving_time() {
+        val store = InMemoryActivityStore()
+        // Posilovna: účet hlásí hodinu na stopkách a jen pár minut pohybu.
+        val gym = Json.parseToJsonElement(cloud(777002, typeKey = "strength_training").toString().replace("2950.0", "240.0")).jsonObject
+        sync(store, listOf(gym), initial = true)
+        assertEquals(3000.0, store.activities.getValue("garmin-777002").durationS)
+        // Soubor z hodinek: 50 minut na stopkách, s pauzou hodina od začátku do konce.
+        val file = watchRun(startMs - day).copy(totalTimeS = 3600.0, movingTimeS = 3000.0)
+        importFromWatch(store, file)
+        assertEquals(3000.0, store.activities.getValue("fit-0a1b2c").durationS)
+        sync(store, listOf(cloud(777003, start = startMs - day)))
+        assertEquals(3000.0, store.activities.getValue("garmin-777003").durationS)
     }
 }

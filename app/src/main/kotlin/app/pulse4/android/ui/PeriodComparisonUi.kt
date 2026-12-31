@@ -77,7 +77,7 @@ private fun compare(items: List<UnifiedActivityItem>, all: List<UnifiedActivityI
 }
 
 private fun totals(a: UnifiedActivityItem) =
-    ActivityTotals(1, a.distanceM ?: 0.0, a.movingTimeS ?: 0.0, a.ascentM ?: 0.0, a.caloriesKcal ?: 0.0)
+    ActivityTotals(1, a.distanceM ?: 0.0, a.durationS ?: 0.0, a.ascentM ?: 0.0, a.caloriesKcal ?: 0.0)
 
 /** Hlavní veličina je vzdálenost; u sportů bez ní (posilovna, jóga) čas. */
 private fun byDistance(c: ActivityComparison) = c.current.distanceM > 0.0 || c.previous.distanceM > 0.0

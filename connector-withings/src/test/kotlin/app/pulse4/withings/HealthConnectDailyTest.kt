@@ -6,6 +6,7 @@ import app.pulse4.domain.MetricType
 import app.pulse4.domain.Provider
 import app.pulse4.domain.Sport
 import app.pulse4.domain.WatchWindows
+import app.pulse4.domain.durationS
 import java.time.Instant
 import java.time.LocalDate
 import kotlin.test.Test
@@ -114,6 +115,8 @@ class HealthConnectDailyTest {
         assertEquals(Sport.OTHER to "Jóga", exercise("y", "2026-12-02T10:00", "2026-12-02T11:00", type = 83).let { it.sport to it.title })
         assertEquals(Sport.OTHER, exercise("z", "2026-12-02T10:00", "2026-12-02T11:00", type = 999).sport)
         assertNull(HealthConnectDaily.activity(HcExercise("x", "watch", 0, 5_000, 56), zone), "a few seconds are not a workout")
+        val paused = HealthConnectDaily.activity(HcExercise("p", "watch", 0, 3_600_000, 56, distanceM = 6000.0, pausedMs = 600_000), zone)!!
+        assertEquals(3000.0 to 2.0, paused.durationS to paused.avgSpeedMps)
         assertEquals(Instant.ofEpochMilli(at("2026-12-02T11:00")).toEpochMilli(), HealthConnectActivities.end(exercise("a", "2026-12-02T10:00", "2026-12-02T11:00")))
     }
 }

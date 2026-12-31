@@ -44,6 +44,14 @@ class SharedActivityInsightsTest {
     )
 
     @Test
+    fun `recipient sees the duration, not the moving time, whatever version they have`() {
+        val gym = activity(Sport.STRENGTH).copy(id = "garmin-1", movingTimeS = 240.0)
+        val p = assertNotNull(ActivityProjector.project(grant(Field.ACT_SUMMARY), gym, emptyList(), emptyList(), emptyList()))
+        assertEquals(listOf(3000.0, 3000.0, 3000.0), listOf(p.durationS, p.totalTimeS, p.movingTimeS))
+        assertEquals(3000.0, p.copy(movingTimeS = 240.0).durationS, "sent by an older version")
+    }
+
+    @Test
     fun `recipient gets the best efforts the owner computed from the full track`() {
         val track = evenRun()
         val projection = assertNotNull(

@@ -101,7 +101,7 @@ import app.pulse4.android.ui.theme.MutedText
 import app.pulse4.android.ui.theme.JetBrainsMonoFamily
 import app.pulse4.android.data.ContactRow
 import app.pulse4.android.data.ReceivedRow
-import app.pulse4.android.data.effectiveMovingTimeS
+import app.pulse4.android.data.effectiveDurationS
 import app.pulse4.android.data.toDomain
 import app.pulse4.android.di.ConsentUiState
 import app.pulse4.android.di.ServiceLocator
@@ -126,6 +126,7 @@ import app.pulse4.ui.CircleLeaderboard
 import app.pulse4.ui.GrantEditor
 import app.pulse4.ui.QrEncoder
 import androidx.compose.ui.graphics.FilterQuality
+import app.pulse4.domain.durationS
 import app.pulse4.domain.tr
 import java.time.Instant
 import java.time.LocalDate
@@ -1723,7 +1724,7 @@ private fun GroupSharedActivitiesSection(
                     startUtcMs = p.startUtcMs,
                     localDate = p.localDate,
                     distanceM = p.distanceM,
-                    movingTimeS = p.movingTimeS?.takeIf { it > 0.0 } ?: p.totalTimeS,
+                    durationS = p.durationS,
                     ascentM = p.ascentM,
                     avgHeartRate = p.avgHeartRate,
                     maxHeartRate = null
@@ -1744,7 +1745,7 @@ private fun GroupSharedActivitiesSection(
                         startUtcMs = row.startUtcMs,
                         localDate = Instant.ofEpochMilli(row.startUtcMs).atZone(zone).toLocalDate().toString(),
                         distanceM = row.distanceM,
-                        movingTimeS = row.effectiveMovingTimeS(),
+                        durationS = row.effectiveDurationS(),
                         ascentM = row.ascentM,
                         avgHeartRate = row.avgHeartRate,
                         maxHeartRate = row.maxHeartRate,
@@ -1765,7 +1766,7 @@ private fun GroupSharedActivitiesSection(
                         startUtcMs = a.startUtcMs,
                         localDate = Instant.ofEpochMilli(a.startUtcMs).atZone(zone).toLocalDate().toString(),
                         distanceM = a.distanceM,
-                        movingTimeS = a.movingTimeS?.takeIf { it > 0.0 } ?: a.totalTimeS,
+                        durationS = a.durationS,
                         ascentM = a.ascentM,
                         avgHeartRate = a.avgHeartRate,
                         maxHeartRate = a.maxHeartRate,

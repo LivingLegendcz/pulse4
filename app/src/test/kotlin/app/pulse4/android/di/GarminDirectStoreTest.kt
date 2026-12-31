@@ -2,6 +2,7 @@ package app.pulse4.android.di
 
 import app.pulse4.android.PlainSealer
 import app.pulse4.android.data.AppDatabase
+import app.pulse4.android.data.effectiveDurationS
 import app.pulse4.android.ui.DiagnosticsTexts
 import app.pulse4.android.ui.GarminDirectTexts
 import app.pulse4.android.testContext
@@ -251,5 +252,27 @@ class GarminDirectStoreTest {
 
         assertEquals(listOf(run.id), db.activities().allIds())
         assertEquals(listOf(81.0), db.observations().latestRows(MetricType.HEALTH_SNAPSHOT.name, 9).map { it.value })
+    }
+
+    @Test
+    fun `activities stored by an older version get their duration, readable even before the backfill`() = withJdbcRoomDb { db ->
+        val sl = ServiceLocator(testContext(createTempDirectory("duration").toFile()), dbOverride = db, sealerOverride = PlainSealer)
+        fun old(id: String, json: String) = db.activities().upsert(
+            app.pulse4.android.data.ActivityRow(id, night, "STRENGTH", json, title = "Síla", movingTimeS = 240.0),
+        )
+        fun json(id: String, total: Double, moving: Double) = app.pulse4.sync.Wire.json.encodeToString(
+            app.pulse4.domain.Activity.serializer(),
+            app.pulse4.domain.Activity(id, app.pulse4.domain.Provider.GARMIN_PERSONAL, "acc", id, app.pulse4.domain.Sport.STRENGTH, night, zone, total, moving),
+        )
+        old("garmin-1", json("garmin-1", 3600.0, 240.0))
+        old("fit-a", json("fit-a", 3600.0, 3000.0))
+        old("garmin-2", "{broken")
+        fun shown() = db.activities().allSummariesNow().associate { it.id to it.effectiveDurationS() }
+        val expected = mapOf("garmin-1" to 3600.0, "fit-a" to 3000.0, "garmin-2" to 240.0)
+        assertEquals(expected, shown())
+        assertEquals(2, sl.importService.backfillActivitySummaries())
+        assertEquals(expected, shown())
+        assertTrue(db.activities().allSummariesNow().all { it.json == null })
+        assertEquals(0, sl.importService.backfillActivitySummaries())
     }
 }

@@ -1,7 +1,7 @@
 {
   "lines": {
     "analytics:main": 1207,
-    "analytics:test": 836,
+    "analytics:test": 863,
     "app:main": 82018,
     "app:test": 42283,
     "backup:main": 577,
@@ -93,9 +93,9 @@
     "training/src/main/kotlin/app/pulse4/training/Plan.kt:headRevision"
   ],
   "last_raise": {
-    "reason": "test návratu na přehled Nastavení a dotazu na rozepsané hodnoty",
+    "reason": "testy délky aktivity při ořezu, u síly a u pauz",
     "limits": [
-      "lines app:test"
+      "lines analytics:test"
     ]
   }
 }

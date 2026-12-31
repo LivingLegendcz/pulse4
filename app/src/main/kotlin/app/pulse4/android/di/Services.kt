@@ -29,12 +29,14 @@ import app.pulse4.android.security.SecretSealer
 import app.pulse4.android.security.SecretStore
 import app.pulse4.android.security.TransientKeystoreException
 import app.pulse4.domain.Activity
+import app.pulse4.domain.ActivityDuration
 import app.pulse4.domain.MetricType
 import app.pulse4.domain.PLog
 import app.pulse4.domain.Provider
 import app.pulse4.domain.Sport
 import app.pulse4.domain.TrackPoint
 import app.pulse4.domain.czechName
+import app.pulse4.domain.durationS
 import app.pulse4.domain.tr
 import app.pulse4.fit.FitImporter
 import app.pulse4.fit.FitResult
@@ -992,6 +994,7 @@ class ImportService(private val context: Context, private val sl: ServiceLocator
 
             val dur = dbl("duration")?.takeIf { it > 0.0 }
                 ?: dbl("elapsedDuration")?.takeIf { it > 0.0 }
+                ?: parsed?.movingTimeS?.takeIf { it > 0.0 && ActivityDuration.isAccountSummary(id) }
                 ?: parsed?.totalTimeS?.takeIf { it > 0.0 }
                 ?: 0.0
             val moving = dbl("movingDuration")?.takeIf { it > 0.0 }
@@ -1423,7 +1426,7 @@ class ImportService(private val context: Context, private val sl: ServiceLocator
             zoneId: String,
         ): Activity {
             val first = legs.first()
-            val totalTimeS = legs.sumOf { it.totalTimeS }
+            val totalTimeS = legs.sumOf { it.durationS }
             val movingTimeS = legs.mapNotNull {
                 it.movingTimeS?.takeIf { m -> m > 0.0 } ?: it.totalTimeS.takeIf { t -> t > 0.0 }
             }.takeIf { it.isNotEmpty() }?.sum()?.takeIf { it > 0.0 } ?: totalTimeS
@@ -2372,7 +2375,8 @@ class ImportService(private val context: Context, private val sl: ServiceLocator
                             trainingLoad = a.trainingLoad,
                             avgPowerW = a.avgPowerW,
                             avgCadence = a.avgCadence,
-                            zoneId = a.zoneId
+                            zoneId = a.zoneId,
+                            durationS = a.durationS,
                         )
                         updated++
                     } else {

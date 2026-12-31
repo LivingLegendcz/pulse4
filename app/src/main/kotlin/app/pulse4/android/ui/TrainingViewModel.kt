@@ -9,7 +9,7 @@ import app.pulse4.android.data.ActivitySummaryRow
 import app.pulse4.android.data.ProposalRow
 import app.pulse4.android.data.RoomPlanStore
 import app.pulse4.android.data.TemplateRow
-import app.pulse4.android.data.effectiveMovingTimeS
+import app.pulse4.android.data.effectiveDurationS
 import app.pulse4.android.di.GarminSyncFailures
 import app.pulse4.android.di.OwnPlanEditor
 import app.pulse4.android.di.ServiceLocator
@@ -272,6 +272,6 @@ private fun ActivitySummaryRow.toThresholdSession() = ThresholdEstimate.Session(
     sport = Sport.entries.firstOrNull { it.name == sport } ?: Sport.OTHER,
     startUtcMs = startUtcMs,
     distanceM = distanceM,
-    movingTimeS = effectiveMovingTimeS(),
+    movingTimeS = movingTimeS?.takeIf { it > 0.0 } ?: effectiveDurationS(),
     avgPowerW = avgPowerW,
 )

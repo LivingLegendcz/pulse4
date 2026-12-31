@@ -20,7 +20,7 @@ import app.pulse4.provider.SyncArea
 import app.pulse4.sync.Wire
 import app.pulse4.ui.BirthDatePolicy
 import app.pulse4.ui.DaySummaries
-import app.pulse4.ui.SuggestedWorkout
+import app.pulse4.ui.WorkoutTraits
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -71,7 +71,7 @@ internal object DailyTrainingLoader {
         val historyFrom = nowMs - DailyTraining.HISTORY_DAYS * DAY_MS
         fun rated(rows: List<ActivityRow>) = rows.mapNotNull { row ->
             val activity = runCatchingCancellable { Wire.json.decodeFromString(Activity.serializer(), row.json) }.getOrNull()
-            activity?.takeUnless { isMultisportLeg(it) }?.let { a -> SessionEffort.rate(a, hrMax, resting)?.let { if (a.sport == Sport.STRENGTH) it.copy(trained = SuggestedWorkout.trained(a.strengthSets)) else it } }
+            activity?.takeUnless { isMultisportLeg(it) }?.let { a -> SessionEffort.rate(a, hrMax, resting)?.let { if (a.sport == Sport.STRENGTH) it.copy(trained = WorkoutTraits.trained(a.strengthSets)) else it } }
         }
         val sessions = rated(db.activities().since(historyFrom))
         // Kdo má za 60 dní málo aktivit, toho srovnáme i s jeho staršími; ostatním se starší ani nečtou.
@@ -109,7 +109,7 @@ internal object DailyTrainingLoader {
         val planId = settings.getRaw(Settings.KEY_OWN_PLAN_ID)?.takeIf { it.isNotBlank() }
         val workouts = planId?.let { runCatchingCancellable { RoomPlanStore(db).head(it) }.getOrNull() }?.workouts.orEmpty()
         return workouts.filter { it.date == today.toString() }
-            .map { sw -> DailyTraining.Planned(sw.id, sw.workout.name, SuggestedWorkout.isDemanding(sw.workout), SuggestedWorkout.isGentle(sw.workout)) }
+            .map { sw -> DailyTraining.Planned(sw.id, sw.workout.name, WorkoutTraits.isDemanding(sw.workout), WorkoutTraits.isGentle(sw.workout)) }
             .maxByOrNull { it.demanding }
     }
 }

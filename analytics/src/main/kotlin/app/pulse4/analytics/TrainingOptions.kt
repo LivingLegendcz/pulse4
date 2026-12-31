@@ -53,6 +53,9 @@ data class TrainingOption(
  */
 internal class TrainingOptions(private val input: DailyTraining.Input, private val sessions: List<RatedSession>, private val rules: TrainingCaps, private val level: TrainingLevel) {
     private val now = input.nowMs
+    /** Posilování, po kterém svaly ještě mají pauzu, a jiné aktivity, kvůli kterým je dnes jen lehký den. */
+    private val recent = sessions.filter { it.sport == Sport.STRENGTH && now - it.endMs < DailyTraining.HARD_RECOVERY_H * HOUR_MS }
+    private val tired = rules.holding.filter { it.sport != Sport.STRENGTH }
 
     private val main = TrainingTarget.of(sessions, level, now).sport
     private val first = choiceOf(main)
@@ -96,27 +99,27 @@ internal class TrainingOptions(private val input: DailyTraining.Input, private v
 
     private fun strength(): TrainingOption {
         fun result(focus: StrengthFocus?, why: TrainingOption.Why? = null) = TrainingOption(TrainingChoice.STRENGTH, level, Sport.STRENGTH, focus = focus, why = why)
-        val recent = sessions.filter { it.sport == Sport.STRENGTH && now - it.endMs < DailyTraining.HARD_RECOVERY_H * HOUR_MS }
-        val caps = rules.caps.filter { it.level == TrainingLevel.LIGHT }.map { it.reason }
-        val tired = rules.holding.filter { it.sport != Sport.STRENGTH }
-        val fresh = recent.any { now - it.endMs < DailyTraining.MODERATE_RECOVERY_H * HOUR_MS } || tired.any { it.strain == Strain.HARD && now - it.endMs < DailyTraining.MODERATE_RECOVERY_H * HOUR_MS }
         val resting = recent.flatMap { it.trained ?: BodyPart.entries }.toSet() + if (tired.isEmpty()) emptySet() else setOf(BodyPart.LEGS)
-        val free = BodyPart.entries - resting
         return when {
-            caps.any { it is Reason.BelowUsual } -> result(null, TrainingOption.Why.NotRested)
-            free.isEmpty() || fresh || tired.any { it.sport !in LEG_SPORTS } -> result(null, TrainingOption.Why.TooSoon(from(recent, tired)))
-            caps.any { it is Reason.LongPause } || !input.adult -> result(StrengthFocus.BODYWEIGHT)
-            free.size == 1 -> result(
-                if (free.single() == BodyPart.UPPER) StrengthFocus.UPPER else StrengthFocus.LEGS,
-                if (tired.isEmpty()) TrainingOption.Why.Alternate(resting.single()) else TrainingOption.Why.LegsRest,
-            )
+            lightBecause { it is Reason.BelowUsual } -> result(null, TrainingOption.Why.NotRested)
+            resting.size == BodyPart.entries.size || tooFresh() -> result(null, TrainingOption.Why.TooSoon(strengthFrom()))
+            lightBecause { it is Reason.LongPause } || !input.adult -> result(StrengthFocus.BODYWEIGHT)
+            tired.isNotEmpty() -> result(StrengthFocus.UPPER, TrainingOption.Why.LegsRest)
+            resting.isNotEmpty() -> resting.single().let { result(if (it == BodyPart.LEGS) StrengthFocus.UPPER else StrengthFocus.LEGS, TrainingOption.Why.Alternate(it)) }
             times(Sport.STRENGTH) == 0 -> result(StrengthFocus.BODYWEIGHT, TrainingOption.Why.NewToYou)
             else -> result(StrengthFocus.FULL)
         }
     }
 
+    private fun lightBecause(test: (Reason) -> Boolean) = rules.caps.any { it.level == TrainingLevel.LIGHT && test(it.reason) }
+
+    /** Den po posilování nebo po něčem náročném odpočívá celé tělo; plavání a kruh unaví i horní polovinu. */
+    private fun tooFresh(): Boolean =
+        tired.any { it.sport !in LEG_SPORTS } ||
+            (recent + tired.filter { it.strain == Strain.HARD }).any { now - it.endMs < DailyTraining.MODERATE_RECOVERY_H * HOUR_MS }
+
     /** Kdy už budou odpočaté všechny svaly; dřívější termín by závisel na tom, co si člověk vybere. */
-    private fun from(recent: List<RatedSession>, tired: List<RatedSession>): Long =
+    private fun strengthFrom(): Long =
         (recent.map { it.endMs + DailyTraining.HARD_RECOVERY_H * HOUR_MS } + tired.map(rules::regularFrom)).max()
 
     private fun target(level: TrainingLevel, sport: Sport) = TrainingTarget.of(sessions, level, now, sport)

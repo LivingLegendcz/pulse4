@@ -55,27 +55,27 @@ class SuggestedWorkoutTest {
         val short = of(option(TrainingLevel.HARD, maxRunM = 7_100.0), known)!!
         val work = short.workout.nodes[1] as WorkoutNode.Step
         assertEquals(DurationSpec.Time(900) to TargetSpec.Pace(300, 316), work.duration to work.target)
-        assertTrue(short.valid && "15" in short.workout.name && SuggestedWorkout.isDemanding(short.workout))
+        assertTrue(short.valid && "15" in short.workout.name && WorkoutTraits.isDemanding(short.workout))
 
         assertEquals(WorkoutPreset.TEMPO_RUN.workoutName, of(option(TrainingLevel.HARD, maxRunM = 11_000.0))!!.workout.name)
         assertNull(of(option(TrainingLevel.HARD, maxRunM = 5_000.0)))
         assertNull(of(option(TrainingLevel.HARD)))
         assertEquals(WorkoutPreset.SWEETSPOT_RIDE.workoutName, of(option(TrainingLevel.HARD, TrainingChoice.RIDE))!!.workout.name)
-        assertFalse(SuggestedWorkout.isDemanding(WorkoutPreset.EASY_RUN.build(known).workout))
+        assertFalse(WorkoutTraits.isDemanding(WorkoutPreset.EASY_RUN.build(known).workout))
     }
 
     @Test
     fun `every kind has a valid workout that matches the day`() {
         for (level in listOf(TrainingLevel.LIGHT, TrainingLevel.REGULAR, TrainingLevel.HARD)) for (choice in TrainingChoice.entries) {
             val w = of(option(level, choice, minutes = 20, maxRunM = 9_000.0, focus = StrengthFocus.FULL), known)!!.also { assertTrue(it.valid, "$level $choice ${it.issues}") }.workout
-            if (level < TrainingLevel.HARD) assertFalse(SuggestedWorkout.isDemanding(w), "$level $choice")
-            assertEquals(choice in listOf(TrainingChoice.WALK, TrainingChoice.MOBILITY), SuggestedWorkout.isGentle(w))
+            if (level < TrainingLevel.HARD) assertFalse(WorkoutTraits.isDemanding(w), "$level $choice")
+            assertEquals(choice in listOf(TrainingChoice.WALK, TrainingChoice.MOBILITY), WorkoutTraits.isGentle(w))
         }
         assertEquals(WorkoutKind.CARDIO to WorkoutKind.HIIT, of(option(TrainingLevel.REGULAR, TrainingChoice.CARDIO))!!.workout.kind to of(option(TrainingLevel.HARD, TrainingChoice.CARDIO))!!.workout.kind)
         fun lift(level: TrainingLevel, f: StrengthFocus) = of(option(level, TrainingChoice.STRENGTH, focus = f))!!.also { assertTrue(it.valid) }.workout
         assertEquals(4, StrengthFocus.entries.map { lift(TrainingLevel.REGULAR, it).name }.toSet().size)
-        assertTrue(SuggestedWorkout.isDemanding(lift(TrainingLevel.HARD, StrengthFocus.LEGS)))
-        assertFalse(SuggestedWorkout.isDemanding(WorkoutPreset.PILATES_CORE.build(known).workout))
+        assertTrue(WorkoutTraits.isDemanding(lift(TrainingLevel.HARD, StrengthFocus.LEGS)))
+        assertFalse(WorkoutTraits.isDemanding(WorkoutPreset.PILATES_CORE.build(known).workout))
     }
 
     @Test
@@ -90,7 +90,7 @@ class SuggestedWorkoutTest {
 
     @Test
     fun `sets of a finished strength workout tell what was trained`() {
-        fun trained(vararg sets: Pair<String?, String?>) = SuggestedWorkout.trained(sets.map { (c, n) -> StrengthSet(0, "ACTIVE", exerciseCategory = c, exerciseName = n) } + StrengthSet(1, "REST"))
+        fun trained(vararg sets: Pair<String?, String?>) = WorkoutTraits.trained(sets.map { (c, n) -> StrengthSet(0, "ACTIVE", exerciseCategory = c, exerciseName = n) } + StrengthSet(1, "REST"))
         assertEquals(setOf(BodyPart.UPPER), trained("BENCH_PRESS" to "BARBELL_BENCH_PRESS", "row" to null, "PLANK" to "PLANK"))
         assertEquals(setOf(BodyPart.LEGS), trained("SQUAT" to "GOBLET_SQUAT", "LUNGE" to null))
         assertEquals(BodyPart.entries.toSet(), trained("SQUAT" to null, "CURL" to null))

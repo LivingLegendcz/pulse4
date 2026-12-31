@@ -1,7 +1,7 @@
 {
   "lines": {
-    "analytics:main": 1207,
-    "analytics:test": 836,
+    "analytics:main": 1308,
+    "analytics:test": 895,
     "app:main": 82018,
     "app:test": 42283,
     "backup:main": 577,
@@ -92,9 +92,10 @@
     "training/src/main/kotlin/app/pulse4/training/Plan.kt:headRevision"
   ],
   "last_raise": {
-    "reason": "sloučení main (čitelné vysvětlení) do větve s druhy tréninku",
+    "reason": "Dnešní trénink nabízí víc druhů pohybu; síla podle toho, co odpočívá",
     "limits": [
-      "lines app:test"
+      "lines analytics:main",
+      "lines analytics:test"
     ]
   }
 }

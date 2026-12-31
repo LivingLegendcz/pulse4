@@ -21,11 +21,28 @@ import app.pulse4.training.WorkoutNode
 object SuggestedWorkout {
     private const val EDGE_S = 300
     private const val S_PER_MIN = 60
-    private const val REGULAR_SETS = 2
+    internal const val REGULAR_SETS = 2
     private const val LIGHT_SWIM_LENGTHS = 4
-    private val WALK = Tr("Chůze volným tempem", "Easy walk")
-    private val WHOLE_BODY = setOf("DEADLIFT", "OLYMPIC_LIFT", "TOTAL_BODY", "SANDBAG", "SLED", "SLEDGE_HAMMER", "TIRE")
-    private val UPPER = setOf(ExerciseGroup.CHEST, ExerciseGroup.BACK, ExerciseGroup.SHOULDERS, ExerciseGroup.ARMS)
+    private val LIGHT_SWIM = Tr("Volné plavání 4×50 m", "Easy swim 4×50 m")
+    internal val WALK = Tr("Chůze volným tempem", "Easy walk")
+    private val EASY_CARDIO = Tr("Klidné kardio", "Easy cardio")
+
+    /** Kdy stačí hotová předvolba. */
+    private val PRESETS = mapOf(
+        (TrainingChoice.RIDE to TrainingLevel.HARD) to WorkoutPreset.SWEETSPOT_RIDE,
+        (TrainingChoice.CARDIO to TrainingLevel.REGULAR) to WorkoutPreset.CARDIO_CIRCUIT,
+        (TrainingChoice.CARDIO to TrainingLevel.HARD) to WorkoutPreset.HIIT_40_20,
+        (TrainingChoice.SWIM to TrainingLevel.REGULAR) to WorkoutPreset.SWIM_INTERVALS,
+        (TrainingChoice.SWIM to TrainingLevel.HARD) to WorkoutPreset.SWIM_INTERVALS,
+    )
+
+    /** Souvislý pohyb: druh a název v lehký a v běžný den. Chůzi jako trénink Garmin nemá, uloží se jako jiný druh. */
+    private val STEADY = mapOf(
+        TrainingChoice.RUN to Triple(WorkoutKind.RUN, Tr("Volný běh", "Easy run"), Tr("Běh v obvyklé délce", "Usual run")),
+        TrainingChoice.RIDE to Triple(WorkoutKind.RIDE, Tr("Volná jízda", "Easy ride"), Tr("Jízda v obvyklé délce", "Usual ride")),
+        TrainingChoice.CARDIO to Triple(WorkoutKind.CARDIO, EASY_CARDIO, EASY_CARDIO),
+        TrainingChoice.WALK to Triple(WorkoutKind.OTHER, WALK, WALK),
+    )
     private const val M_PER_KM = 1000.0
 
     /** Tempo pro výpočet vzdálenosti, když prahové tempo neznáme. */
@@ -34,7 +51,7 @@ object SuggestedWorkout {
 
     /** Kolik minut volně má běh v tempu před svižnou částí a po ní dohromady ([WorkoutPreset.TEMPO_RUN]). */
     private const val TEMPO_EASY_MIN = 20
-    private val TEMPO_MIN = listOf(20, 15)
+    internal val TEMPO_MIN = listOf(20, 15)
 
     /**
      * Minuty svižné části běhu v tempu, když na něj dnes je; `null` jindy. Celý běh se musí vejít do meze pro nejdelší
@@ -59,24 +76,14 @@ object SuggestedWorkout {
         if (advice.doneToday || advice.planned != null) null else of(option, t)
 
     fun of(o: TrainingOption, t: AthleteThresholds): WorkoutDraft? {
-        val hard = o.level == TrainingLevel.HARD
-        return when (o.choice) {
-            TrainingChoice.RUN -> if (hard) tempoMinutes(o, t)?.let { tempo(it, t) } else
-                steady(o, WorkoutKind.RUN, if (o.level == TrainingLevel.LIGHT) Tr("Volný běh", "Easy run") else Tr("Běh v obvyklé délce", "Usual run"))
-            TrainingChoice.RIDE -> if (hard) WorkoutPreset.SWEETSPOT_RIDE.build(t) else
-                steady(o, WorkoutKind.RIDE, if (o.level == TrainingLevel.LIGHT) Tr("Volná jízda", "Easy ride") else Tr("Jízda v obvyklé délce", "Usual ride"))
-            TrainingChoice.STRENGTH -> strength(o, t)
-            TrainingChoice.CARDIO -> when (o.level) {
-                TrainingLevel.HARD -> WorkoutPreset.HIIT_40_20.build(t)
-                TrainingLevel.REGULAR -> WorkoutPreset.CARDIO_CIRCUIT.build(t)
-                else -> steady(o, WorkoutKind.CARDIO, Tr("Klidné kardio", "Easy cardio"))
-            }
-            TrainingChoice.SWIM -> WorkoutPreset.SWIM_INTERVALS.build(t).let {
-                if (o.level == TrainingLevel.LIGHT) it.repeated(LIGHT_SWIM_LENGTHS).rename(Tr("Volné plavání 4×50 m", "Easy swim 4×50 m")()) else it
-            }
-            // Chůzi jako trénink Garmin nemá, uloží se jako jiný druh.
-            TrainingChoice.WALK -> steady(o, WorkoutKind.OTHER, WALK)
-            TrainingChoice.MOBILITY -> WorkoutPreset.MOBILITY_SHORT.build(t)
+        val preset = PRESETS[o.choice to o.level]
+        return when {
+            o.choice == TrainingChoice.STRENGTH -> strength(o, t)
+            o.choice == TrainingChoice.MOBILITY -> WorkoutPreset.MOBILITY_SHORT.build(t)
+            preset != null -> preset.build(t)
+            o.choice == TrainingChoice.SWIM -> WorkoutPreset.SWIM_INTERVALS.build(t).repeated(LIGHT_SWIM_LENGTHS).rename(LIGHT_SWIM())
+            o.choice == TrainingChoice.RUN && o.level == TrainingLevel.HARD -> tempoMinutes(o, t)?.let { tempo(it, t) }
+            else -> STEADY[o.choice]?.let { (kind, easy, usual) -> steady(o, kind, if (o.level == TrainingLevel.LIGHT) easy else usual) }
         }
     }
 
@@ -125,6 +132,12 @@ object SuggestedWorkout {
         }
         return WorkoutDraft(full.workout.copy(name = full.workout.name.replace("${TEMPO_MIN.first()}", "$minutes"), nodes = nodes))
     }
+}
+
+/** Co z hotového nebo naplánovaného tréninku plyne pro další návrh. */
+object WorkoutTraits {
+    private val WHOLE_BODY = setOf("DEADLIFT", "OLYMPIC_LIFT", "TOTAL_BODY", "SANDBAG", "SLED", "SLEDGE_HAMMER", "TIRE")
+    private val UPPER = setOf(ExerciseGroup.CHEST, ExerciseGroup.BACK, ExerciseGroup.SHOULDERS, ExerciseGroup.ARMS)
 
     /**
      * Je trénink z plánu náročný? Intervaly, posilování s víc než dvěma sériemi, nebo svižný úsek s cílem běhu v tempu;
@@ -132,12 +145,14 @@ object SuggestedWorkout {
      */
     fun isDemanding(w: Workout): Boolean = when (w.kind) {
         WorkoutKind.CARDIO, WorkoutKind.SWIM, WorkoutKind.YOGA, WorkoutKind.PILATES, WorkoutKind.MOBILITY -> false
-        WorkoutKind.STRENGTH -> w.nodes.any { it is WorkoutNode.Repeat && it.count > REGULAR_SETS }
+        WorkoutKind.STRENGTH -> w.nodes.any { it is WorkoutNode.Repeat && it.count > SuggestedWorkout.REGULAR_SETS }
         else -> w.nodes.any { it is WorkoutNode.Repeat } || isTempo(w)
     }
 
     /** Chůze a protažení nevadí ani v den volna. */
-    fun isGentle(w: Workout): Boolean = w.kind == WorkoutKind.MOBILITY || w.name == WALK()
+    fun isGentle(w: Workout): Boolean = w.kind == WorkoutKind.MOBILITY || w.name == SuggestedWorkout.WALK()
+
+    private fun isTempo(w: Workout): Boolean = SuggestedWorkout.TEMPO_MIN.any { w.name == WorkoutPreset.TEMPO_RUN.workoutName.replace("${SuggestedWorkout.TEMPO_MIN.first()}", "$it") }
 
     /** Cviky, které se v posilování sečtou k horní polovině těla a k nohám; co poznat nejde, bere se jako celé tělo. */
     fun trained(sets: List<StrengthSet>): Set<BodyPart>? {
@@ -156,6 +171,4 @@ object SuggestedWorkout {
             else -> emptyList()
         }
     }
-
-    private fun isTempo(w: Workout): Boolean = TEMPO_MIN.any { w.name == WorkoutPreset.TEMPO_RUN.workoutName.replace("${TEMPO_MIN.first()}", "$it") }
 }

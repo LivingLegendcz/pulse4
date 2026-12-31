@@ -270,6 +270,7 @@ private fun Confirmation(sl: ServiceLocator, plan: CircleSharingPlan, contacts: 
         Line(stringResource(text, ids.joinToString(", ") { nameOf(contacts, it) }, names(what)), color)
     }
     lines(R.string.circle_share_gains, plan.gained, Teal)
+    UncheckedRecipientsWarning(contacts, plan.gained.keys)
     ActivityDetailsLine(plan.newExtras)
     plan.historyFrom?.takeIf { it.isBefore(today) }?.let { from ->
         val days = ChronoUnit.DAYS.between(from, today).toInt()

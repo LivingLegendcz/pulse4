@@ -22,10 +22,8 @@
     <string name="ui_budouci_synchronizace_i_neodeslane_zpravy_ve">• The phone will no longer send new data or unsent messages from this sharing.</string>
     <string name="ui_budouci_synchronizace_teto_sekce_pro_kruh">This data stops being sent to the circle right away. It is deleted at the recipient unless they also receive it through other sharing. Copies they saved elsewhere cannot be taken back.</string>
     <string name="ui_cas">TIME</string>
-    <string name="ui_cas_jizdy">Riding time</string>
-    <string name="ui_cas_pohybu">MOVING TIME</string>
-    <string name="ui_cas_pohybu_2">Moving time</string>
-    <string name="ui_cas_treninku">Training time</string>
+    <string name="ui_delka">Duration</string>
+    <string name="ui_delka_velka">DURATION</string>
     <string name="ui_casove_okno_telemetrie">Period shown</string>
     <string name="ui_cast_tela">Body part</string>
     <string name="ui_cekajici_zpravy">Pending messages</string>
@@ -94,7 +92,6 @@
     <string name="ui_jakmile_clenove_tohoto_kruhu_nasdili_sve">Once members of this circle share their activities, they will appear here.</string>
     <string name="ui_jednotka_interpretace">Unit and meaning</string>
     <string name="ui_jednotlive_metriky_klepnutim_vyberete">INDIVIDUAL VALUES (TAP TO SELECT)</string>
-    <string name="ui_jen_pohybovy_cas">Moving time only</string>
     <string name="ui_jiny_ucet">Another account</string>
     <string name="ui_jmenovat_spravcem">Make admin</string>
     <string name="ui_k_uctu_withings_je_nutne_mit">A password is required for the Withings account</string>

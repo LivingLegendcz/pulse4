@@ -7,6 +7,7 @@ import app.pulse4.domain.Activity
 import app.pulse4.domain.Provider
 import app.pulse4.domain.Sport
 import app.pulse4.domain.TrimWindow
+import app.pulse4.domain.durationS
 import app.pulse4.domain.runCatchingCancellable
 import app.pulse4.sync.Wire
 import kotlinx.serialization.json.JsonArray
@@ -99,7 +100,7 @@ internal object GarminActivityReconcile {
      */
     fun adoptFileCopy(store: ActivityImportStore, fileCopy: ActivityRow, cloud: Activity) {
         val edit = store.edit(fileCopy.id)
-        val base = (edit?.let(ActivityEditing::original) ?: decode(fileCopy))?.copy(id = cloud.id, provider = cloud.provider, externalId = cloud.externalId, accountId = cloud.accountId)
+        val base = (edit?.let(ActivityEditing::original) ?: decode(fileCopy))?.underAccount(cloud)
         val merged = if (base != null) overlay(base, cloud) else cloud
         store.inTransaction {
             // Úpravy udělané dřív, než trénink dostal číslo z účtu, jdou s ním (a teď je bude možné odeslat).
@@ -128,7 +129,7 @@ internal object GarminActivityReconcile {
     fun adoptTrimmedCopy(store: ActivityImportStore, fileCopy: ActivityRow, cloud: Activity, window: TrimWindow) = store.inTransaction {
         val whole = (store.edit(fileCopy.id)?.let(ActivityEditing::original) ?: decode(fileCopy)) ?: return@inTransaction
         val named = whole.copy(title = cloud.title ?: whole.title, sport = if (cloud.sport != Sport.OTHER) cloud.sport else whole.sport)
-        adoptFileCopy(store, fileCopy, named.copy(id = cloud.id, provider = cloud.provider, externalId = cloud.externalId, accountId = cloud.accountId))
+        adoptFileCopy(store, fileCopy, named.underAccount(cloud))
         ActivityEditing.trim(store, cloud.id, window, fromGarmin = true)
         ActivityEditing.absorbCloud(store, cloud.id, cloud, cloud.sport != Sport.OTHER, System.currentTimeMillis())
     }
@@ -158,6 +159,7 @@ internal object GarminActivityReconcile {
             fresh.title to row.title,
             fresh.distanceM to row.distanceM,
             fresh.movingTimeS to row.movingTimeS,
+            fresh.durationS to row.durationS,
             fresh.ascentM to row.ascentM,
             fresh.avgHeartRate to row.avgHeartRate,
             fresh.maxHeartRate to row.maxHeartRate,
@@ -232,6 +234,10 @@ internal object GarminActivityReconcile {
 
     fun legIds(store: ActivityImportStore, parentId: String): List<String> =
         store.allIds().filter { it.startsWith("$parentId-s") && ImportService.isMultisportLegId(it) }
+
+    /** Pod číslem z účtu znamená celkový čas délku ([durationS]), soubor z hodinek v něm má i pauzy. */
+    private fun Activity.underAccount(cloud: Activity): Activity =
+        copy(id = cloud.id, provider = cloud.provider, externalId = cloud.externalId, accountId = cloud.accountId, totalTimeS = durationS)
 
     private fun decode(row: ActivityRow): Activity? =
         runCatchingCancellable { json.decodeFromString(Activity.serializer(), row.json) }.getOrNull()

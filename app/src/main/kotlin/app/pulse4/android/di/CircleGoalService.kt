@@ -6,8 +6,10 @@ import app.pulse4.android.data.OutboxRow
 import app.pulse4.android.data.ReceivedRow
 import app.pulse4.android.data.Settings
 import app.pulse4.domain.Activity
+import app.pulse4.domain.ActivityDuration
 import app.pulse4.domain.Sport
 import app.pulse4.domain.TimeRules
+import app.pulse4.domain.durationS
 import app.pulse4.domain.runCatchingCancellable
 import app.pulse4.sharing.CircleAdminPolicy
 import app.pulse4.sharing.Field
@@ -255,7 +257,7 @@ class CircleGoalService(
     private fun receivedActivities(rows: List<ReceivedRow>): List<GoalActivity>? = rows.mapNotNull { row ->
         val a = runCatchingCancellable { json.decodeFromString<ReceivedSummary>(row.payload) }.getOrNull() ?: return@mapNotNull null
         val day = DayWindow.parse(a.localDate) ?: return@mapNotNull null
-        val time = a.movingTimeS ?: a.totalTimeS ?: return@mapNotNull null
+        val time = ActivityDuration.of(row.objectId, a.totalTimeS, a.movingTimeS) ?: return@mapNotNull null
         GoalActivity(day, Sport.entries.firstOrNull { it.name == a.sport } ?: Sport.OTHER, a.distanceM, time)
     }.takeIf { it.isNotEmpty() }
 
@@ -276,7 +278,7 @@ class CircleGoalService(
             val a = runCatchingCancellable { Wire.json.decodeFromString(Activity.serializer(), row.json) }.getOrNull() ?: return@mapNotNull null
             val day = TimeRules.localDate(a.startUtcMs, a.zoneId)
             if (isMultisportChildActivity(a) || grants.none { it.allowsProvider(a.provider) && it.scope.covers(day) }) return@mapNotNull null
-            GoalActivity(day, a.sport, a.distanceM, a.movingTimeS?.takeIf { it > 0.0 } ?: a.totalTimeS)
+            GoalActivity(day, a.sport, a.distanceM, a.durationS)
         }
     }
 

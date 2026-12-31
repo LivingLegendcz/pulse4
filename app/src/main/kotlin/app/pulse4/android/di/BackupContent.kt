@@ -236,17 +236,17 @@ internal data class ActivityLine(
     val distanceM: Double? = null, val movingTimeS: Double? = null, val ascentM: Double? = null,
     val avgHeartRate: Int? = null, val maxHeartRate: Int? = null, val caloriesKcal: Double? = null,
     val aerobicTe: Double? = null, val anaerobicTe: Double? = null, val trainingLoad: Double? = null,
-    val avgPowerW: Double? = null, val avgCadence: Double? = null, val zoneId: String? = null,
+    val avgPowerW: Double? = null, val avgCadence: Double? = null, val zoneId: String? = null, val durationS: Double? = null,
 ) {
     fun toRow() = ActivityRow(
         id, startUtcMs, sport, json, title, distanceM, movingTimeS, ascentM, avgHeartRate, maxHeartRate, caloriesKcal,
-        aerobicTe, anaerobicTe, trainingLoad, avgPowerW, avgCadence, zoneId,
+        aerobicTe, anaerobicTe, trainingLoad, avgPowerW, avgCadence, zoneId, durationS,
     )
 }
 
 internal fun ActivityRow.toLine() = ActivityLine(
     id, startUtcMs, sport, json, title, distanceM, movingTimeS, ascentM, avgHeartRate, maxHeartRate, caloriesKcal,
-    aerobicTe, anaerobicTe, trainingLoad, avgPowerW, avgCadence, zoneId,
+    aerobicTe, anaerobicTe, trainingLoad, avgPowerW, avgCadence, zoneId, durationS,
 )
 
 /** Trasa tak, jak je uložená (komprimovaný text `gz1:`), aby se v archivu nerozbalovala. */

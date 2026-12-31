@@ -330,8 +330,9 @@ class GarminDirectService(private val context: Context, private val sl: ServiceL
     /**
      * Zapíše soubory do hodinek: přes trvalé spojení, když běží, jinak vlastním krátkým spojením. To vedle Garmin
      * Connect používá pár, na kterém Garmin Connect nemluví; obsazený pár hodinky odmítnou a řeknou, který je volný.
+     * [files] se zavolá, až když je spojení navázané.
      */
-    suspend fun upload(files: List<WatchUpload>): Unit = withContext(Dispatchers.IO) {
+    suspend fun upload(files: suspend () -> List<WatchUpload>): Unit = withContext(Dispatchers.IO) {
         val addr = address ?: throw BleException(tr("Hodinky nejsou vybrané", "No watch is selected"))
         if (!BlePermissions.granted(context)) throw BleException(tr("Chybí oprávnění „Zařízení v okolí“", "The “Nearby devices” permission is missing"))
         if (runCatchingCancellable { sl.shareService.isAppGatedForGuardian() }.getOrDefault(true)) throw BleException(GUARDIAN_GATED)
@@ -346,7 +347,7 @@ class GarminDirectService(private val context: Context, private val sl: ServiceL
         }
     }
 
-    private suspend fun upload(addr: String, nowMs: Long, files: List<WatchUpload>, busy: Set<UUID>) = withWatch(addr, nowMs) { client, recorder ->
+    private suspend fun upload(addr: String, nowMs: Long, files: suspend () -> List<WatchUpload>, busy: Set<UUID>) = withWatch(addr, nowMs) { client, recorder ->
         client.requireBonded()
         fileSync(GarminBleLink.open(client, this, busy), recorder, HostCapabilities.SYNC_AND_TIME) { nowMs }.upload(files)
     }

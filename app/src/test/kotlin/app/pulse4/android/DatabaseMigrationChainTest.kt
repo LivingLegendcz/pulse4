@@ -89,7 +89,7 @@ class DatabaseMigrationChainTest {
 
     @Test
     fun `every historical version migrates to the current schema and keeps data`() {
-        for (from in 1..5) {
+        for (from in 1..6) {
             val file = createLegacyDb(from)
             try {
                 val db = open(file)

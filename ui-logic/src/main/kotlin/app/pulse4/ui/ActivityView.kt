@@ -55,6 +55,8 @@ class Chart(val values: List<Double?>, val trackIndex: IntArray, val xStart: Dou
     }
 }
 
+private const val M_PER_KM = 1000.0
+
 class SummaryView(val timeS: Double, val distanceM: Double?, val paceSPerKm: Double?, val ascentM: Double, val descentM: Double)
 
 /**
@@ -127,10 +129,11 @@ class ActivityView(val track: List<TrackPoint>) {
         return null
     }
 
-    fun summary(range: IntRange?, movingOnly: Boolean): SummaryView {
+    fun summary(range: IntRange?): SummaryView {
         val slice = range?.let { track.subList(it.first.coerceIn(0, track.size), (it.last + 1).coerceIn(0, track.size)) } ?: track
         val s = ActivityMath.summarize(slice)
-        return SummaryView(if (movingOnly) s.movingTimeS else s.totalTimeS, s.distanceM.takeIf { it > 0 }, s.avgPaceSPerKm, s.ascentM, s.descentM)
+        val distanceM = s.distanceM.takeIf { it > 0 }
+        return SummaryView(s.recordedTimeS, distanceM, distanceM?.let { s.recordedTimeS * M_PER_KM / it }, s.ascentM, s.descentM)
     }
 
     /** Hodnoty vybraného bodu v jednotkách uživatele (H1-14); chybějící údaj je pomlčka, nikdy „0“. */

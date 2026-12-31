@@ -1,7 +1,7 @@
 package app.pulse4.android.ui
 
 import app.pulse4.android.data.ActivitySummaryRow
-import app.pulse4.android.data.effectiveMovingTimeS
+import app.pulse4.android.data.effectiveDurationS
 import app.pulse4.domain.Activity
 import app.pulse4.domain.Provider
 import app.pulse4.domain.Sport
@@ -137,7 +137,7 @@ class OuraScoreCalculatorTest {
             zoneId = domainCardio.zoneId,
             json = Wire.json.encodeToString(Activity.serializer(), domainCardio),
         )
-        assertEquals(2700.0, row.effectiveMovingTimeS()!!, 1e-6)
+        assertEquals(2700.0, row.effectiveDurationS()!!, 1e-6)
         val pts = OuraScoreCalculator.scoreActivityEffort(row)
         assertTrue("Indoor cardio with 45 min HR 146 should score >= 15 pts, got $pts", pts >= 15.0)
     }

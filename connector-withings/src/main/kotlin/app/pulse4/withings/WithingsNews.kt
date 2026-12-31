@@ -20,6 +20,9 @@ object WithingsNews {
     /** Značky se drží jen za poslední dva dny, starší záznamy ověření nečte. */
     const val KEEP_MS = 2L * 86_400_000L
 
+    /** Jak zpět se ověření ptá na data hodinek: včerejšek a dnešek. */
+    const val WATCH_WINDOW_MS = 86_400_000L
+
     /** Skupiny změněné od [sinceSec]. Starší se vynechají i tehdy, kdyby server `lastupdate` nedodržel. */
     fun measureMarks(groups: List<MeasureGroup>, sinceSec: Long): Set<String> =
         groups.filter { it.modified >= sinceSec }.map { "m:${it.grpId}:${it.modified}:${it.deleted}" }.toSet()

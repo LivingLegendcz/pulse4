@@ -249,13 +249,13 @@ class WithingsWebClient(
     private fun recentWatchMarks(s: WithingsWebSession, nowMs: Long): Set<String> {
         val zone = s.primaryUserTimezone?.takeIf { tz -> runCatchingCancellable { java.time.ZoneId.of(tz) }.isSuccess }
             ?: java.time.ZoneId.systemDefault().id
-        val fromMs = nowMs - 86_400_000L
+        val fromMs = nowMs - WithingsNews.WATCH_WINDOW_MS
         val from = WithingsWatchMapper.formatYmd(fromMs, zone)
         val to = WithingsWatchMapper.formatYmd(nowMs, zone)
         val days = getDailyActivities(s.cookies, s.primaryUserId, from, to, s.sessionToken).getOrDefault(emptyList())
         val (nights, workouts) = getSleepAndWorkouts(s.cookies, s.primaryUserId, from, to, s.sessionToken)
             .getOrDefault(emptyList<WithingsSleepSummary>() to emptyList())
-        return WithingsNews.watchMarks(days, nights, workouts, from, fromMs / 1000L)
+        return WithingsNews.watchMarks(days, nights, workouts, from, java.util.concurrent.TimeUnit.MILLISECONDS.toSeconds(fromMs))
     }
 
     /**

@@ -22,7 +22,7 @@ class RotationStateTest {
 
     private val saveable = mapOf(
         "PersonalScreens.kt" to listOf(
-            "selectedForCompare", "daysCount", "bodyUnitMode", "manualWeightInput", "channel", "axis", "movingOnly",
+            "selectedForCompare", "daysCount", "bodyUnitMode", "manualWeightInput", "channel", "axis",
             "showAllChartsStacked", "detailSectionTab", "internalUnitMode", "selectedSegmentPos", "isExpanded",
             // The message under the weight field belongs to the text in it: both survive, or the field keeps a
             // refused value with nothing saying why.

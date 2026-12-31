@@ -59,6 +59,8 @@ data class HcExercise(
     val avgHeartRate: Int? = null,
     val maxHeartRate: Int? = null,
     val steps: Int? = null,
+    /** Pauzy, které aplikace zapsala uvnitř tréninku. */
+    val pausedMs: Long = 0,
 )
 
 /** Tep po čtvrthodinách: vzorků bývají tisíce denně, proto se průměrují už při čtení. */
@@ -215,11 +217,13 @@ object HealthConnectDaily {
     /** Účtem aktivity je aplikace, která ji zapsala. */
     fun activity(e: HcExercise, zone: String): Activity? {
         val seconds = seconds(e.endMs - e.startMs).takeIf { it >= MIN_ACTIVITY_S && it <= MAX_ACTIVITY_S } ?: return null
+        val activeS = (seconds - seconds(e.pausedMs)).takeIf { it > 0.0 } ?: seconds
         val (sport, name) = HcExerciseTypes.of(e.exerciseType)
         val distance = e.distanceM?.takeIf { it.isFinite() && it > 0.0 }
         return Activity(
             id = HealthConnectActivities.ID_PREFIX + e.id, provider = Provider.HEALTH_CONNECT, accountId = e.origin, externalId = e.id, sport = sport,
-            startUtcMs = e.startMs, zoneId = zone, totalTimeS = seconds, distanceM = distance, avgSpeedMps = distance?.div(seconds),
+            startUtcMs = e.startMs, zoneId = zone, totalTimeS = seconds, movingTimeS = activeS, distanceM = distance,
+            avgSpeedMps = distance?.div(activeS),
             avgHeartRate = e.avgHeartRate?.takeIf { it.toDouble() in HcHeartWindows.BPM }, maxHeartRate = e.maxHeartRate?.takeIf { it.toDouble() in HcHeartWindows.BPM },
             title = e.title?.takeIf { it.isNotBlank() } ?: name?.invoke(), notes = e.notes?.takeIf { it.isNotBlank() },
             caloriesKcal = e.caloriesKcal?.takeIf { it.isFinite() && it > 0.0 }, steps = e.steps?.takeIf { it > 0 },

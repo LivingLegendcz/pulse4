@@ -29,7 +29,7 @@ class ActivityClimbTest {
             val ele = 300.0 + if (phase < 15) phase * 6.0 / 15 else (30 - phase) * 6.0 / 15
             TrackPoint(tMs = start + s * 1000L, elevationM = ele, heartRate = 150, speedMps = 3.0, distanceM = s * 3.0)
         }
-        val ascent = ActivityView(track).summary(null, movingOnly = false).ascentM
+        val ascent = ActivityView(track).summary(null).ascentM
         val run = Activity(
             id = "run", provider = Provider.GARMIN_PERSONAL, accountId = "acc", externalId = null, sport = Sport.RUNNING,
             startUtcMs = start, zoneId = "Europe/Prague", totalTimeS = 3600.0, movingTimeS = 3600.0, distanceM = 10_800.0,
@@ -48,7 +48,7 @@ class ActivityClimbTest {
         )
         val p = assertNotNull(ActivityProjector.project(grant, run, track, emptyList(), emptyList()))
         val senderAscent = assertNotNull(p.ascentM)
-        val received = ActivityView(SharedActivityTrack.fromCharts(p.charts)).summary(null, movingOnly = false)
+        val received = ActivityView(SharedActivityTrack.fromCharts(p.charts)).summary(null)
         val thinned = assertNotNull(received.ascentM)
         assertTrue(abs(thinned - senderAscent) > senderAscent * 0.2, "precondition: thinned charts miscount climb ($thinned m of $senderAscent m)")
 

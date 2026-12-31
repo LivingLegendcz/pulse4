@@ -22,7 +22,7 @@ internal fun BodyValuesCard(latest: Map<MetricType, MetricObservation>) {
         pluralStringResource(R.plurals.ui2_metrics, rows.size, rows.size),
     ) {
         rows.forEach { (label, obs) ->
-            SettingsValueRow(label, "${withingsValue(obs)} (${obs.localDate ?: fmt.time(obs.startUtcMs)})", SettingsGood)
+            SettingsValueRow(label, "${withingsValue(obs)} (${obs.localDate?.let(fmt::date) ?: fmt.time(obs.startUtcMs)})", SettingsGood)
         }
     }
 }

@@ -6,6 +6,7 @@ import app.pulse4.domain.Provider
 import app.pulse4.domain.Sport
 import app.pulse4.domain.TrackPoint
 import app.pulse4.domain.TrimWindow
+import app.pulse4.domain.durationS
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -53,5 +54,14 @@ class ActivityTrimTest {
     fun nothing_usable_left_or_a_track_without_times_cannot_be_trimmed() {
         assertNull(ActivityTrim.apply(full, points, TrimWindow(t0, t0 + 5_000)))
         assertFalse(ActivityTrim.isPossible(points.map { it.copy(tMs = 0) }))
+    }
+
+    @Test
+    fun duration_of_a_trimmed_workout_shrinks_with_the_record() {
+        val gym = full.copy(id = "garmin-1", sport = Sport.STRENGTH, movingTimeS = 240.0)
+        val cut = assertNotNull(ActivityTrim.apply(gym, points, TrimWindow(t0, t0 + 1_200_000))).activity
+        assertEquals(1200.0, cut.durationS, 1.0)
+        val file = assertNotNull(ActivityTrim.apply(full.copy(id = "fit-1", totalTimeS = 2400.0), points, TrimWindow(t0, t0 + 1_200_000))).activity
+        assertEquals(1200.0, file.durationS, 1.0)
     }
 }

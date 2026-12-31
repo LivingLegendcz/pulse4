@@ -1,5 +1,6 @@
 package app.pulse4.android.ui
 
+import app.pulse4.domain.ActivityKinds
 import app.pulse4.android.ui.theme.MutedText
 import app.pulse4.domain.runCatchingCancellable
 import androidx.compose.ui.res.stringResource
@@ -224,13 +225,13 @@ object OuraScoreCalculator {
         val mins = (act.effectiveDurationS() ?: 0.0).coerceAtLeast(0.0) / 60.0
         val hr = act.avgHeartRate
 
-        val isPassiveByTitle = PASSIVE_ACTIVITY_KEYWORDS.any { it in titleLow }
+        val isPassive = ActivityKinds.isResting(act.kind()) || PASSIVE_ACTIVITY_KEYWORDS.any { it in titleLow }
         val isVeryLightOther = act.sport == Sport.OTHER.name &&
             (load == null || load <= 5.0) &&
             (aero == null || aero < 0.6) &&
             (kcal == null || kcal < 40.0)
 
-        if (isPassiveByTitle && (load == null || load <= 8.0) && (aero == null || aero < 0.8)) {
+        if (isPassive && (load == null || load <= 8.0) && (aero == null || aero < 0.8)) {
             return if (mins >= 5.0) 1.0 else 0.0
         }
         if (isVeryLightOther) {
@@ -1664,7 +1665,7 @@ fun OuraFeaturedActivityBanner(
 ) {
     val sportEnum = runCatchingCancellable { Sport.valueOf(activity.sport) }.getOrDefault(Sport.RUNNING)
     val title = activity.title?.takeIf { it.isNotBlank() } ?: sportEnum.czechName()
-    val atmo = sportEnum.atmosphere(title)
+    val atmo = sportEnum.atmosphere(title, activity.garminType)
 
     Card(
         shape = RoundedCornerShape(22.dp),

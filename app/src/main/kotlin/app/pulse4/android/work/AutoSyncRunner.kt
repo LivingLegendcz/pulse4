@@ -4,6 +4,7 @@ import app.pulse4.domain.runCatchingCancellable
 import app.pulse4.android.di.ImportScope
 import app.pulse4.android.di.ServiceLocator
 import app.pulse4.ui.SyncProvider
+import app.pulse4.ui.SyncSchedule
 
 /**
  * Executes the AUTOMATIC background work that [AutoSyncPlanner] says is due. Shared by the periodic
@@ -14,6 +15,8 @@ import app.pulse4.ui.SyncProvider
  *   grace period or the single-flight import guard.
  * - A skipped import (another import is already running) does not consume the provider's interval: it is retried
  *   shortly instead of waiting a full interval.
+ * - New data found by the session check are imported at once instead of waiting for the Withings interval (unless the
+ *   automatic import is off). The session has just answered, so this does not add password logins.
  * - A failing task never prevents the others from running.
  */
 class AutoSyncRunner(private val env: Env) {
@@ -32,6 +35,8 @@ class AutoSyncRunner(private val env: Env) {
         /** False when Withings was never connected (neither web nor OAuth session). */
         fun withingsEnabled(): Boolean = true
         fun withingsKeepalive()
+        /** True, když ověření relace našlo ve Withings data, která import ještě nestáhl. */
+        fun withingsNewData(): Boolean = false
         fun garminKeepalive()
         /** Runs the import for [scope]; returns false when it was skipped because another import is running. */
         fun runImport(nowMs: Long, scope: ImportScope): Boolean
@@ -66,7 +71,7 @@ class AutoSyncRunner(private val env: Env) {
         }
 
         val garmin = SyncTask.GARMIN_IMPORT in plan.due
-        val withings = SyncTask.WITHINGS_IMPORT in plan.due
+        val withings = SyncTask.WITHINGS_IMPORT in plan.due || SyncTask.WITHINGS_IMPORT in tasks && withingsNews()
         if (garmin || withings) {
             val scope = when {
                 garmin && withings -> ImportScope.ALL
@@ -110,6 +115,10 @@ class AutoSyncRunner(private val env: Env) {
         }
         return TickResult(ran, skippedBusy, next)
     }
+
+    private fun withingsNews(): Boolean = runCatchingCancellable {
+        env.withingsEnabled() && env.intervalMin(SyncProvider.WITHINGS) != SyncSchedule.OFF && env.withingsNewData()
+    }.getOrDefault(false)
 
     /** Manual "sync everything now": ignores intervals, but still refreshes the schedule timestamps and skips unconfigured providers. */
     fun runManual() {
@@ -174,6 +183,7 @@ class AutoSyncRunner(private val env: Env) {
             override fun garminEnabled() = sl.importService.hasGarminCredentials()
             override fun withingsEnabled() = sl.withings.isConnected()
             override fun withingsKeepalive() { sl.withings.renewSession(mayLogin = false) }
+            override fun withingsNewData() = sl.withings.newDataWaiting
             override fun garminKeepalive() { sl.garminExt.ensureSession() }
             override fun runImport(nowMs: Long, scope: ImportScope) = sl.importService.runAll(nowMs, scope) != null
             override fun healthConnectEnabled() = sl.settings.healthConnectEnabled

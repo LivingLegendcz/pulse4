@@ -17,9 +17,9 @@ object ExerciseSearch {
         ExerciseCatalog.entries.map { e ->
             val english = words(e.english) + words(e.name) + words(e.category)
             Indexed(
-                e, (words(e.czech.orEmpty()) + words(e.english)).toSet(),
+                e, (words(e.czech) + words(e.english)).toSet(),
                 (english + english.flatMap { ExerciseCatalog.synonyms[it].orEmpty() } + GROUP_WORDS.getValue(e.group).split(' ')).toSet(),
-                listOfNotNull(e.czech, e.english).map { words(it).joinToString("") },
+                listOf(e.czech, e.english).map { words(it).joinToString("") },
             )
         }
     }
@@ -33,14 +33,15 @@ object ExerciseSearch {
         val pool = index.filter { group == null || it.entry.group == group }
         val all = words(text)
         val query = all.filter { it !in STOP }.ifEmpty { all }
-        return if (query.isEmpty()) pool.map { it.entry }.filter { it.common } else ranked(pool, query)
+        return if (query.isEmpty()) pool.map { it.entry }.filter { it.common } else ranked(pool, query, all.joinToString(""))
     }
 
-    private fun ranked(pool: List<Indexed>, query: List<String>): List<ExerciseCatalog.Entry> {
+    /** Cvik, který se přesně tak jmenuje ([exact]) česky nebo anglicky, je vždy první. */
+    private fun ranked(pool: List<Indexed>, query: List<String>, exact: String): List<ExerciseCatalog.Entry> {
         val matches = query.map(::matching)
         val hits = pool.mapNotNull { item ->
             val scores = query.indices.mapNotNull { score(query[it], matches[it], item) }
-            if (scores.isEmpty()) null else Hit(item.entry, query.size - scores.size, scores.sum() + penalty(item.entry, query))
+            if (scores.isEmpty()) null else Hit(item.entry, query.size - scores.size, if (exact in item.joined) -1 else scores.sum() + penalty(item.entry, query))
         }
         // Jedno sedící slovo ze tří už je jiný cvik.
         val missing = hits.minOfOrNull { it.missing }?.takeIf { it * 2 <= query.size }

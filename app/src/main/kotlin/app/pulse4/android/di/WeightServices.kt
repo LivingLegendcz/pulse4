@@ -241,13 +241,19 @@ class WithingsService internal constructor(
     }
     private val passwordVault = WithingsPasswordVault(authStore)
 
+    /** Ověření relace našlo na serveru data, která import ještě nestáhl. Vynuluje ho začátek importu. */
+    @Volatile var newDataWaiting: Boolean = false
+        private set
+
     private val sessionCoordinator by lazy {
         WithingsSessionCoordinator(
             store = authStore,
             isDirectEnabled = { sl.settings.withingsDirectEnabled },
             loadSession = ::loadWebSession,
             saveSession = ::saveWebSession,
-            checkSession = { s -> webClient.checkSession(s).also { markSessionCheck(s, it) } },
+            checkSession = { s ->
+                webClient.checkSession(s, onNews = { newDataWaiting = true }).also { markSessionCheck(s, it) }
+            },
             hasUsableCookies = { directAuth.hasUsableCookies() },
             trySilentSsoRefresh = { directAuth.trySilentSsoRefresh(shouldAbort = authGate::manualPending) },
             loginPassword = { email, pass ->
@@ -392,6 +398,7 @@ class WithingsService internal constructor(
             childUserName = child?.displayName,
             allProfiles = r.profiles.ifEmpty { existing?.allProfiles.orEmpty() },
             lastSyncMs = existing?.lastSyncMs,
+            seen = existing?.seen ?: app.pulse4.withings.WithingsSeen(),
             lastCheckedMs = nowMs,
             loginAtMs = nowMs,
             email = emailFallback ?: existing?.email ?: sl.secrets.getString(KEY_EMAIL),
@@ -423,7 +430,7 @@ class WithingsService internal constructor(
     private fun markSessionCheck(s: WithingsWebSession, check: app.pulse4.withings.WithingsSessionCheck) {
         val age = s.loginAtMs?.let { "${(System.currentTimeMillis() - it) / 60_000L}m" } ?: "?"
         val label = when (check) {
-            app.pulse4.withings.WithingsSessionCheck.Alive -> "alive"
+            app.pulse4.withings.WithingsSessionCheck.Alive -> if (newDataWaiting) "alive_new" else "alive"
             app.pulse4.withings.WithingsSessionCheck.Dead -> "dead"
             is app.pulse4.withings.WithingsSessionCheck.Unknown -> "unknown(${check.reason})"
         }
@@ -458,6 +465,7 @@ class WithingsService internal constructor(
             childUserName = validChild?.displayName,
             allProfiles = profiles,
             lastSyncMs = existing?.lastSyncMs,
+            seen = existing?.seen ?: app.pulse4.withings.WithingsSeen(),
             lastCheckedMs = nowMs,
             loginAtMs = nowMs,
             email = effectiveEmail,
@@ -569,6 +577,7 @@ class WithingsService internal constructor(
         }
         // Generace relace na začátku importu: pokud se mezitím uživatel ručně přihlásí, import nesmí
         // přepsat novou relaci starými cookies ani přepnout UI do stavu „vyžaduje přihlášení“.
+        newDataWaiting = false
         val startGen = authGate.generation()
         val s = loadWebSession() ?: return@synchronized null
         if (!sl.settings.withingsDirectEnabled || !s.isConnected()) return@synchronized null
@@ -623,6 +632,7 @@ class WithingsService internal constructor(
         }
         val activeUserId = loadWebSession()?.primaryUserId?.toString()
         var refreshFallbackAttempted = false
+        var seen = app.pulse4.withings.WithingsSeen()
         var pendingWorkouts: List<app.pulse4.domain.Activity> = emptyList()
         val fetcher = WithingsWebFetcher(
             client = webClient,
@@ -671,6 +681,7 @@ class WithingsService internal constructor(
             onWorkouts = { workouts -> pendingWorkouts = workouts },
             subAreas = RoomWithingsSubAreaStore(db),
             onSubAreaTrace = { authDiagnostics.mark(WithingsAuthDiagnostics.Flow.SYNC, it) },
+            onSeen = { seen = it },
         )
         val engine = SyncEngine(
             fetcher = fetcher,
@@ -717,7 +728,7 @@ class WithingsService internal constructor(
                 // into the same session generation, a deleted session is never written back, and nothing is forwarded.
                 val current = loadWebSession()
                 val stillCurrent = current != null &&
-                    authGate.saveIfCurrent(startGen) { saveWebSession(current.copy(lastSyncMs = nowMs)) }
+                    authGate.saveIfCurrent(startGen) { saveWebSession(current.copy(lastSyncMs = nowMs, seen = seen)) }
                 val latestSession = current ?: s
                 // R4-6: forward only the Withings profile firmly bound to the selected child recipient
                 // (never the session's display child, and never an adult profile). The recipient is read once and

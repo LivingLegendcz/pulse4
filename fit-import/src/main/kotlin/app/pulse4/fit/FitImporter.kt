@@ -1,6 +1,7 @@
 package app.pulse4.fit
 
 import app.pulse4.analytics.ActivityMath
+import app.pulse4.domain.ActivityKinds
 import app.pulse4.domain.Sport
 import app.pulse4.domain.StrengthSet
 import app.pulse4.domain.TrackPoint
@@ -65,12 +66,28 @@ data class ParsedFit(
     val poolLengthM: Double? = null,
     /** Čas v tepových zónách Z1–Z5 zapsaný hodinkami (FIT `time_in_zone`); prázdné, když ho soubor nenese. */
     val hrZoneTimesS: List<Double> = emptyList(),
+    /** Přesný druh ([ActivityKinds]); `null`, když ho soubor neříká. */
+    val kind: String? = null,
+    /** Název profilu aktivity v hodinkách; pojmenuje aktivitu, jejíž druh neznáme. */
+    val profileName: String? = null,
 )
 
 data class FitSessionIndex(
     val sport: Sport,
     val startMs: Long,
+    val kind: String? = null,
+    val profileName: String? = null,
 )
+
+/**
+ * Sport a druh celku složeného z více úseků. Multisport je jen tehdy, když jsou v něm opravdu různé sporty; rozdělené
+ * dechové cvičení nebo běh na etapy zůstává dechovým cvičením a během. Přechody mezi sporty se nepočítají.
+ */
+fun wholeOf(sessions: List<Pair<Sport, String?>>): Pair<Sport, String?> {
+    val parts = sessions.filter { (_, kind) -> kind != "transition" }.ifEmpty { sessions }
+    val oneSport = parts.map { (sport, kind) -> sport to kind.takeIf { sport == Sport.OTHER } }.toSet().size == 1
+    return if (oneSport) parts.first().first to parts.map { it.second }.toSet().singleOrNull() else Sport.OTHER to ActivityKinds.MULTISPORT
+}
 
 sealed interface FitResult {
     data class Ok(
@@ -216,7 +233,7 @@ object FitImporter {
                     ?: sessPoints.firstOrNull()?.first?.tMs
                     ?: sessStrength.firstOrNull()?.startUtcMs
                     ?: return null
-                val baseSport = s?.sport?.let { mapSport(it, s.subSport) } ?: Sport.OTHER
+                val baseSport = FitActivityKinds.sportOf(s?.sport, s?.subSport)
                 val mappedSport = if (baseSport == Sport.OTHER && sessStrength.isNotEmpty()) Sport.STRENGTH else baseSport
                 val cadMult = if (isFootSport(mappedSport)) 2.0 else 1.0
 
@@ -225,7 +242,7 @@ object FitImporter {
                     if (scaledCad != pt.cadence) pt.copy(cadence = scaledCad) else pt
                 }
                 val scaledLaps = sessLaps.map { (lapMesg, lap) ->
-                    val lapSport = lapMesg.sport?.let { mapSport(it, lapMesg.subSport) } ?: mappedSport
+                    val lapSport = lapMesg.sport?.let { FitActivityKinds.sportOf(it, lapMesg.subSport) } ?: mappedSport
                     val lapCadMult = if (isFootSport(lapSport)) 2.0 else 1.0
                     val scaledAvgCad = lapMesg.avgCadence?.let { it.toDouble() * lapCadMult }
                     if (scaledAvgCad != lap.avgCadence) lap.copy(avgCadence = scaledAvgCad) else lap
@@ -274,6 +291,8 @@ object FitImporter {
                     avgSwolf = s?.avgSwolf,
                     poolLengthM = s?.poolLength?.toDouble().finiteOrNull(),
                     hrZoneTimesS = FitHrZones.forSession(s, rawSessions.size, rawZones),
+                    kind = FitActivityKinds.keyOf(s?.sport, s?.subSport),
+                    profileName = s?.let(FitActivityKinds::profileName),
                 )
             }
 
@@ -342,8 +361,9 @@ object FitImporter {
             broadcaster.addListener(com.garmin.fit.SessionMesgListener { m: SessionMesg ->
                 if (sessions.size >= MAX_SESSIONS) throw FitLimitExceededException(tr("Příliš mnoho relací", "Too many sessions"))
                 val startMs = m.startTime?.date?.time ?: return@SessionMesgListener
-                val sport = m.sport?.let { mapSport(it, m.subSport) } ?: Sport.OTHER
-                sessions += FitSessionIndex(sport = sport, startMs = startMs)
+                sessions += FitSessionIndex(
+                    FitActivityKinds.sportOf(m.sport, m.subSport), startMs, FitActivityKinds.keyOf(m.sport, m.subSport), FitActivityKinds.profileName(m),
+                )
             })
             broadcaster.run(ByteArrayInputStream(bytes))
             sessions.sortBy { it.startMs }
@@ -355,30 +375,5 @@ object FitImporter {
         } catch (_: RuntimeException) {
             emptyList()
         }
-    }
-
-    /**
-     * Sport pro přehledy. Jóga, dechová cvičení, eliptický trenažér apod. nejsou silový trénink a veslování není
-     * plavání: stejně jako v cestě přes Garmin Connect (typeKey) spadají do „Ostatní“ (F-12).
-     */
-    internal fun mapSport(s: com.garmin.fit.Sport, sub: com.garmin.fit.SubSport? = null): Sport = when {
-        sub in NOT_STRENGTH -> Sport.OTHER
-        else -> mapSport(s)
-    }
-
-    private val NOT_STRENGTH = setOf(
-        com.garmin.fit.SubSport.YOGA, com.garmin.fit.SubSport.PILATES, com.garmin.fit.SubSport.BREATHING,
-        com.garmin.fit.SubSport.FLEXIBILITY_TRAINING, com.garmin.fit.SubSport.ELLIPTICAL,
-        com.garmin.fit.SubSport.STAIR_CLIMBING, com.garmin.fit.SubSport.INDOOR_ROWING,
-    )
-
-    private fun mapSport(s: com.garmin.fit.Sport): Sport = when (s) {
-        com.garmin.fit.Sport.RUNNING -> Sport.RUNNING
-        com.garmin.fit.Sport.CYCLING, com.garmin.fit.Sport.E_BIKING -> Sport.CYCLING
-        com.garmin.fit.Sport.WALKING -> Sport.WALKING
-        com.garmin.fit.Sport.HIKING, com.garmin.fit.Sport.MOUNTAINEERING -> Sport.HIKING
-        com.garmin.fit.Sport.SWIMMING -> Sport.SWIMMING
-        com.garmin.fit.Sport.TRAINING, com.garmin.fit.Sport.FITNESS_EQUIPMENT, com.garmin.fit.Sport.HIIT -> Sport.STRENGTH
-        else -> Sport.OTHER
     }
 }

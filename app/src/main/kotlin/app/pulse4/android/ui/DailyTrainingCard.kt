@@ -348,7 +348,7 @@ private fun reasonText(reason: Reason, level: TrainingLevel): String = when (rea
 }
 
 @StringRes
-private fun sportName(sport: Sport): Int = when (sport) {
+internal fun sportName(sport: Sport): Int = when (sport) {
     Sport.RUNNING -> R.string.daily_sport_run
     Sport.CYCLING -> R.string.daily_sport_ride
     Sport.WALKING -> R.string.daily_sport_walk

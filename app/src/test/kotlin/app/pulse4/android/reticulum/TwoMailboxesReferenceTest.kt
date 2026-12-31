@@ -144,6 +144,9 @@ class TwoMailboxesReferenceTest {
             settingsB.updateMailboxes { emptyList() }
             b.applyPropagationNode()
             waitUntil(STAMP_WAIT_MS, "mailbox heard") { b.heardMailboxes.found.value.any { it.hash == apart.mailbox } }
+            assertEquals("127.0.0.1:${apart.port}", b.heardMailboxes.found.value.single().server, "recognized as running on that server")
+            b.heardMailboxes.clear()
+            assertEquals(listOf(apart.mailbox), b.reachableMailboxes(listOf(apart.mailbox), 8_000), "asked for by a remembered address")
             b.setContactMailboxes(destA, listOf(apart.mailbox))
             assertEquals(listOf(apart.mailbox), b.reachableMailboxes(listOf(apart.mailbox), 20_000))
         }

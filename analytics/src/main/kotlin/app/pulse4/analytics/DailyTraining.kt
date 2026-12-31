@@ -148,7 +148,7 @@ object DailyTraining {
     }
 
     /** Stejná aktivita ze dvou zdrojů (hodinky a účet) se smí počítat jen jednou; zůstane ta s nejlepším hodnocením. */
-    private fun distinct(sessions: List<RatedSession>): List<RatedSession> =
+    fun distinct(sessions: List<RatedSession>): List<RatedSession> =
         sessions.sortedWith(compareByDescending<RatedSession> { it.ownRating }.thenByDescending { it.ratedByDevice }.thenByDescending { it.measured }.thenByDescending { it.strain }.thenByDescending { it.minutes })
             .fold(emptyList()) { kept, s -> if (kept.any { same(it, s) }) kept else kept + s }
 

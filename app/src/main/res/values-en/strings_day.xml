@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="day_title">Your day</string>
-    <string name="day_below">Below your usual today</string>
-    <string name="day_usual">Everything is as usual today</string>
-    <string name="day_mostly">Mostly as usual today</string>
+    <string name="day_below">Last night was below your usual</string>
+    <string name="day_usual">Last night was as usual</string>
+    <string name="day_mostly">Last night was mostly as usual</string>
     <string name="day_usual_detail">Last night\'s values are within your usual range.</string>
     <string name="day_slightly_worse">Last night\'s values are within your usual range, just slightly worse. That is why Readiness is lower too.</string>
     <string name="day_single">A swing in a single value is common.</string>
@@ -24,7 +24,7 @@
     <string name="day_how_near_low">close to the lower limit</string>
     <string name="day_how_compare_title">What we compare with</string>
     <string name="day_how_compare">Your last %1$d days.</string>
-    <string name="day_how_below_title">When a day is below your usual</string>
+    <string name="day_how_below_title">When a night is below your usual</string>
     <string name="day_how_below">When at least two values are clearly worse, or one is much worse. A value just inside the limit can count as clearly worse too.</string>
     <string name="day_how_not_medical">This is not a medical assessment.</string>
     <string name="day_near_high">Close to the upper limit: %1$s %2$s, usually up to %3$s.</string>
@@ -38,4 +38,30 @@
     <string name="day_delta_less">%1$s less than usual</string>
     <string name="day_delta_same">as usual</string>
     <string name="day_delta_daily">usually %1$s for the whole day</string>
+    <string name="day_so_far">Your day so far</string>
+    <string name="day_trained">You have worked out today</string>
+    <string name="day_more_active">A more active day than usual</string>
+    <string name="day_calmer">A calmer day than usual so far</string>
+    <string name="day_as_usual">Steps of a usual day</string>
+    <string name="day_fact_steps">steps</string>
+    <string name="day_fact_stress">average stress</string>
+    <string name="day_usual_steps">A usual day has about %1$s steps.</string>
+    <string name="day_night_usual">Last night was as usual.</string>
+    <string name="day_night_near">Last night was as usual, only close to the limit: %1$s.</string>
+    <string name="day_night_lowered">Last night was slightly worse than usual.</string>
+    <string name="day_night_differs">Last night was mostly as usual, only this differs: %1$s.</string>
+    <string name="day_night_below">Last night was below your usual: %1$s.</string>
+    <string name="day_night_missing">Last night\'s data is missing.</string>
+    <string name="day_night_learning">There is nothing to compare last night with yet, we have %1$d of %2$d days.</string>
+    <string name="day_part_day">During the day</string>
+    <string name="day_battery_peak">Body Battery, highest</string>
+    <string name="day_part_night">Night</string>
+    <string name="day_steps">Steps</string>
+    <string name="day_stress">Average stress</string>
+    <string name="day_whole_usual">whole usual day %1$s</string>
+    <string name="day_same_time">usually %1$s at this time</string>
+    <string name="day_peak">highest today %1$s</string>
+    <string name="day_measured_at">measured at %1$s</string>
+    <string name="day_how_growing_title">When we judge the whole day</string>
+    <string name="day_how_growing">Only after 9 pm, because steps keep adding up. We say the day is more active as soon as you pass your usual range.</string>
 </resources>

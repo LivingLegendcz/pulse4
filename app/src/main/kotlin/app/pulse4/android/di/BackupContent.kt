@@ -158,6 +158,7 @@ internal enum class ContentMigration(
     DAILY_METRICS_DEDUP(GarminDailyMetrics.RESTORE_FLAG, BackupContent.OBSERVATIONS),
     MULTISPORT_REPAIR("migration.multisport_repair_v1", BackupContent.ACTIVITIES),
     MULTISPORT_NET_REPAIR(ImportService.MULTISPORT_NET_REPAIR_FLAG, BackupContent.ACTIVITIES),
+    ACTIVITY_KINDS(ActivityKindRepair.FLAG, BackupContent.ACTIVITIES),
     FABRICATED_CLEANUP(
         ServiceMigrations.KEY_FABRICATED_CLEANUP_V2,
         BackupContent.ACTIVITIES,
@@ -237,16 +238,17 @@ internal data class ActivityLine(
     val avgHeartRate: Int? = null, val maxHeartRate: Int? = null, val caloriesKcal: Double? = null,
     val aerobicTe: Double? = null, val anaerobicTe: Double? = null, val trainingLoad: Double? = null,
     val avgPowerW: Double? = null, val avgCadence: Double? = null, val zoneId: String? = null, val durationS: Double? = null,
+    val garminType: String? = null,
 ) {
     fun toRow() = ActivityRow(
         id, startUtcMs, sport, json, title, distanceM, movingTimeS, ascentM, avgHeartRate, maxHeartRate, caloriesKcal,
-        aerobicTe, anaerobicTe, trainingLoad, avgPowerW, avgCadence, zoneId, durationS,
+        aerobicTe, anaerobicTe, trainingLoad, avgPowerW, avgCadence, zoneId, durationS, garminType,
     )
 }
 
 internal fun ActivityRow.toLine() = ActivityLine(
     id, startUtcMs, sport, json, title, distanceM, movingTimeS, ascentM, avgHeartRate, maxHeartRate, caloriesKcal,
-    aerobicTe, anaerobicTe, trainingLoad, avgPowerW, avgCadence, zoneId, durationS,
+    aerobicTe, anaerobicTe, trainingLoad, avgPowerW, avgCadence, zoneId, durationS, garminType,
 )
 
 /** Trasa tak, jak je uložená (komprimovaný text `gz1:`), aby se v archivu nerozbalovala. */

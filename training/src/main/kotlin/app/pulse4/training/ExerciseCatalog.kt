@@ -39,13 +39,12 @@ enum class ExerciseGroup(private val label: Tr) {
 
 /**
  * Všechny cviky, které Garmin Connect u tréninku uloží beze změny (neznámý název tiše zahodí), s čísly z veřejného
- * profilu FIT. Běžné mají vlastní český a anglický název ([Entry.common]), ostatním se anglický složí z klíče.
+ * profilu FIT. Český název mají všechny; anglický mají vlastní jen běžné ([Entry.common]), ostatním se složí z klíče.
  * Data jsou v `exercises.txt`; čtou se až při prvním použití.
  */
 object ExerciseCatalog {
-    class Entry(val group: ExerciseGroup, val category: String, val categoryCode: Int, val name: String, val nameCode: Int, val czech: String?, val english: String) {
-        val common: Boolean get() = czech != null
-        val title: String get() = tr(czech ?: english, english)
+    class Entry(val group: ExerciseGroup, val category: String, val categoryCode: Int, val name: String, val nameCode: Int, val czech: String, val english: String, val common: Boolean) {
+        val title: String get() = tr(czech, english)
         val key: String get() = "$category/$name"
     }
 
@@ -60,11 +59,11 @@ object ExerciseCatalog {
             val texts = line.split('|')
             val (group, key, code) = texts[0].split(' ')
             val (category, name) = key.split('/')
-            Entry(ExerciseGroup.valueOf(group), category, codes.getValue(category), name, code.toInt(), texts.getOrNull(1), texts.getOrNull(2) ?: readable(category, name))
+            Entry(ExerciseGroup.valueOf(group), category, codes.getValue(category), name, code.toInt(), texts[1], texts.getOrNull(2) ?: readable(category, name), common = texts.size > 2)
         }
     }
 
-    /** Česká slova k anglickým slovům z názvů, aby šly česky najít i cviky bez českého názvu. */
+    /** Další česká slova k anglickým slovům z názvů: cvik jde najít i pod slovem, které v jeho českém názvu není. */
     val synonyms: Map<String, List<String>> by lazy {
         lines.filter { it.startsWith("~") }.flatMap { l -> l.drop(1).split(':').let { (en, cs) -> en.split(' ').map { it to cs.split(' ') } } }.toMap()
     }

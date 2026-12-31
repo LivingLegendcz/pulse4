@@ -3,6 +3,7 @@ package app.pulse4.android.ui
 import app.pulse4.analytics.DailyTraining
 import app.pulse4.analytics.NightDeviation
 import app.pulse4.analytics.PersonalLoad
+import app.pulse4.analytics.RatedSession
 import app.pulse4.analytics.Readiness
 import app.pulse4.analytics.SessionEffort
 import app.pulse4.android.data.ActivityRow
@@ -70,10 +71,7 @@ internal object DailyTrainingLoader {
         val hrMax = settings.hrMaxReference(today)?.bpm
         val resting = db.observations().latest(MetricType.RESTING_HEART_RATE.name)?.value?.roundToInt()
         val historyFrom = nowMs - DailyTraining.HISTORY_DAYS * DAY_MS
-        fun rated(rows: List<ActivityRow>) = rows.mapNotNull { row ->
-            val activity = runCatchingCancellable { Wire.json.decodeFromString(Activity.serializer(), row.json) }.getOrNull()
-            activity?.takeUnless { isMultisportLeg(it) }?.let { a -> SessionEffort.rate(a, hrMax, resting)?.let { if (a.sport == Sport.STRENGTH) it.copy(trained = WorkoutTraits.trained(a.strengthSets)) else it } }
-        }
+        fun rated(rows: List<ActivityRow>) = rated(rows, hrMax, resting)
         val sessions = rated(db.activities().since(historyFrom))
         // Kdo má za 60 dní málo aktivit, toho srovnáme i s jeho staršími; ostatním se starší ani nečtou.
         val older = if (sessions.count { it.sport != Sport.WALKING } > PersonalLoad.MIN_HISTORY) emptyList()
@@ -96,6 +94,15 @@ internal object DailyTrainingLoader {
         )
         return if (result is DailyTraining.Result.Advice) result.copy(options = ChoiceOrder.sort(result.options, settings.trainingChoiceOrder)) else result
     }
+
+    private fun rated(rows: List<ActivityRow>, hrMax: Int?, resting: Int?): List<RatedSession> = rows.mapNotNull { row ->
+        val activity = runCatchingCancellable { Wire.json.decodeFromString(Activity.serializer(), row.json) }.getOrNull()
+        activity?.takeUnless { isMultisportLeg(it) }?.let { a -> SessionEffort.rate(a, hrMax, resting)?.let { if (a.sport == Sport.STRENGTH) it.copy(trained = WorkoutTraits.trained(a.strengthSets)) else it } }
+    }
+
+    /** Dnešní aktivity pro kartu „Váš den“, každá jen jednou, i když ji hlásí víc zdrojů. */
+    fun activitiesOf(db: AppDatabase, today: LocalDate, zone: ZoneId): List<RatedSession> =
+        DailyTraining.distinct(rated(db.activities().since(today.atStartOfDay(zone).toInstant().toEpochMilli()), null, null)).sortedBy { it.startMs }
 
     /** Kdy naposledy přišla data ze zdrojů, které se stahují samy: stažení účtu a měření přečtená přímo z hodinek. */
     private fun dataMs(db: AppDatabase): List<Long> =

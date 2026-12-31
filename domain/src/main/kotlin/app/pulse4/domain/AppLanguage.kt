@@ -22,4 +22,6 @@ fun tr(cs: String, en: String): String = if (AppLanguage.english) en else cs
 /** Dvojice textů pro místa, která vznikají jen jednou (položky enumů); jazyk se vybere až při čtení. Bez [en] je text v obou stejný. */
 class Tr(private val cs: String, private val en: String = cs) {
     operator fun invoke(): String = tr(cs, en)
+
+    internal fun both(): List<String> = listOf(cs, en)
 }

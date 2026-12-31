@@ -31,7 +31,7 @@ private const val S_PER_MIN = 60
 
 /**
  * Karta „Dnešní trénink“: jeden návrh na den a proč. Pravidla a jejich zdroje jsou v [DailyTraining]; stav po noci bere
- * z Připravenosti a karty „Váš den“, takže jim nemůže odporovat.
+ * z Připravenosti a karty „Váš den“, takže jim nemůže odporovat. Sbalená ukazuje jen návrh, důvody a odeslání po klepnutí.
  */
 @Suppress("FunctionNaming")
 @Composable
@@ -50,7 +50,9 @@ internal fun DailyTrainingCard(
         advice.doneToday || advice.level >= TrainingLevel.REGULAR -> DAY_CALM
         else -> DAY_BELOW
     }
-    DayCard(stringResource(R.string.daily_title), accent) {
+    var open by rememberSaveable { mutableStateOf(false) }
+    DayCard(stringResource(R.string.daily_title), accent, advice?.let { DayFold(open) { open = !open } }) {
+        if (advice != null && !open) return@DayCard AdviceBrief(advice, thresholds)
         when (result) {
             Result.NoActivities -> {
                 DayHeadline(stringResource(R.string.daily_none))
@@ -67,6 +69,19 @@ internal fun DailyTrainingCard(
         }
         HowWeKnow()
     }
+}
+
+/** Sbalená karta: návrh jedním řádkem a jen to, bez čeho by zavedl (stará data, náročnější plán). */
+@Suppress("FunctionNaming")
+@Composable
+private fun AdviceBrief(advice: Result.Advice, thresholds: AthleteThresholds) {
+    DayHeadline(stringResource(headline(advice)))
+    if (!advice.doneToday) {
+        val facts = guideLine(advice)
+        if (facts.isEmpty()) SuggestionText(advice, thresholds)
+        else DayDetail((listOf(stringResource(sportName(advice.sport))) + facts).joinToString(" · "))
+    }
+    StaleAndPlanned(advice, onlyTooHard = true)
 }
 
 @Suppress("FunctionNaming")
@@ -107,8 +122,19 @@ private fun headline(advice: Result.Advice): Int = when {
 @Suppress("FunctionNaming")
 @Composable
 private fun Suggestion(advice: Result.Advice, thresholds: AthleteThresholds) {
-    val tempo = SuggestedWorkout.tempoMinutes(advice, thresholds)
-    if (tempo != null) return TempoRun(tempo, thresholds)
+    SuggestionText(advice, thresholds)
+    SuggestedWorkout.tempoMinutes(advice, thresholds)?.let { return TempoDetails(it, thresholds) }
+    GuideFacts(advice)
+    advice.maxRunM?.let { m ->
+        DayDetail(stringResource(R.string.daily_max_run, "${fmt.number(fmt.convertDistanceKm(m), 0)} ${fmt.distanceUnit()}"))
+    }
+}
+
+/** Návrh jednou větou. */
+@Suppress("FunctionNaming")
+@Composable
+private fun SuggestionText(advice: Result.Advice, thresholds: AthleteThresholds) {
+    SuggestedWorkout.tempoMinutes(advice, thresholds)?.let { return DayDetail(tempoText(it, thresholds)) }
     val sport = stringResource(sportName(advice.sport))
     val minutes = advice.minutes
     DayDetail(
@@ -124,10 +150,6 @@ private fun Suggestion(advice: Result.Advice, thresholds: AthleteThresholds) {
                 if (advice.sport == Sport.STRENGTH) stringResource(R.string.daily_do_hard_strength) else stringResource(R.string.daily_do_hard, sport)
         }
     )
-    GuideFacts(advice)
-    advice.maxRunM?.let { m ->
-        DayDetail(stringResource(R.string.daily_max_run, "${fmt.number(fmt.convertDistanceKm(m), 0)} ${fmt.distanceUnit()}"))
-    }
 }
 
 /** Co o návrhu nevíme jistě a co je na dnešek v plánu. */
@@ -137,9 +159,15 @@ private fun Caveats(advice: Result.Advice, deciding: RatedSession?) {
     val shown = deciding ?: advice.last
     if (!shown.measured) DayDetail(stringResource(R.string.daily_estimated))
     if (shown.shareOfUsual == null && !shown.ownRating) DayDetail(stringResource(R.string.daily_share_none, PersonalLoad.MIN_HISTORY + 1))
-    advice.staleSinceMs?.let { DayDetail(stringResource(R.string.daily_stale, fmt.dateOf(it))) }
     if (!advice.nightKnown && !advice.doneToday) DayDetail(stringResource(R.string.daily_no_night))
-    advice.planned?.takeUnless { advice.doneToday }?.let {
+    StaleAndPlanned(advice, onlyTooHard = false)
+}
+
+@Suppress("FunctionNaming")
+@Composable
+private fun StaleAndPlanned(advice: Result.Advice, onlyTooHard: Boolean) {
+    advice.staleSinceMs?.let { DayDetail(stringResource(R.string.daily_stale, fmt.dateOf(it))) }
+    advice.planned?.takeUnless { advice.doneToday || (onlyTooHard && !advice.planTooHard) }?.let {
         DayDetail(stringResource(if (advice.planTooHard) R.string.daily_planned_hard else R.string.daily_planned, it.name))
     }
 }

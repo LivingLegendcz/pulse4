@@ -12,6 +12,7 @@ import app.pulse4.training.TargetSpec
 import app.pulse4.training.Workout
 import app.pulse4.ui.AthleteThresholds
 import app.pulse4.ui.SuggestedWorkout
+import app.pulse4.ui.TextFit
 import app.pulse4.ui.WorkoutDraft
 import app.pulse4.ui.WorkoutPreset
 
@@ -65,17 +66,21 @@ internal fun DailyTrainingActions(advice: DailyTraining.Result.Advice, threshold
     }
 }
 
-/** Konkrétní běh v tempu: z čeho se skládá a odkud je cílové tempo. */
+private fun tempoTarget(thresholds: AthleteThresholds) = WorkoutPreset.TEMPO_RUN.target(thresholds) as? TargetSpec.Pace
+
+/** Z čeho se běh v tempu skládá, jednou větou. */
+@Composable
+internal fun tempoText(minutes: Int, thresholds: AthleteThresholds): String {
+    val target = tempoTarget(thresholds) ?: return stringResource(R.string.daily_tempo_feel, minutes)
+    val from = fmt.pace(target.minSecPerKm.toDouble()).substringBefore(" ")
+    return stringResource(R.string.daily_tempo, minutes, from, TextFit.unbroken(fmt.pace(target.maxSecPerKm.toDouble())))
+}
+
+/** Čísla k běhu v tempu a odkud je cílové tempo. */
 @Suppress("FunctionNaming")
 @Composable
-internal fun TempoRun(minutes: Int, thresholds: AthleteThresholds) {
-    val target = WorkoutPreset.TEMPO_RUN.target(thresholds) as? TargetSpec.Pace
-    if (target == null) {
-        DayDetail(stringResource(R.string.daily_tempo_feel, minutes))
-        return
-    }
-    val from = fmt.pace(target.minSecPerKm.toDouble()).substringBefore(" ")
-    DayDetail(stringResource(R.string.daily_tempo, minutes, from, fmt.pace(target.maxSecPerKm.toDouble())))
+internal fun TempoDetails(minutes: Int, thresholds: AthleteThresholds) {
+    val target = tempoTarget(thresholds) ?: return
     TempoFacts(minutes, thresholds, target)
     DayDetail(stringResource(if (thresholds.pace?.manual == true) R.string.daily_tempo_manual else R.string.daily_tempo_estimate))
 }

@@ -27,6 +27,9 @@ class TextFitTest {
     }
 
     @Test
+    fun `a unit with a slash does not break`() = assertEquals("18,4\u00A0d/\u2060min", TextFit.unbroken("18,4 d/min"))
+
+    @Test
     fun `a break inside a word or a glued value is recognised`() {
         assertTrue(TextFit.breaksWord("Vzdálenost", listOf(7, 10)))
         assertTrue(TextFit.breaksWord("75,4\u00A0kg", listOf(5, 7)))

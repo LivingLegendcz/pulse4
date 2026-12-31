@@ -1,5 +1,6 @@
 package app.pulse4.android.data
 
+import app.pulse4.domain.shownTitle
 import app.pulse4.domain.runCatchingCancellable
 import androidx.room.ColumnInfo
 import androidx.room.Entity
@@ -50,6 +51,8 @@ data class ActivityRow(
     val zoneId: String? = null,
     /** Délka ([app.pulse4.domain.durationS]); `null` u řádku z dřívější verze, než ji doplní `backfillActivitySummaries`. */
     val durationS: Double? = null,
+    /** Přesný druh ([app.pulse4.domain.ActivityKinds]), ať ho seznam nemusí hledat v JSONu. */
+    val garminType: String? = null,
 )
 
 data class ActivitySummaryRow(
@@ -71,6 +74,7 @@ data class ActivitySummaryRow(
     val zoneId: String?,
     val json: String? = null,
     val durationS: Double? = null,
+    val garminType: String? = null,
 )
 
 data class IdAndJson(val id: String, val json: String)
@@ -80,7 +84,7 @@ fun app.pulse4.domain.Activity.toRow(jsonString: String): ActivityRow = Activity
     startUtcMs = this.startUtcMs,
     sport = this.sport.name,
     json = jsonString,
-    title = this.title?.takeIf { it.isNotBlank() } ?: this.sport.czechName(),
+    title = this.shownTitle,
     distanceM = this.distanceM,
     movingTimeS = this.movingTimeS?.takeIf { it > 0.0 } ?: this.totalTimeS,
     ascentM = this.ascentM,
@@ -94,6 +98,7 @@ fun app.pulse4.domain.Activity.toRow(jsonString: String): ActivityRow = Activity
     avgCadence = this.avgCadence,
     zoneId = this.zoneId,
     durationS = this.durationS,
+    garminType = this.garminType,
 )
 
 /** Délka aktivity; řádek z dřívější verze ji ještě nemá ve sloupci, vezme se z uloženého JSONu. */

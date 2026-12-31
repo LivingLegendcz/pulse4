@@ -86,7 +86,7 @@ class ShareChangeLogTest {
         assertEquals(setOf("activity/garmin-1"), log.claim(), "a track that arrived later")
         log.release(keep = emptySet())
 
-        db.activities().updateSummary("garmin-1", "Běh", 5000.0, 1800.0, null, null, null, null, null, null, null, null, null, "UTC", 1800.0)
+        db.activities().updateSummary("garmin-1", "Běh", 5000.0, 1800.0, null, null, null, null, null, null, null, null, null, "UTC", 1800.0, "running")
         assertTrue(log.claim().isEmpty(), "filling the list columns does not change what is shared")
 
         db.activities().upsert(activity("garmin-1", json = """{"edited":true}"""))

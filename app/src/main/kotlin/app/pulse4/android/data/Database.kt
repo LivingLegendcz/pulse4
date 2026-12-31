@@ -16,7 +16,7 @@ import net.zetetic.database.sqlcipher.SupportOpenHelperFactory
         FamilyLinkRow::class, PendingRequestRow::class, GuardianConsentRow::class, ReceivedTombstoneRow::class, DeliveredKeyRow::class,
         ActivityEditRow::class,
     ],
-    version = 7,
+    version = 8,
     exportSchema = true,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -119,7 +119,10 @@ abstract class AppDatabase : RoomDatabase() {
         /** v7: délka aktivity ve vlastním sloupci; hodnoty doplní `backfillActivitySummaries` z uložených aktivit. */
         val MIGRATION_6_7 = sqlMigration(6, 7, "ALTER TABLE activity ADD COLUMN durationS REAL")
 
-        val ALL_MIGRATIONS = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
+        /** v8: přesný druh aktivity ve vlastním sloupci. Vynulovaná délka řekne `backfillActivitySummaries`, ať souhrny i názvy doplní znovu. */
+        val MIGRATION_7_8 = sqlMigration(7, 8, "ALTER TABLE activity ADD COLUMN garminType TEXT", "UPDATE activity SET durationS = NULL")
+
+        val ALL_MIGRATIONS = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8)
 
         /**
          * Settings key written by [FRESH_INSTALL_CALLBACK] when the database file is created from scratch. A database

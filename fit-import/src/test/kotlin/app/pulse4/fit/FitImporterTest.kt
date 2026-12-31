@@ -1,5 +1,6 @@
 package app.pulse4.fit
 
+import app.pulse4.domain.ActivityKinds
 import app.pulse4.domain.Sport
 import com.garmin.fit.DateTime
 import com.garmin.fit.File
@@ -165,7 +166,7 @@ class FitImporterTest {
         val bytes = build(withSession = true)
         val full = assertIs<FitResult.Ok>(FitImporter.parse(bytes)).parsed
         val indexed = FitImporter.parseSessionIndex(bytes)
-        assertEquals(listOf(FitSessionIndex(full.sport, full.startMs)), indexed)
+        assertEquals(listOf(FitSessionIndex(full.sport, full.startMs, full.kind, full.profileName)), indexed)
         assertTrue(FitImporter.parseSessionIndex(ByteArray(0)).isEmpty())
         assertTrue(FitImporter.parseSessionIndex("not-a-fit".toByteArray()).isEmpty())
     }
@@ -173,12 +174,35 @@ class FitImporterTest {
     @Test fun `yoga breathing elliptical and indoor rowing are other activities, strength stays strength`() {
         val training = com.garmin.fit.Sport.TRAINING
         val equipment = com.garmin.fit.Sport.FITNESS_EQUIPMENT
-        assertEquals(Sport.OTHER, FitImporter.mapSport(training, com.garmin.fit.SubSport.YOGA))
-        assertEquals(Sport.OTHER, FitImporter.mapSport(training, com.garmin.fit.SubSport.BREATHING))
-        assertEquals(Sport.OTHER, FitImporter.mapSport(equipment, com.garmin.fit.SubSport.ELLIPTICAL))
-        assertEquals(Sport.OTHER, FitImporter.mapSport(equipment, com.garmin.fit.SubSport.INDOOR_ROWING))
-        assertEquals(Sport.OTHER, FitImporter.mapSport(com.garmin.fit.Sport.ROWING, null))
-        assertEquals(Sport.STRENGTH, FitImporter.mapSport(training, com.garmin.fit.SubSport.STRENGTH_TRAINING))
-        assertEquals(Sport.SWIMMING, FitImporter.mapSport(com.garmin.fit.Sport.SWIMMING, com.garmin.fit.SubSport.LAP_SWIMMING))
+        assertEquals(Sport.OTHER, FitActivityKinds.sportOf(training, com.garmin.fit.SubSport.YOGA))
+        assertEquals(Sport.OTHER, FitActivityKinds.sportOf(training, com.garmin.fit.SubSport.BREATHING))
+        assertEquals(Sport.OTHER, FitActivityKinds.sportOf(equipment, com.garmin.fit.SubSport.ELLIPTICAL))
+        assertEquals(Sport.OTHER, FitActivityKinds.sportOf(equipment, com.garmin.fit.SubSport.INDOOR_ROWING))
+        assertEquals(Sport.OTHER, FitActivityKinds.sportOf(com.garmin.fit.Sport.ROWING, null))
+        assertEquals(Sport.STRENGTH, FitActivityKinds.sportOf(training, com.garmin.fit.SubSport.STRENGTH_TRAINING))
+        assertEquals(Sport.SWIMMING, FitActivityKinds.sportOf(com.garmin.fit.Sport.SWIMMING, com.garmin.fit.SubSport.LAP_SWIMMING))
+    }
+
+    @Test fun `every kind the watch can write has a name, breathing is breathwork and unknown stays unknown`() {
+        val named = com.garmin.fit.Sport.entries.associateWith { FitActivityKinds.keyOf(it, null) }
+        val nameless = named.filterValues { it == null }.keys.map { it.name }.toSet()
+        assertEquals(setOf("GENERIC", "TRAINING", "TACTICAL", "JUMPMASTER", "GEOCACHING", "ALL", "INVALID"), nameless)
+        val subs = com.garmin.fit.Sport.entries.flatMap { s -> com.garmin.fit.SubSport.entries.map { FitActivityKinds.keyOf(s, it) } }
+        assertEquals(emptyList(), (named.values + subs).filterNotNull().distinct().filter { ActivityKinds.of(it) == null })
+        assertEquals("breathwork", FitActivityKinds.keyOf(com.garmin.fit.Sport.TRAINING, com.garmin.fit.SubSport.BREATHING))
+        assertEquals(null, FitActivityKinds.keyOf(null, null))
+    }
+
+    @Test fun `only a record of really different sports is multisport`() {
+        fun whole(vararg parts: Pair<Sport, String?>) = wholeOf(parts.toList())
+        val breath = (Sport.OTHER to "breathwork")
+        val run = (Sport.RUNNING to "running")
+        val change = (Sport.OTHER to "transition")
+        assertEquals(Sport.OTHER to "breathwork", whole(breath, breath))
+        assertEquals(Sport.RUNNING to null, whole(run, (Sport.RUNNING to "trail_running")))
+        assertEquals(Sport.RUNNING to "running", whole(run, change, run))
+        assertEquals(Sport.OTHER to null, whole((Sport.OTHER to null), (Sport.OTHER to null)))
+        assertEquals(Sport.OTHER to "multi_sport", whole((Sport.CYCLING to "cycling"), change, run))
+        assertEquals(Sport.OTHER to "multi_sport", whole(breath, (Sport.OTHER to "yoga")))
     }
 }

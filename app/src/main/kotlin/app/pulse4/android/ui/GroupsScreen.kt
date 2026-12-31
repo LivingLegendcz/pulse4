@@ -2,6 +2,7 @@
 
 package app.pulse4.android.ui
 
+import app.pulse4.domain.shownTitle
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
@@ -1685,7 +1686,7 @@ private fun GroupSharedActivitiesSection(
                     UnifiedActivityItem(
                         key = a.id,
                         sport = a.sport,
-                        title = tr("${a.title ?: a.sport.czechName()} · Já", "${a.title ?: a.sport.czechName()} · Me"),
+                        title = tr("${a.shownTitle} · Já", "${a.shownTitle} · Me"),
                         ownerName = tr("Já", "Me"),
                         isShared = false,
                         startUtcMs = a.startUtcMs,

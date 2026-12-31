@@ -2,6 +2,9 @@
 
 package app.pulse4.android.ui
 
+import app.pulse4.domain.shownTitle
+import app.pulse4.domain.kindOf
+import app.pulse4.domain.ActivityKinds
 import app.pulse4.domain.runCatchingCancellable
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -6153,9 +6156,11 @@ data class SportAtmosphere(
     val worldSubtitle: String
 )
 
-fun Sport.atmosphere(title: String = ""): SportAtmosphere {
+fun Sport.atmosphere(title: String = "", type: String? = null): SportAtmosphere {
     val lower = title.lowercase()
-    return when (this) {
+    val kind = kindOf(type, title)
+    val effort = tr("Čas, tep a celková zátěž", "Time, heart rate and total load")
+    val general = when (this) {
         Sport.RUNNING -> SportAtmosphere(
             artworkRes = R.drawable.img_motif_running_stride,
             primaryColor = Color(0xFFFF6B4A),
@@ -6202,9 +6207,16 @@ fun Sport.atmosphere(title: String = ""): SportAtmosphere {
             artworkRes = R.drawable.img_sport_tactical_hero,
             primaryColor = Color(0xFFA855F7),
             secondaryColor = Color(0xFF2DD4BF),
-            disciplineTag = if ("taktic" in lower) tr("TAKTICKÁ AKCE", "TACTICAL ACTION") else "MULTISPORT",
-            worldSubtitle = tr("Trasa v terénu a celková zátěž", "Route in terrain and total load")
+            disciplineTag = if ("taktic" in lower) tr("TAKTICKÁ AKCE", "TACTICAL ACTION") else tr("OSTATNÍ", "OTHER"),
+            worldSubtitle = effort
         )
+    }
+    val named = kind?.let { general.copy(disciplineTag = it.name.uppercase()) } ?: general
+    return when {
+        ActivityKinds.isCalm(kind) -> named.copy(artworkRes = R.drawable.img_nordic_wellness_hero, worldSubtitle = tr("Klid, dech a tep", "Calm, breath and heart rate"))
+        ActivityKinds.isCardio(kind) -> named.copy(worldSubtitle = effort)
+        kind?.key == ActivityKinds.MULTISPORT -> named.copy(worldSubtitle = tr("Víc sportů v jednom záznamu", "Several sports in one record"))
+        else -> named
     }
 }
 
@@ -6371,6 +6383,7 @@ data class UnifiedActivityItem(
     val avgCadence: Double? = null,
     /** Pásmo, ve kterém aktivita proběhla; čas v seznamu se ukazuje v něm (H1-V09). */
     val zoneId: String? = null,
+    val garminType: String? = null,
 )
 
 enum class ActivityDateFilter(private val labelText: Tr) {
@@ -6513,6 +6526,7 @@ fun ActivitiesScreen(
                     avgPowerW = row.avgPowerW,
                     avgCadence = row.avgCadence,
                     zoneId = row.zoneId,
+                    garminType = row.garminType,
                 )
             }
             val shared = filterTopLevelReceivedActivities(sharedRows).mapNotNull { r ->
@@ -7351,8 +7365,10 @@ internal fun ActivityCardItem(
     onToggleCompare: (Boolean) -> Unit,
     onClick: () -> Unit
 ) {
-    val atmo = a.sport.atmosphere(a.title)
+    val atmo = a.sport.atmosphere(a.title, a.garminType)
     val dist = a.distanceM
+    // Bez vzdálenosti (dech, jóga, badminton) patří do karty kalorie a tep, ne prázdná vzdálenost a tempo.
+    val layout = if (a.sport == Sport.OTHER && (dist ?: 0.0) <= 0.0) Sport.STRENGTH else a.sport
     val paceSPerKm = if (dist != null && dist > 0 && a.durationS != null) (a.durationS / (dist / 1000.0)) else null
     val speedMps = if (dist != null && dist > 0 && a.durationS != null && a.durationS > 0) dist / a.durationS else null
 
@@ -7532,7 +7548,7 @@ internal fun ActivityCardItem(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     FitColumns(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp)) {
-                        when (a.sport) {
+                        when (layout) {
                             Sport.STRENGTH -> {
                                 Column {
                                     Text(
@@ -7665,7 +7681,7 @@ internal fun ActivityCardItem(
                                 color = Color(0xFFFBBF24)
                             )
                         }
-                        a.caloriesKcal?.takeIf { a.sport != Sport.STRENGTH }?.let { kcal ->
+                        a.caloriesKcal?.takeIf { layout != Sport.STRENGTH }?.let { kcal ->
                             TelemetryPillBadge(
                                 text = "${kcal.toInt()} kcal",
                                 color = Color(0xFFF59E0B)
@@ -7856,7 +7872,7 @@ fun loadUnifiedActivity(sl: ServiceLocator, key: String): LoadedActivityDetail? 
         return LoadedActivityDetail(
             key = key,
             sport = a.sport,
-            title = a.title?.takeIf { it.isNotBlank() } ?: a.sport.czechName(),
+            title = a.shownTitle,
             ownerName = tr("Já", "Me"),
             isShared = false,
             startUtcMs = a.startUtcMs,
@@ -7981,7 +7997,7 @@ fun ActivityDetailScreen(sl: ServiceLocator, id: String, onBack: () -> Unit = {}
     val gapPace = act.gapPaceSPerKm
     val realPace = if (act.distanceM != null && act.durationS > 0.0) act.durationS / (act.distanceM / 1000.0) else null
 
-    val detailAtmo = act.sport.atmosphere(act.title)
+    val detailAtmo = act.sport.atmosphere(act.title, act.domainActivity?.garminType)
     val speedMps = if (dist != null && dist > 0 && durationS > 0) dist / durationS else null
     val aeValHero = dom?.aerobicTrainingEffect ?: act.sharedProjection?.aerobicTrainingEffect
     val anValHero = dom?.anaerobicTrainingEffect ?: act.sharedProjection?.anaerobicTrainingEffect
@@ -10110,7 +10126,7 @@ fun ActivityCompareScreen(
         return
     }
 
-    val leadAtmo = items.firstOrNull()?.let { it.sport.atmosphere(it.title) } ?: Sport.RUNNING.atmosphere()
+    val leadAtmo = items.firstOrNull()?.let { it.sport.atmosphere(it.title, it.domainActivity?.garminType) } ?: Sport.RUNNING.atmosphere()
 
     Column(
         Modifier

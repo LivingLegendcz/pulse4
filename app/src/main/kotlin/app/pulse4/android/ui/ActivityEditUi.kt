@@ -2,6 +2,8 @@
 
 package app.pulse4.android.ui
 
+import app.pulse4.domain.shownTitle
+import app.pulse4.domain.hasLegs
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -94,7 +96,7 @@ internal fun ActivityEditSection(sl: ServiceLocator, activity: Activity, track: 
             WithNote(stringResource(R.string.edit_open_note)) {
                 OutlinedButton(onClick = { editing = true }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.edit_open)) }
             }
-            if (edit?.trim == null && activity.garminType != "multi_sport" && ActivityTrim.isPossible(track)) {
+            if (edit?.trim == null && !activity.hasLegs && ActivityTrim.isPossible(track)) {
                 WithNote(stringResource(R.string.edit_trim_note)) {
                     OutlinedButton(onClick = { trimming = true }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.edit_trim_open)) }
                 }
@@ -180,7 +182,7 @@ private fun OwnRating(a: Activity) {
 
 @Composable
 private fun ActivityEditDialog(a: Activity, target: EditTarget, onDismiss: () -> Unit, onSave: suspend (ActivityChange) -> Boolean) {
-    val oldTitle = a.title?.takeIf { it.isNotBlank() } ?: a.sport.czechName()
+    val oldTitle = a.shownTitle
     var title by rememberSaveable { mutableStateOf(oldTitle) }
     var sport by rememberSaveable { mutableStateOf(a.sport) }
     var type by rememberSaveable { mutableStateOf(a.garminType) }
@@ -191,7 +193,7 @@ private fun ActivityEditDialog(a: Activity, target: EditTarget, onDismiss: () ->
     var failed by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     // Vícesportovní aktivitu drží pohromadě její typ; změna by v Garminu rozpojila úseky.
-    val canChangeType = a.garminType != "multi_sport"
+    val canChangeType = !a.hasLegs
     val save: () -> Unit = {
         val change = ActivityChange(
             title = title.trim().takeIf { it != oldTitle },
@@ -212,12 +214,12 @@ private fun ActivityEditDialog(a: Activity, target: EditTarget, onDismiss: () ->
             isError = title.isBlank(), singleLine = true,
         )
         if (canChangeType) {
-            Chips(stringResource(R.string.edit_sport), Sport.entries.map { it to stringResource(activityTypesOf(it).first().second) }, sport) {
+            Chips(stringResource(R.string.edit_sport), Sport.entries.map { it to activityTypesOf(it).first().second }, sport) {
                 if (it != sport) type = if (it == a.sport) a.garminType else activityTypesOf(it).first().first
                 sport = it
             }
             val exact = activityTypesOf(sport)
-            if (exact.size > 1) Chips(stringResource(R.string.edit_type), exact.map { it.first to stringResource(it.second) }, type) { type = it }
+            if (exact.size > 1) Chips(stringResource(R.string.edit_type), exact, type) { type = it }
         }
         OutlinedTextField(
             notes, { notes = it.take(MAX_NOTES) }, Modifier.fillMaxWidth(), label = { Text(stringResource(R.string.edit_notes)) }, minLines = 2,

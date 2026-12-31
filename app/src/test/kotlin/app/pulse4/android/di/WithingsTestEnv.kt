@@ -147,6 +147,9 @@ internal class WithingsTestEnv(selfId: String = "aa11aa11aa11aa11aa11aa11aa11aa1
     class ScriptedWithingsHttp : HttpGateway {
         @Volatile var groupsJson: String = ""
         @Volatile var childGroupsJson: String = ""
+        /** Položky `activities` (denní kroky) a `series` (noci a tréninky) hodinek. */
+        @Volatile var daysJson: String = ""
+        @Volatile var seriesJson: String = ""
         @Volatile var offline: Boolean = false
         /** Server odpovídá na všechno limitem požadavků (status 601). */
         @Volatile var rateLimited: Boolean = false
@@ -173,7 +176,7 @@ internal class WithingsTestEnv(selfId: String = "aa11aa11aa11aa11aa11aa11aa11aa1
                         """{"status":0,"body":{"updatetime":1,"more":0,"offset":0,"timezone":"Europe/Prague","measuregrps":[$groups]}}""",
                     )
                 }
-                else -> HttpResponse(200, emptyMap(), """{"status":0,"body":{"more":0,"series":[],"activities":[]}}""")
+                else -> HttpResponse(200, emptyMap(), """{"status":0,"body":{"more":0,"series":[$seriesJson],"activities":[$daysJson]}}""")
             }
         }
     }

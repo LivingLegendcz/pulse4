@@ -258,7 +258,7 @@
     <string name="ui_pridat_kontakt">Přidat kontakt</string>
     <string name="ui_pridat_novy_uzel_do_seznamu">Přidat další server do seznamu:</string>
     <string name="ui_pridat_zadane_misto">Přidat zadané místo</string>
-    <string name="ui_prihlaseni_k_withings_se_udrzuje_samostatne">Přihlášení k Withings se udržuje samostatně: asi každých 30 minut, pokud Android práci na pozadí právě neodkládá, a při otevření aplikace. Na této volbě to nezávisí.</string>
+    <string name="ui_prihlaseni_k_withings_se_udrzuje_samostatne">Pulse4 se asi každých 30 minut a při otevření aplikace krátce zeptá Withings, jestli ve vašem profilu něco přibylo. Když ano, stáhne to hned a na zvolený odstup nečeká. Při volbě Vypnuto se tím jen udržuje přihlášení.</string>
     <string name="ui_prihlasit_se_heslem">Přihlásit se heslem</string>
     <string name="ui_prihlasit_znovu">Přihlásit znovu</string>
     <string name="ui_prijemci_globalniho_sdileni">S kým sdílím:</string>

@@ -1,5 +1,7 @@
 package app.pulse4.android.di
 
+import app.pulse4.domain.shownTitle
+import app.pulse4.domain.ActivityKinds
 import app.pulse4.domain.runCatchingCancellable
 import android.content.Context
 import app.pulse4.android.data.*
@@ -496,6 +498,7 @@ class ServiceLocator internal constructor(
                 bridgeNetworkUsage.use { bridge.reachableMailboxes(hashes, waitMs) }
             },
             heard = { bridge.heardMailboxes.found.value },
+            servers = { settings.relayServers.filter { it.enabled }.mapTo(LinkedHashSet()) { it.key } + contactServers.agreedServers() },
             apply = ::applyConnection,
         )
     }
@@ -982,7 +985,7 @@ class ImportService(private val context: Context, private val sl: ServiceLocator
             fun int(k: String): Int? = dbl(k)?.toInt()
 
             val activityTypeObj = obj?.get("activityType") as? kotlinx.serialization.json.JsonObject
-            val typeKey = activityTypeObj?.get("typeKey")?.let { tk -> (tk as? kotlinx.serialization.json.JsonPrimitive)?.content }
+            val typeKey = activityTypeObj?.get("typeKey")?.let { tk -> (tk as? kotlinx.serialization.json.JsonPrimitive)?.content }?.let(GarminActivityTypes::informative)
             val parentTypeId = activityTypeObj?.get("parentTypeId")?.let { pt -> (pt as? kotlinx.serialization.json.JsonPrimitive)?.doubleOrNull?.toInt() }
             val sportFromObj = GarminActivityTypes.sportOf(typeKey, parentTypeId)
             val sport = sportFromObj ?: parsed?.sport ?: app.pulse4.domain.Sport.OTHER
@@ -1149,11 +1152,11 @@ class ImportService(private val context: Context, private val sl: ServiceLocator
                 ascentM = ascent,
                 avgHeartRate = avgHr,
                 maxHeartRate = maxHr,
-                title = str("activityName"),
+                title = str("activityName") ?: parsed?.profileName?.takeIf { typeKey == null && parsed.kind == null },
                 notes = str("description"),
                 perceivedEffort = int("directWorkoutRpe")?.let { it / ActivityEditing.EFFORT_SCALE }?.takeIf { it > 0 },
                 feel = int("directWorkoutFeel"),
-                garminType = typeKey,
+                garminType = typeKey ?: parsed?.kind,
                 locationName = str("locationName"),
                 descentM = descent,
                 minElevationM = minEle,
@@ -1239,6 +1242,7 @@ class ImportService(private val context: Context, private val sl: ServiceLocator
                         if (session.points.isNotEmpty()) {
                             ActivityEditing.putTrack(store, baseId, json.encodeToString(trackSerializer, session.points))
                         }
+                        ActivityKindRepair.fill(store, baseId, session)
                         return@inTransaction
                     }
                     val a = buildActivityFromGarminAndFit(
@@ -1270,6 +1274,8 @@ class ImportService(private val context: Context, private val sl: ServiceLocator
                             )
                         } else {
                             val firstSession = parsed.sessions.first()
+                            val (sport, kind) = app.pulse4.fit.wholeOf(parsed.sessions.map { it.sport to it.kind })
+                            val mixed = kind == ActivityKinds.MULTISPORT
                             val totalTimeS = parsed.sessions.sumOf { it.totalTimeS }
                             val movingTimeS = parsed.sessions.mapNotNull {
                                 it.movingTimeS?.takeIf { m -> m > 0.0 } ?: it.totalTimeS.takeIf { t -> t > 0.0 }
@@ -1283,7 +1289,7 @@ class ImportService(private val context: Context, private val sl: ServiceLocator
                                 provider = prov,
                                 accountId = accountId,
                                 externalId = baseExtId,
-                                sport = Sport.OTHER,
+                                sport = sport,
                                 startUtcMs = firstSession.startMs,
                                 zoneId = zoneId,
                                 totalTimeS = totalTimeS,
@@ -1292,7 +1298,9 @@ class ImportService(private val context: Context, private val sl: ServiceLocator
                                 ascentM = ascentM,
                                 descentM = descentM,
                                 caloriesKcal = caloriesKcal,
-                                title = "Multisport (${app.pulse4.ui.CzechPlural.legs(parsed.sessions.size)})",
+                                title = if (mixed) "Multisport (${app.pulse4.ui.CzechPlural.legs(parsed.sessions.size)})" else null,
+                                garminType = kind,
+                                tags = if (mixed) emptySet() else setOf(ActivityKinds.PARTS_TAG),
                             )
                         }
                         store.upsert(parentAct.toRow(json.encodeToString(Activity.serializer(), parentAct)))
@@ -1329,7 +1337,7 @@ class ImportService(private val context: Context, private val sl: ServiceLocator
             val legIds = multisportLegIds(parentId, parentExtId, sessions.size)
             for ((idx, session) in sessions.withIndex()) {
                 val (legId, legExtId) = legIds[idx]
-                val ownTitle = "${idx + 1}. ${session.sport.czechName()}"
+                val ownTitle = "${idx + 1}. ${ActivityKinds.specific(session.kind)?.name ?: session.sport.czechName()}"
                 val legAct = buildActivityFromGarminAndFit(
                     id = legId,
                     provider = provider,
@@ -1449,6 +1457,7 @@ class ImportService(private val context: Context, private val sl: ServiceLocator
                 descentM = descentM,
                 caloriesKcal = caloriesKcal,
                 title = "Multisport (${app.pulse4.ui.CzechPlural.legs(legs.size)})",
+                garminType = ActivityKinds.MULTISPORT,
                 tags = setOf("multisport-summary-pending"),
             )
         }
@@ -2349,6 +2358,14 @@ class ImportService(private val context: Context, private val sl: ServiceLocator
     fun relabelWatchImports(fileHashes: Collection<String>): Int =
         GarminActivityReconcile.relabelWatchImports(roomActivityImportStore(), fileHashes)
 
+    /** Jednou po aktualizaci doplní druh aktivitám z hodinek, viz [ActivityKindRepair]. */
+    fun nameFileActivitiesOnce(): Boolean = runOnceWithFlag(sl.settings::getRaw, sl.settings::put, ActivityKindRepair.FLAG) {
+        val files = File(context.noBackupFilesDir, "fit")
+        ActivityKindRepair.run(roomActivityImportStore(), sl.db.activities().allSummariesNow().filter { it.garminType == null }.map { it.id }) { hash ->
+            File(files, "$hash.fit.enc").takeIf { it.isFile }?.let { FitImporter.parseSessionIndex(sl.sealedFiles.open(it.readBytes())) }.orEmpty()
+        }
+    }
+
     /** Doplní normalizované sloupce souhrnu (title, distance, time, calories atd.) u starších záznamů bez nutnosti číst JSON v seznamu. */
     fun backfillActivitySummaries(): Int {
         var updated = 0
@@ -2363,7 +2380,7 @@ class ImportService(private val context: Context, private val sl: ServiceLocator
                     if (a != null) {
                         sl.db.activities().updateSummary(
                             id = item.id,
-                            title = a.title?.takeIf { it.isNotBlank() } ?: a.sport.czechName(),
+                            title = a.shownTitle,
                             distanceM = a.distanceM,
                             movingTimeS = a.movingTimeS?.takeIf { it > 0.0 } ?: a.totalTimeS,
                             ascentM = a.ascentM,
@@ -2377,6 +2394,7 @@ class ImportService(private val context: Context, private val sl: ServiceLocator
                             avgCadence = a.avgCadence,
                             zoneId = a.zoneId,
                             durationS = a.durationS,
+                            garminType = a.garminType,
                         )
                         updated++
                     } else {

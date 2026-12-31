@@ -2,6 +2,7 @@
 
 package app.pulse4.android.ui
 
+import app.pulse4.domain.shownTitle
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -144,5 +145,5 @@ private fun DeletedActivitiesDialog(sl: ServiceLocator, items: List<DeletedActiv
 @Composable
 private fun nameAndDay(a: Activity): String {
     val day = Instant.ofEpochMilli(a.startUtcMs).atZone(ZoneId.of(a.zoneId)).format(dates("d. M. yyyy", "d MMM yyyy"))
-    return "${a.title?.takeIf { it.isNotBlank() } ?: a.sport.czechName()}, $day"
+    return "${a.shownTitle}, $day"
 }

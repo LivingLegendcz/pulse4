@@ -81,6 +81,63 @@ class WithingsSyncStatusTest {
         assertTrue("REAUTH" !in text, text)
     }
 
+    private fun WithingsTestEnv.checkFindsNews(): Boolean {
+        http.requests.clear()
+        assertTrue(withings.renewSession(forceCheck = true, mayLogin = false))
+        return withings.newDataWaiting
+    }
+
+    @Test
+    fun `the check notices a new weighing once and costs a scale-only account a single request`() {
+        val env = newEnv()
+        val now = System.currentTimeMillis()
+        env.oneWeighing(now)
+        assertTrue(!env.checkFindsNews(), "nothing to compare with before the first import")
+        // Vážení těsně před importem, které import stáhl, novinkou není.
+        env.http.groupsJson += "," + group(grpId = 112, attrib = 0, dateSec = now / 1000L - 60L, weightG = 80_100)
+        env.withings.runWebImport(now)
+        assertTrue(!env.checkFindsNews())
+        assertEquals(1, env.http.requests.size)
+
+        env.http.groupsJson += "," + group(grpId = 113, attrib = 0, dateSec = now / 1000L + 60L, weightG = 80_200)
+        assertTrue(env.checkFindsNews())
+        assertTrue("SESSION alive_new(age=" in env.withings.authDiagnosticsText())
+        assertEquals(1, env.http.requests.size)
+
+        env.withings.runWebImport(now + 120_000L)
+        assertTrue(!env.withings.newDataWaiting)
+        assertTrue(!env.checkFindsNews())
+    }
+
+    @Test
+    fun `the check notices what a watch has uploaded and an outage of the watch endpoints is not news`() {
+        val env = newEnv()
+        val now = System.currentTimeMillis()
+        val today = java.time.LocalDate.now()
+        env.saveSession()
+        env.http.daysJson = """{"date":"$today","steps":1200}"""
+        env.withings.runWebImport(now)
+        assertTrue(!env.checkFindsNews())
+
+        env.http.failingActions = setOf("getactivity", "getbyuserid")
+        assertTrue(!env.checkFindsNews())
+        env.http.failingActions = emptySet()
+        env.http.daysJson = """{"date":"$today","steps":3400}"""
+        assertTrue(env.checkFindsNews())
+
+        // Import, kterému hodinky selžou, si pamatuje, že je účet má; po obnovení se data dočtou.
+        env.http.failingActions = setOf("getactivity")
+        env.withings.runWebImport(now + 60_000L)
+        env.http.failingActions = emptySet()
+        assertTrue(env.checkFindsNews())
+
+        env.withings.runWebImport(now + 120_000L)
+        assertTrue(!env.checkFindsNews())
+        val end = now / 1000L
+        env.http.seriesJson = """{"id":9,"subcategory":37,"completed":true,"date":"$today","startdate":${end - 28_800},"enddate":$end,"data":{"totalsleeptime":27000}}"""
+        assertTrue(env.checkFindsNews(), "a finished night")
+    }
+
     @Test
     fun `the diagnostics count weighings and dropped values once although two queries return them`() {
         val env = newEnv()

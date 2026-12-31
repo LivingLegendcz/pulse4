@@ -106,6 +106,7 @@ class Pulse4App : Application() {
             // Asynchronní backfill normalizovaných summary sloupců pro bleskurychlé procházení a škálování 10 000+ aktivit
             runCatchingCancellable {
                 services.importService.backfillActivitySummaries()
+                services.importService.nameFileActivitiesOnce()
             }
             // Tichý proaktivní keepalive Garmin & Withings relací: odložen, aby nesoutěžil se startem UI o síť a zámky.
             kotlinx.coroutines.delay(KEEPALIVE_DELAY_MS)
@@ -116,7 +117,7 @@ class Pulse4App : Application() {
             } else {
                 runCatchingCancellable { services.importService.clearUnconfiguredGarminErrors() }
             }
-            runCatchingCancellable { services.withings.renewSession(mayLogin = false) }
+            checkWithings()
         }
     }
 
@@ -183,7 +184,15 @@ class Pulse4App : Application() {
         appScope.launch {
             if (!services.awaitStartupReady()) return@launch
             if (runCatchingCancellable { services.shareService.isAppGatedForGuardian() }.getOrDefault(true)) return@launch
-            runCatchingCancellable { services.withings.renewSession(mayLogin = false) }
+            checkWithings()
+        }
+    }
+
+    /** Ověří relaci Withings; co na serveru přibylo, stáhne hned úloha importu. */
+    private fun checkWithings() {
+        runCatchingCancellable {
+            services.withings.renewSession(mayLogin = false)
+            if (services.withings.newDataWaiting) Scheduler.catchUpNow(this)
         }
     }
 

@@ -72,7 +72,7 @@ class PlainLanguageTest {
         )
 
         /** Slova, podle kterých aplikace poznává cizí texty (názvy aktivit, odpovědi serveru). */
-        val SEARCHED_WORDS = listOf("\"dých\"", "\"protaž\"", "\"příliš mnoho pokusů\"")
+        val SEARCHED_WORDS = listOf("\"dých\"", "\"protaž\"", "\"strečink\"", "\"příliš mnoho pokusů\"")
     }
 }
 

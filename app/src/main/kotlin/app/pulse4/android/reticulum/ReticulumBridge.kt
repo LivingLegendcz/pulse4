@@ -150,14 +150,18 @@ class ReticulumBridge internal constructor(
     /** Schránky, které se ohlásily, dokud uživatel žádnou vlastní nemá. */
     internal val heardMailboxes: HeardMailboxes = root?.heardMailboxes ?: HeardMailboxes()
 
-    /** Které ze schránek [hashes] (typicky od kontaktů) jsou odtud opravdu dosažitelné; počká nejdéle [maxWaitMs]. */
+    /** Ke kterým ze schránek [hashes] (od kontaktů i dřív ohlášených) odtud vede cesta; počká nejdéle [maxWaitMs]. */
     fun reachableMailboxes(hashes: Collection<String>, maxWaitMs: Long): List<String> {
-        val sessions = hashes.filter(::isKnownMailbox).map(::mailboxSession)
+        val (known, foreign) = hashes.partition(::isKnownMailbox)
+        val sessions = known.map(::mailboxSession)
+        fun heard() = heardMailboxes.found.value.map { it.hash }.filter(foreign::contains)
         val deadline = System.currentTimeMillis() + maxWaitMs
         while (!isGatewayOnline && System.currentTimeMillis() < deadline) Thread.sleep(GATEWAY_READY_POLL_MS)
         sessions.filter { it.info == null }.forEach { requestPathIfNeeded(it.hash, force = true) }
-        while (sessions.any { it.info == null } && System.currentTimeMillis() < deadline) Thread.sleep(GATEWAY_READY_POLL_MS)
-        return sessions.filter { it.info?.isUsable() == true }.map { it.hash }
+        // Odpověď na dotaz po cestě k cizí schránce je její ohlášení, takže ji zapíše [heardMailboxes].
+        (foreign - heard().toSet()).forEach { requestPathIfNeeded(it, force = true) }
+        while ((sessions.any { it.info == null } || heard().size < foreign.size) && System.currentTimeMillis() < deadline) Thread.sleep(GATEWAY_READY_POLL_MS)
+        return sessions.filter { it.info?.isUsable() == true }.map { it.hash } + heard()
     }
 
     /** Je telefon připojený aspoň k jednomu ze serverů, které používá? */
@@ -2028,8 +2032,11 @@ class ReticulumBridge internal constructor(
             // Úspora baterie: veřejný hub přeposílá announce všech cílů v síti (i desítky za minutu). Ověření podpisu
             // Ed25519 je drahé, a tak se ověřují jen announce cílů, které nás zajímají; ostatní se zahodí hned.
             val announcedDest = announceDestinationHex(packet)
-            if (announcedDest != null && !isKnownMailbox(announcedDest) && !hasOwnMailbox() && heardMailboxes.wants(packet, announcedDest)) {
-                RnsAnnounceParser.parse(packet)?.takeIf { it.verified }?.let { heardMailboxes.note(it, packet[1].toInt() and 0xFF) }
+            if (announcedDest != null && !hasOwnMailbox() && heardMailboxes.wants(packet, announcedDest)) {
+                RnsAnnounceParser.parse(packet)?.takeIf { it.verified }?.let {
+                    val server = _gatewayHealth.value
+                    heardMailboxes.note(it, packet[1].toInt() and 0xFF, RelayServer(server.host, server.port).key)
+                }
             }
             if (announcedDest == null || !isAnnounceRelevant(announcedDest)) {
                 ignoredAnnounceCount.incrementAndGet()

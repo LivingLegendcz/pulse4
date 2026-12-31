@@ -1,21 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="period_vs_week">Compared with this point last week</string>
-    <string name="period_vs_month">Compared with this point last month</string>
-    <string name="period_vs_year">Compared with this point last year</string>
-    <string name="period_more">%1$s: %2$s more</string>
-    <string name="period_less">%1$s: %2$s less</string>
-    <string name="period_similar">%1$s: about the same</string>
-    <string name="period_none_then">%1$s: none then, last time before that %2$s</string>
-    <string name="period_first">%1$s: none then, no earlier record</string>
-    <string name="period_only_then">%1$s: none yet, %2$s then</string>
-    <string name="period_none_now">%1$s: none yet</string>
-    <string name="period_time_more">time %1$s longer</string>
-    <string name="period_time_less">time %1$s shorter</string>
-    <string name="period_ascent_more">climb %1$s more</string>
-    <string name="period_ascent_less">climb %1$s less</string>
-    <string name="period_energy_more">energy %1$s more</string>
-    <string name="period_energy_less">energy %1$s less</string>
+    <string name="period_more">%1$s: %2$s more than at this point last time</string>
+    <string name="period_less">%1$s: %2$s less than at this point last time</string>
+    <string name="period_similar">%1$s: about the same as at this point last time</string>
+    <string name="period_last_before">%1$s: last time %2$s</string>
     <string name="period_steps">%1$s steps</string>
     <string name="period_metric_more">Last %1$d days: %2$s on average, %3$s more than the previous %1$d days.</string>
     <string name="period_metric_less">Last %1$d days: %2$s on average, %3$s less than the previous %1$d days.</string>

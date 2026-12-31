@@ -13,15 +13,8 @@ import kotlin.math.sqrt
 enum class ComparedPeriod { WEEK, MONTH, YEAR }
 
 /** Součty aktivit za období. */
-data class ActivityTotals(
-    val count: Int = 0,
-    val distanceM: Double = 0.0,
-    val timeS: Double = 0.0,
-    val ascentM: Double = 0.0,
-    val kcal: Double = 0.0,
-) {
-    operator fun plus(o: ActivityTotals) =
-        ActivityTotals(count + o.count, distanceM + o.distanceM, timeS + o.timeS, ascentM + o.ascentM, kcal + o.kcal)
+data class ActivityTotals(val count: Int = 0, val distanceM: Double = 0.0, val timeS: Double = 0.0) {
+    operator fun plus(o: ActivityTotals) = ActivityTotals(count + o.count, distanceM + o.distanceM, timeS + o.timeS)
 }
 
 /** Aktivita vstupující do srovnání. */
@@ -30,29 +23,31 @@ data class ComparedActivity(val day: LocalDate, val sport: Sport, val totals: Ac
 /** Jeden sport v obou obdobích; [lastBefore] je jeho poslední den před začátkem současného období. */
 data class SportComparison(val sport: Sport, val current: ActivityTotals, val previous: ActivityTotals, val lastBefore: LocalDate?) {
     /** Srovnává se vzdálenost; čas tam, kde ji sport nemá nebo kde by „ostatní“ sčítaly různé druhy pohybu. */
-    val byDistance: Boolean get() = sport != Sport.OTHER && listOf(current, previous).all { it.count == 0 || it.distanceM > 0.0 }
+    val byDistance: Boolean get() = sport != Sport.OTHER && current.distanceM > 0.0 && previous.distanceM > 0.0
 }
 
 /** Tento týden, měsíc nebo rok proti předchozímu do stejného dne: úterý proti minulému úterý, ne proti celému týdnu. */
 object ActivityComparisons {
     /**
-     * Každý sport zvlášť, kilometry běhu a chůze se nesčítají. První jsou sporty, kterým patřilo nejvíc času teď, pak
-     * ty jen z minula. [items] jsou aktivity po filtrech obrazovky, [firstDay] nejstarší známá aktivita bez filtrů.
-     * Prázdné, když historie nesahá před začátek předchozího období (součet by byl neúplný a rozdíl falešný).
+     * Jen sport, kterému teď patřilo nejvíc času; kilometry běhu a chůze se nesčítají. [items] jsou aktivity po filtrech
+     * obrazovky, [firstDay] nejstarší známá aktivita bez filtrů. `null`, když v současném období nic není, nebo když
+     * historie nesahá před začátek předchozího (součet by byl neúplný a rozdíl falešný).
      */
-    fun of(items: List<ComparedActivity>, period: ComparedPeriod, today: LocalDate, firstDay: LocalDate?): List<SportComparison> {
+    fun of(items: List<ComparedActivity>, period: ComparedPeriod, today: LocalDate, firstDay: LocalDate?): SportComparison? {
         val start = when (period) {
             ComparedPeriod.WEEK -> today.minusDays(today.dayOfWeek.value - 1L)
             ComparedPeriod.MONTH -> today.withDayOfMonth(1)
             ComparedPeriod.YEAR -> today.withDayOfYear(1)
         }
         val previous = shift(period, start)..shift(period, today)
-        if (firstDay == null || firstDay > previous.start) return emptyList()
-        return items.groupBy { it.sport }.map { (sport, own) ->
-            fun total(days: ClosedRange<LocalDate>) = own.filter { it.day in days }.fold(ActivityTotals()) { sum, a -> sum + a.totals }
-            SportComparison(sport, total(start..today), total(previous), own.map { it.day }.filter { it < start }.maxOrNull())
-        }.filter { it.current.count + it.previous.count > 0 }
-            .sortedWith(compareBy({ it.current.count == 0 }, { -it.current.timeS }, { -it.previous.timeS }))
+        if (firstDay == null || firstDay > previous.start) return null
+        fun total(own: List<ComparedActivity>, days: ClosedRange<LocalDate>) =
+            own.filter { it.day in days }.fold(ActivityTotals()) { sum, a -> sum + a.totals }
+        return items.groupBy { it.sport }.filterValues { own -> own.any { it.day in start..today } }
+            .maxByOrNull { total(it.value, start..today).timeS }
+            ?.let { (sport, own) ->
+                SportComparison(sport, total(own, start..today), total(own, previous), own.map { it.day }.filter { it < start }.maxOrNull())
+            }
     }
 
     /** Kratší předchozí měsíc a 29. únor se zkrátí na poslední existující den. */

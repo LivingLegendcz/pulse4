@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -79,6 +80,7 @@ import kotlinx.coroutines.withContext
 internal fun GlobalSharingSection(
     sl: ServiceLocator,
     onOpenSharingOverview: (() -> Unit)? = null,
+    onOpenContactSharing: (String) -> Unit = {},
 ) {
     val scope = rememberCoroutineScope()
     // null = oprávnění se z databáze ještě nenačetla. Potvrzení obnovené po otočení nebo obnově procesu se do té doby
@@ -99,21 +101,19 @@ internal fun GlobalSharingSection(
     var enabledCategoryNames by rememberSaveable { mutableStateOf(emptySet<String>()) }
     var selectedRecipients by rememberSaveable { mutableStateOf(emptySet<String>()) }
     var extraActFieldNames by rememberSaveable { mutableStateOf(emptySet<String>()) }
-    var selectedSourceChoiceName by rememberSaveable { mutableStateOf<String?>(GrantEditor.SourceChoice.ALL.name) }
-    var sourceModified by rememberSaveable { mutableStateOf(false) }
     var isDirty by rememberSaveable { mutableStateOf(false) }
-    UnsavedDraft(isDirty)
 
     val incompatibleDirectGrants = remember(directGrants) { GrantEditor.hasIncompatibleDirectGrants(directGrants) }
 
-    LaunchedEffect(directGrants, isDirty) {
+    // Uložený stav; dokud se nic nesdílí, je jediný kontakt vybraný předem (odešle se až po uložení a potvrzení).
+    val form = remember(directGrants, contacts) {
+        GrantEditor.initialGlobalForm(directGrants).let { f -> if (directGrants.isEmpty() && contacts.size == 1) f.copy(selectedRecipients = setOf(contacts.first().identity)) else f }
+    }
+    LaunchedEffect(form, isDirty) {
         if (!isDirty) {
-            val form = GrantEditor.initialGlobalForm(directGrants)
             enabledCategoryNames = form.enabledCategories.map { it.name }.toSet()
             selectedRecipients = form.selectedRecipients
             extraActFieldNames = form.extraActivityFields.map { it.name }.toSet()
-            selectedSourceChoiceName = form.sourceChoice?.name
-            sourceModified = false
         }
     }
 
@@ -123,15 +123,21 @@ internal fun GlobalSharingSection(
     val extraActivityFields = remember(extraActFieldNames) {
         extraActFieldNames.mapNotNull { runCatchingCancellable { Field.valueOf(it) }.getOrNull() }.toSet()
     }
-    val selectedSourceChoice = remember(selectedSourceChoiceName) {
-        selectedSourceChoiceName?.let { name -> runCatchingCancellable { GrantEditor.SourceChoice.valueOf(name) }.getOrNull() }
-    }
-    val resolvedSources = remember(selectedSourceChoice, directGrants, sourceModified) {
-        GrantEditor.resolveSources(selectedSourceChoice, directGrants.firstOrNull()?.sources, sourceModified)
-    }
     val today by rememberToday(sl)
-    val currentDiff = remember(directGrants, enabledCategories, selectedRecipients, extraActivityFields, resolvedSources, today) {
-        GrantEditor.computeGlobalDiff(directGrants, enabledCategories, selectedRecipients, extraActivityFields, resolvedSources, today = today)
+    val currentDiff = remember(directGrants, enabledCategories, selectedRecipients, extraActivityFields, today) {
+        GrantEditor.computeGlobalDiff(directGrants, enabledCategories, selectedRecipients, extraActivityFields, today = today)
+    }
+    val unsaved = isDirty && (enabledCategories != form.enabledCategories || extraActivityFields != form.extraActivityFields || selectedRecipients != form.selectedRecipients)
+    UnsavedDraft(unsaved)
+    // Co ukládání brání; `null` = jde uložit.
+    val missing = when {
+        !unsaved -> null
+        incompatibleDirectGrants -> R.string.sharing_save_separate
+        directGrants.isEmpty() && contacts.isEmpty() -> R.string.sharing_save_no_contact
+        directGrants.isEmpty() && selectedRecipients.isEmpty() -> R.string.sharing_pick_recipient
+        directGrants.isEmpty() && enabledCategories.isEmpty() -> R.string.sharing_pick_data
+        !currentDiff.hasChanges -> R.string.sharing_no_change
+        else -> null
     }
     // Otevřená potvrzení přežijí otočení (H1-V10). Grant k odvolání se pamatuje přes id a hledá se mezi aktivními,
     // takže dialog nad grantem, který mezitím zanikl, sám zmizí.
@@ -149,7 +155,18 @@ internal fun GlobalSharingSection(
         Triple(Category.BODY_COMPOSITION, tr("Tělesné složení & Váha", "Body composition & Weight"), R.drawable.img_motif_body_silhouette)
     )
 
+    Column(Modifier.fillMaxSize()) {
+    Box(Modifier.weight(1f)) {
     SettingsPageColumn {
+        // Nejdřív skutečnost: komu teď co opravdu odchází, i přes kruhy. Volby níže platí až po uložení.
+        val sending by io(activeGrants) { sl.shareService.effectiveGrants() }
+        val groupsById = remember(groups) {
+            groups.mapNotNull { runCatchingCancellable { Wire.json.decodeFromString(app.pulse4.sharing.Group.serializer(), it.json) }.getOrNull() }.associateBy { it.id }
+        }
+        SettingsCard(stringResource(R.string.sharing_now_title)) {
+            if (contacts.isEmpty()) Text(stringResource(R.string.sharing_now_no_contact), style = MaterialTheme.typography.bodySmall, color = Color(0xFFCBD5E1))
+            contacts.forEach { c -> ContactSendingRow(c.displayName, sending?.let { app.pulse4.ui.ContactSharing.grantsTo(it, groupsById, c.identity) }) { onOpenContactSharing(c.identity) } }
+        }
         SettingsCard(stringResource(R.string.ui_globalni_nastaveni_sdileni_po_sekcich), "${enabledCategories.size}/6") {
             Text(stringResource(R.string.ui_zapnete_biometricke_domeny_ktere_chcete_automaticky),
                 style = MaterialTheme.typography.bodySmall,
@@ -266,25 +283,6 @@ internal fun GlobalSharingSection(
                 }
             }
 
-            Text(stringResource(R.string.ui_zdroj_zdravotnich_dat), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                modifier = Modifier.padding(vertical = 4.dp)
-            ) {
-                GrantEditor.SourceChoice.entries.forEach { choice ->
-                    FilterChip(
-                        selected = selectedSourceChoice == choice,
-                        onClick = {
-                            selectedSourceChoiceName = choice.name
-                            sourceModified = true
-                            isDirty = true
-                        },
-                        label = { Text(choice.label) }
-                    )
-                }
-            }
-            ButtonNote(stringResource(R.string.note_share_source))
-
             Text(stringResource(R.string.ui_prijemci_globalniho_sdileni), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
             if (contacts.isEmpty()) {
                 Text(stringResource(R.string.ui_zatim_nemate_sparovane_zadne_kontakty_pridejte),
@@ -294,7 +292,7 @@ internal fun GlobalSharingSection(
                 )
             } else {
                 FlowRow(Modifier.padding(vertical = 4.dp)) {
-                    FilterChip(
+                    if (contacts.size > 1) FilterChip(
                         selected = selectedRecipients.containsAll(contacts.map { it.identity }),
                         onClick = {
                             val allIds = contacts.map { it.identity }.toSet()
@@ -334,18 +332,6 @@ internal fun GlobalSharingSection(
                     }
                 }
             }
-
-            Button(
-                enabled = (contacts.isNotEmpty() || directGrants.isNotEmpty()) &&
-                    (selectedRecipients.isNotEmpty() || directGrants.isNotEmpty()) &&
-                    !incompatibleDirectGrants &&
-                    currentDiff.hasChanges,
-                onClick = { showConfirmSaveDialog = true },
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text(stringResource(R.string.ui_ulozit_globalni_profil_sdileni))
-            }
-            ButtonNote(stringResource(R.string.note_share_save))
 
             if (showConfirmSaveDialog && grantRows != null) {
                 val diff = currentDiff
@@ -399,13 +385,6 @@ internal fun GlobalSharingSection(
                                     ),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = Color(0xFFF59E0B)
-                                )
-                            }
-                            if (diff.sourcesChanged) {
-                                Text(
-                                    tr("Zdroj dat: ${selectedSourceChoice?.label ?: "Vlastní výběr"}", "Data source: ${selectedSourceChoice?.label ?: "Custom selection"}"),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = Color(0xFF38BDF8)
                                 )
                             }
                             if (diff.activityFieldsChanged) {
@@ -501,7 +480,6 @@ internal fun GlobalSharingSection(
                                             extraActivityFields = extraActivityFields,
                                             today = saveToday,
                                             nowMs = now,
-                                            sources = resolvedSources,
                                         )
                                         sl.shareService.saveGlobalDirectProfile(
                                             newGrant = newGrant,
@@ -635,5 +613,12 @@ internal fun GlobalSharingSection(
                 }
             )
         }
+    }
+    }
+    if (unsaved) UnsavedSharingBar(
+        missing = missing?.let { stringResource(it) },
+        onDiscard = { isDirty = false },
+        onSave = { showConfirmSaveDialog = true },
+    )
     }
 }

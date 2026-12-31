@@ -39,6 +39,7 @@ import androidx.compose.material.icons.outlined.NotificationsActive
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.Security
 import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material.icons.outlined.Upload
 import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -75,7 +76,6 @@ import app.pulse4.android.data.ReceivedRow
 import app.pulse4.android.di.ConsentUiState
 import app.pulse4.android.di.ServiceLocator
 import app.pulse4.android.ui.theme.JetBrainsMonoFamily
-import app.pulse4.domain.Provider
 import app.pulse4.domain.tr
 import app.pulse4.sharing.AgeProfile
 import app.pulse4.sharing.Category
@@ -98,6 +98,8 @@ fun SharingOverviewScreen(
     sl: ServiceLocator,
     onBack: () -> Unit,
     initialTab: Int = 0,
+    /** Jen sdílení s tímto kontaktem: co mu posílám já a co posílá on, bez záložek. */
+    contactId: String? = null,
 ) {
     val scope = rememberCoroutineScope()
     val contacts by remember(sl) { sl.db.contacts().all() }.collectAsStateWithLifecycle(emptyList())
@@ -147,6 +149,7 @@ fun SharingOverviewScreen(
     val grantStateFlow = remember(sl) { sl.shareService.consentStateByGrant() }
     val grantStates by grantStateFlow.collectAsStateWithLifecycle(emptyMap())
     val pairingRequests by sl.contactPairing.requests.collectAsStateWithLifecycle()
+    val contact = contacts.firstOrNull { it.identity == contactId }
     val totalPendingCount = pendingFamilyRequests.size + pendingHandoverGroups.size + awaitingConsentGrants.size + guardianInboxCount +
         pairingRequests.pending.size
 
@@ -169,9 +172,9 @@ fun SharingOverviewScreen(
             grant = grant,
             groupName = grant.groupId?.let { groupsById[it]?.name },
             contacts = contacts,
-            onSaved = { updated ->
+            onSaved = {
                 editingGrant = null
-                notice = tr("Oprávnění aktualizováno (${formatSourceLabel(updated.sources)}).", "Permission updated (${formatSourceLabel(updated.sources)}).")
+                notice = tr("Uloženo. Změna platí od teď.", "Saved. The change applies from now on.")
             },
             onError = { msg -> notice = msg },
             onDismiss = { editingGrant = null }
@@ -212,23 +215,21 @@ fun SharingOverviewScreen(
                     }
                     Spacer(Modifier.width(10.dp))
                     Column(Modifier.weight(1f)) {
-                        Text(stringResource(R.string.ui_sdileni_a_opravneni),
+                        Text(contact?.displayName ?: stringResource(R.string.ui_sdileni_a_opravneni),
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.ExtraBold,
                             color = Color.White
                         )
-                        Text(stringResource(R.string.ui_centralni_prehled_aktivnich_grantu_prichozich_dat),
+                        Text(stringResource(if (contactId != null) R.string.sharing_contact_subtitle else R.string.ui_centralni_prehled_aktivnich_grantu_prichozich_dat),
                             style = MaterialTheme.typography.labelSmall,
                             color = Color(0xFF94A3B8)
                         )
                     }
                 }
 
-                Spacer(Modifier.height(12.dp))
-
                 // 3 záložky
-                Row(
-                    Modifier.fillMaxWidth(),
+                if (contactId == null) Row(
+                    Modifier.fillMaxWidth().padding(top = 12.dp),
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     val tabs = listOf(
@@ -297,7 +298,9 @@ fun SharingOverviewScreen(
         var pendingRevokeGrant by remember { mutableStateOf<ShareGrant?>(null) }
 
         pendingRevokeGrant?.let { grantToRevoke ->
-            val recNames = grantToRevoke.recipients.joinToString(", ") { id ->
+            // U kontaktu se ze společného přímého sdílení odebere jen on, ostatním se posílá dál.
+            val narrowed = contactId?.let { app.pulse4.ui.ContactSharing.without(grantToRevoke, it) }
+            val recNames = (if (narrowed != null) setOf(contactId) else grantToRevoke.recipients).joinToString(", ") { id ->
                 contacts.firstOrNull { it.identity == id }?.displayName ?: id.take(10)
             }
             AlertDialog(
@@ -319,6 +322,19 @@ fun SharingOverviewScreen(
                     Button(onClick = {
                         pendingRevokeGrant = null
                         scope.launch {
+                            if (narrowed != null) {
+                                notice = withContext(Dispatchers.IO) {
+                                    sl.shareService.saveGrantWithPolicy(narrowed).fold(
+                                        onSuccess = {
+                                            sl.shareService.planAndEnqueue(System.currentTimeMillis())
+                                            sl.shareService.scheduleShare()
+                                            tr("Tomuto kontaktu se to už neposílá.", "This is no longer sent to this contact.")
+                                        },
+                                        onFailure = { it.message ?: tr("Oprávnění se nepodařilo odvolat.", "The permission could not be revoked.") },
+                                    )
+                                }
+                                return@launch
+                            }
                             val plan = withContext(Dispatchers.IO) {
                                 val now = System.currentTimeMillis()
                                 sl.shareService.revoke(grantToRevoke.id, now)?.also {
@@ -346,7 +362,29 @@ fun SharingOverviewScreen(
                 .verticalScroll(rememberScrollState())
         ) {
             val planShareNotice = stringResource(R.string.plans_share_edit_in_training)
-            when (selectedTab) {
+            // Sdílení tréninkového plánu se mění na obrazovce Tréninky, editor dat by z něj udělal sdílení dat.
+            val onEdit: (ShareGrant) -> Unit = { if (it.isPlanOnly) notice = planShareNotice else editingGrant = it }
+            if (contactId != null) {
+                val sent = app.pulse4.ui.ContactSharing.grantsTo(myActiveGrants, groupsById, contactId)
+                val today by rememberToday(sl)
+                SectionTitle(stringResource(R.string.sharing_contact_out), Icons.Outlined.Upload)
+                if (sent.isEmpty()) EmptyStateCard(stringResource(R.string.contact_sends_nothing), stringResource(R.string.sharing_contact_out_empty))
+                if (sent.isNotEmpty()) OutgoingGrantsTab(sl, grantStates, { notice = it }, sent, groupsById, contacts, onEdit, { pendingRevokeGrant = it }, overview = false)
+                if (GrantEditor.directGrants(sent).isEmpty()) {
+                    StartSendingButton(sent.isEmpty(), enabled = selfHash != null) {
+                        editingGrant = app.pulse4.ui.ContactSharing.newGrant(java.util.UUID.randomUUID().toString(), meId, contactId, today, System.currentTimeMillis())
+                    }
+                }
+                SectionTitle(stringResource(R.string.sharing_contact_in), Icons.Outlined.Download)
+                IncomingSharingTab(
+                    contacts = namedContacts,
+                    receivedDaily = receivedDaily.filter { it.author == contactId },
+                    receivedActs = receivedActs.filter { it.author == contactId },
+                    today = today,
+                    emptyTitle = stringResource(R.string.contact_receives_nothing),
+                    emptyNote = stringResource(R.string.sharing_contact_in_empty),
+                )
+            } else when (selectedTab) {
                 0 -> OutgoingGrantsTab(
                     sl = sl,
                     grantStates = grantStates,
@@ -354,8 +392,7 @@ fun SharingOverviewScreen(
                     grants = myActiveGrants,
                     groupsById = groupsById,
                     contacts = contacts,
-                    // Sdílení tréninkového plánu se mění na obrazovce Tréninky, editor dat by z něj udělal sdílení dat.
-                    onEdit = { if (it.isPlanOnly) notice = planShareNotice else editingGrant = it },
+                    onEdit = onEdit,
                     onRevoke = { grant -> pendingRevokeGrant = grant }
                 )
                 1 -> IncomingSharingTab(
@@ -388,11 +425,12 @@ private fun OutgoingGrantsTab(
     contacts: List<ContactRow>,
     onEdit: (ShareGrant) -> Unit,
     onRevoke: (ShareGrant) -> Unit,
+    overview: Boolean = true,
 ) {
     val scope = rememberCoroutineScope()
     // Child: requests that wait for a guardian (their grants do not exist yet) and the delivered-data note.
     ChildRequestsSection(sl = sl, onNotice = onNotice)
-    SilentRecipientsCard(sl, nameOf = { id -> contacts.firstOrNull { it.identity == id }?.displayName ?: id.take(10) }, onNotice = onNotice)
+    if (overview) SilentRecipientsCard(sl, nameOf = { id -> contacts.firstOrNull { it.identity == id }?.displayName ?: id.take(10) }, onNotice = onNotice)
 
     if (grants.isEmpty()) {
         EmptyStateCard(
@@ -407,9 +445,8 @@ private fun OutgoingGrantsTab(
         val recipientNames = grant.recipients.map { id ->
             contacts.firstOrNull { it.identity == id }?.displayName ?: id.take(10)
         }
-        val circleName = grant.groupId?.let { groupsById[it]?.name } ?: tr("Přímá vazba", "Direct link")
+        val circleName = grant.groupId?.let { groupsById[it]?.name } ?: tr("Přímé sdílení", "Direct sharing")
         val categories = grant.fields.map { it.category }.distinct()
-        val sourceLabel = formatSourceLabel(grant.sources)
 
         Card(
             shape = RoundedCornerShape(18.dp),
@@ -435,7 +472,7 @@ private fun OutgoingGrantsTab(
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
-                            tr("$circleName · Zdroj: $sourceLabel", "$circleName · Source: $sourceLabel"),
+                            circleName + grant.sources?.let { " · " + app.pulse4.ui.Labels.sources(it) }.orEmpty(),
                             style = MaterialTheme.typography.labelSmall,
                             color = Color(0xFF38BDF8)
                         )
@@ -480,7 +517,7 @@ private fun OutgoingGrantsTab(
                 val consentState = grantStates[grant.id]
                 if (consentState != null && consentState != ConsentUiState.NOT_REQUIRED) {
                     Spacer(Modifier.height(8.dp))
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FlowRow(itemVerticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         ConsentStateChip(consentState)
                         if (consentState == ConsentUiState.NEEDS_APPROVAL) {
                             TextButton(onClick = {
@@ -528,6 +565,11 @@ private fun IncomingSharingTab(
     receivedDaily: List<ReceivedRow>,
     receivedActs: List<ReceivedRow>,
     today: java.time.LocalDate,
+    emptyTitle: String = tr("Zatím nikdo nesdílí data s vámi", "Nobody shares data with you yet"),
+    emptyNote: String = tr(
+        "Jakmile vám ověřený kontakt nasdílí své metriky nebo aktivity, zobrazí se přehled zde.",
+        "When a verified contact shares their metrics or activities with you, an overview appears here.",
+    ),
 ) {
     val contactsById = remember(contacts) { contacts.associateBy { it.identity } }
     val (dailyByAuthor, actsByAuthor, authors) = remember(receivedDaily, receivedActs) {
@@ -538,13 +580,7 @@ private fun IncomingSharingTab(
     }
 
     if (authors.isEmpty()) {
-        EmptyStateCard(
-            title = tr("Zatím nikdo nesdílí data s vámi", "Nobody shares data with you yet"),
-            subtitle = tr(
-                "Jakmile vám ověřený kontakt nasdílí své metriky nebo aktivity, zobrazí se přehled zde.",
-                "When a verified contact shares their metrics or activities with you, an overview appears here.",
-            )
-        )
+        EmptyStateCard(emptyTitle, emptyNote)
         return
     }
 
@@ -592,12 +628,26 @@ private fun IncomingSharingTab(
                     .padding(vertical = 5.dp)
             ) {
                 Column(Modifier.padding(14.dp)) {
-                    Row(
+                    ContentWithActions(
                         Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                        below = Alignment.Start,
+                        rowSpacing = 6.dp,
+                        actions = {
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(freshnessColor.copy(alpha = 0.16f))
+                                    .padding(horizontal = 8.dp, vertical = 4.dp)
+                            ) {
+                                Text(freshness.text,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = freshnessColor
+                                )
+                            }
+                        },
                     ) {
-                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(Icons.Outlined.Person, contentDescription = null, tint = Color(0xFF2DD4BF), modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(8.dp))
                             Column {
@@ -614,18 +664,6 @@ private fun IncomingSharingTab(
                                     color = Color(0xFF94A3B8)
                                 )
                             }
-                        }
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(freshnessColor.copy(alpha = 0.16f))
-                                .padding(horizontal = 8.dp, vertical = 4.dp)
-                        ) {
-                            Text(freshness.text,
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = freshnessColor
-                            )
                         }
                     }
 
@@ -1094,10 +1132,9 @@ private fun EditGrantDialog(
 ) {
     val scope = rememberCoroutineScope()
     val isMinor by sl.settings.isMinorFlow.collectAsStateWithLifecycle()
-    var selectedSourceChoice by remember(grant.id) {
-        mutableStateOf(GrantEditor.sourceChoiceFrom(grant.sources))
-    }
-    var sourceModified by remember(grant.id) { mutableStateOf(false) }
+    // Nové sdílení pro jeden kontakt (ContactSharing.newGrant): ještě nic neobsahuje a neuložilo se.
+    val isNew = grant.fields.isEmpty()
+    val today by rememberToday(sl)
     var selectedCategories by remember(grant.id) {
         mutableStateOf(grant.fields.map { it.category }.toSet())
     }
@@ -1119,8 +1156,6 @@ private fun EditGrantDialog(
         return GrantEditor.editGrant(
             existing = grant,
             selectedCategories = selectedCategories,
-            selectedSourceChoice = selectedSourceChoice,
-            sourceModified = sourceModified,
             explicitActivityFields = explicitAct,
         )
     }
@@ -1135,26 +1170,20 @@ private fun EditGrantDialog(
         textContentColor = Color(0xFFCBD5E1),
         title = {
             Text(
-                tr("Upravit oprávnění (${groupName ?: "Přímá vazba"})", "Edit permissions (${groupName ?: "Direct link"})"),
+                if (isNew) {
+                    stringResource(R.string.sharing_contact_start_title, contacts.firstOrNull { it.identity in grant.recipients }?.displayName.orEmpty())
+                } else {
+                    tr("Upravit oprávnění (${groupName ?: "Přímé sdílení"})", "Edit permissions (${groupName ?: "Direct sharing"})")
+                },
                 fontWeight = FontWeight.ExtraBold
             )
         },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(stringResource(R.string.ui_zdroj_zdravotnich_dat), style = MaterialTheme.typography.labelMedium, color = Color.White)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    GrantEditor.SourceChoice.entries.forEach { choice ->
-                        FilterChip(
-                            selected = selectedSourceChoice == choice,
-                            onClick = {
-                                selectedSourceChoice = choice
-                                sourceModified = true
-                            },
-                            label = { Text(choice.label) }
-                        )
-                    }
+                val alsoTo = grant.recipients.mapNotNull { id -> contacts.firstOrNull { it.identity == id }?.displayName }
+                if (alsoTo.size > 1) {
+                    Text(stringResource(R.string.sharing_edit_applies_to, alsoTo.joinToString(", ")), style = MaterialTheme.typography.labelSmall, color = Color(0xFFFDE68A))
                 }
-
                 Text(stringResource(R.string.ui_sdilene_kategorie), style = MaterialTheme.typography.labelMedium, color = Color.White)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Category.entries.forEach { cat ->
@@ -1186,6 +1215,8 @@ private fun EditGrantDialog(
                         Text(stringResource(R.string.sharing_activity_charts_option), style = MaterialTheme.typography.labelSmall)
                     }
                 }
+
+                if (isNew) NewSharingHistory(grant, contacts, today)
 
                 if (isMinor) {
                     Text(
@@ -1224,7 +1255,7 @@ private fun EditGrantDialog(
                     }
                 }
             ) {
-                Text(if (needsGuardian) tr("Odeslat rodiči ke schválení", "Send to parent for approval") else tr("Uložit změny", "Save changes"), fontWeight = FontWeight.Bold)
+                Text(if (needsGuardian) tr("Odeslat rodiči ke schválení", "Send to parent for approval") else if (isNew) tr("Začít posílat", "Start sending") else tr("Uložit změny", "Save changes"), fontWeight = FontWeight.Bold)
             }
         },
         dismissButton = {
@@ -1251,14 +1282,7 @@ private fun EmptyStateCard(title: String, subtitle: String) {
     }
 }
 
-private fun formatSourceLabel(sources: Set<Provider>?): String = when {
-    sources == null -> tr("Všechny zdroje", "All sources")
-    Provider.WITHINGS_API in sources && Provider.GARMIN_PERSONAL !in sources -> "Withings"
-    Provider.GARMIN_PERSONAL in sources && Provider.WITHINGS_API !in sources -> "Garmin"
-    else -> sources.joinToString(", ") { it.name }
-}
-
-private fun categoryLabel(cat: Category): String = when (cat) {
+internal fun categoryLabel(cat: Category): String = when (cat) {
     Category.SLEEP -> tr("Spánek", "Sleep")
     Category.HRV -> "HRV"
     Category.BODY_BATTERY -> "Body Battery"

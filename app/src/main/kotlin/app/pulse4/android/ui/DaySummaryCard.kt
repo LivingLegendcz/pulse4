@@ -24,6 +24,7 @@ import app.pulse4.analytics.NightDeviation.Compared
 import app.pulse4.android.R
 import app.pulse4.domain.MetricType
 import app.pulse4.ui.BusyYesterday
+import app.pulse4.ui.DayProgress
 import app.pulse4.ui.DaySummary
 import app.pulse4.ui.MetricComparisons
 import app.pulse4.ui.MetricDelta
@@ -33,12 +34,13 @@ import app.pulse4.ui.UsualValue
 private const val MAX_ROWS = 2
 
 /**
- * Karta „Váš den“: jednou větou řekne, jestli je dnešek jako obvykle, a když ne, které hodnoty se liší a o kolik.
+ * Karta „Váš den“: ráno řekne, jaká byla noc a které hodnoty se liší. Jakmile den pokročí ([progress]), mluví o něm
+ * a z noci zbude jedna věta.
  * Jen popisuje; neradí s tréninkem ani se zdravím.
  */
 @Suppress("FunctionNaming") // Composable funkce se píší s velkým písmenem
 @Composable
-internal fun DaySummaryCard(summary: DaySummary, readinessLowered: Boolean, lastSyncMs: Long?, onOpenMetric: (MetricType) -> Unit) {
+internal fun DaySummaryCard(summary: DaySummary, progress: DayProgress?, readinessLowered: Boolean, lastSyncMs: Long?, onOpenMetric: (MetricType) -> Unit) {
     val night = summary.night
     val accent = when {
         night is NightDeviation.Result.Day && night.below -> DAY_BELOW
@@ -46,6 +48,7 @@ internal fun DaySummaryCard(summary: DaySummary, readinessLowered: Boolean, last
         else -> DAY_QUIET
     }
     DayCard(stringResource(R.string.day_title), accent) {
+        if (progress != null) return@DayCard ProgressBody(progress, night, readinessLowered)
         when (night) {
             is NightDeviation.Result.Day -> DayBody(night, summary.busyYesterday, readinessLowered, onOpenMetric)
             is NightDeviation.Result.Learning -> {
@@ -134,12 +137,19 @@ private fun MeasuredRow(c: Compared<MetricType>, days: Int) {
         if (c.nearEdge) stringResource(if (c.aboveUsual) R.string.day_how_near_high else R.string.day_how_near_low) else null,
         if (c.days < days) stringResource(R.string.day_how_days, c.days) else null,
     )
+    val name = if (c.key == MetricType.BODY_BATTERY) stringResource(R.string.day_battery_peak) else dayMetricName(c.key)
+    ValueRow(name, dayMetricValue(c.key, c.today), notes, if (c.nearEdge && c.towardBetter < 0) DAY_BELOW else DAY_QUIET)
+}
+
+@Suppress("FunctionNaming")
+@Composable
+internal fun ValueRow(name: String, value: String, notes: List<String>, noteColor: Color = DAY_QUIET) {
     Column(Modifier.fillMaxWidth().padding(vertical = 5.dp).semantics(mergeDescendants = true) {}) {
         FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(dayMetricName(c.key), style = MaterialTheme.typography.bodyMedium, color = Color.White)
-            Text(dayMetricValue(c.key, c.today), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, color = Color.White)
+            Text(name, style = MaterialTheme.typography.bodyMedium, color = Color.White)
+            Text(value, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, color = Color.White)
         }
-        Text(notes.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = if (c.nearEdge && c.towardBetter < 0) DAY_BELOW else DAY_QUIET)
+        if (notes.isNotEmpty()) Text(notes.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = noteColor)
     }
 }
 
@@ -149,20 +159,26 @@ private fun Explanation(compared: List<Compared<MetricType>>) {
     var open by rememberSaveable { mutableStateOf(false) }
     if (open) {
         Spacer(Modifier.height(6.dp))
-        val days = compared.maxOf { it.days }
-        compared.forEach { MeasuredRow(it, days) }
-        DaySection(stringResource(R.string.day_how_compare_title))
-        DayDetail(stringResource(R.string.day_how_compare, days))
-        DayRule(R.string.day_how_below_title, R.string.day_how_below)
+        NightRows(compared)
         Spacer(Modifier.height(8.dp))
         DayNote(stringResource(R.string.day_how_not_medical))
     }
     ExplanationToggle(open) { open = !open }
 }
 
+@Suppress("FunctionNaming")
+@Composable
+internal fun NightRows(compared: List<Compared<MetricType>>) {
+    val days = compared.maxOf { it.days }
+    compared.forEach { MeasuredRow(it, days) }
+    DaySection(stringResource(R.string.day_how_compare_title))
+    DayDetail(stringResource(R.string.day_how_compare, days))
+    DayRule(R.string.day_how_below_title, R.string.day_how_below)
+}
+
 /** Názvy uprostřed věty: první s velkým písmenem jen tam, kde ho má i zkratka nebo značka. */
 @Composable
-private fun names(items: List<Compared<MetricType>>): String {
+internal fun names(items: List<Compared<MetricType>>): String {
     val all = items.map { item ->
         dayMetricName(item.key).let { if (item.key == MetricType.BODY_BATTERY) it else it.replaceFirstChar(Char::lowercaseChar) }
     }

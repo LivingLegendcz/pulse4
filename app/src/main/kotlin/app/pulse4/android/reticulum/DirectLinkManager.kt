@@ -382,6 +382,7 @@ internal class DirectLinkManager(
                 val pending = link.pendingProofs[hashHex]
                 if (pending != null && session.verifyPacketProof(payload, pending.packetHash32)) {
                     link.pendingProofs.remove(hashHex)
+                    PLog.i(TAG) { "Přímý link: příjemce ${link.peerHash} prokázal přijetí paketu, čeká jich ještě ${link.pendingProofs.size}" }
                     after += { pending.delivery.onResult(true, null) }
                 }
             }

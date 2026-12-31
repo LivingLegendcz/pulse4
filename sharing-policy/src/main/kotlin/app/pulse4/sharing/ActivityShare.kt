@@ -3,8 +3,10 @@ package app.pulse4.sharing
 import app.pulse4.analytics.Downsample
 import app.pulse4.analytics.Geo
 import app.pulse4.domain.Activity
+import app.pulse4.domain.ActivityDuration
 import app.pulse4.domain.TimeRules
 import app.pulse4.domain.TrackPoint
+import app.pulse4.domain.durationS
 import java.security.MessageDigest
 import java.security.SecureRandom
 import java.util.Random
@@ -109,6 +111,7 @@ data class ActivityProjection(
     val localDate: String,
     /** Přesný čas jen s `ACT_EXACT_TIME`, jinak `null`. */
     val startUtcMs: Long? = null,
+    /** Obojí je délka aktivity: starší verze ukazují [movingTimeS], tahle [durationS]. */
     val totalTimeS: Double? = null,
     val movingTimeS: Double? = null,
     val distanceM: Double? = null,
@@ -127,7 +130,9 @@ data class ActivityProjection(
     val gapFromDevice: Boolean? = null,
     /** Důvod, proč se něco z požadovaného neodeslalo (zobrazí se v náhledu). */
     val omitted: List<String> = emptyList(),
-)
+) {
+    val durationS: Double? get() = ActivityDuration.of(activityId, totalTimeS, movingTimeS)
+}
 
 object ActivityProjector {
     fun project(
@@ -185,8 +190,8 @@ object ActivityProjector {
             sport = activity.sport.name,
             localDate = date.toString(),
             startUtcMs = if (exactTime) activity.startUtcMs else null,
-            totalTimeS = activity.totalTimeS.takeIf { wantsSummary },
-            movingTimeS = (activity.movingTimeS?.takeIf { it > 0.0 } ?: activity.totalTimeS).takeIf { wantsSummary },
+            totalTimeS = activity.durationS.takeIf { wantsSummary },
+            movingTimeS = activity.durationS.takeIf { wantsSummary },
             distanceM = activity.distanceM.takeIf { wantsSummary }?.let { if (zoneHidRoute) roundedDistance(it) else it },
             ascentM = activity.ascentM.takeIf { wantsSummary },
             avgHeartRate = activity.avgHeartRate.takeIf { wantsSummary },

@@ -16,7 +16,7 @@ import net.zetetic.database.sqlcipher.SupportOpenHelperFactory
         FamilyLinkRow::class, PendingRequestRow::class, GuardianConsentRow::class, ReceivedTombstoneRow::class, DeliveredKeyRow::class,
         ActivityEditRow::class,
     ],
-    version = 6,
+    version = 7,
     exportSchema = true,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -116,7 +116,10 @@ abstract class AppDatabase : RoomDatabase() {
             "CREATE TABLE IF NOT EXISTS `activity_edit` (`activityId` TEXT NOT NULL, `json` TEXT NOT NULL, `waiting` INTEGER NOT NULL, `originalStartUtcMs` INTEGER, `originalJson` TEXT, `originalTrack` TEXT, PRIMARY KEY(`activityId`))",
         )
 
-        val ALL_MIGRATIONS = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
+        /** v7: délka aktivity ve vlastním sloupci; hodnoty doplní `backfillActivitySummaries` z uložených aktivit. */
+        val MIGRATION_6_7 = sqlMigration(6, 7, "ALTER TABLE activity ADD COLUMN durationS REAL")
+
+        val ALL_MIGRATIONS = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
 
         /**
          * Settings key written by [FRESH_INSTALL_CALLBACK] when the database file is created from scratch. A database

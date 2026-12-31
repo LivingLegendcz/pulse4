@@ -1,6 +1,7 @@
 package app.pulse4.android.ui
 
 import androidx.annotation.StringRes
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -58,7 +59,10 @@ internal fun DailyTrainingCard(
     }
     var open by rememberSaveable { mutableStateOf(false) }
     DayCard(stringResource(R.string.daily_title), accent, advice?.let { DayFold(open) { open = !open } }) {
-        if (advice != null && !open) return@DayCard AdviceBrief(advice, thresholds)
+        if (advice != null && !open) return@DayCard Column {
+            AdviceBrief(advice, thresholds)
+            if (!advice.doneToday) WatchResult(watch, brief = true)
+        }
         when (result) {
             Result.NoActivities -> {
                 DayHeadline(stringResource(R.string.daily_none))
@@ -224,7 +228,7 @@ private fun reasonText(reason: Reason, level: TrainingLevel): String = when (rea
 }
 
 @StringRes
-private fun sportName(sport: Sport): Int = when (sport) {
+internal fun sportName(sport: Sport): Int = when (sport) {
     Sport.RUNNING -> R.string.daily_sport_run
     Sport.CYCLING -> R.string.daily_sport_ride
     Sport.WALKING -> R.string.daily_sport_walk

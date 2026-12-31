@@ -1,6 +1,5 @@
 package app.pulse4.android.ui
 
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
@@ -14,12 +13,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import app.pulse4.android.R
 import app.pulse4.domain.MetricType
-import app.pulse4.ui.ActivityComparison
 import app.pulse4.ui.ActivityComparisons
 import app.pulse4.ui.ActivityTotals
+import app.pulse4.ui.ComparedActivity
 import app.pulse4.ui.ComparedPeriod
 import app.pulse4.ui.DayWindow
 import app.pulse4.ui.MetricDelta
+import app.pulse4.ui.SportComparison
+import app.pulse4.ui.dates
 import java.time.LocalDate
 
 /*
@@ -27,12 +28,12 @@ import java.time.LocalDate
  * na obrazovkách ji volá jen jeden řádek v souhrnu Aktivit a jeden v detailu metriky, takže jde odebrat bez zásahu jinam.
  */
 
-private val STRONG = Color(0xFFE2E8F0)
 private const val WHOLE_KM_FROM = 10.0
 
 /**
- * Věta pod součty Aktivit: „O 6 km víc než minulý týden touto dobou“. [items] jsou aktivity souhrnu po filtrech
- * sportu a zdroje, [all] všechny. S filtrem data ([wholeHistory] = false) se nesrovnává, předchozí období by bylo oříznuté.
+ * Jediný řádek pod součty Aktivit pro hlavní sport období: „Běh: o 2,1 km víc než minule touto dobou“. [items] jsou
+ * aktivity souhrnu po filtrech sportu a zdroje, [all] všechny. S filtrem data ([wholeHistory] = false) se nesrovnává,
+ * předchozí období by bylo oříznuté.
  */
 @Suppress("FunctionNaming") // Composable funkce se píší s velkým písmenem
 @Composable
@@ -47,18 +48,12 @@ internal fun ActivityPeriodComparison(
     val result = remember(items, all, compared, today, wholeHistory) {
         if (compared == null || !wholeHistory) null else compare(items, all, compared, today)
     }
-    if (result == null || compared == null) return
-    val then = stringResource(
-        when (compared) {
-            ComparedPeriod.WEEK -> R.string.period_last_week
-            ComparedPeriod.MONTH -> R.string.period_last_month
-            ComparedPeriod.YEAR -> R.string.period_last_year
-        }
-    )
-    Column(Modifier.fillMaxWidth().padding(top = 10.dp)) {
-        Text(headline(result, then), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, color = Color.White)
-        val details = details(result)
-        if (details.isNotEmpty()) Text(details, style = MaterialTheme.typography.bodySmall, color = STRONG)
+    val line = result?.let { line(it, today) }
+    if (line != null) {
+        Text(
+            line, Modifier.fillMaxWidth().padding(top = 10.dp),
+            style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, color = Color.White,
+        )
     }
 }
 
@@ -69,61 +64,31 @@ private fun comparedPeriod(period: SummaryPeriod): ComparedPeriod? = when (perio
     SummaryPeriod.ALL -> null
 }
 
-/** Sdílené aktivity mají jen část historie a nemají energii, srovnání by u nich nebylo úplné. */
-private fun compare(items: List<UnifiedActivityItem>, all: List<UnifiedActivityItem>, period: ComparedPeriod, today: LocalDate): ActivityComparison? {
+/** Sdílené aktivity mají jen část historie, srovnání by u nich nebylo úplné. */
+private fun compare(items: List<UnifiedActivityItem>, all: List<UnifiedActivityItem>, period: ComparedPeriod, today: LocalDate): SportComparison? {
     if (items.any { it.isShared }) return null
     val firstDay = all.filter { !it.isShared }.mapNotNull { DayWindow.parse(it.localDate) }.minOrNull()
-    return ActivityComparisons.of(items.mapNotNull { a -> DayWindow.parse(a.localDate)?.let { it to totals(a) } }, period, today, firstDay)
+    return ActivityComparisons.of(items.mapNotNull { a -> DayWindow.parse(a.localDate)?.let { ComparedActivity(it, a.sport, totals(a)) } }, period, today, firstDay)
 }
 
-private fun totals(a: UnifiedActivityItem) =
-    ActivityTotals(1, a.distanceM ?: 0.0, a.movingTimeS ?: 0.0, a.ascentM ?: 0.0, a.caloriesKcal ?: 0.0)
+private fun totals(a: UnifiedActivityItem) = ActivityTotals(1, a.distanceM ?: 0.0, a.durationS ?: 0.0)
 
-/** Hlavní veličina je vzdálenost; u sportů bez ní (posilovna, jóga) čas. */
-private fun byDistance(c: ActivityComparison) = c.current.distanceM > 0.0 || c.previous.distanceM > 0.0
-
+/** Když sport minule nebyl, rozdíl nic neříká; místo něj je den, kdy byl naposledy, nebo nic. */
 @Composable
-private fun headline(c: ActivityComparison, then: String): String {
-    val (now, before) = if (byDistance(c)) c.current.distanceM to c.previous.distanceM else c.current.timeS to c.previous.timeS
-    val size = if (byDistance(c)) distance(now - before) else time(now - before)
-    return when {
-        c.previous.count == 0 -> stringResource(R.string.period_none_then, then)
-        size == null || ActivityComparisons.similar(now, before) -> stringResource(R.string.period_similar, then)
-        else -> stringResource(if (now > before) R.string.period_more else R.string.period_less, size, then)
-    }
+private fun line(c: SportComparison, today: LocalDate): String? {
+    val sport = c.sport.czechName()
+    if (c.previous.count == 0) return c.lastBefore?.let { stringResource(R.string.period_last_before, sport, date(it, today)) }
+    val (now, before) = if (c.byDistance) c.current.distanceM to c.previous.distanceM else c.current.timeS to c.previous.timeS
+    val size = if (c.byDistance) distance(now - before) else MetricDelta.magnitude(MetricType.SLEEP_DURATION, now - before, "", fmt)
+    if (size == null || ActivityComparisons.similar(now, before)) return stringResource(R.string.period_similar, sport)
+    return stringResource(if (now > before) R.string.period_more else R.string.period_less, sport, size)
 }
 
-@Composable
-private fun details(c: ActivityComparison): String {
-    if (c.previous.count == 0) return ""
-    val now = c.current
-    val before = c.previous
-    val parts = listOf(
-        if (byDistance(c)) difference(R.string.period_time_more, R.string.period_time_less, now.timeS, before.timeS, ::time) else null,
-        difference(R.string.period_ascent_more, R.string.period_ascent_less, now.ascentM, before.ascentM) {
-            number(fmt.convertElevation(it), fmt.elevationUnit())
-        },
-        difference(R.string.period_energy_more, R.string.period_energy_less, now.kcal, before.kcal) { number(it, "kcal") },
-    )
-    return parts.filterNotNull().joinToString(" · ").replaceFirstChar(Char::uppercaseChar)
-}
-
-/** `null`, když je rozdíl zanedbatelný; o podobných hodnotách se nemluví. */
-@Composable
-private fun difference(more: Int, less: Int, now: Double, before: Double, format: (Double) -> String?): String? {
-    val size = format(now - before)
-    return if (size == null || ActivityComparisons.similar(now, before)) null else stringResource(if (now > before) more else less, size)
-}
+private fun date(day: LocalDate, today: LocalDate): String =
+    (if (day.year == today.year) dates("d. M.", "d MMM") else dates("d. M. yyyy", "d MMM yyyy")).format(day)
 
 private fun distance(diffM: Double): String? {
     val size = kotlin.math.abs(fmt.convertDistanceKm(diffM))
-    return number(size, fmt.distanceUnit(), if (size >= WHOLE_KM_FROM) 0 else 1)
-}
-
-private fun time(diffS: Double): String? = MetricDelta.magnitude(MetricType.SLEEP_DURATION, diffS, "", fmt)
-
-private fun number(value: Double, unit: String, decimals: Int = 0): String? {
-    val size = kotlin.math.abs(value)
-    val text = if (decimals == 0) fmt.grouped(kotlin.math.round(size).toLong()) else fmt.number(size, decimals)
-    return if (text.any { it in '1'..'9' }) "$text $unit" else null
+    val text = if (size >= WHOLE_KM_FROM) fmt.grouped(kotlin.math.round(size).toLong()) else fmt.number(size, 1)
+    return if (text.any { it in '1'..'9' }) "$text ${fmt.distanceUnit()}" else null
 }

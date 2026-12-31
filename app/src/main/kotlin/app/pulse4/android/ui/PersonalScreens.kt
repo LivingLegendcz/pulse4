@@ -108,7 +108,7 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import app.pulse4.android.data.MapProvider
-import app.pulse4.android.data.effectiveMovingTimeS
+import app.pulse4.android.data.effectiveDurationS
 import app.pulse4.android.data.toRow
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -149,6 +149,7 @@ import app.pulse4.domain.Sport
 import app.pulse4.domain.Tr
 import app.pulse4.domain.TrackPoint
 import app.pulse4.domain.WatchWindows
+import app.pulse4.domain.durationS
 import app.pulse4.domain.tr
 import app.pulse4.provider.SyncArea
 import app.pulse4.sharing.ActivityProjection
@@ -1313,10 +1314,12 @@ fun TodayScreen(
         }
 
         // 0. „Váš den“: co se dnes liší od obvyklého, dřív než čísla
-        loaded.daySummary?.takeIf { it.night !is app.pulse4.analytics.NightDeviation.Result.NoData }?.let { summary ->
+        val progress = loaded.dayProgress?.takeIf { it.stage != app.pulse4.ui.DayStage.MORNING }
+        loaded.daySummary?.takeIf { progress != null || it.night !is app.pulse4.analytics.NightDeviation.Result.NoData }?.let { summary ->
             item(key = "today_day_summary") {
                 DaySummaryCard(
                     summary,
+                    progress,
                     readinessLowered = app.pulse4.analytics.Readiness.evaluate(loaded.readiness).lowered,
                     lastSyncMs = loaded.garminLastSyncMs,
                     onOpenMetric = onOpenMetric,
@@ -3493,12 +3496,45 @@ fun DedicatedMetricDetailScreen(
                             )
                             ButtonNote(stringResource(R.string.note_weighing_verdict))
                             b.suspectWeights.forEach { sObs ->
-                                Row(
+                                ContentWithActions(
                                     Modifier.fillMaxWidth().padding(vertical = 2.dp),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
+                                    actions = {
+                                        Row {
+                                            TextButton(onClick = {
+                                                scope.launch(Dispatchers.IO) {
+                                                    sl.withings.confirm(sObs.id)
+                                                    refreshTick++
+                                                }
+                                            }) {
+                                                Text(stringResource(R.string.ui_moje), color = Color(0xFF10B981), maxLines = 1, softWrap = false)
+                                            }
+                                            TextButton(onClick = {
+                                                scope.launch(Dispatchers.IO) {
+                                                    val ok = sl.withings.forwardSingleWeightToChild(sObs, System.currentTimeMillis(), excludeFromParent = true)
+                                                    weightSavedMsg = if (ok) tr(
+                                                        "Váha ${fmt.weight(sObs.value)} odeslána do telefonu dítěte.",
+                                                        "Weight ${fmt.weight(sObs.value)} was sent to the child's phone.",
+                                                    ) else tr(
+                                                        "Nejprve vyberte kontakt dítěte v Nastavení → Váha.",
+                                                        "First choose the child's contact in Settings → Weight.",
+                                                    )
+                                                    refreshTick++
+                                                }
+                                            }) {
+                                                Text(stringResource(R.string.ui_poslat_diteti), color = Color(0xFF38BDF8), maxLines = 1, softWrap = false)
+                                            }
+                                            TextButton(onClick = {
+                                                scope.launch(Dispatchers.IO) {
+                                                    sl.withings.markWrong(sObs.id, System.currentTimeMillis())
+                                                    refreshTick++
+                                                }
+                                            }) {
+                                                Text(stringResource(R.string.ui_cizi), color = MaterialTheme.colorScheme.error, maxLines = 1, softWrap = false)
+                                            }
+                                        }
+                                    },
                                 ) {
-                                    Column(Modifier.weight(1f)) {
+                                    Column {
                                         Text(
                                             "${fmt.weight(sObs.value)} · ${sObs.localDate?.let(fmt::date) ?: fmt.time(sObs.startUtcMs, sObs.zoneId)}",
                                             style = MaterialTheme.typography.bodyMedium,
@@ -3510,39 +3546,6 @@ fun DedicatedMetricDetailScreen(
                                             style = MaterialTheme.typography.labelSmall,
                                             color = Color(0xFF94A3B8)
                                         )
-                                    }
-                                    Row {
-                                        TextButton(onClick = {
-                                            scope.launch(Dispatchers.IO) {
-                                                sl.withings.confirm(sObs.id)
-                                                refreshTick++
-                                            }
-                                        }) {
-                                            Text(stringResource(R.string.ui_moje), color = Color(0xFF10B981), maxLines = 1, softWrap = false)
-                                        }
-                                        TextButton(onClick = {
-                                            scope.launch(Dispatchers.IO) {
-                                                val ok = sl.withings.forwardSingleWeightToChild(sObs, System.currentTimeMillis(), excludeFromParent = true)
-                                                weightSavedMsg = if (ok) tr(
-                                                    "Váha ${fmt.weight(sObs.value)} odeslána do telefonu dítěte.",
-                                                    "Weight ${fmt.weight(sObs.value)} was sent to the child's phone.",
-                                                ) else tr(
-                                                    "Nejprve vyberte kontakt dítěte v Nastavení → Váha.",
-                                                    "First choose the child's contact in Settings → Weight.",
-                                                )
-                                                refreshTick++
-                                            }
-                                        }) {
-                                            Text(stringResource(R.string.ui_poslat_diteti), color = Color(0xFF38BDF8), maxLines = 1, softWrap = false)
-                                        }
-                                        TextButton(onClick = {
-                                            scope.launch(Dispatchers.IO) {
-                                                sl.withings.markWrong(sObs.id, System.currentTimeMillis())
-                                                refreshTick++
-                                            }
-                                        }) {
-                                            Text(stringResource(R.string.ui_cizi), color = MaterialTheme.colorScheme.error, maxLines = 1, softWrap = false)
-                                        }
                                     }
                                 }
                             }
@@ -6356,7 +6359,7 @@ data class UnifiedActivityItem(
     val startUtcMs: Long?,
     val localDate: String,
     val distanceM: Double?,
-    val movingTimeS: Double?,
+    val durationS: Double?,
     val ascentM: Double?,
     val avgHeartRate: Int?,
     val maxHeartRate: Int?,
@@ -6499,7 +6502,7 @@ fun ActivitiesScreen(
                     startUtcMs = row.startUtcMs,
                     localDate = localDateStr,
                     distanceM = row.distanceM,
-                    movingTimeS = row.effectiveMovingTimeS(),
+                    durationS = row.effectiveDurationS(),
                     ascentM = row.ascentM,
                     avgHeartRate = row.avgHeartRate,
                     maxHeartRate = row.maxHeartRate,
@@ -6526,7 +6529,7 @@ fun ActivitiesScreen(
                     startUtcMs = p.startUtcMs,
                     localDate = p.localDate,
                     distanceM = p.distanceM,
-                    movingTimeS = p.movingTimeS?.takeIf { it > 0.0 } ?: p.totalTimeS,
+                    durationS = p.durationS,
                     ascentM = p.ascentM,
                     avgHeartRate = p.avgHeartRate,
                     maxHeartRate = null
@@ -6590,7 +6593,7 @@ fun ActivitiesScreen(
         var cal = 0.0
         for (a in summaryActivities) {
             dist += a.distanceM ?: 0.0
-            time += a.movingTimeS ?: 0.0
+            time += a.durationS ?: 0.0
             asc += a.ascentM ?: 0.0
             cal += a.caloriesKcal ?: 0.0
         }
@@ -6933,7 +6936,7 @@ fun ActivitiesScreen(
                                         fontWeight = FontWeight.ExtraBold,
                                         color = Color.White
                                     )
-                                    Text(stringResource(R.string.ui_cas_pohybu), style = MaterialTheme.typography.labelSmall, color = Color(0xFF94A3B8), fontSize = 10.sp)
+                                    Text(stringResource(R.string.ui_delka_velka), style = MaterialTheme.typography.labelSmall, color = Color(0xFF94A3B8), fontSize = 10.sp)
                                 }
                                 Column {
                                     Text(
@@ -7225,7 +7228,6 @@ fun ActivitiesScreen(
 
                 // 3. DATUM / KALENDÁŘ
                 Box {
-                    val isCustom = dateFilter == ActivityDateFilter.CUSTOM_DATE && customDate != null
                     FilterChip(
                         selected = dateFilter != ActivityDateFilter.ALL,
                         onClick = { dateMenuExpanded = true },
@@ -7233,7 +7235,7 @@ fun ActivitiesScreen(
                             Icon(Icons.Outlined.ArrowDropDown, contentDescription = null, modifier = Modifier.size(18.dp))
                         },
                         label = {
-                            Text(if (isCustom) customDate.toString() else tr("Období: ${dateFilter.label}", "Period: ${dateFilter.label}"))
+                            Text(customDate?.takeIf { dateFilter == ActivityDateFilter.CUSTOM_DATE }?.let { fmt.date(it) } ?: tr("Období: ${dateFilter.label}", "Period: ${dateFilter.label}"))
                         }
                     )
                     DropdownMenu(
@@ -7261,7 +7263,7 @@ fun ActivitiesScreen(
                             onClick = { dateFilter = ActivityDateFilter.THIS_YEAR; dateMenuExpanded = false }
                         )
                         DropdownMenuItem(
-                            text = { Text(if (customDate != null) tr("Den: $customDate", "Day: $customDate") else tr("Zvolit den v kalendáři…", "Pick a day in the calendar…")) },
+                            text = { Text(customDate?.let { tr("Den: ${fmt.date(it)}", "Day: ${fmt.date(it)}") } ?: tr("Zvolit den v kalendáři…", "Pick a day in the calendar…")) },
                             onClick = {
                                 dateMenuExpanded = false
                                 showDatePicker()
@@ -7351,8 +7353,8 @@ internal fun ActivityCardItem(
 ) {
     val atmo = a.sport.atmosphere(a.title)
     val dist = a.distanceM
-    val paceSPerKm = if (dist != null && dist > 0 && a.movingTimeS != null) (a.movingTimeS / (dist / 1000.0)) else null
-    val speedMps = if (dist != null && dist > 0 && a.movingTimeS != null && a.movingTimeS > 0) dist / a.movingTimeS else null
+    val paceSPerKm = if (dist != null && dist > 0 && a.durationS != null) (a.durationS / (dist / 1000.0)) else null
+    val speedMps = if (dist != null && dist > 0 && a.durationS != null && a.durationS > 0) dist / a.durationS else null
 
     Card(
         shape = RoundedCornerShape(24.dp),
@@ -7534,12 +7536,12 @@ internal fun ActivityCardItem(
                             Sport.STRENGTH -> {
                                 Column {
                                     Text(
-                                        a.movingTimeS?.let(fmt::duration) ?: "—",
+                                        a.durationS?.let(fmt::duration) ?: "—",
                                         style = MaterialTheme.typography.titleMedium,
                                         fontWeight = FontWeight.ExtraBold,
                                         color = Color.White
                                     )
-                                    Text(stringResource(R.string.ui_cas_treninku), style = MaterialTheme.typography.labelSmall, color = Color(0xFF94A3B8))
+                                    Text(stringResource(R.string.ui_delka), style = MaterialTheme.typography.labelSmall, color = Color(0xFF94A3B8))
                                 }
                                 Column {
                                     Text(
@@ -7581,12 +7583,12 @@ internal fun ActivityCardItem(
                                 }
                                 Column {
                                     Text(
-                                        a.movingTimeS?.let(fmt::duration) ?: "—",
+                                        a.durationS?.let(fmt::duration) ?: "—",
                                         style = MaterialTheme.typography.titleMedium,
                                         fontWeight = FontWeight.ExtraBold,
                                         color = Color.White
                                     )
-                                    Text(stringResource(R.string.ui_cas_jizdy), style = MaterialTheme.typography.labelSmall, color = Color(0xFF94A3B8))
+                                    Text(stringResource(R.string.ui_delka), style = MaterialTheme.typography.labelSmall, color = Color(0xFF94A3B8))
                                 }
                                 Column {
                                     Text(
@@ -7619,12 +7621,12 @@ internal fun ActivityCardItem(
                                 }
                                 Column {
                                     Text(
-                                        a.movingTimeS?.let(fmt::duration) ?: "—",
+                                        a.durationS?.let(fmt::duration) ?: "—",
                                         style = MaterialTheme.typography.titleMedium,
                                         fontWeight = FontWeight.ExtraBold,
                                         color = Color.White
                                     )
-                                    Text(stringResource(R.string.ui_cas_pohybu_2), style = MaterialTheme.typography.labelSmall, color = Color(0xFF94A3B8))
+                                    Text(stringResource(R.string.ui_delka), style = MaterialTheme.typography.labelSmall, color = Color(0xFF94A3B8))
                                 }
                                 Column {
                                     Text(
@@ -7743,8 +7745,7 @@ data class LoadedActivityDetail(
     val isShared: Boolean,
     val startUtcMs: Long?,
     val localDate: String,
-    val totalTimeS: Double,
-    val movingTimeS: Double,
+    val durationS: Double,
     val distanceM: Double?,
     val ascentM: Double?,
     val avgHeartRate: Int?,
@@ -7780,7 +7781,7 @@ fun loadUnifiedActivity(sl: ServiceLocator, key: String): LoadedActivityDetail? 
 
         val eff = app.pulse4.analytics.RunningDynamicsModel.computeStravaRelativeEffort(
             hrZonesTimesS = sharedHrZones,
-            totalTimeS = p.totalTimeS ?: p.movingTimeS ?: 0.0
+            totalTimeS = p.durationS ?: 0.0
         )
         // Nejlepší úseky a GAP jen ty, které spočítal a poslal vlastník z úplné trasy.
         val be = p.receivedBestEfforts()
@@ -7794,8 +7795,7 @@ fun loadUnifiedActivity(sl: ServiceLocator, key: String): LoadedActivityDetail? 
             isShared = true,
             startUtcMs = p.startUtcMs,
             localDate = p.localDate,
-            totalTimeS = p.totalTimeS?.takeIf { it > 0.0 } ?: p.movingTimeS ?: 0.0,
-            movingTimeS = p.movingTimeS?.takeIf { it > 0.0 } ?: p.totalTimeS ?: 0.0,
+            durationS = p.durationS ?: 0.0,
             distanceM = p.distanceM,
             ascentM = p.ascentM,
             avgHeartRate = p.avgHeartRate,
@@ -7849,7 +7849,7 @@ fun loadUnifiedActivity(sl: ServiceLocator, key: String): LoadedActivityDetail? 
         val zones = ActivityHrZones.resolve(a.hrZoneTimesS, enrichedLocal, sl.settings.hrMaxReference(localDay))
         val eff = app.pulse4.analytics.RunningDynamicsModel.computeStravaRelativeEffort(
             hrZonesTimesS = zones?.timesS.orEmpty(),
-            totalTimeS = a.totalTimeS
+            totalTimeS = a.durationS
         )
         val insights = app.pulse4.analytics.RunInsights.of(a.sport, enrichedLocal, a.avgGradeAdjustedSpeedMps)
 
@@ -7861,8 +7861,7 @@ fun loadUnifiedActivity(sl: ServiceLocator, key: String): LoadedActivityDetail? 
             isShared = false,
             startUtcMs = a.startUtcMs,
             localDate = localDay.toString(),
-            totalTimeS = a.totalTimeS,
-            movingTimeS = a.movingTimeS?.takeIf { it > 0.0 } ?: a.totalTimeS,
+            durationS = a.durationS,
             distanceM = a.distanceM,
             ascentM = a.ascentM,
             avgHeartRate = a.avgHeartRate,
@@ -7940,7 +7939,6 @@ fun ActivityDetailScreen(sl: ServiceLocator, id: String, onBack: () -> Unit = {}
     // Volby grafu a záložka detailu přežijí otočení displeje (H1-V10); kurzor a výběr úseku jsou dočasné.
     var channel by rememberSaveable { mutableStateOf(Channel.HEART_RATE) }
     var axis by rememberSaveable { mutableStateOf(Axis.TIME) }
-    var movingOnly by rememberSaveable { mutableStateOf(true) }
     var showAllChartsStacked by rememberSaveable { mutableStateOf(true) }
     var detailSectionTab by rememberSaveable { mutableStateOf(0) } // 0 = Vše pod sebou, 1 = Grafy & Zóny, 2 = Mezičasy & Kola, 3 = Garmin Statistiky
     var activeInfoTopic by remember { mutableStateOf<TelemetryTopic?>(null) }
@@ -7968,10 +7966,10 @@ fun ActivityDetailScreen(sl: ServiceLocator, id: String, onBack: () -> Unit = {}
     }
     val trackCursor = cursor?.let { chart.trackIndex.getOrNull(it) }?.let { view.nearestWithPosition(it) }
     val trackRange = if (chart.trackIndex.isNotEmpty()) range?.let { chart.trackRange(it) } else null
-    val summary = view.summary(trackRange, movingOnly)
+    val summary = view.summary(trackRange)
 
     val dist = if (range != null) summary.distanceM else (act.distanceM ?: summary.distanceM)
-    val durationS = if (range != null && track.isNotEmpty()) summary.timeS else (if (movingOnly) act.movingTimeS else act.totalTimeS)
+    val durationS = if (range != null && track.isNotEmpty()) summary.timeS else act.durationS
     val pace = if (range != null) summary.paceSPerKm else (if (dist != null && dist > 0) (durationS / (dist / 1000.0)) else null)
     // Sdílená aktivita: jen souhrn odesílatele, ze zředěných sdílených grafů se stoupání nepočítá.
     val climb = app.pulse4.ui.ActivityClimb.of(act.isShared, range != null, track.isNotEmpty(), summary.ascentM, summary.descentM, act.ascentM, dom?.descentM)
@@ -7981,7 +7979,7 @@ fun ActivityDetailScreen(sl: ServiceLocator, id: String, onBack: () -> Unit = {}
     val stravaEffort = act.relativeEffort
     val stravaBestEfforts = act.bestEfforts
     val gapPace = act.gapPaceSPerKm
-    val realPace = if (act.distanceM != null && act.movingTimeS > 0.0) act.movingTimeS / (act.distanceM / 1000.0) else null
+    val realPace = if (act.distanceM != null && act.durationS > 0.0) act.durationS / (act.distanceM / 1000.0) else null
 
     val detailAtmo = act.sport.atmosphere(act.title)
     val speedMps = if (dist != null && dist > 0 && durationS > 0) dist / durationS else null
@@ -8197,7 +8195,7 @@ fun ActivityDetailScreen(sl: ServiceLocator, id: String, onBack: () -> Unit = {}
                                         color = Color.White
                                     )
                                     Text(
-                                        if (movingOnly) tr("Čas pohybu", "Moving time") else tr("Celkový čas", "Total time"),
+                                        stringResource(R.string.ui_delka),
                                         style = MaterialTheme.typography.labelSmall,
                                         color = Color(0xFF94A3B8)
                                     )
@@ -8549,19 +8547,18 @@ fun ActivityDetailScreen(sl: ServiceLocator, id: String, onBack: () -> Unit = {}
                             val legTitle = leg.title?.takeIf { it.isNotBlank() } ?: legSport.czechName()
                             val legDetails = buildList {
                                 leg.distanceM?.takeIf { it > 0 }?.let { add(fmt.km(it)) }
-                                leg.effectiveMovingTimeS()?.takeIf { it > 0 }?.let { add(fmt.duration(it)) }
+                                leg.effectiveDurationS()?.takeIf { it > 0 }?.let { add(fmt.duration(it)) }
                                 leg.avgHeartRate?.let { add("$it bpm") }
                                 leg.ascentM?.takeIf { it > 0 }?.let { add("+${fmt.elevation(it)}") }
                             }.joinToString(" · ")
-                            Row(
+                            ContentWithActions(
                                 Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
+                                below = Alignment.Start,
+                                actions = {
+                                    if (legDetails.isNotBlank()) Text(legDetails, style = MaterialTheme.typography.labelSmall, color = Color(0xFFCBD5E1))
+                                },
                             ) {
-                                Text(legTitle, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold, color = Color.White, modifier = Modifier.weight(1f))
-                                if (legDetails.isNotBlank()) {
-                                    Text(legDetails, style = MaterialTheme.typography.labelSmall, color = Color(0xFFCBD5E1))
-                                }
+                                Text(legTitle, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold, color = Color.White)
                             }
                         }
                     }
@@ -8598,7 +8595,7 @@ fun ActivityDetailScreen(sl: ServiceLocator, id: String, onBack: () -> Unit = {}
                     currentStaminaPct = curStam,
                     potentialStaminaPct = potStam,
                     distanceM = act.distanceM,
-                    durationS = act.totalTimeS
+                    durationS = act.durationS
                 )
                 Spacer(Modifier.height(12.dp))
             }
@@ -8613,7 +8610,7 @@ fun ActivityDetailScreen(sl: ServiceLocator, id: String, onBack: () -> Unit = {}
                 RelativeEffortCard(
                     score = stravaEffort,
                     hrZonesTimesS = act.hrZones?.timesS.orEmpty(),
-                    totalTimeS = act.totalTimeS,
+                    totalTimeS = act.durationS,
                     zonesEstimate = act.hrZones?.estimate,
                 )
                 Spacer(Modifier.height(12.dp))
@@ -9098,10 +9095,6 @@ fun ActivityDetailScreen(sl: ServiceLocator, id: String, onBack: () -> Unit = {}
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Text(stringResource(R.string.ui_oznacit_usek_tazenim), style = MaterialTheme.typography.bodySmall, color = Color(0xFFCBD5E1))
                                     Switch(select, { select = it; if (!it) range = null }, Modifier.padding(start = 6.dp))
-                                }
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Text(stringResource(R.string.ui_jen_pohybovy_cas), style = MaterialTheme.typography.bodySmall, color = Color(0xFFCBD5E1))
-                                    Switch(movingOnly, { movingOnly = it }, Modifier.padding(start = 6.dp))
                                 }
                             }
                             if (range != null) {
@@ -9994,8 +9987,7 @@ fun ActivityDetailScreen(sl: ServiceLocator, id: String, onBack: () -> Unit = {}
                                     val bestPace = if (it > 0.3) 1000.0 / it else null
                                     LabeledRow(tr("Maximální rychlost / Nejlepší tempo", "Maximum speed / Best pace"), "${fmt.speed(it)} (${fmt.pace(bestPace)})")
                                 }
-                                LabeledRow(tr("Čas v pohybu", "Moving time"), fmt.duration(act.movingTimeS))
-                                LabeledRow(tr("Celkový uplynulý čas", "Total elapsed time"), fmt.duration(act.totalTimeS))
+                                LabeledRow(stringResource(R.string.ui_delka), fmt.duration(act.durationS))
                                 LabeledRow(tr("Celkové stoupání", "Total ascent"), app.pulse4.ui.ActivityClimb.up(ascent, fmt))
                                 LabeledRow(tr("Celkové klesání", "Total descent"), app.pulse4.ui.ActivityClimb.down(descent, fmt))
                                 dom?.minElevationM?.let { LabeledRow(tr("Minimální nadmořská výška", "Minimum elevation"), fmt.elevation(it)) }
@@ -10277,10 +10269,10 @@ fun ActivityCompareScreen(
                 }
 
                 CompareRow(tr("Vzdálenost", "Distance"), items.map { fmt.km(it.distanceM) })
-                CompareRow(tr("Pohybový čas", "Moving time"), items.map { fmt.duration(it.movingTimeS) })
+                CompareRow(stringResource(R.string.ui_delka), items.map { fmt.duration(it.durationS) })
                 CompareRow(tr("Prům. tempo", "Avg. pace"), items.map { a ->
                     val d = a.distanceM
-                    val p = if (d != null && d > 0) a.movingTimeS / (d / 1000.0) else null
+                    val p = if (d != null && d > 0) a.durationS / (d / 1000.0) else null
                     fmt.pace(p)
                 })
                 CompareRow(tr("Prům. tep", "Avg. HR"), items.map { it.avgHeartRate?.let { hr -> "$hr bpm" } ?: "—" })

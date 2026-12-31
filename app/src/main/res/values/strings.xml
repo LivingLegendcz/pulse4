@@ -23,10 +23,8 @@
     <string name="ui_budouci_synchronizace_i_neodeslane_zpravy_ve">• Další data ani neodeslané zprávy z tohoto sdílení už telefon neodešle.</string>
     <string name="ui_budouci_synchronizace_teto_sekce_pro_kruh">Tato data se do kruhu hned přestanou posílat. U příjemce se smažou, pokud je nedostává i přes jiné sdílení. Kopie, které už si uložil jinam, vzít zpět nejde.</string>
     <string name="ui_cas">ČAS</string>
-    <string name="ui_cas_jizdy">Čas jízdy</string>
-    <string name="ui_cas_pohybu">ČAS POHYBU</string>
-    <string name="ui_cas_pohybu_2">Čas pohybu</string>
-    <string name="ui_cas_treninku">Čas tréninku</string>
+    <string name="ui_delka">Délka</string>
+    <string name="ui_delka_velka">DÉLKA</string>
     <string name="ui_casove_okno_telemetrie">Zobrazené období</string>
     <string name="ui_cast_tela">Část těla</string>
     <string name="ui_cekajici_zpravy">Čekající zprávy</string>
@@ -90,7 +88,6 @@
     <string name="ui_jakmile_clenove_tohoto_kruhu_nasdili_sve">Jakmile členové tohoto kruhu nasdílí své aktivity, objeví se zde.</string>
     <string name="ui_jednotka_interpretace">Jednotka a význam</string>
     <string name="ui_jednotlive_metriky_klepnutim_vyberete">JEDNOTLIVÉ HODNOTY (KLEPNUTÍM VYBERETE)</string>
-    <string name="ui_jen_pohybovy_cas">Jen pohybový čas</string>
     <string name="ui_jiny_ucet">Jiný účet</string>
     <string name="ui_jmenovat_spravcem">Jmenovat správcem</string>
     <string name="ui_k_uctu_withings_je_nutne_mit">K účtu Withings je nutné mít heslo</string>
@@ -465,8 +462,6 @@
     <string name="ui_zatim_zadne_historicke_hodnoty">Zatím žádné historické hodnoty.</string>
     <string name="ui_zavrit">Zavřít ✕</string>
     <string name="ui_zavrit_2">Zavřít</string>
-    <string name="ui_zdroj_dat_pro_nova_sdileni">Zdroj dat pro nová sdílení:</string>
-    <string name="ui_zdroj_zdravotnich_dat">Zdroj zdravotních dat:</string>
     <string name="ui_zero_cloud">BEZ CLOUDU</string>
     <string name="ui_zklidneni">ZKLIDNĚNÍ</string>
     <string name="ui_zkusit_znovu">Zkusit znovu</string>

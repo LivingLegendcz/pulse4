@@ -263,7 +263,7 @@ class GarminWorkoutExportContractTest {
         assertEquals("4242", id)
         val create = g.seen.single { it.method == "POST" && it.path == "/workout-service/workout" }
         val dto = Json.parseToJsonElement(create.body).jsonObject
-        assertEquals("Intervaly 5x1 km [p4-abc123]", dto.getValue("workoutName").jsonPrimitive.content)
+        assertEquals("Intervaly 5x1 km", dto.getValue("workoutName").jsonPrimitive.content)
         assertEquals(1, dto.getValue("sportType").jsonObject.getValue("sportTypeId").jsonPrimitive.int)
         assertEquals("running", dto.getValue("sportType").jsonObject.getValue("sportTypeKey").jsonPrimitive.content)
         val steps = dto.getValue("workoutSegments").jsonArray.single().jsonObject.getValue("workoutSteps").jsonArray.map { it.jsonObject }
@@ -299,7 +299,8 @@ class GarminWorkoutExportContractTest {
         val remote = g.api.getWorkout(id)
 
         assertEquals(workout.signature(), remote?.signature, "server-added fields (stepId, displayOrder, nulls) must not change the signature")
-        assertEquals(listOf(id), g.api.listWorkouts().filter { "[p4-abc123]" in it.name }.map { it.id })
+        assertEquals("Pulse4 [p4-abc123]", remote?.note)
+        assertEquals(listOf(workout.name), g.api.listWorkouts().map { it.name }, "značka v názvu není vidět")
     }
 
     @Test

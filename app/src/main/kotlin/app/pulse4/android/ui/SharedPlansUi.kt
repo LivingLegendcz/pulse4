@@ -158,7 +158,7 @@ private fun SharedWorkoutRow(
     val right = shared.right
     val initial = runCatchingCancellable { LocalDate.parse(sw.date) }.getOrNull() ?: today
     Spacer(Modifier.height(6.dp))
-    Text("${sw.date} · ${sw.workout.name}", color = Color.White, fontWeight = FontWeight.SemiBold)
+    Text("${fmt.date(sw.date)} · ${sw.workout.name}", color = Color.White, fontWeight = FontWeight.SemiBold)
     FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         if (PlanRightActions.canCopy(right)) {
             TextButton(enabled = !busy, onClick = { pickPlanDate(context, initial) { onCopy(shared, sw, it) } }) {

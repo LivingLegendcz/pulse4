@@ -9,7 +9,6 @@
     <string name="note_circles_pair_new">QR párování přidá kontakt, kterému pak můžete něco sdílet. Nový kruh spojí víc kontaktů do jedné skupiny.</string>
     <string name="note_circles_sharing_child">Sdílení a oprávnění ukáže, komu co posíláte, a dá se tam i vypnout. Přidat dítě pošle žádost o rodinné propojení.</string>
     <string name="note_circle_admin_accept">Budete přidávat a odebírat členy a můžete kruh i zrušit. Dokud nabídku nepřijmete, nic se nemění.</string>
-    <string name="note_share_source_new">Platí jen pro data, která zapnete od teď. Už zapnuté sdílení se tím nezmění.</string>
     <string name="note_circle_add_member">Klepnutím kontakt přidáte do kruhu. Vaše data tím ještě nedostane, sdílení pro něj potvrdíte zvlášť.</string>
     <string name="note_circle_leave">Přestanete vidět data členů a oni vaše. Jediný správce nejdřív vybere nástupce, nebo kruh zruší.</string>
     <string name="note_circle_end">Kruh skončí všem členům a sdílení do něj se odvolá. Před zrušením se ještě zeptáme.</string>
@@ -50,8 +49,6 @@
     <string name="note_clear_delivered">Vyčistit smaže jen seznam doručených zpráv v tomto telefonu. Příjemcům data zůstanou.</string>
     <string name="note_hide_auto">Skryje okolí místa, kde začala vaše poslední aktivita s trasou. Jestli to nebylo doma, zadejte místo ručně.</string>
     <string name="note_share_all">Obojí jen přepne volby níže. Platit začnou, až klepnete na Uložit sdílení.</string>
-    <string name="note_share_source">Příjemci dostanou jen data z vybraného zdroje.</string>
-    <string name="note_share_save">Nejdřív ukáže, kdo co nově uvidí a co přestane vidět. Uloží se to až po potvrzení.</string>
     <string name="note_share_overview">Všechna sdílení na jednom místě, i kruhy, data od ostatních a čekající žádosti.</string>
     <string name="note_withings_reconnect">Po přihlášení se stahování obnoví. Odpojit ho ukončí, už stažená data zůstanou.</string>
     <string name="note_withings_sync">Synchronizovat stáhne nová data hned. Změnit profil určí, čí měření patří do tohoto telefonu a který profil je dítěte.</string>

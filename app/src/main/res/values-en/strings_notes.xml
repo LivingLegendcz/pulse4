@@ -9,7 +9,6 @@
     <string name="note_circles_pair_new">QR pairing adds a contact you can then share with. A new circle joins several contacts into one group.</string>
     <string name="note_circles_sharing_child">Sharing and permissions shows what you send to whom and lets you turn it off. Add child sends a family link request.</string>
     <string name="note_circle_admin_accept">You will add and remove members and can also end the circle. Nothing changes until you accept the offer.</string>
-    <string name="note_share_source_new">Applies only to data you turn on from now on. Sharing that is already on does not change.</string>
     <string name="note_circle_add_member">Tap a contact to add it to the circle. It does not get your data yet, you confirm sharing with it separately.</string>
     <string name="note_circle_leave">You stop seeing the members\' data and they stop seeing yours. The only admin first picks a successor or ends the circle.</string>
     <string name="note_circle_end">The circle ends for all members and sharing with it is revoked. We ask again before it ends.</string>
@@ -50,8 +49,6 @@
     <string name="note_clear_delivered">Clear deletes only the list of delivered messages in this phone. Recipients keep the data.</string>
     <string name="note_hide_auto">Hides the area where your last activity with a route started. If that was not at home, enter the place manually.</string>
     <string name="note_share_all">Both only switch the options below. They take effect after you tap Save sharing.</string>
-    <string name="note_share_source">Recipients get only data from the selected source.</string>
-    <string name="note_share_save">First shows who will newly see what and what they stop seeing. It is saved only after you confirm.</string>
     <string name="note_share_overview">All sharing in one place, including circles, data from others and waiting requests.</string>
     <string name="note_withings_reconnect">After you sign in, downloading resumes. Disconnect ends it, data already downloaded stays.</string>
     <string name="note_withings_sync">Synchronize downloads new data right away. Change profile sets whose measurements belong in this phone and which profile is the child\'s.</string>

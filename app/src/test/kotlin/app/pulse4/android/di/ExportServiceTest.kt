@@ -53,9 +53,10 @@ class ExportServiceTest {
         var onGet: () -> Unit = {}
 
         override fun listWorkouts() = stored.map { RemoteWorkout(it.key, it.value.name, "") }
+        val notes = HashMap<String, String>()
         override fun getWorkout(id: String): RemoteWorkout? {
             onGet()
-            return stored[id]?.let { RemoteWorkout(id, it.name, it.signature()) }
+            return stored[id]?.let { RemoteWorkout(id, it.name, it.signature(), notes[id].orEmpty()) }
         }
         override fun upsertWorkout(w: Workout, marker: String, existingId: String?): String {
             val id = existingId ?: run {
@@ -63,7 +64,8 @@ class ExportServiceTest {
                 creates++
                 "gw$creates"
             }
-            stored[id] = w.copy(name = "${w.name} $marker")
+            stored[id] = w
+            notes[id] = "Pulse4 $marker"
             if (existingId == null) afterCreate()
             return id
         }
@@ -120,7 +122,7 @@ class ExportServiceTest {
     }
 
     @Test
-    fun `process death right after create is recovered through the marker in the workout name`() = withJdbcRoomDb { db ->
+    fun `process death right after create is recovered through the marker in the workout note`() = withJdbcRoomDb { db ->
         val garmin = FakeGarmin()
         val service = service(db, garmin)
         // Konec procesu mezi odpovědí Garminu a uložením ID: runner ani služba už nic neuloží.
@@ -131,7 +133,7 @@ class ExportServiceTest {
         val left = service.records("plan").single()
         assertNull(left.garminWorkoutId)
         assertTrue(left.createAttempted)
-        assertTrue(garmin.stored.values.single().name.endsWith(left.marker))
+        assertTrue(garmin.notes.values.single().endsWith(left.marker))
 
         garmin.afterCreate = {}
         val out = service.export()
@@ -202,10 +204,14 @@ class ExportServiceTest {
         val neverSent = ScheduledWorkout("sw3", workout.copy(name = "Jen v plánu"), "me", "2026-12-21")
         val sent = ArrayList<List<WatchUpload>>()
         var refuse = false
+        var outOfRange = false
         var connected = false
         val watch = WatchWorkouts(
             { listOf(today, direct, neverSent) }, exports, { garmin.takeIf { connected } },
-            { if (refuse) throw GarminProtocolException("no answer") else sent += it }, { 1_797_100_000_000 },
+            { files ->
+                if (outOfRange) throw GarminProtocolException("no link")
+                files().let { if (refuse) throw GarminProtocolException("no answer") else sent += it }
+            }, { 1_797_100_000_000 },
         )
         fun names() = sent.last().drop(1).map { file -> listOf("Přímo", "Jen v plánu", "Klus", "Cizí").first { it in String(file.bytes) } }
         fun level() = exports.records("plan").single { it.scheduledWorkoutId == "sw1" }.level
@@ -227,9 +233,14 @@ class ExportServiceTest {
         assertContentEquals(garmin.downloadWorkoutFit("gw1"), sent.last()[1].bytes, "trénink z účtu jde v souboru od Garminu")
         assertEquals(ExportLevel.DEVICE_VERIFIED, level())
 
-        exports.export()
+        assertEquals(1_797_100_000_000, exports.records("plan").single { it.scheduledWorkoutId == "sw1" }.deliveredAtMs)
+        outOfRange = true
+        assertFailsWith<GarminProtocolException> { runBlocking { watch.send("plan", today) { error("bez spojení se do účtu nic nezapisuje") } } }
+        assertEquals(ExportLevel.DEVICE_VERIFIED, level(), "nepovedené opakování nic nemění na tom, co už hodinky mají")
+
+        outOfRange = false
         refuse = true
-        assertFailsWith<GarminProtocolException> { runBlocking { watch.send("plan", today) } }
+        assertFailsWith<GarminProtocolException> { runBlocking { watch.send("plan", today) { exports.export() } } }
         assertEquals(ExportLevel.SCHEDULED, level(), "když to přímo nevyjde, platí, že je trénink v účtu")
     }
 }

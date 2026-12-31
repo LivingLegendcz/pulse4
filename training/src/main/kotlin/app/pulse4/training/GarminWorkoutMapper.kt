@@ -21,17 +21,14 @@ import kotlinx.serialization.json.put
  * [Workout.signature].
  */
 object GarminWorkoutMapper {
-    /** Název v Garminu: název tréninku a značka pro dohledání po nejasném výsledku zápisu. */
     const val MAX_NAME_LENGTH = 80
+    private const val APP = "Pulse4"
 
     /** Garmin nemá typ tréninku pro chůzi a turistiku; takový trénink se do Garmin Connect uložit nedá. */
     fun supports(sport: Sport): Boolean = sport in GarminWorkoutCodes.SPORTS
 
-    /** Název se značkou na konci; delší název se zkrátí tak, aby značka zůstala celá. */
-    fun nameWithMarker(name: String, marker: String): String {
-        val room = (MAX_NAME_LENGTH - marker.length - 1).coerceAtLeast(1)
-        return "${name.trim().take(room).trimEnd()} $marker"
-    }
+    /** Název, jak ho uživatel uvidí v Garmin Connect i v hodinkách. */
+    fun nameInGarmin(w: Workout): String = w.name.trim().take(MAX_NAME_LENGTH).trimEnd().ifEmpty { APP }
 
     /**
      * Tělo požadavku na vytvoření (`POST /workout-service/workout`) nebo nahrazení
@@ -57,7 +54,9 @@ object GarminWorkoutMapper {
         }
         return buildJsonObject {
             existingId?.let { id -> put("workoutId", id.toLongOrNull()?.let(::JsonPrimitive) ?: JsonPrimitive(id)) }
-            put("workoutName", nameWithMarker(w.name, marker))
+            put("workoutName", nameInGarmin(w))
+            // Poznámka tréninku: podle značky ho export dohledá, když po zápisu nepřijde odpověď.
+            put("description", "$APP $marker")
             put("sportType", GarminWorkoutCodes.sportType(sport))
             put("estimatedDurationInSecs", estimatedSeconds(w))
             put("workoutSegments", buildJsonArray {
@@ -71,8 +70,7 @@ object GarminWorkoutMapper {
     }
 
     /**
-     * Trénink z DTO Garminu, nebo `null`, když obsahuje něco, co pulse4 neumí vyjádřit. Název je bez úprav
-     * (včetně značky); ID a vlastník se z Garminu nepřebírají.
+     * Trénink z DTO Garminu, nebo `null`, když obsahuje něco, co pulse4 neumí vyjádřit. Název je bez úprav; ID a vlastník se z Garminu nepřebírají.
      */
     fun fromGarmin(dto: JsonObject): Workout? = GarminWorkoutReader.read(dto)
 

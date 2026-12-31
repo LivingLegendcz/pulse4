@@ -210,7 +210,7 @@ private fun MovableNodes(draft: WorkoutDraft, onMove: (Int, Int) -> Unit, card: 
     ) {
         draft.workout.nodes.forEachIndexed { i, node ->
             val lifted = i == dragged
-            Box(Modifier.zIndex(if (lifted) 1f else 0f).graphicsLayer { translationY = if (lifted) offset else 0f; alpha = if (lifted) LIFTED else 1f }.onSizeChanged { heights[i] = it.height }.padding(vertical = 4.dp)) { card(i, node) }
+            Box(Modifier.zIndex(if (lifted) 1f else 0f).graphicsLayer { translationY = if (lifted) offset else 0f; shadowElevation = if (lifted) 12f else 0f }.onSizeChanged { heights[i] = it.height }.padding(vertical = 4.dp)) { card(i, node) }
         }
     }
 }
@@ -326,5 +326,4 @@ internal fun WorkoutDayPicker(day: LocalDate, today: LocalDate, onPick: (LocalDa
 
 private const val CHART_DP = 44
 private const val MANY_BARS = 60
-private const val LIFTED = 0.85f
 private const val NEAR_DAYS = 4L

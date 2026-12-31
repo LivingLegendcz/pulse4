@@ -868,12 +868,29 @@ fun TrainingScreen(sl: ServiceLocator, onOpenActivity: (String) -> Unit) {
                             )
                         }
                         Column(Modifier.padding(15.dp)) {
-                            Row(
+                            ContentWithActions(
                                 Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
+                                below = Alignment.Start,
+                                rowSpacing = 6.dp,
+                                actions = {
+                                    Box(
+                                        Modifier
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .background(Color(0xCC0D1826))
+                                            .border(BorderStroke(1.dp, swAccent.copy(alpha = 0.35f)), RoundedCornerShape(8.dp))
+                                            .padding(horizontal = 8.dp, vertical = 4.dp)
+                                    ) {
+                                        Text(
+                                            Labels.export(rec?.level ?: ExportLevel.LOCAL_ONLY),
+                                            style = MaterialTheme.typography.labelSmall.copy(fontFamily = JetBrainsMonoFamily),
+                                            color = swAccent,
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 10.sp
+                                        )
+                                    }
+                                },
                             ) {
-                                Column(Modifier.weight(1f)) {
+                                Column {
                                     FlowRow(
                                         itemVerticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -885,7 +902,7 @@ fun TrainingScreen(sl: ServiceLocator, onOpenActivity: (String) -> Unit) {
                                             modifier = Modifier.size(14.dp)
                                         )
                                         Text(
-                                            sw.date,
+                                            fmt.date(sw.date),
                                             style = MaterialTheme.typography.labelSmall.copy(fontFamily = JetBrainsMonoFamily),
                                             fontWeight = FontWeight.ExtraBold,
                                             color = swAccent
@@ -904,21 +921,6 @@ fun TrainingScreen(sl: ServiceLocator, onOpenActivity: (String) -> Unit) {
                                         color = Color.White
                                     )
                                 }
-                                Box(
-                                    Modifier
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .background(Color(0xCC0D1826))
-                                        .border(BorderStroke(1.dp, swAccent.copy(alpha = 0.35f)), RoundedCornerShape(8.dp))
-                                        .padding(horizontal = 8.dp, vertical = 4.dp)
-                                ) {
-                                    Text(
-                                        rec?.let { Labels.export(it.level) } ?: Labels.export(ExportLevel.LOCAL_ONLY),
-                                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = JetBrainsMonoFamily),
-                                        color = swAccent,
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = 10.sp
-                                    )
-                                }
                             }
 
                             rec?.let {
@@ -929,8 +931,9 @@ fun TrainingScreen(sl: ServiceLocator, onOpenActivity: (String) -> Unit) {
                                         style = MaterialTheme.typography.bodySmall
                                     )
                                 }
-                                it.message?.let { m ->
-                                    Spacer(Modifier.height(2.dp))
+                                // Požádat Garmin o předání ještě neznamená, že trénink v hodinkách je.
+                                (it.message ?: ExportRunner.DEVICE_SYNC_HINT.takeIf { _ -> it.level == ExportLevel.DEVICE_REQUESTED })?.let { m ->
+                                    Spacer(Modifier.height(6.dp))
                                     Text(
                                         if (m == ExportRunner.DEVICE_SYNC_HINT) stringResource(R.string.garmin_export_device_sync_hint) else m,
                                         style = MaterialTheme.typography.bodySmall,

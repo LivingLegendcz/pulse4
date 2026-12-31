@@ -173,7 +173,7 @@ object PlanChanges {
     fun steps(workout: Workout): String = workout.nodes.joinToString("; ") { WorkoutText.describe(it) }
 
     /** Trénink pro řádek „dosud / nově“: název, den a kroky. */
-    fun summary(unit: ScheduledWorkout): String = listOf(unit.workout.name, unit.date, steps(unit.workout)).filter { it.isNotBlank() }.joinToString(" · ")
+    fun summary(unit: ScheduledWorkout, fmt: Fmt): String = listOf(unit.workout.name, fmt.date(unit.date), steps(unit.workout)).filter { it.isNotBlank() }.joinToString(" · ")
 
     /** Přesun tréninku na jiný den; `null`, když je den stejný nebo neplatný. */
     fun reschedule(workout: ScheduledWorkout, date: LocalDate): PlanOp? =

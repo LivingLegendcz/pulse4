@@ -47,12 +47,17 @@ internal fun FitColumns(
     }
 }
 
-/** Obsah a vedle něj tlačítka; když by na obsah zbylo málo místa, tlačítka přejdou pod něj doprava. */
+/**
+ * Obsah a vedle něj tlačítka, stavový štítek nebo hodnota; když by na obsah zbylo málo místa, přejdou pod něj
+ * k okraji [below] s mezerou [rowSpacing].
+ */
 @Composable
 internal fun ContentWithActions(
     modifier: Modifier = Modifier,
     minContentWidth: Dp = 150.dp,
     spacing: Dp = 8.dp,
+    below: Alignment.Horizontal = Alignment.End,
+    rowSpacing: Dp = 0.dp,
     actions: @Composable () -> Unit,
     content: @Composable () -> Unit,
 ) {
@@ -67,12 +72,12 @@ internal fun ContentWithActions(
         val body = main.map { it.measure(Constraints(maxWidth = if (beside) left else width)) }
         val bodyHeight = body.maxOfOrNull { it.height } ?: 0
         val buttonsHeight = buttons.maxOfOrNull { it.height } ?: 0
-        val height = if (beside) maxOf(bodyHeight, buttonsHeight) else bodyHeight + buttonsHeight
+        val height = if (beside) maxOf(bodyHeight, buttonsHeight) else bodyHeight + rowSpacing.roundToPx() + buttonsHeight
         layout(width, height) {
             body.forEach { it.placeRelative(0, if (beside) Alignment.CenterVertically.align(it.height, height) else 0) }
-            var x = width - buttonsWidth
+            var x = if (beside) width - buttonsWidth else below.align(buttonsWidth, width, layoutDirection)
             buttons.forEach {
-                it.placeRelative(x, if (beside) Alignment.CenterVertically.align(it.height, height) else bodyHeight)
+                it.placeRelative(x, if (beside) Alignment.CenterVertically.align(it.height, height) else height - buttonsHeight)
                 x += it.width
             }
         }

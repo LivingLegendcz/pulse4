@@ -38,10 +38,10 @@
   },
   "long_files": {
     "app/src/main/kotlin/app/pulse4/android/di/GuardianConsentService.kt": 1496,
-    "app/src/main/kotlin/app/pulse4/android/di/Services.kt": 4287,
+    "app/src/main/kotlin/app/pulse4/android/di/Services.kt": 4339,
     "app/src/main/kotlin/app/pulse4/android/di/WeightServices.kt": 1127,
     "app/src/main/kotlin/app/pulse4/android/reticulum/ExtendedGarminApi.kt": 1042,
-    "app/src/main/kotlin/app/pulse4/android/reticulum/ReticulumBridge.kt": 3336,
+    "app/src/main/kotlin/app/pulse4/android/reticulum/ReticulumBridge.kt": 3441,
     "app/src/main/kotlin/app/pulse4/android/ui/Body3DFigure.kt": 1522,
     "app/src/main/kotlin/app/pulse4/android/ui/Common.kt": 2279,
     "app/src/main/kotlin/app/pulse4/android/ui/GarminRunningTelemetry.kt": 1636,
@@ -92,9 +92,10 @@
     "training/src/main/kotlin/app/pulse4/training/Plan.kt:headRevision"
   ],
   "last_raise": {
-    "reason": "test, že nadpis karty Váš den neodporuje obvyklým krokům",
+    "reason": "zkouška schránky zprávou sám sobě, okamžité připojení a jeden pravdivý stav serveru",
     "limits": [
-      "lines ui-logic:test"
+      "long_files app/src/main/kotlin/app/pulse4/android/di/Services.kt",
+      "long_files app/src/main/kotlin/app/pulse4/android/reticulum/ReticulumBridge.kt"
     ]
   }
 }

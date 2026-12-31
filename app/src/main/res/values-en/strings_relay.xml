@@ -46,6 +46,8 @@
     <string name="relay_own_note">The address of a Reticulum server with a TCP interface. Whoever runs it will give it to you.</string>
     <string name="relay_own_host">Server address</string>
     <string name="relay_own_port">Port (usually 4242)</string>
+    <string name="relay_own_mailbox">Mailbox address (optional)</string>
+    <string name="relay_own_mailbox_note">A mailbox keeps messages while your phone is off. If you do not know the address, leave this empty. The app notes it down with the server once the mailbox announces itself.</string>
     <string name="relay_own_invalid">Enter the address without https:// or spaces, for example server.example.com, and a port from 1 to 65535.</string>
     <string name="relay_own_only_home">This address works only in your home network. Away from home the phone cannot reach it.</string>
 

@@ -104,6 +104,34 @@ class RelayFailoverTest {
         assertTrue(b.relayUse().failedKeys.isEmpty(), "a server the phone left on purpose has not failed")
     }
 
+    /** The owner's screen of 2026-12-31: "does not respond" beside "responds (34 ms)" and no connection for minutes. */
+    @Test
+    fun serverThatAnswersTheTestIsNoLongerFailedAndIsConnectedAtOnce() = withJdbcRoomDb { db ->
+        val port = deadPort()
+        val b = bridge(db, listOf(relay(port)))
+        // Three failures: the state is UNREACHABLE and the next planned attempt is 45 s away.
+        waitUntil(BUSY_MACHINE_MS, "server is reported unreachable") { b.gatewayHealth.value.state == GatewayHealthState.UNREACHABLE }
+        assertFalse(b.checkServer("127.0.0.1", port).reachable)
+        assertEquals(setOf("127.0.0.1:$port"), b.relayUse().failedKeys)
+
+        FakeTransportNode(port).also { nodes += it }
+        assertTrue(b.checkServer("127.0.0.1", port).reachable)
+        assertTrue(b.relayUse().failedKeys.isEmpty(), "the test result and the state must agree")
+        assertTrue(b.awaitGatewayReady(5_000), "waits for the attempt it asked for")
+        assertEquals("127.0.0.1:$port", b.relayUse().activeKey)
+    }
+
+    @Test
+    fun successfulConnectionForgetsTheEarlierFailure() = withJdbcRoomDb { db ->
+        val port = deadPort()
+        val b = bridge(db, listOf(relay(port)))
+        waitUntil(BUSY_MACHINE_MS, "first attempt failed") { b.relayUse().failedKeys.isNotEmpty() }
+        FakeTransportNode(port).also { nodes += it }
+        waitUntil(BUSY_MACHINE_MS, "connected") { b.awaitGatewayReady(1_000) }
+        b.stop()
+        assertTrue(b.relayUse().failedKeys.isEmpty(), "the app closed the network itself, the server has not failed")
+    }
+
     @Test
     fun nothingIsContactedWhenNoServerIsAllowedOnThisNetwork() = withJdbcRoomDb { db ->
         val wifiOnly = node()

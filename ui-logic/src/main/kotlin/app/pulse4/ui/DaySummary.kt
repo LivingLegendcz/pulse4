@@ -73,7 +73,7 @@ object DaySummaries {
     private fun busyYesterday(steps: Map<LocalDate, Double>, today: LocalDate): BusyYesterday? {
         val yesterday = today.minusDays(1)
         val band = before(steps, yesterday).takeIf { it.size >= NightDeviation.MIN_HISTORY }?.let { PersonalBand.of(it) }
-        return steps[yesterday]?.let { value -> band?.takeIf { value > it.high }?.let { BusyYesterday(value, it.median) } }
+        return steps[yesterday]?.let { value -> band?.takeIf { value > it.high && StepsVsUsual.of(value, it.median) == DayVerdict.MORE_STEPS }?.let { BusyYesterday(value, it.median) } }
     }
 
     private fun daily(type: MetricType, rows: List<MetricObservation>): Map<LocalDate, Double> =

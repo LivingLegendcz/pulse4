@@ -30,7 +30,7 @@
     "training:main": 1601,
     "training:test": 1714,
     "ui-logic:main": 5768,
-    "ui-logic:test": 5631
+    "ui-logic:test": 5693
   },
   "duplicated": {
     "main": 618,
@@ -92,11 +92,9 @@
     "training/src/main/kotlin/app/pulse4/training/Plan.kt:headRevision"
   ],
   "last_raise": {
-    "reason": "přepínání druhů tréninku na kartě Dnešní trénink, sprinty a vlastní pořadí ikon, na přání uživatele",
+    "reason": "test, že nadpis karty Váš den neodporuje obvyklým krokům",
     "limits": [
-      "lines analytics:main",
-      "lines analytics:test",
-      "lines ui-logic:main"
+      "lines ui-logic:test"
     ]
   }
 }

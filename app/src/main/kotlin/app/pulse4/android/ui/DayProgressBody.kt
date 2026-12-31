@@ -12,6 +12,7 @@ import app.pulse4.android.R
 import app.pulse4.domain.MetricType
 import app.pulse4.ui.DayProgress
 import app.pulse4.ui.DayVerdict
+import app.pulse4.ui.StepsVsUsual
 import app.pulse4.ui.UsualValue
 
 private const val MAX_ACTIVITIES = 3
@@ -23,9 +24,9 @@ internal fun ProgressBody(progress: DayProgress, night: NightDeviation.Result<Me
     DayHeadline(
         stringResource(
             when (progress.verdict) {
-                DayVerdict.MORE_ACTIVE -> R.string.day_more_active
-                DayVerdict.CALMER -> R.string.day_calmer
-                DayVerdict.USUAL -> R.string.day_as_usual
+                DayVerdict.MORE_STEPS -> R.string.day_more_steps
+                DayVerdict.FEWER_STEPS -> R.string.day_fewer_steps
+                DayVerdict.USUAL_STEPS -> R.string.day_as_usual
                 DayVerdict.TRAINED -> R.string.day_trained
                 DayVerdict.UNDERWAY -> R.string.day_so_far
             }
@@ -90,6 +91,8 @@ private fun ProgressExplanation(progress: DayProgress, night: List<NightDeviatio
             ValueRow(stringResource(R.string.day_stress), fmt.number(now.value, 0), listOfNotNull(now.usualNow?.let { stringResource(R.string.day_same_time, fmt.number(it, 0)) }))
         }
         DayRule(R.string.day_how_growing_title, R.string.day_how_growing)
+        DaySection(stringResource(R.string.day_how_steps_title))
+        DayDetail(stringResource(R.string.day_how_steps, StepsVsUsual.TOLERANCE_PERCENT))
         if (night.isNotEmpty()) {
             DaySection(stringResource(R.string.day_part_night))
             NightRows(night)

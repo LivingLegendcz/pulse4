@@ -40,8 +40,8 @@
     <string name="day_delta_daily">usually %1$s for the whole day</string>
     <string name="day_so_far">Your day so far</string>
     <string name="day_trained">You have worked out today</string>
-    <string name="day_more_active">A more active day than usual</string>
-    <string name="day_calmer">A calmer day than usual so far</string>
+    <string name="day_more_steps">More steps than on a usual day</string>
+    <string name="day_fewer_steps">Fewer steps than usual so far</string>
     <string name="day_as_usual">Steps of a usual day</string>
     <string name="day_fact_steps">steps</string>
     <string name="day_fact_stress">average stress</string>
@@ -63,5 +63,7 @@
     <string name="day_peak">highest today %1$s</string>
     <string name="day_measured_at">measured at %1$s</string>
     <string name="day_how_growing_title">When we judge the whole day</string>
-    <string name="day_how_growing">Only after 9 pm, because steps keep adding up. We say the day is more active as soon as you pass your usual range.</string>
+    <string name="day_how_growing">Only after 9 pm, because steps keep adding up. We say you have more steps than on a usual day right away.</string>
+    <string name="day_how_steps_title">When steps are as usual</string>
+    <string name="day_how_steps">When they differ from a usual day by %1$d %% at most.</string>
 </resources>

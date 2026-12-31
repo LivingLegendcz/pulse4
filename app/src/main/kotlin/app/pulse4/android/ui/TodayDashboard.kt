@@ -2,6 +2,7 @@ package app.pulse4.android.ui
 
 import app.pulse4.android.R
 import app.pulse4.android.data.toDomain
+import app.pulse4.android.di.RoomWithingsSubAreaStore
 import app.pulse4.android.di.ServiceLocator
 import app.pulse4.domain.MetricObservation
 import app.pulse4.domain.MetricType
@@ -11,6 +12,7 @@ import app.pulse4.domain.runCatchingCancellable
 import app.pulse4.provider.SyncArea
 import app.pulse4.ui.MetricSeries
 import app.pulse4.ui.TodayCards
+import app.pulse4.withings.WithingsSubArea
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -238,8 +240,13 @@ private fun loadTodayDashboard(sl: ServiceLocator, today: LocalDate, windowDays:
         readiness = app.pulse4.ui.ReadinessWindow.inputs(rangeObs, today),
         daySummary = app.pulse4.ui.DaySummaries.of(rangeObs, today),
         dayProgress = ZoneId.of(sl.settings.zoneId).let { zone ->
-            app.pulse4.ui.DayProgress.of(rangeObs, DailyTrainingLoader.activitiesOf(sl.db, today, zone), System.currentTimeMillis(), zone)
+            app.pulse4.ui.DayProgress.of(rangeObs, DailyTrainingLoader.activitiesOf(sl.db, today, zone), System.currentTimeMillis(), zone, stepsSyncedMs(sl))
         },
         usualByType = usualByType,
     )
 }
+
+/** Kdy se naposledy povedlo stáhnout kroky, z kteréhokoli připojeného zdroje. */
+private fun stepsSyncedMs(sl: ServiceLocator): Long? =
+    listOf(SyncArea.STEPS_STRESS.name, "hc.${SyncArea.STEPS_STRESS.name}", RoomWithingsSubAreaStore.key(WithingsSubArea.DAILY_ACTIVITY))
+        .mapNotNull { sl.db.areaStates().get(it)?.lastSuccessMs }.maxOrNull()

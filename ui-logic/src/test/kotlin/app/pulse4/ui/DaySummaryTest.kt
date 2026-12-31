@@ -81,6 +81,8 @@ class DaySummaryTest {
     fun `unusually active yesterday is mentioned, an ordinary one is not`() {
         val base = rows(ordinary)
         assertNull(DaySummaries.of(base, today).busyYesterday)
+        val steady = (1..61).map { obs(MetricType.STEPS, it, if (it == 1) 9500.0 else 9000.0) }
+        assertNull(DaySummaries.of(steady, today).busyYesterday, "o málo víc než v hodně vyrovnaných dnech není rušný den")
         val busy = base.filterNot { it.type == MetricType.STEPS && it.localDate == today.minusDays(1).toString() } + obs(MetricType.STEPS, 1, 21_000.0)
         val y = assertNotNull(DaySummaries.of(busy, today).busyYesterday)
         assertEquals(21_000.0, y.steps)
@@ -132,8 +134,8 @@ class DaySummaryTest {
     private val zone = ZoneId.of("Europe/Prague")
     private val run = RatedSession("r", Sport.RUNNING, 0, 0, 44.0, 6000.0, Strain.MODERATE, true)
 
-    private fun progress(rows: List<MetricObservation>, hour: Int, activities: List<RatedSession> = emptyList()) =
-        DayProgress.of(rows, activities, today.atTime(hour, 0).atZone(zone).toInstant().toEpochMilli(), zone)
+    private fun progress(rows: List<MetricObservation>, hour: Int, activities: List<RatedSession> = emptyList(), syncedHoursAgo: Int = 0) =
+        today.atTime(hour, 0).atZone(zone).toInstant().toEpochMilli().let { DayProgress.of(rows, activities, it, zone, it - syncedHoursAgo * 3_600_000L) }
 
     private fun window(type: MetricType, back: Int, hour: Int, value: Double) = obs(type, back, value).let {
         val at = today.minusDays(back.toLong()).atTime(hour, 0).atZone(zone).toInstant().toEpochMilli()
@@ -141,14 +143,24 @@ class DaySummaryTest {
     }
 
     @Test
-    fun `growing steps are compared with a whole day only in the evening or once they pass the usual range`() {
+    fun `growing steps are compared with a whole day only in the evening or once they pass a usual day`() {
         val few = rows(mapOf(MetricType.STEPS to 3000.0))
         assertEquals(DayStage.MORNING, progress(few, 9).stage)
         assertEquals(DayStage.DAY to DayVerdict.UNDERWAY, progress(few, 17).let { it.stage to it.verdict })
-        assertEquals(DayVerdict.CALMER, progress(few, 22).verdict)
-        assertEquals(DayVerdict.USUAL, progress(rows(mapOf(MetricType.STEPS to 9000.0)), 22).verdict)
-        assertEquals(DayVerdict.MORE_ACTIVE, progress(rows(mapOf(MetricType.STEPS to 15_000.0)), 13).verdict)
+        assertEquals(DayVerdict.FEWER_STEPS, progress(few, 22).verdict)
+        assertEquals(DayVerdict.USUAL_STEPS, progress(rows(mapOf(MetricType.STEPS to 9000.0)), 22).verdict)
+        assertEquals(DayVerdict.MORE_STEPS, progress(rows(mapOf(MetricType.STEPS to 15_000.0)), 13).verdict)
         assertEquals(9000.0, progress(few, 17).usualSteps!!, 100.0)
+    }
+
+    @Test
+    fun `the headline agrees with the shown usual steps even when days differ a lot`() {
+        val history = (1..60).map { obs(MetricType.STEPS, it, 8000.0 + ((it * 7) % 13 - 6) * 900) }
+        fun verdict(steps: Double, hour: Int = 22, ago: Int = 0) = progress(history + obs(MetricType.STEPS, 0, steps), hour, syncedHoursAgo = ago).also { assertEquals(8000.0, it.usualSteps!!, 1.0) }.verdict
+        assertEquals(DayVerdict.FEWER_STEPS, verdict(5700.0))
+        assertEquals(listOf(DayVerdict.USUAL_STEPS, DayVerdict.USUAL_STEPS), listOf(verdict(6900.0), verdict(9100.0)))
+        assertEquals(DayVerdict.MORE_STEPS, verdict(9500.0, hour = 15))
+        assertEquals(DayVerdict.UNDERWAY, verdict(5700.0, ago = 5), "kroky stažené odpoledne nejsou celý den")
     }
 
     @Test

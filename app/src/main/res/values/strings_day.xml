@@ -40,8 +40,8 @@
     <string name="day_delta_daily">obvykle %1$s za celý den</string>
     <string name="day_so_far">Jak zatím jde den</string>
     <string name="day_trained">Dnes už jste sportovali</string>
-    <string name="day_more_active">Aktivnější den než obvykle</string>
-    <string name="day_calmer">Zatím klidnější den než obvykle</string>
+    <string name="day_more_steps">Víc kroků než za obvyklý den</string>
+    <string name="day_fewer_steps">Zatím méně kroků než obvykle</string>
     <string name="day_as_usual">Kroky jako za obvyklý den</string>
     <string name="day_fact_steps">kroky</string>
     <string name="day_fact_stress">průměrný stres</string>
@@ -63,5 +63,7 @@
     <string name="day_peak">dnes nejvíc %1$s</string>
     <string name="day_measured_at">měřeno v %1$s</string>
     <string name="day_how_growing_title">Kdy hodnotíme celý den</string>
-    <string name="day_how_growing">Až večer po 21. hodině, protože kroky přes den přibývají. Že je den aktivnější, řekneme hned, jak překročíte své obvyklé rozmezí.</string>
+    <string name="day_how_growing">Až večer po 21. hodině, protože kroky přes den přibývají. Že jich máte víc než za obvyklý den, řekneme hned.</string>
+    <string name="day_how_steps_title">Kdy jsou kroky jako obvykle</string>
+    <string name="day_how_steps">Když se od obvyklého dne liší nejvýš o %1$d %%.</string>
 </resources>

@@ -3,7 +3,7 @@
     "analytics:main": 1207,
     "analytics:test": 836,
     "app:main": 82018,
-    "app:test": 41861,
+    "app:test": 42283,
     "backup:main": 577,
     "backup:test": 378,
     "baselineprofile:main": 127,
@@ -92,12 +92,9 @@
     "training/src/main/kotlin/app/pulse4/training/Plan.kt:headRevision"
   ],
   "last_raise": {
-    "reason": "nový editor tréninků: druhy, celý katalog cviků s hledáním, dopočet tempa, odhad délky",
+    "reason": "sloučení main (čitelné vysvětlení) do větve s druhy tréninku",
     "limits": [
-      "lines training:main",
-      "lines training:test",
-      "lines ui-logic:main",
-      "lines ui-logic:test"
+      "lines app:test"
     ]
   }
 }

@@ -131,6 +131,8 @@ internal fun ProfileSettings(sl: ServiceLocator) {
     val profileData by io(tick) { sl.settings.displayName to sl.settings.zoneId }
     val followsPhoneZone by io(tick) { sl.settings.zoneMode == app.pulse4.android.data.ZoneMode.FOLLOW_PHONE }
     var displayName by remember(profileData) { mutableStateOf(profileData?.first ?: tr("Já", "Me")) }
+    val nameChanged = profileData != null && displayName.trim() != profileData?.first
+    UnsavedDraft(nameChanged)
     var zoneId by remember(profileData) { mutableStateOf(profileData?.second ?: ZoneId.systemDefault().id) }
     var feedback by remember { mutableStateOf<String?>(null) }
 
@@ -182,7 +184,7 @@ internal fun ProfileSettings(sl: ServiceLocator) {
                         tick++
                     }
                 },
-                enabled = profileData != null && displayName.trim() != profileData?.first,
+                enabled = nameChanged,
                 modifier = Modifier.fillMaxWidth(),
             ) { Text(stringResource(R.string.settings_save_name)) }
         }

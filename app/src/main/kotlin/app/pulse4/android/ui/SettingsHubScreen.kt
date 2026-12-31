@@ -36,6 +36,7 @@ import app.pulse4.ui.SettingsPlace
 /**
  * Nastavení: přehled všech stránek se stavem a hledáním, a stránka, kterou z něj uživatel otevřel. Oznámení a jiné
  * obrazovky otevírají svou stránku přímo přes [initialPage]; co je na které stránce, popisuje [SettingsPage].
+ * Zpět z přímo otevřené stránky dělá [onLeave]; na rozepsané hodnoty se odchod nejdřív zeptá ([UnsavedDrafts]).
  * Po připojení hodinek kabelem je na stránce Garmin nahoře načtení z hodinek ([garminDeviceFirst]).
  */
 @Composable
@@ -43,6 +44,7 @@ fun SettingsHubScreen(
     sl: ServiceLocator,
     initialPage: SettingsPage = SettingsPage.OVERVIEW,
     garminDeviceFirst: Boolean = false,
+    onLeave: () -> Unit = {},
     onOpenSharingOverview: (() -> Unit)? = null,
 ) {
     // Místo se ukládá jako dvě hodnoty, které se vejdou do Bundle.
@@ -57,11 +59,13 @@ fun SettingsHubScreen(
         page = target
         direct = false
     }
-    BackHandler(enabled = SettingsPlace(page, direct).backGoesToOverview(showExperimental)) { open(SettingsPage.OVERVIEW) }
+    val drafts = LocalUnsavedDrafts.current
+    val toOverview = SettingsPlace(page, direct).backGoesToOverview(showExperimental)
+    BackHandler(enabled = toOverview || drafts.any) { drafts.leave { if (toOverview) open(SettingsPage.OVERVIEW) else onLeave() } }
 
     val shown = page.shown(showExperimental)
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-        SettingsHeader(shown) { open(SettingsPage.OVERVIEW) }
+        SettingsHeader(shown) { drafts.leave { open(SettingsPage.OVERVIEW) } }
         when (shown) {
             SettingsPage.OVERVIEW -> SettingsOverview(sl, showExperimental, overviewScroll, query, onQuery = { query = it }, onOpen = ::open)
             SettingsPage.GARMIN -> GarminSettings(sl, garminDeviceFirst)

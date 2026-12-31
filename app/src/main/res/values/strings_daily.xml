@@ -111,6 +111,25 @@
     <string name="daily_pace_usual">Tempo vychází z toho, jak obvykle běháte.</string>
     <string name="daily_pace_missing">Na odhad tempa potřebujeme aspoň %1$d vaše běhy se vzdáleností.</string>
     <string name="daily_easy_workout">Volný trénink</string>
-    <string name="daily_how_text">Zátěž každé aktivity počítáme z tepových zón, z hodnocení hodinek nebo z délky a průměrného tepu a srovnáváme ji s vašimi aktivitami za posledních 60 dní. Když jich je málo, přidáme i starší, nejvýš rok zpátky. Vysoká je, když byla ostrá, nebo když výrazně přesáhla to, co obvykle děláte. Po vysoké zátěži navrhujeme 48 hodin jen lehký pohyb, po střední 24 hodin. Spánek, HRV, klidový tep, Body Battery, dech a včerejší stres srovnáváme s vašimi předchozími týdny a při zhoršení ubereme. Ubereme i po náročném týdnu nebo po šesti dnech zátěže v řadě. Náročnější trénink navrhujeme jen dospělým, kteří trénují aspoň jednou týdně, a nejvýš dvakrát za 7 dní. Běh v tempu má 15 nebo 20 svižných minut, nanejvýš v tempu, které byste při závodě vydrželi asi hodinu.</string>
-    <string name="daily_how_sources">Doby zotavení vycházejí z přehledu studií (Stanley a kol., 2013), mez pro běh ze sledování 5 205 běžců (Frandsen a kol., 2025). Vliv krátkého spánku dokládá souhrn studií z roku 2022. O kolik musí zátěž přesáhnout vaši obvyklou, jsme zvolili sami. Je to obecné vodítko, ne lékařská rada: při bolesti, nemoci nebo pokynech lékaře mají přednost ony.</string>
+    <string name="daily_decided">Co rozhodlo</string>
+    <string name="daily_how_effort_title">Zátěž</string>
+    <string name="daily_how_effort">Počítáme ji z tepu, z hodnocení hodinek nebo z délky a srovnáváme s vašimi posledními 60 dny.</string>
+    <string name="daily_how_rest_title">Odpočinek</string>
+    <string name="daily_how_rest">Po vysoké zátěži 48 hodin jen lehký pohyb, po střední 24 hodin.</string>
+    <string name="daily_how_less_title">Kdy ubereme</string>
+    <string name="daily_how_less">Po horší noci, po náročném týdnu nebo po šesti dnech zátěže v řadě.</string>
+    <string name="daily_how_hard_title">Náročnější trénink</string>
+    <string name="daily_how_hard">Nejvýš dvakrát za 7 dní a jen dospělým, kteří trénují aspoň jednou týdně.</string>
+    <string name="daily_how_not_medical">Je to obecné vodítko, ne lékařská rada. Při bolesti, nemoci nebo pokynech lékaře mají přednost ony.</string>
+    <string name="daily_how_more">Další pravidla a studie</string>
+    <string name="daily_how_high_title">Co je vysoká zátěž</string>
+    <string name="daily_how_high">Aktivita byla ostrá, nebo výrazně přesáhla to, co obvykle děláte. Kolik je výrazně, jsme zvolili sami.</string>
+    <string name="daily_how_few_title">Když je aktivit málo</string>
+    <string name="daily_how_few">Ke srovnání přidáme i starší, nejvýš rok zpátky.</string>
+    <string name="daily_how_night_title">Co je horší noc</string>
+    <string name="daily_how_night">Spánek, HRV, klidový tep, Body Battery, dech a včerejší stres srovnáváme s vašimi předchozími týdny.</string>
+    <string name="daily_how_tempo_title">Běh v tempu</string>
+    <string name="daily_how_tempo">Má 15 nebo 20 svižných minut, nanejvýš v tempu, které byste při závodě vydrželi asi hodinu.</string>
+    <string name="daily_how_sources_title">Studie</string>
+    <string name="daily_how_sources">Zotavení: přehled studií, Stanley a kol., 2013. Nejdelší běh: 5 205 běžců, Frandsen a kol., 2025. Krátký spánek: souhrn studií z roku 2022.</string>
 </resources>

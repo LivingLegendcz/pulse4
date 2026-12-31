@@ -95,7 +95,7 @@ class SessionTest {
     }
 
     private suspend fun upload(w: FakeGarminWatch, files: List<WatchUpload>) =
-        GarminDirectSync(w, GfdiSessionConfig(clientId = 1, zone = zone), InMemorySyncLedger(), MemorySink(), "acc").upload(files)
+        GarminDirectSync(w, GfdiSessionConfig(clientId = 1, zone = zone), InMemorySyncLedger(), MemorySink(), "acc").upload { files }
 
     @Test fun `second sync skips already synced files`() = runTest {
         val ledger = InMemorySyncLedger()

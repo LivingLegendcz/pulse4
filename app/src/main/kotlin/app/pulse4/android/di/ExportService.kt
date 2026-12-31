@@ -43,7 +43,7 @@ class ExportService internal constructor(
     /** Hodinky trénink převzaly přímo přes Bluetooth. Kroky exportu do účtu zůstávají, jak jsou. */
     fun markDelivered(planId: String, sw: ScheduledWorkout, atMs: Long): Unit = synchronized(lock) {
         val rec = records(planId).firstOrNull { it.scheduledWorkoutId == sw.id } ?: ExportRecord(UUID.randomUUID().toString(), planId, 0, sw.id, sw.date)
-        store(rec.movedTo(sw.date).copy(deviceVerifiedEvidence = "bluetooth $atMs", message = null))
+        store(rec.movedTo(sw.date).copy(deviceVerifiedEvidence = "${ExportRecord.BLUETOOTH}$atMs", message = null))
     }
 
     fun run(

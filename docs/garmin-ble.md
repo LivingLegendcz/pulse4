@@ -134,7 +134,8 @@ Bez Garmin Connect nejdou Garmin Pay (přidání karty), aktualizace hodinek, sa
 ## Trénink rovnou do hodinek
 
 Tlačítko „Poslat do hodinek na dnešek“ v Trénincích pošle trénink přes Bluetooth, bez čekání na synchronizaci Garmin Connect
-(`WatchWorkouts` → `GarminDirectService.upload` → `FileUpload`). S připojeným účtem Garmin se trénink nejdřív zapíše i do něj.
+(`WatchWorkouts` → `GarminDirectService.upload` → `FileUpload`). S připojeným účtem Garmin se trénink zapíše i do něj,
+ale až ve chvíli, kdy hodinky odpoví.
 
 - **Co se posílá:** rozvrh (soubor FIT typu 7) a hned za ním všechny tréninky, na které odkazuje (typ 5). Hodinky si den spojí
   jen s tréninkem z téže dávky a každý rozvrh **nahradí celý jejich kalendář**. Proto s dneškem jdou i tréninky na dalších
@@ -143,7 +144,10 @@ Tlačítko „Poslat do hodinek na dnešek“ v Trénincích pošle trénink př
   dá i Garmin Connect. Vlastní soubor (`WatchFit`) se posílá bez účtu, nebo když se soubor z Garminu nepodaří stáhnout.
 - **Kudy:** přes stálé spojení, když běží. Jinak krátká vlastní relace; vedle Garmin Connect na páru, který hodinky označí
   za volný. Relace po zápisu zavře své kanály.
-- **Když to nevyjde:** trénink zůstává v kalendáři účtu jako dřív, karta řekne důvod a nabídne otevřít Garmin Connect. Veřejný
+- **Výsledek:** karta ho ukáže v barevném rámečku i jedním řádkem, když je sbalená: posílá se, je v hodinkách (kdy), je jen
+  v Garmin Connect, nebo neprošel a proč.
+- **Když to nevyjde:** bez spojení se do účtu nic nezapíše a aplikace se zeptá, jestli trénink poslat přes Garmin Connect. Když
+  přenos selže až po spojení, trénink v účtu už je a karta to řekne. Veřejný
   způsob, jak synchronizaci Garmin Connect spustit z jiné aplikace, jsme nenašli.
 - **Co se může ztratit:** plán z Garmin Coach a jiné položky, které v kalendáři tréninků účtu nejsou, zmizí z kalendáře
   v hodinkách do další synchronizace Garmin Connect. Bez připojeného účtu to platí pro všechny tréninky mimo Pulse4.

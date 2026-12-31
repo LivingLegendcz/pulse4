@@ -216,7 +216,7 @@ internal fun OwnWorkoutActions(
     val context = LocalContext.current
     val confirm = rememberConfirmAction()
     val title = stringResource(R.string.plans_workout_delete_title)
-    val planText = stringResource(R.string.plans_workout_delete_text, sw.workout.name, sw.date)
+    val planText = stringResource(R.string.plans_workout_delete_text, sw.workout.name, fmt.date(sw.date))
     // Export do Garminu je jednosměrný: smazání v plánu kopii v Garmin Connect neodebere.
     val garminText = stringResource(R.string.plans_workout_delete_garmin)
     val text = if (inGarmin) "$planText $garminText" else planText
@@ -271,8 +271,8 @@ internal fun PlanChangeBlock(change: PlanChanges.Change) {
             change.before?.takeIf { it.workout.sport != change.after.workout.sport }?.let {
                 stringResource(R.string.plans_change_sport, planSportLabel(it.workout.sport), planSportLabel(change.after.workout.sport))
             },
-            change.before?.let { stringResource(R.string.plans_change_before, PlanChanges.summary(it)) },
-            stringResource(R.string.plans_change_after, PlanChanges.summary(change.after)),
+            change.before?.let { stringResource(R.string.plans_change_before, PlanChanges.summary(it, fmt)) },
+            stringResource(R.string.plans_change_after, PlanChanges.summary(change.after, fmt)),
         )
         is PlanChanges.Moved, is PlanChanges.Removed -> emptyList()
     }

@@ -2,11 +2,14 @@ package app.pulse4.android.reticulum
 
 import app.pulse4.android.data.Settings
 import app.pulse4.android.withJdbcRoomDb
+import app.pulse4.domain.PLog
 import java.io.File
 import java.nio.file.Files
+import java.util.Collections
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertNotNull
+import kotlin.test.assertTrue
 import org.bouncycastle.crypto.params.Ed25519PrivateKeyParameters
 import org.bouncycastle.crypto.params.X25519PrivateKeyParameters
 import org.bouncycastle.crypto.signers.Ed25519Signer
@@ -64,7 +67,20 @@ class BridgeStopLinkCloseTest {
         val link = activeLink()
         bridge.setPropagationLinkForTest(link)
 
-        bridge.stop()
+        val log = Collections.synchronizedList(ArrayList<String>())
+        val oldSink = PLog.sink
+        val oldDebug = PLog.isDebug
+        PLog.sink = PLog.Sink { _, _, message, _ -> log += message }
+        PLog.isDebug = true
+        try {
+            bridge.stop()
+            // The app closed the connection itself: the log must not call that a failure of the server.
+            waitUntil(5_000, "the end of the connection is logged") { log.toList().any { "ukončila aplikace" in it } }
+            assertTrue(log.toList().none { "Chyba Reticulum gateway" in it })
+        } finally {
+            PLog.sink = oldSink
+            PLog.isDebug = oldDebug
+        }
 
         waitUntil(5_000, "LINKCLOSE for the propagation link reached the node") {
             node.received.any { it.destType == RnsDestType.LINK && it.context == RnsContext.LINKCLOSE && it.destHex == link.linkIdHex }

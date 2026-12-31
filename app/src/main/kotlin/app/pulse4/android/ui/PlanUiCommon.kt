@@ -89,10 +89,10 @@ internal fun pickPlanDate(context: Context, initial: LocalDate, onPick: (LocalDa
 internal fun planChangeText(change: PlanChanges.Change): String {
     val unknown = stringResource(R.string.plans_change_unknown_workout)
     return when (change) {
-        is PlanChanges.Added -> stringResource(R.string.plans_change_added, change.workout.workout.name, change.workout.date)
-        is PlanChanges.Moved -> stringResource(R.string.plans_change_moved, change.after.workout.name, change.before?.date ?: "?", change.after.date)
-        is PlanChanges.Edited -> stringResource(R.string.plans_change_edited, change.after.workout.name, change.after.date)
-        is PlanChanges.Removed -> change.before?.let { stringResource(R.string.plans_change_removed, it.workout.name, it.date) }
+        is PlanChanges.Added -> stringResource(R.string.plans_change_added, change.workout.workout.name, fmt.date(change.workout.date))
+        is PlanChanges.Moved -> stringResource(R.string.plans_change_moved, change.after.workout.name, change.before?.let { fmt.date(it.date) } ?: "?", fmt.date(change.after.date))
+        is PlanChanges.Edited -> stringResource(R.string.plans_change_edited, change.after.workout.name, fmt.date(change.after.date))
+        is PlanChanges.Removed -> change.before?.let { stringResource(R.string.plans_change_removed, it.workout.name, fmt.date(it.date)) }
             ?: stringResource(R.string.plans_change_removed, unknown, "?")
     }
 }
@@ -139,9 +139,9 @@ internal fun PlanShareChip(visible: Boolean) {
 internal fun GarminCalendarHintText(hint: GarminCalendarHint?) {
     val text = when (hint) {
         null -> return
-        is GarminCalendarHint.MovedSinceExport -> stringResource(R.string.plans_garmin_moved, hint.garminDate)
+        is GarminCalendarHint.MovedSinceExport -> stringResource(R.string.plans_garmin_moved, fmt.date(hint.garminDate))
         is GarminCalendarHint.LeftOnOldDays ->
-            pluralStringResource(R.plurals.plans_garmin_left_on_old_days, hint.dates.size, hint.dates.joinToString(", "))
+            pluralStringResource(R.plurals.plans_garmin_left_on_old_days, hint.dates.size, hint.dates.joinToString(", ") { fmt.date(it) })
     }
     Spacer(Modifier.height(2.dp))
     Text(text, style = MaterialTheme.typography.bodySmall, color = PlanWarning)

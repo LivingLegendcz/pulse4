@@ -3,6 +3,7 @@ package app.pulse4.ui
 import app.pulse4.domain.MetricObservation
 import app.pulse4.domain.MetricType
 import app.pulse4.domain.Provider
+import app.pulse4.domain.Sport
 import java.time.LocalDate
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -15,7 +16,8 @@ class PeriodComparisonTest {
     private val tuesday = LocalDate.of(2026, 12, 22)
     private val longAgo = LocalDate.of(2020, 1, 1)
 
-    private fun run(day: LocalDate, km: Double) = day to ActivityTotals(1, km * 1000, km * 360, 10.0, 50.0)
+    private fun run(day: LocalDate, km: Double, sport: Sport = Sport.RUNNING) =
+        ComparedActivity(day, sport, ActivityTotals(1, km * 1000, km * 360))
 
     private fun row(type: MetricType, day: LocalDate, v: Double) = MetricObservation(
         "$type$day$v", Provider.GARMIN_PERSONAL, "a", null, type, day.toEpochDay() * 86_400_000L, null, v, "Europe/Prague", day.toString(),
@@ -38,11 +40,11 @@ class PeriodComparisonTest {
     @Test
     fun `shorter month and leap day end on the last existing day`() {
         val march31 = LocalDate.of(2026, 3, 31)
-        val month = ActivityComparisons.of(listOf(run(LocalDate.of(2026, 2, 28), 5.0)), ComparedPeriod.MONTH, march31, longAgo)
+        val month = ActivityComparisons.of(listOf(run(march31, 1.0), run(LocalDate.of(2026, 2, 28), 5.0)), ComparedPeriod.MONTH, march31, longAgo)
         assertEquals(5_000.0, month?.previous?.distanceM)
         val leap = LocalDate.of(2028, 2, 29)
         val year = ActivityComparisons.of(
-            listOf(run(LocalDate.of(2027, 2, 28), 5.0), run(LocalDate.of(2027, 3, 1), 7.0)), ComparedPeriod.YEAR, leap, longAgo,
+            listOf(run(leap, 1.0), run(LocalDate.of(2027, 2, 28), 5.0), run(LocalDate.of(2027, 3, 1), 7.0)), ComparedPeriod.YEAR, leap, longAgo,
         )
         assertEquals(5_000.0, year?.previous?.distanceM)
     }
@@ -54,6 +56,29 @@ class PeriodComparisonTest {
         assertNotNull(ActivityComparisons.of(items, ComparedPeriod.WEEK, tuesday, LocalDate.of(2026, 12, 14)))
         assertNull(ActivityComparisons.of(items, ComparedPeriod.WEEK, tuesday, null))
         assertNull(ActivityComparisons.of(emptyList(), ComparedPeriod.WEEK, tuesday, longAgo))
+    }
+
+    @Test
+    fun `only the main sport is compared, never added to others`() {
+        val thursday = LocalDate.of(2026, 12, 31)
+        val lastRun = LocalDate.of(2026, 11, 27)
+        val walk = run(LocalDate.of(2026, 12, 24), 5.1, Sport.WALKING)
+        val now = run(LocalDate.of(2026, 12, 29), 6.0)
+        fun week(vararg items: ComparedActivity) = ActivityComparisons.of(items.toList(), ComparedPeriod.WEEK, thursday, longAgo)
+        assertEquals(SportComparison(Sport.RUNNING, now.totals, ActivityTotals(), lastRun), week(run(lastRun, 7.0), walk, now))
+        assertNull(week(walk, now)?.lastBefore)
+        assertEquals(Sport.WALKING, week(walk, now, run(thursday, 9.0, Sport.WALKING))?.sport)
+        assertNull(week(walk))
+    }
+
+    @Test
+    fun `sports without distance and mixed other activities compare time`() {
+        fun compared(sport: Sport, now: Double, then: Double) =
+            SportComparison(sport, ActivityTotals(1, now, 60.0), ActivityTotals(1, then, 60.0), null).byDistance
+        assertTrue(compared(Sport.RUNNING, 5000.0, 4000.0))
+        assertFalse(compared(Sport.RUNNING, 5000.0, 0.0))
+        assertFalse(compared(Sport.STRENGTH, 0.0, 0.0))
+        assertFalse(compared(Sport.OTHER, 5000.0, 4000.0))
     }
 
     @Test

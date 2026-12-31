@@ -85,9 +85,9 @@ class WatchCompanion(private val context: Context, private val sl: ServiceLocato
     }
 
     /** Zapíše soubory do hodinek přes otevřené spojení; počká, až doběhne případné stahování. */
-    suspend fun upload(files: List<WatchUpload>) {
+    suspend fun upload(files: suspend () -> List<WatchUpload>) {
         if (_phase.value != WatchLinkPhase.CONNECTED) throw BleException(tr("Hodinky teď nejsou připojené", "The watch is not connected now"))
-        val job = UploadJob(files)
+        val job = UploadJob(files())
         uploads.trySend(job)
         try {
             withTimeout(SYNC_WAIT_MS) { job.done.await() }

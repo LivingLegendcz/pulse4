@@ -1768,7 +1768,8 @@ class ReticulumBridge internal constructor(
                         }
                     }
                 } catch (e: Exception) {
-                    if (gatewayGeneration.get() != gen) {
+                    val replaced = gatewayGeneration.get() != gen
+                    if (replaced) {
                         // C-04: nahrazené spojení stav nového spojení nepřepisuje.
                     } else if (wasConnectedThisAttempt) {
                         // Běžné odpojení běžící relace (např. Doze / změna Wi-Fi) – nepovažovat hned za neexistující uzel
@@ -1785,7 +1786,12 @@ class ReticulumBridge internal constructor(
                             )
                         }
                     }
-                    PLog.w("PulseSync") { "Chyba Reticulum gateway spojení (${e.javaClass.simpleName})" }
+                    // Zavření socketu aplikací (síť nikdo nepotřebuje, jiný server) skončí ve čtení stejnou výjimkou jako výpadek.
+                    if (replaced) {
+                        PLog.i("PulseSync") { "Spojení s Reticulum gateway ukončila aplikace" }
+                    } else {
+                        PLog.w("PulseSync") { "Chyba Reticulum gateway spojení (${e.javaClass.simpleName})" }
+                    }
                 } finally {
                     returnWatch?.cancel()
                     synchronized(this@ReticulumBridge) {

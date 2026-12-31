@@ -90,6 +90,7 @@ private fun GarminAccountCards(sl: ServiceLocator) {
     var notice by remember { mutableStateOf<String?>(null) }
     var syncing by remember { mutableStateOf(false) }
     var tick by remember { mutableStateOf(0) }
+    UnsavedDraft(apiKey.isNotEmpty() || password.isNotEmpty() || mfa.isNotEmpty())
     val confirm = rememberConfirmAction()
     ConfirmActionHost(confirm)
     var showKeyHelp by remember { mutableStateOf(false) }

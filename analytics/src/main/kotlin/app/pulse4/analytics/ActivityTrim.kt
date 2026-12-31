@@ -4,6 +4,7 @@ import app.pulse4.domain.Activity
 import app.pulse4.domain.ActivityLap
 import app.pulse4.domain.TrackPoint
 import app.pulse4.domain.TrimWindow
+import app.pulse4.domain.durationS
 import kotlin.math.roundToInt
 
 data class TrimmedActivity(val activity: Activity, val points: List<TrackPoint>)
@@ -33,12 +34,12 @@ object ActivityTrim {
         if (kept.size < MIN_POINTS || kept.last().tMs - kept.first().tMs < MIN_KEPT_MS) return null
         val whole = ActivityMath.summarize(points)
         val part = ActivityMath.summarize(kept)
-        val active = share(activeS(points), activeS(kept)) ?: 1.0
+        val active = share(whole.recordedTimeS, part.recordedTimeS) ?: 1.0
         val distance = share(whole.distanceM, part.distanceM) ?: active
         val moving = share(whole.movingTimeS, part.movingTimeS) ?: active
-        val speed = if (moving > 0.0) distance / moving else 1.0
+        val speed = if (active > 0.0) distance / active else 1.0
         val totalS = full.totalTimeS * active
-        val movingS = full.movingTimeS?.let { (it * moving).coerceAtMost(totalS) }
+        val movingS = full.movingTimeS?.let { (it * if (it == full.durationS) active else moving).coerceAtMost(totalS) }
         val distanceM = full.distanceM?.let { it * distance }
         fun mean(of: (TrackPoint) -> Double?) = share(points.meanOf(of), kept.meanOf(of)) ?: 1.0
         fun peak(of: (TrackPoint) -> Double?) = share(points.mapNotNull(of).maxOrNull(), kept.mapNotNull(of).maxOrNull()) ?: 1.0
@@ -122,16 +123,10 @@ object ActivityTrim {
             )
         }.mapIndexed { i, lap -> lap.copy(index = i + 1) }
 
-    /** Čas záznamu bez dlouhých mezer (zastavené hodinky). */
-    private fun activeS(points: List<TrackPoint>): Double =
-        points.zipWithNext().sumOf { (a, b) -> ((b.tMs - a.tMs) / MS_PER_S).takeIf { it <= MAX_GAP_S } ?: 0.0 }
-
     private fun List<TrackPoint>.meanOf(of: (TrackPoint) -> Double?): Double? = mapNotNull(of).takeIf { it.isNotEmpty() }?.average()
 
     /** Podíl ponechané části; `null`, když ho ze záznamu určit nejde. */
     private fun share(whole: Double?, part: Double?): Double? =
         if (whole == null || part == null || whole <= 0.0) null else part / whole
 
-    private const val MS_PER_S = 1000.0
-    private const val MAX_GAP_S = 120.0
 }

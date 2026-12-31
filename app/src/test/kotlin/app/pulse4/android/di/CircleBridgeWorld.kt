@@ -164,7 +164,7 @@ abstract class CircleBridgeWorld {
         val unreachable = who.share.unpairedRecipients(groupId).toSet()
         val res = GrantEditor.toggleGroupCategory(
             activeGrants = emptyList(), groupId = group.id, category = Category.SLEEP, enable = true,
-            targetRecipients = group.members - who.id - unreachable, ownerId = who.id, today = today, nowMs = at, sources = null,
+            targetRecipients = group.members - who.id - unreachable, ownerId = who.id, today = today, nowMs = at,
             newGrantId = "grant-sleep-${who.name}",
         )
         who.share.saveGrantWithPolicy(assertIs<GrantEditor.GroupToggleResult.Save>(res).grant).getOrThrow()

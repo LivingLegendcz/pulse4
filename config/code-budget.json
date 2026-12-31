@@ -1,9 +1,9 @@
 {
   "lines": {
     "analytics:main": 1207,
-    "analytics:test": 836,
+    "analytics:test": 863,
     "app:main": 82018,
-    "app:test": 41861,
+    "app:test": 42308,
     "backup:main": 577,
     "backup:test": 378,
     "baselineprofile:main": 127,
@@ -49,7 +49,7 @@
     "app/src/main/kotlin/app/pulse4/android/ui/GuardianUi.kt": 1179,
     "app/src/main/kotlin/app/pulse4/android/ui/OuraHorizonComponents.kt": 1616,
     "app/src/main/kotlin/app/pulse4/android/ui/PersonalScreens.kt": 9815,
-    "app/src/main/kotlin/app/pulse4/android/ui/SharingOverviewScreen.kt": 1218,
+    "app/src/main/kotlin/app/pulse4/android/ui/SharingOverviewScreen.kt": 1239,
     "app/src/main/kotlin/app/pulse4/android/ui/TrainingScreen.kt": 1012,
     "app/src/main/kotlin/app/pulse4/android/ui/WithingsWebLoginDialog.kt": 1419,
     "app/src/test/kotlin/app/pulse4/android/di/GuardianConsentHandlersTest.kt": 1147,
@@ -93,13 +93,9 @@
     "training/src/main/kotlin/app/pulse4/training/Plan.kt:headRevision"
   ],
   "last_raise": {
-    "reason": "zdravotní snímky z hodinek a z účtu Garmin",
+    "reason": "testy délky aktivity při ořezu, u síly a u pauz",
     "limits": [
-      "lines app:main",
-      "lines domain:main",
-      "lines domain:test",
-      "lines fit-import:main",
-      "lines garmin-ble:test"
+      "lines analytics:test"
     ]
   }
 }

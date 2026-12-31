@@ -71,7 +71,7 @@ private fun compare(items: List<UnifiedActivityItem>, all: List<UnifiedActivityI
     return ActivityComparisons.of(items.mapNotNull { a -> DayWindow.parse(a.localDate)?.let { ComparedActivity(it, a.sport, totals(a)) } }, period, today, firstDay)
 }
 
-private fun totals(a: UnifiedActivityItem) = ActivityTotals(1, a.distanceM ?: 0.0, a.movingTimeS ?: 0.0)
+private fun totals(a: UnifiedActivityItem) = ActivityTotals(1, a.distanceM ?: 0.0, a.durationS ?: 0.0)
 
 /** Když sport minule nebyl, rozdíl nic neříká; místo něj je den, kdy byl naposledy, nebo nic. */
 @Composable

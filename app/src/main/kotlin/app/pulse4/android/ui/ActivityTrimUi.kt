@@ -35,6 +35,7 @@ import app.pulse4.android.R
 import app.pulse4.domain.Activity
 import app.pulse4.domain.TrackPoint
 import app.pulse4.domain.TrimWindow
+import app.pulse4.domain.durationS
 import kotlinx.coroutines.launch
 
 private val Curve = Color(0xFFFB7185)
@@ -83,7 +84,7 @@ internal fun ActivityTrimDialog(
         Edge(stringResource(R.string.trim_start), from, lengthS) { from = it.coerceIn(0f, to - shortest) }
         Edge(stringResource(R.string.trim_end), to, lengthS) { to = it.coerceIn(from + shortest, lengthS) }
         result?.let {
-            val time = fmt.duration(it.totalTimeS)
+            val time = fmt.duration(it.durationS)
             val distance = it.distanceM?.takeIf { m -> m > 0.0 }
             Text(
                 if (distance != null) stringResource(R.string.trim_result, fmt.km(distance), time) else stringResource(R.string.trim_result_time, time),

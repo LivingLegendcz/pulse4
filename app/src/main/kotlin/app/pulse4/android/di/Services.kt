@@ -29,12 +29,14 @@ import app.pulse4.android.security.SecretSealer
 import app.pulse4.android.security.SecretStore
 import app.pulse4.android.security.TransientKeystoreException
 import app.pulse4.domain.Activity
+import app.pulse4.domain.ActivityDuration
 import app.pulse4.domain.MetricType
 import app.pulse4.domain.PLog
 import app.pulse4.domain.Provider
 import app.pulse4.domain.Sport
 import app.pulse4.domain.TrackPoint
 import app.pulse4.domain.czechName
+import app.pulse4.domain.durationS
 import app.pulse4.domain.tr
 import app.pulse4.fit.FitImporter
 import app.pulse4.fit.FitResult
@@ -992,6 +994,7 @@ class ImportService(private val context: Context, private val sl: ServiceLocator
 
             val dur = dbl("duration")?.takeIf { it > 0.0 }
                 ?: dbl("elapsedDuration")?.takeIf { it > 0.0 }
+                ?: parsed?.movingTimeS?.takeIf { it > 0.0 && ActivityDuration.isAccountSummary(id) }
                 ?: parsed?.totalTimeS?.takeIf { it > 0.0 }
                 ?: 0.0
             val moving = dbl("movingDuration")?.takeIf { it > 0.0 }
@@ -1423,7 +1426,7 @@ class ImportService(private val context: Context, private val sl: ServiceLocator
             zoneId: String,
         ): Activity {
             val first = legs.first()
-            val totalTimeS = legs.sumOf { it.totalTimeS }
+            val totalTimeS = legs.sumOf { it.durationS }
             val movingTimeS = legs.mapNotNull {
                 it.movingTimeS?.takeIf { m -> m > 0.0 } ?: it.totalTimeS.takeIf { t -> t > 0.0 }
             }.takeIf { it.isNotEmpty() }?.sum()?.takeIf { it > 0.0 } ?: totalTimeS
@@ -2372,7 +2375,8 @@ class ImportService(private val context: Context, private val sl: ServiceLocator
                             trainingLoad = a.trainingLoad,
                             avgPowerW = a.avgPowerW,
                             avgCadence = a.avgCadence,
-                            zoneId = a.zoneId
+                            zoneId = a.zoneId,
+                            durationS = a.durationS,
                         )
                         updated++
                     } else {
@@ -3538,6 +3542,7 @@ class ShareService internal constructor(
         drainPendingRevokes(nowMs)
         runCatchingCancellable { identityMaintenance(self, nowMs) }.onFailure { e -> PLog.w("ShareService", e) { "Identity maintenance failed" } }
         consent.maintenance(self, nowMs)
+        liftSourceLimits()
         contactCleanup.finishDue(nowMs)
         circleKeys.maintain(self, groups(), nowMs) { g -> broadcastMembershipUpdate(g, nowMs, selfOverride = self) }
         succession.maintain(self, groups().values, nowMs)
@@ -3546,6 +3551,16 @@ class ShareService internal constructor(
         // Send-time enforcement: only grants that are effective (age rule + signature-verified guardian approval).
         // Porovnání s evidencí odeslaného, limity na příjemce i odebírání řeší plánovač (SharePlanning.kt).
         sharePlanner.run(self, nowMs, effectiveGrants(nowMs), groups())
+    }
+
+    /**
+     * Výběr zdroje dat už sdílení nemá (rozhodl uživatel 2026-12-31): sdílí se hodnota, ať přišla odkudkoli. Omezení
+     * uložená starší verzí nebo obnovená ze zálohy se tu zruší. U nezletilého zůstanou: schválil je rodič a širší
+     * sdílení potřebuje jeho nový souhlas.
+     */
+    private fun liftSourceLimits() {
+        if (ageProfile.state != AgeState.ADULT) return
+        grants().filter { it.active && it.sources != null }.forEach { saveGrantDirect(it.copy(sources = null)) }
     }
 
     private val sharePlanner = SharePlanner(data, settings, outbox, recordSent, ownerBodyView, ownerBodyViewVersion) { grantId, recipient, key ->

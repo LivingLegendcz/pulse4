@@ -37,9 +37,19 @@ class ThresholdEstimateTest {
     }
 
     @Test
-    fun tooFewOldShortOrImplausibleRunsGiveNothing() {
-        assertNull(ThresholdEstimate.thresholdPaceSPerKm(listOf(run(300.0), run(300.0)), now))
-        val unusable = listOf(run(300.0, daysAgo = 91), run(300.0, 600.0), run(300.0, 9000.0), run(100.0), run(1200.0), run(300.0, daysAgo = -1))
+    fun fewOldOrShortRunsGiveARoughCautiousPace() {
+        fun rough(vararg runs: ThresholdEstimate.Session) = ThresholdEstimate.thresholdPaceSPerKm(runs.toList(), now)!!.also { assertEquals(runs.size.coerceAtMost(3) to true, it.sessions to it.rough) }.value
+        assertEquals(450.0, rough(run(450.0, daysAgo = 300)), 0.01)
+        assertEquals(450.0, rough(run(450.0), run(420.0)), 0.01)
+        assertEquals(480.0, rough(run(300.0, daysAgo = 200), run(500.0, daysAgo = 99), run(450.0, daysAgo = 100), run(480.0, daysAgo = 120)), 0.01)
+        // Kratší běh se přepočte na hodinu, takže vyjde pomaleji, než se běžel.
+        assertEquals(486.7, rough(run(450.0, 900.0)), 1.0)
+        assertEquals(false, ThresholdEstimate.thresholdPaceSPerKm(List(3) { run(450.0) }, now)!!.rough)
+    }
+
+    @Test
+    fun ancientTinyOrImplausibleRunsGiveNothing() {
+        val unusable = listOf(run(300.0, daysAgo = 366), run(300.0, 400.0), run(300.0, 15_000.0), run(100.0), run(1200.0), run(300.0, daysAgo = -1))
         assertNull(ThresholdEstimate.thresholdPaceSPerKm(unusable, now))
     }
 

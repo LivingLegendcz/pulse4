@@ -15,6 +15,9 @@ object HarderRun {
     private const val USUAL_THRESHOLD_S = 360
     private const val EASY_SHARE = 1.25
 
+    /** Intervaly a sprinty se bez prahového tempa měří rozklusáním 6:00 na kilometr. */
+    private val ASSUMED = AthleteThresholds(AthleteThresholds.Value((USUAL_THRESHOLD_S / EASY_SHARE).toInt(), null))
+
     /** Kolik minut volně má běh v tempu před svižnou částí a po ní dohromady ([WorkoutPreset.TEMPO_RUN]). */
     private const val TEMPO_EASY_MIN = 20
     internal val TEMPO_MIN = listOf(20, 15)
@@ -26,7 +29,7 @@ object HarderRun {
     fun styles(o: TrainingOption, t: AthleteThresholds): List<RunStyle> {
         val max = o.maxRunM ?: return emptyList()
         return o.styles.filter { style ->
-            if (style == RunStyle.TEMPO) tempoWithin(max, t) != null else (WorkoutEstimate.of(preset(style).build(t).workout, t).meters ?: 0) <= max
+            if (style == RunStyle.TEMPO) tempoWithin(max, t) != null else (WorkoutEstimate.of(preset(style).build(t).workout, if (t.pace == null) ASSUMED else t).meters ?: 0) <= max
         }
     }
 

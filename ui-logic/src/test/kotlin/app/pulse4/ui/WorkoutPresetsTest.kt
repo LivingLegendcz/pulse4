@@ -23,7 +23,9 @@ class WorkoutPresetsTest {
         assertEquals(TargetSpec.Pace(291, 306), WorkoutPreset.THRESHOLD_RUN.target(known))
         assertEquals(TargetSpec.Pace(268, 283), WorkoutPreset.VO2MAX_RUN.target(known))
         assertEquals(TargetSpec.Power(176, 188), WorkoutPreset.SWEETSPOT_RIDE.target(known))
-        assertEquals(TargetSpec.None, WorkoutPreset.EASY_RUN.target(known))
+        assertEquals(TargetSpec.Pace(345, 390), WorkoutPreset.EASY_RUN.target(known))
+        assertEquals(TargetSpec.Pace(450, 511), WorkoutPreset.EASY_RUN.target(AthleteThresholds(AthleteThresholds.Value(450, 1, rough = true))))
+        assertEquals(TargetSpec.None, WorkoutPreset.SPRINT_RUN.target(known))
     }
 
     @Test
@@ -136,10 +138,28 @@ class WorkoutPresetsTest {
     fun estimateCountsRepeatsPaceAndReps() {
         val run = WorkoutEstimate.of(WorkoutPreset.THRESHOLD_RUN.build(AthleteThresholds.NONE).workout)
         assertEquals(10, run.bars.size)
-        assertEquals("asi 52 min · 8,7 km", run.text)
+        assertEquals("asi 52 min", run.text)
+        assertEquals("asi 48 min · 8,4 km", WorkoutEstimate.of(WorkoutPreset.THRESHOLD_RUN.build(known).workout, known).text)
         val open = WorkoutDraft.empty().add(StepForm.new(WorkoutKind.RUN).end(StepForm.End.LAP).build()).workout
         assertNull(WorkoutEstimate.of(open).text)
         assertEquals("asi 2 min", WorkoutEstimate.of(WorkoutDraft.empty(WorkoutKind.STRENGTH).add(ExerciseForm.new(entry("SQUAT/SQUAT")).copy(sets = "2", rest = "30").build()).workout).text)
+    }
+
+    /** Tempo zadané u úseku se ukáže tak, jak ho člověk napsal, a rozklusání vyjde vždy pomalejší. */
+    @Test
+    fun paceEnteredAtAStepIsShownAndSlowsTheJogging() {
+        val draft = WorkoutPreset.TEMPO_RUN.build(AthleteThresholds.NONE)
+        fun steps(d: WorkoutDraft) = d.workout.nodes.map { it as WorkoutNode.Step }
+        val (warmup, work) = steps(draft)
+        assertEquals("volně" to null, WorkoutText.easy(WorkoutKind.RUN, warmup, null) to WorkoutText.easy(WorkoutKind.RUN, work, null))
+        assertEquals(listOf(false, true, false), steps(draft).map { WorkoutText.lacksPace(WorkoutKind.RUN, it) })
+        assertTrue(WorkoutPreset.SPRINT_RUN.build(known).workout.nodes.none { n -> n is WorkoutNode.Repeat && n.steps.any { WorkoutText.lacksPace(WorkoutKind.RUN, it) } })
+        val paced = draft.set(NodePath(1), StepForm.of(WorkoutKind.RUN, work).pace("7:30").build())
+        assertEquals("20 min · 7:30 /km", WorkoutText.detail(steps(paced)[1]))
+        val alone = WorkoutEstimate.of(paced.workout)
+        assertEquals("asi 40 min · 4,8 km", alone.text)
+        assertEquals("volně, asi 9:20 /km", WorkoutText.easy(WorkoutKind.RUN, warmup, alone.easyS))
+        assertEquals(500, WorkoutEstimate.of(paced.workout, known).easyS)
     }
 
     @Test

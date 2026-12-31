@@ -62,7 +62,7 @@ data class StepForm(
 
     /** Rozmezí, které ohlídají hodinky. */
     val paceRange: TargetSpec.Pace? get() = paceS?.let { p ->
-        original?.takeIf { centre(it) == p && spread(it) == tolerance } ?: TargetSpec.Pace((p - tolerance).coerceAtLeast(PACES.first), (p + tolerance).coerceAtMost(PACES.last))
+        original?.takeIf { it.centre == p && it.spread == tolerance } ?: TargetSpec.Pace((p - tolerance).coerceAtLeast(PACES.first), (p + tolerance).coerceAtMost(PACES.last))
     }
 
     private fun needs(f: Field, filled: Boolean) = (f == Field.DISTANCE && end == End.DISTANCE) || (f == Field.TIME && end == End.TIME) || (linked && filled)
@@ -182,7 +182,7 @@ data class StepForm(
             }
             return when (val t = s.target) {
                 TargetSpec.None -> ended
-                is TargetSpec.Pace -> ended.copy(goal = Goal.PACE, tolerance = spread(t), original = t).pace(PaceInput.format(centre(t)))
+                is TargetSpec.Pace -> ended.copy(goal = Goal.PACE, tolerance = t.spread, original = t).pace(PaceInput.format(t.centre))
                 is TargetSpec.HeartRate -> ended.range(Goal.HEART, t.minBpm, t.maxBpm)
                 is TargetSpec.Power -> ended.range(Goal.POWER, t.minW, t.maxW)
                 is TargetSpec.Cadence -> ended.range(Goal.CADENCE, t.min, t.max)
@@ -190,8 +190,6 @@ data class StepForm(
         }
 
         private fun StepForm.range(g: Goal, lo: Int, hi: Int) = copy(goal = g, from = "$lo", to = "$hi")
-        private fun centre(t: TargetSpec.Pace) = (t.minSecPerKm + t.maxSecPerKm) / 2
-        private fun spread(t: TargetSpec.Pace) = (t.maxSecPerKm - t.minSecPerKm + 1) / 2
         private fun both(a: Int?, b: Int?, count: (Int, Int) -> Int): Int? = if (a == null || b == null) null else count(a, b)
         private fun text(meters: Int, km: Boolean) = if (km) ExerciseForm.decimal(meters / M_PER_KM, PLACES_M) else "$meters"
     }

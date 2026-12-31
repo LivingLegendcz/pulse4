@@ -229,7 +229,7 @@ class EditorTest {
 
     @Test fun `texts describe steps and repeats`() {
         val r = WorkoutNode.Repeat(4, listOf(km(TargetSpec.Pace(270, 285)), WorkoutNode.Step(StepType.RECOVERY, DurationSpec.Time(90))))
-        assertEquals("4× [ úsek · 1 km @ 4:30–4:45 /km → zotavení · 1:30 min ]", WorkoutText.describe(r))
+        assertEquals("4× [ úsek · 1 km @ 4:37 /km → zotavení · 1:30 min ]", WorkoutText.describe(r))
         assertEquals("rozcvičení · 10 min", WorkoutText.describe(WorkoutNode.Step(StepType.WARMUP, DurationSpec.Time(600))))
         val lap = WorkoutNode.Step(StepType.COOLDOWN, DurationSpec.LapButton)
         assertEquals("Závěr" to "do stisknutí tlačítka Lap", WorkoutText.title(lap) to WorkoutText.detail(lap))

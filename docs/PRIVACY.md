@@ -2,7 +2,7 @@
 
 *Czech version: [PRIVACY.cs.md](PRIVACY.cs.md)*
 
-*Status: draft for publication (the provider details in section 2 are still to be filled in). Last updated: 30 December 2026. Describes the app as of version 0.2.23.*
+*Status: draft for publication (the provider details in section 2 are still to be filled in). Last updated: 31 December 2026. Describes the app as of version 0.2.23.*
 
 Pulse4 is a privacy-first Android app that gathers your fitness and health data from Garmin, Withings and Health Connect in one place. It has **no server of its own, no user accounts, no advertising and no analytics of its own**. This policy explains what the app does with your data, in plain terms and without promising more than the code does.
 
@@ -278,6 +278,14 @@ The app can export an **encrypted backup file** that you create and save yoursel
 ## 11. Retention and deletion
 
 The provider holds no data about you, except a diagnostics package you sent (section 5.8), so retention is under your control.
+
+### How to delete your data in Pulse4
+
+- **Data on your phone.** Clear the app's storage in Android settings, or uninstall the app. Delete backup files you saved separately.
+- **Data in your Garmin and Withings accounts.** Delete it directly with those services. This includes workouts and activity edits that Pulse4 wrote to your Garmin account at your request.
+- **A diagnostics package you sent us.** Ask for its deletion at **pepe.kocourek@gmail.com**; you do not need the app for this. We delete the whole package, including any files from your watch. Without a request we delete it no later than 30 days after receiving it.
+
+The table shows what each step does. Section 7 covers data other people have already received.
 
 | What you do | What happens |
 |---|---|

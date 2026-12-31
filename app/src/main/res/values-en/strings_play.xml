@@ -35,8 +35,8 @@
     <string name="play_mode_quiet_done">Quiet watch reading is on.</string>
     <string name="play_mode_quiet_note">Quiet watch reading is on. Battery saving turns it off.</string>
     <string name="play_mode_watch_service_note">The watch is being read continuously with its own notification. Turn it off in Settings → Garmin.</string>
-    <string name="play_mailbox_title">No mailbox for messages</string>
-    <string name="play_mailbox_missing">Data from contacts and consent requests now arrive only when both phones are connected at the same moment, most likely while the app is open. With a mailbox they wait for you and the phone picks them up at the next check.</string>
+    <string name="play_mailbox_title">Messages have nowhere to wait for you</string>
+    <string name="play_mailbox_missing">Data from people close to you and consent requests now arrive only while both phones are connected at once, most likely with the app open. A mailbox keeps them until your phone can collect them.</string>
     <string name="play_mailbox_open">Set up a mailbox</string>
 
     <!-- Unused app hibernation (G-V03) -->

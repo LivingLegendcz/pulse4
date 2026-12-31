@@ -35,8 +35,8 @@
     <string name="play_mode_quiet_done">Zapnuto: Tiše s hodinkami.</string>
     <string name="play_mode_quiet_note">Tiché čtení hodinek je zapnuté. Volba Úsporně ho vypne.</string>
     <string name="play_mode_watch_service_note">Hodinky se teď čtou průběžně s vlastním oznámením. Vypnete to v Nastavení → Garmin.</string>
-    <string name="play_mailbox_title">Chybí schránka pro zprávy</string>
-    <string name="play_mailbox_missing">Data od kontaktů a žádosti o souhlas teď dorazí, jen když jsou oba telefony připojené ve stejnou chvíli, nejspíš při otevřené aplikaci. Se schránkou na vás počkají a telefon si je vyzvedne při další kontrole.</string>
+    <string name="play_mailbox_title">Zprávy pro vás nemají kde počkat</string>
+    <string name="play_mailbox_missing">Data od blízkých a žádosti o souhlas teď dorazí, jen když jsou oba telefony připojené zároveň, nejspíš při otevřené aplikaci. Schránka je uloží a telefon si je vyzvedne, až bude moct.</string>
     <string name="play_mailbox_open">Nastavit schránku</string>
 
     <!-- Uspani nepouzivane aplikace (G-V03) -->

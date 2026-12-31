@@ -14,6 +14,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import app.pulse4.android.R
 import app.pulse4.android.data.NetworkMode
+import app.pulse4.android.reticulum.ReticulumBridge.EndpointUse
 import app.pulse4.android.di.ServiceLocator
 import app.pulse4.domain.tr
 import kotlinx.coroutines.CoroutineScope
@@ -76,6 +77,7 @@ internal fun RelayConnectionActions(
     scope: CoroutineScope,
     host: String,
     port: String,
+    use: EndpointUse,
     testResults: MutableMap<String, app.pulse4.android.reticulum.NodeTestResult>,
     testingNodeKey: String?,
     onTestingNodeKey: (String?) -> Unit,
@@ -102,8 +104,7 @@ internal fun RelayConnectionActions(
                     onClick = {
                         onTestingNodeKey(key)
                         scope.launch(Dispatchers.IO) {
-                            val res = sl.bridge.testNodeConnection(host, activePortInt)
-                            testResults[key] = res
+                            testServer(sl, host, activePortInt, testResults)
                             onTestingNodeKey(null)
                         }
                     }
@@ -117,11 +118,12 @@ internal fun RelayConnectionActions(
     if (host.isNotBlank()) {
         val activePortInt = port.toIntOrNull() ?: 4242
         val res = testResults["$host:$activePortInt"]
-        if (res != null) {
+        // Úspěch je vidět ve stavu serveru; tady jen důvod neúspěchu, dokud se telefon nepřipojí.
+        if (res?.reachable == false && use.activeKey == null) {
             Text(
-                if (res.reachable) "✓ ${res.detail}" else tr("✕ Nedostupný: ${res.detail}", "✕ Unavailable: ${res.detail}"),
+                tr("✕ Server neodpověděl: ${res.detail}", "✕ The server did not respond: ${res.detail}"),
                 style = MaterialTheme.typography.labelSmall,
-                color = if (res.reachable) Color(0xFF10B981) else Color(0xFFF87171),
+                color = Color(0xFFF87171),
                 fontWeight = FontWeight.SemiBold,
             )
         }

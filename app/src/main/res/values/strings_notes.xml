@@ -66,7 +66,7 @@
     <string name="note_server_pick">Průvodce vám pomůže najít server, přes který si pošlete data i na dálku.</string>
     <string name="note_server_share">Ukáže QR kód s adresou serveru. Kdo ho načte, může používat stejný.</string>
     <string name="note_server_import">Převezme server z QR kódu někoho blízkého.</string>
-    <string name="note_server_test">Jen zkusí, jestli server odpovídá. Žádná vaše data se neposílají.</string>
+    <string name="note_server_test">Zkusí, jestli server odpovídá. Když ano, aplikace se k němu hned připojí.</string>
     <string name="note_weighing_verdict">Moje: započítá se vám. Poslat dítěti: odejde do jeho telefonu a z vašich grafů zmizí. Cizí: nezapočítá se nikdy, ani po dalším stažení.</string>
     <string name="note_activities_load">Načíst stáhne nové aktivity z připojených zdrojů. FIT přidá aktivitu ze souboru v telefonu.</string>
     <string name="note_hc_sync">Synchronizovat hned načte nové údaje.</string>

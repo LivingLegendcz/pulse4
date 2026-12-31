@@ -34,6 +34,7 @@ internal class RelayChoiceEntry(val first: RelayPage, val contactName: String? =
         private set
     var ownHost by mutableStateOf("")
     var ownPort by mutableStateOf(RelayAddress.DEFAULT_PORT.toString())
+    var ownMailbox by mutableStateOf("")
     var filter by mutableStateOf("")
 
     /** Načtený adresář; `null`, dokud se nenačetl. */
@@ -106,7 +107,7 @@ internal class RelayChoiceEntry(val first: RelayPage, val contactName: String? =
                     listOf(
                         entry.first.name, entry.contactName, entry.offered?.toString(), entry.contactId, entry.page.name,
                         entry.picked?.address?.toString(), entry.picked?.mailbox, entry.ownHost, entry.ownPort, entry.filter,
-                        entry.listed?.let { rows -> ArrayList(rows.flatMap { listOf(it.name, it.address.toString()) }) }, entry.confirmedReticulum, entry.problem,
+                        entry.listed?.let { rows -> ArrayList(rows.flatMap { listOf(it.name, it.address.toString()) }) }, entry.confirmedReticulum, entry.problem, entry.ownMailbox,
                     )
                 }
             },
@@ -132,7 +133,8 @@ internal class RelayChoiceEntry(val first: RelayPage, val contactName: String? =
                     RelayAddress.parse(at as String)?.let { ListedRelay(name as String, it) }
                 }
                 confirmedReticulum = saved[next++] as Boolean
-                problem = text(next)
+                problem = text(next++)
+                ownMailbox = text(next).orEmpty()
             }
         }
     }

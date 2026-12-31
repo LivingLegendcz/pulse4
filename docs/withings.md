@@ -56,6 +56,18 @@ Stav k 7. 11. 2026. Plný konektor Withings (`WithingsWebClient`, `WithingsWebMa
   - **Bezpečná degradace:** hodinkové endpointy vrací `Result`, takže na účtech jen s váhou nebo při chybě nikdy nerozbijí sync váhy ani nevytvoří falešné tombstony. OAuth rozsah rozšířen na `user.metrics,user.activity`.
   - **Selhání není tiché:** selhání EKG, denní aktivity, spánku nebo tréninků se vrací jako varování dávky (`ECG=…`, `STEPS=…`, `SLEEP=…`, `WORKOUTS=…`), `SyncEngine` je uloží jako `Partial:` a karta Withings je ukáže i s časem, kdy se oblast naposledy načetla. Každá dílčí oblast má vlastní čas posledního úspěchu (`WithingsSubAreaStore`, v aplikaci řádky `area_state` `withings.sub.<OBLAST>`); okno hodinkových dat začíná u staršího z obou časů (společný kurzor / poslední úspěch oblasti, s překryvem 14 dní, nejdál 90 dní), takže se po delším výpadku dočtou i zmeškané dny. Prázdná úspěšná odpověď (účet bez hodinek) varování nevytváří. Počty načtených položek a přesné kódy chyb (`ECG=12,STEPS=0,SLEEP=err2554,WORKOUTS=err2554`) jsou v kartě **Diagnostika Withings**.
 
+## Nová data dřív než po intervalu importu
+
+Ověření relace (`WithingsWebClient.checkSession`, asi každých 30 minut a při otevření aplikace) se ptá na změny od
+posledního úspěšného importu. Co v něm přibylo, pozná podle značek (`WithingsSeen`, `WithingsNews`) uložených s relací,
+a import pak nečeká na interval (`AutoSyncRunner`, při volbě Vypnuto se nespustí). U účtu jen s váhou stojí ověření
+jeden požadavek jako dřív, u účtu s hodinkami nebo spánkovým senzorem o dva víc (kroky, noci a tréninky). Heslo se
+kvůli tomu neposílá. V diagnostice je takové ověření `SESSION alive_new`. Vážení dítěte tato cesta nehlídá.
+Že server parametr `lastupdate` dodržuje, není na živém účtu ověřeno; starší skupiny se proto odfiltrují i v aplikaci.
+
+Kdy data dorazí na server, Pulse4 neovlivní: váha na Wi-Fi je podle Withings odešle do minuty, ScanWatch se sama
+synchronizuje po 1 000 krocích, po splnění denního cíle nebo po 6 hodinách, a při otevření aplikace Withings.
+
 ## Aktuální směr: přihlášení na pozadí bez developer účtu a bez WebView (Implementováno)
 
 Požadavek uživatele: žádný developer účet ani pro autora, žádný vlastní server, žádný ruční export při každé

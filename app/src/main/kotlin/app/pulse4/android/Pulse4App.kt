@@ -117,7 +117,7 @@ class Pulse4App : Application() {
             } else {
                 runCatchingCancellable { services.importService.clearUnconfiguredGarminErrors() }
             }
-            runCatchingCancellable { services.withings.renewSession(mayLogin = false) }
+            checkWithings()
         }
     }
 
@@ -184,7 +184,15 @@ class Pulse4App : Application() {
         appScope.launch {
             if (!services.awaitStartupReady()) return@launch
             if (runCatchingCancellable { services.shareService.isAppGatedForGuardian() }.getOrDefault(true)) return@launch
-            runCatchingCancellable { services.withings.renewSession(mayLogin = false) }
+            checkWithings()
+        }
+    }
+
+    /** Ověří relaci Withings; co na serveru přibylo, stáhne hned úloha importu. */
+    private fun checkWithings() {
+        runCatchingCancellable {
+            services.withings.renewSession(mayLogin = false)
+            if (services.withings.newDataWaiting) Scheduler.catchUpNow(this)
         }
     }
 

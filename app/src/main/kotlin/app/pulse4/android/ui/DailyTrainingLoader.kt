@@ -20,8 +20,9 @@ import app.pulse4.domain.runCatchingCancellable
 import app.pulse4.provider.SyncArea
 import app.pulse4.sync.Wire
 import app.pulse4.ui.BirthDatePolicy
+import app.pulse4.ui.ChoiceOrder
 import app.pulse4.ui.DaySummaries
-import app.pulse4.ui.SuggestedWorkout
+import app.pulse4.ui.WorkoutTraits
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -53,7 +54,7 @@ internal object DailyTrainingLoader {
     fun watch(db: AppDatabase, settings: Settings, planChanges: Flow<*>): Flow<DailyTraining.Result?> {
         val ticks = flow { while (true) { emit(Unit); delay(REFRESH) } }
         val measuredFrom = DaySummaries.firstDay(LocalDate.now()).toString()
-        val changes = merge(ticks, db.activities().recentSummaries(1), db.observations().observeRevisionSince(measuredFrom), db.areaStates().all(), planChanges, settings.zoneIdFlow)
+        val changes = merge(ticks, db.activities().recentSummaries(1), db.observations().observeRevisionSince(measuredFrom), db.areaStates().all(), planChanges, settings.zoneIdFlow, settings.trainingChoiceOrderFlow)
         var first = true
         return changes.conflate().map {
             if (first) first = false else delay(WRITE_BURST)
@@ -75,7 +76,7 @@ internal object DailyTrainingLoader {
         // Kdo má za 60 dní málo aktivit, toho srovnáme i s jeho staršími; ostatním se starší ani nečtou.
         val older = if (sessions.count { it.sport != Sport.WALKING } > PersonalLoad.MIN_HISTORY) emptyList()
         else rated(db.activities().since(nowMs - DailyTraining.OLDER_DAYS * DAY_MS).filter { it.startUtcMs < historyFrom })
-        return DailyTraining.evaluate(
+        val result = DailyTraining.evaluate(
             DailyTraining.Input(
                 nowMs = nowMs,
                 zone = zone,
@@ -91,11 +92,12 @@ internal object DailyTrainingLoader {
                 planned = planned(db, settings, today),
             )
         )
+        return if (result is DailyTraining.Result.Advice) result.copy(options = ChoiceOrder.sort(result.options, settings.trainingChoiceOrder)) else result
     }
 
     private fun rated(rows: List<ActivityRow>, hrMax: Int?, resting: Int?): List<RatedSession> = rows.mapNotNull { row ->
         val activity = runCatchingCancellable { Wire.json.decodeFromString(Activity.serializer(), row.json) }.getOrNull()
-        activity?.takeUnless { isMultisportLeg(it) }?.let { SessionEffort.rate(it, hrMax, resting) }
+        activity?.takeUnless { isMultisportLeg(it) }?.let { a -> SessionEffort.rate(a, hrMax, resting)?.let { if (a.sport == Sport.STRENGTH) it.copy(trained = WorkoutTraits.trained(a.strengthSets)) else it } }
     }
 
     /** Dnešní aktivity pro kartu „Váš den“, každá jen jednou, i když ji hlásí víc zdrojů. */
@@ -116,7 +118,7 @@ internal object DailyTrainingLoader {
         val planId = settings.getRaw(Settings.KEY_OWN_PLAN_ID)?.takeIf { it.isNotBlank() }
         val workouts = planId?.let { runCatchingCancellable { RoomPlanStore(db).head(it) }.getOrNull() }?.workouts.orEmpty()
         return workouts.filter { it.date == today.toString() }
-            .map { sw -> DailyTraining.Planned(sw.id, sw.workout.name, SuggestedWorkout.isDemanding(sw.workout)) }
+            .map { sw -> DailyTraining.Planned(sw.id, sw.workout.name, WorkoutTraits.isDemanding(sw.workout), WorkoutTraits.isGentle(sw.workout)) }
             .maxByOrNull { it.demanding }
     }
 }

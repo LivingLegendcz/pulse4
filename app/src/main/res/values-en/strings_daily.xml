@@ -16,7 +16,6 @@
     <string name="daily_do_regular">%1$s at your usual length.</string>
     <string name="daily_do_regular_min">%1$s at your usual length, about %2$d min.</string>
     <string name="daily_do_hard">%1$s with a few faster stretches.</string>
-    <string name="daily_do_hard_strength">Strength training with heavier sets.</string>
     <string name="daily_max_run">At most about %1$s, a tenth more than your longest run in the last 30 days.</string>
     <string name="daily_sport_run">Running</string>
     <string name="daily_sport_ride">Cycling</string>
@@ -114,7 +113,6 @@
     <string name="daily_pace_from_hr">The pace is estimated from your runs and your heart rate during them. Uphill or in the heat, go by heart rate instead.</string>
     <string name="daily_pace_usual">The pace is based on how you usually run.</string>
     <string name="daily_pace_missing">To estimate the pace we need at least %1$d of your runs with a distance.</string>
-    <string name="daily_easy_workout">Easy workout</string>
     <string name="daily_decided">What decided</string>
     <string name="daily_how_effort_title">Effort</string>
     <string name="daily_how_effort">We work it out from heart rate, your watch\'s rating or length, and compare it with your last 60 days.</string>
@@ -134,6 +132,37 @@
     <string name="daily_how_night">We compare sleep, HRV, resting heart rate, Body Battery, breathing and yesterday\'s stress with your previous weeks.</string>
     <string name="daily_how_tempo_title">Tempo run</string>
     <string name="daily_how_tempo">It has 15 or 20 brisk minutes, no faster than a pace you could hold for about an hour in a race.</string>
+    <string name="daily_strength_wait">It is still too early for more strength training.</string>
+    <string name="daily_strength_from">Your whole body will be rested %1$s after %2$s.</string>
+    <string name="daily_strength_not_rested">Better skip strength training today, the night was worse than usual.</string>
+    <string name="daily_strength_legs_rest">Your legs are still resting, so upper body only.</string>
+    <string name="daily_strength_after_upper">Last time you trained your upper body, so legs today.</string>
+    <string name="daily_strength_after_legs">Last time you trained your legs, so upper body today.</string>
+    <string name="daily_strength_reserve">Stop each set when you could still do about two more reps. You will recover faster.</string>
+    <string name="daily_new_to_you">You have hardly done this lately, so start easy.</string>
+    <string name="daily_exercises">Exercises</string>
+    <plurals name="daily_sets">
+        <item quantity="one">%1$d set of each exercise</item>
+        <item quantity="other">%1$d sets of each exercise</item>
+    </plurals>
+    <plurals name="daily_rounds">
+        <item quantity="one">%1$d round</item>
+        <item quantity="other">%1$d rounds</item>
+    </plurals>
+    <string name="daily_how_strength_title">Strength training</string>
+    <string name="daily_how_strength">The same muscles get 48 hours between workouts. After a run or a ride we offer upper body only, that is our own rule.</string>
     <string name="daily_how_sources_title">Studies</string>
-    <string name="daily_how_sources">Recovery: review of studies, Stanley et al., 2013. Longest run: 5,205 runners, Frandsen et al., 2025. Short sleep: a 2022 review of studies.</string>
+    <string name="daily_how_sources">Recovery: review of studies, Stanley et al., 2013. Longest run: 5,205 runners, Frandsen et al., 2025. Short sleep: a 2022 review of studies. Strength training: Morán-Navarro et al., 2017, and ACSM guidance. Sprints: 16 runners, Koral et al., 2018.</string>
+    <string name="daily_style_tempo">Tempo</string>
+    <string name="daily_style_intervals">Intervals</string>
+    <string name="daily_style_sprints">Sprints</string>
+    <string name="daily_run_steps">How to do it</string>
+    <string name="daily_run_warmup">15 min easy to warm up</string>
+    <string name="daily_run_cooldown">10 min easy to finish</string>
+    <string name="daily_intervals_pace">6× 400 m at %1$s to %2$s, 90 s of jogging in between</string>
+    <string name="daily_intervals_feel">6× 400 m fast, 90 s of jogging in between</string>
+    <string name="daily_sprints_work">6× 20 s sprint, 2 min of walking or jogging in between</string>
+    <string name="daily_sprints_care">Do not go all out in the first two. Stop when you slow down or feel something pull.</string>
+    <string name="daily_how_sprints_title">Sprints</string>
+    <string name="daily_how_sprints">We offer them after three runs in 60 days and two days after a bigger effort. In the study trained runners sprinted 30 s all out, we chose a shorter 20 s.</string>
 </resources>

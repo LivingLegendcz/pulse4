@@ -113,4 +113,7 @@ fun recentExercises(newestFirst: List<Workout>): List<WorkoutNode.Step> =
 
 internal fun Workout.steps(): List<WorkoutNode.Step> = nodes.flatMap { if (it is WorkoutNode.Repeat) it.steps else listOf(it as WorkoutNode.Step) }
 
+/** Názvy cviků v pořadí tréninku, každý jednou. */
+fun Workout.exerciseTitles(): List<String> = steps().mapNotNull { it.exercise }.map(ExerciseCatalog::title).distinct()
+
 private const val RECENT = 8

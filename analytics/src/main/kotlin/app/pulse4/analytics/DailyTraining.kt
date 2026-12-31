@@ -1,6 +1,5 @@
 package app.pulse4.analytics
 
-import app.pulse4.domain.Sport
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -29,7 +28,8 @@ enum class TrainingLevel { REST, LIGHT, REGULAR, HARD }
  *   nejvýš jeden (naše pravidlo).
  * - **Neobvykle náročný týden** jen ubere náročný trénink. Poměr zátěží není předpověď zranění: u 5 205 běžců
  *   s ním riziko nerostlo (Frandsen et al. 2025, Br J Sports Med). Rostlo po jednom běhu o víc než 10 % delším než
- *   nejdelší za 30 dní, proto [Result.Advice.maxRunM].
+ *   nejdelší za 30 dní, proto [TrainingOption.maxRunM].
+ * - **Na výběr je víc druhů pohybu** se stejnými stropy, posilování má navíc vlastní pravidla ([TrainingOptions]).
  * - Šest dní zátěže v řadě, dlouhá pauza a zastaralá data mají vlastní strop (naše pravidla, ne výsledek studie).
  */
 object DailyTraining {
@@ -46,7 +46,13 @@ object DailyTraining {
     private const val SAME_ACTIVITY_OVERLAP = 0.5
 
     /** Trénink, který má člověk na dnešek sám v plánu. */
-    data class Planned(val id: String, val name: String, val demanding: Boolean)
+    data class Planned(
+        val id: String,
+        val name: String,
+        val demanding: Boolean,
+        /** Chůze nebo protažení: hodí se i na den volna. */
+        val gentle: Boolean = false,
+    )
 
     data class Input(
         val nowMs: Long,
@@ -96,11 +102,8 @@ object DailyTraining {
             val doneToday: Boolean,
             val last: RatedSession,
             val reasons: List<Reason>,
-            val sport: Sport,
-            /** Délka podle vlastní obvyklé délky u [sport]; u volna a náročného tréninku `null`. */
-            val minutes: Int?,
-            /** Horní mez běhu v metrech: o desetinu víc než nejdelší běh za 30 dní. */
-            val maxRunM: Double?,
+            /** Z čeho si dnes jde vybrat, nikdy prázdné; první je hlavní návrh podle toho, co člověk dělá nejčastěji. */
+            val options: List<TrainingOption>,
             /** Odkdy bude dávat smysl běžný trénink; jen když ho dnes drží čas od aktivity. */
             val regularFromMs: Long?,
             /** Data jsou starší než den a půl, novější aktivita tu může chybět. */
@@ -108,11 +111,9 @@ object DailyTraining {
             val nightKnown: Boolean,
             val planned: Planned?,
             val recovery: List<RecoveryReading> = emptyList(),
-            /** Tempo, tep a vzdálenost k volnému a běžnému běhu nebo jízdě. */
-            val guide: SessionGuide? = null,
         ) : Result {
             val planTooHard: Boolean
-                get() = planned != null && !doneToday && (level == TrainingLevel.REST || planned.demanding && level < TrainingLevel.HARD)
+                get() = planned != null && !doneToday && (level == TrainingLevel.REST && !planned.gentle || planned.demanding && level < TrainingLevel.HARD)
         }
     }
 
@@ -131,22 +132,18 @@ object DailyTraining {
         val allowed = if (input.adult && staleSinceMs == null && rules.trainsRegularly) TrainingLevel.HARD else TrainingLevel.REGULAR
         val level = minOf(allowed, rules.caps.minOfOrNull { it.level } ?: TrainingLevel.HARD)
         val today = input.day(input.nowMs)
-        val target = TrainingTarget.of(sessions, level, input.nowMs)
         return Result.Advice(
             level = level,
             doneToday = sessions.any { it.strain != Strain.LIGHT && input.day(it.startMs) == today },
             last = sessions.last(),
             // Vysvětlují jen stropy, které návrh opravdu drží; ostatní by jen odváděly pozornost.
             reasons = rules.caps.filter { it.level == level }.map { it.reason }.ifEmpty { listOf(Reason.Rested) },
-            sport = target.sport,
-            minutes = target.minutes,
-            maxRunM = target.maxRunM,
+            options = TrainingOptions(input, sessions, rules, level).all(),
             regularFromMs = rules.regularFromMs.takeIf { level < TrainingLevel.REGULAR },
             staleSinceMs = staleSinceMs,
             nightKnown = input.readiness != null || input.nightBelow != null || input.recovery.any { it.kind.lastNight },
             planned = input.planned,
             recovery = input.recovery,
-            guide = SessionGuide.of(input, sessions, level, target),
         )
     }
 

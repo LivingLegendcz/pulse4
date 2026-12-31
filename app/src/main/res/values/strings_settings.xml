@@ -94,7 +94,7 @@
     <string name="settings_profile_find">Moje jméno|Časové pásmo|Maximální tep a tepové zóny</string>
     <string name="settings_display_title">Jednotky, grafy a mapy</string>
     <string name="settings_display_body">Kilometry nebo míle, vzhled grafů a mapa</string>
-    <string name="settings_display_find">Kilometry nebo míle|Kilogramy nebo libry|Všechny karty na Dnes|Puntíky měření v grafech|Mapa pod trasou aktivity|Satelitní mapa Esri|Mapy uložené v telefonu</string>
+    <string name="settings_display_find">Kilometry nebo míle|Kilogramy nebo libry|Všechny karty na Dnes|Puntíky měření v grafech|Pořadí ikon v Dnešním tréninku|Mapa pod trasou aktivity|Satelitní mapa Esri|Mapy uložené v telefonu</string>
     <string name="settings_background_title">Práce na pozadí</string>
     <string name="settings_background_body">Doručování při zavřené aplikaci a baterie</string>
     <string name="settings_background_find">Úsporný režim|Tichý režim|Spotřeba baterie|Uspávání nepoužívané aplikace|Povolit oznámení|Kdy se stahuje z Garminu a Withings</string>
@@ -104,4 +104,9 @@
     <string name="settings_diagnostics_title">Diagnostika</string>
     <string name="settings_diagnostics_body">Záznamy, které pomohou najít chybu</string>
     <string name="settings_diagnostics_find">Záznam Bluetooth provozu s hodinkami|Balíček pro vývojáře</string>
+    <string name="settings_order_title">Pořadí ikon v Dnešním tréninku</string>
+    <string name="settings_order_auto">Automaticky, první je váš obvyklý sport</string>
+    <string name="settings_order_own">Vlastní pořadí</string>
+    <string name="settings_order_how">Podržte řádek a přetáhněte ho. První druh, který ten den dává smysl, bude na kartě rovnou vybraný.</string>
+    <string name="settings_order_reset">Vrátit automatické pořadí</string>
 </resources>

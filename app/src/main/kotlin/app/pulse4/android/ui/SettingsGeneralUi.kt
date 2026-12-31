@@ -97,6 +97,7 @@ internal fun DisplaySettings(sl: ServiceLocator) {
                 scope.launch(Dispatchers.IO) { sl.settings.showChartPoints = on }
             }
         }
+        ChoiceOrderCard(sl.settings)
         SettingsCard(stringResource(R.string.ui_kartograficky_engine_aktivit)) {
             FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 MapProvider.entries.filter { it != MapProvider.ESRI_OWN_KEY || it == currentMapProvider || esriReady == true }.forEach { mp ->

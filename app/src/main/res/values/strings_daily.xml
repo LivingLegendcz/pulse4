@@ -16,7 +16,6 @@
     <string name="daily_do_regular">%1$s v obvyklé délce.</string>
     <string name="daily_do_regular_min">%1$s v obvyklé délce, asi %2$d min.</string>
     <string name="daily_do_hard">%1$s s několika svižnými úseky.</string>
-    <string name="daily_do_hard_strength">Posilování s těžšími sériemi.</string>
     <string name="daily_max_run">Nejvýš asi %1$s, je to o desetinu víc než váš nejdelší běh za posledních 30 dní.</string>
     <string name="daily_sport_run">Běh</string>
     <string name="daily_sport_ride">Kolo</string>
@@ -122,7 +121,6 @@
     <string name="daily_pace_from_hr">Tempo odhadujeme z vašich běhů a tepu při nich. V kopci nebo v horku se řiďte spíš tepem.</string>
     <string name="daily_pace_usual">Tempo vychází z toho, jak obvykle běháte.</string>
     <string name="daily_pace_missing">Na odhad tempa potřebujeme aspoň %1$d vaše běhy se vzdáleností.</string>
-    <string name="daily_easy_workout">Volný trénink</string>
     <string name="daily_decided">Co rozhodlo</string>
     <string name="daily_how_effort_title">Zátěž</string>
     <string name="daily_how_effort">Počítáme ji z tepu, z hodnocení hodinek nebo z délky a srovnáváme s vašimi posledními 60 dny.</string>
@@ -142,6 +140,41 @@
     <string name="daily_how_night">Spánek, HRV, klidový tep, Body Battery, dech a včerejší stres srovnáváme s vašimi předchozími týdny.</string>
     <string name="daily_how_tempo_title">Běh v tempu</string>
     <string name="daily_how_tempo">Má 15 nebo 20 svižných minut, nanejvýš v tempu, které byste při závodě vydrželi asi hodinu.</string>
+    <string name="daily_strength_wait">Na další posilování je ještě brzy.</string>
+    <string name="daily_strength_from">Celé tělo bude odpočaté %1$s po %2$s.</string>
+    <string name="daily_strength_not_rested">Dnes raději neposilujte, noc byla horší než obvykle.</string>
+    <string name="daily_strength_legs_rest">Nohy ještě odpočívají, proto jen horní polovina těla.</string>
+    <string name="daily_strength_after_upper">Naposledy jste posilovali horní polovinu těla, proto dnes nohy.</string>
+    <string name="daily_strength_after_legs">Naposledy jste posilovali nohy, proto dnes horní polovina těla.</string>
+    <string name="daily_strength_reserve">Každou sérii skončete, když byste zvládli ještě asi dvě opakování. Zotavíte se rychleji.</string>
+    <string name="daily_new_to_you">V poslední době jste to skoro nedělali, proto lehký začátek.</string>
+    <string name="daily_exercises">Cviky</string>
+    <plurals name="daily_sets">
+        <item quantity="one">%1$d série od každého cviku</item>
+        <item quantity="few">%1$d série od každého cviku</item>
+        <item quantity="many">%1$d série od každého cviku</item>
+        <item quantity="other">%1$d sérií od každého cviku</item>
+    </plurals>
+    <plurals name="daily_rounds">
+        <item quantity="one">%1$d kolo</item>
+        <item quantity="few">%1$d kola</item>
+        <item quantity="many">%1$d kola</item>
+        <item quantity="other">%1$d kol</item>
+    </plurals>
+    <string name="daily_how_strength_title">Posilování</string>
+    <string name="daily_how_strength">Stejné svaly mají mezi tréninky 48 hodin pauzu. Po běhu nebo kole nabídneme jen horní polovinu těla, to je naše pravidlo.</string>
     <string name="daily_how_sources_title">Studie</string>
-    <string name="daily_how_sources">Zotavení: přehled studií, Stanley a kol., 2013. Nejdelší běh: 5 205 běžců, Frandsen a kol., 2025. Krátký spánek: souhrn studií z roku 2022.</string>
+    <string name="daily_how_sources">Zotavení: přehled studií, Stanley a kol., 2013. Nejdelší běh: 5 205 běžců, Frandsen a kol., 2025. Krátký spánek: souhrn studií z roku 2022. Posilování: Morán-Navarro a kol., 2017, a doporučení ACSM. Sprinty: 16 běžců, Koral a kol., 2018.</string>
+    <string name="daily_style_tempo">V tempu</string>
+    <string name="daily_style_intervals">Intervaly</string>
+    <string name="daily_style_sprints">Sprinty</string>
+    <string name="daily_run_steps">Jak na to</string>
+    <string name="daily_run_warmup">15 min volně na rozběhání</string>
+    <string name="daily_run_cooldown">10 min volně na závěr</string>
+    <string name="daily_intervals_pace">6× 400 m tempem %1$s až %2$s, mezi nimi 90 s klusu</string>
+    <string name="daily_intervals_feel">6× 400 m rychle, mezi nimi 90 s klusu</string>
+    <string name="daily_sprints_work">6× 20 s sprint, mezi nimi 2 min chůze nebo klusu</string>
+    <string name="daily_sprints_care">První dva neběžte naplno. Když zpomalujete nebo vás něco zatáhne, skončete.</string>
+    <string name="daily_how_sprints_title">Sprinty</string>
+    <string name="daily_how_sprints">Nabídneme je po třech bězích za 60 dní a dva dny po větší zátěži. Ve studii běhali trénovaní běžci 30 s naplno, my volíme kratších 20 s.</string>
 </resources>

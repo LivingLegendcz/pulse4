@@ -32,6 +32,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import app.pulse4.analytics.DailyTraining
+import app.pulse4.analytics.RunStyle
+import app.pulse4.analytics.TrainingOption
 import app.pulse4.android.R
 import app.pulse4.training.ExportLevel
 import app.pulse4.training.ExportRecord
@@ -168,8 +170,8 @@ private val BOX = RoundedCornerShape(14.dp)
 /** Co jde s návrhem udělat: poslat do hodinek, nebo si ho nejdřív upravit v editoru. */
 @Suppress("FunctionNaming")
 @Composable
-internal fun DailyTrainingActions(advice: DailyTraining.Result.Advice, thresholds: AthleteThresholds, watch: WatchDelivery, onPrepare: (WorkoutDraft) -> Unit) {
-    val draft = SuggestedWorkout.of(advice, stringResource(R.string.daily_easy_workout), thresholds)
+internal fun DailyTrainingActions(advice: DailyTraining.Result.Advice, option: TrainingOption, thresholds: AthleteThresholds, watch: WatchDelivery, onPrepare: (WorkoutDraft) -> Unit) {
+    val draft = SuggestedWorkout.of(advice, option, thresholds)
     val planned = watch.planned?.takeUnless { advice.doneToday }
     if (watch.offered && (draft != null || planned != null)) {
         WatchResult(watch)
@@ -187,21 +189,42 @@ internal fun DailyTrainingActions(advice: DailyTraining.Result.Advice, threshold
     }
 }
 
-private fun tempoTarget(thresholds: AthleteThresholds) = WorkoutPreset.TEMPO_RUN.target(thresholds) as? TargetSpec.Pace
+private fun paceTarget(preset: WorkoutPreset, thresholds: AthleteThresholds) = preset.target(thresholds) as? TargetSpec.Pace
+
+private fun from(p: TargetSpec.Pace) = fmt.pace(p.minSecPerKm.toDouble()).substringBefore(" ")
+private fun to(p: TargetSpec.Pace) = TextFit.unbroken(fmt.pace(p.maxSecPerKm.toDouble()))
 
 /** Z čeho se běh v tempu skládá, jednou větou. */
 @Composable
 internal fun tempoText(minutes: Int, thresholds: AthleteThresholds): String {
-    val target = tempoTarget(thresholds) ?: return stringResource(R.string.daily_tempo_feel, minutes)
-    val from = fmt.pace(target.minSecPerKm.toDouble()).substringBefore(" ")
-    return stringResource(R.string.daily_tempo, minutes, from, TextFit.unbroken(fmt.pace(target.maxSecPerKm.toDouble())))
+    val target = paceTarget(WorkoutPreset.TEMPO_RUN, thresholds) ?: return stringResource(R.string.daily_tempo_feel, minutes)
+    return stringResource(R.string.daily_tempo, minutes, from(target), to(target))
 }
 
 /** Čísla k běhu v tempu a odkud je cílové tempo. */
 @Suppress("FunctionNaming")
 @Composable
 internal fun TempoDetails(minutes: Int, thresholds: AthleteThresholds) {
-    val target = tempoTarget(thresholds) ?: return
+    val target = paceTarget(WorkoutPreset.TEMPO_RUN, thresholds) ?: return
     TempoFacts(minutes, thresholds, target)
+    PaceSource(thresholds)
+}
+
+@Suppress("FunctionNaming")
+@Composable
+private fun PaceSource(thresholds: AthleteThresholds) =
     DayNote(stringResource(if (thresholds.pace?.manual == true) R.string.daily_tempo_manual else R.string.daily_tempo_estimate))
+
+/** Intervaly a sprinty krok za krokem a na co si dát pozor. */
+@Suppress("FunctionNaming")
+@Composable
+internal fun FastRunDetails(style: RunStyle, thresholds: AthleteThresholds) {
+    val pace = paceTarget(WorkoutPreset.VO2MAX_RUN, thresholds)
+    val fast = when {
+        style == RunStyle.SPRINTS -> stringResource(R.string.daily_sprints_work)
+        pace != null -> stringResource(R.string.daily_intervals_pace, from(pace), to(pace))
+        else -> stringResource(R.string.daily_intervals_feel)
+    }
+    DayPoints(stringResource(R.string.daily_run_steps), listOf(stringResource(R.string.daily_run_warmup), fast, stringResource(R.string.daily_run_cooldown)))
+    if (style == RunStyle.SPRINTS) DayNote(stringResource(R.string.daily_sprints_care)) else if (pace != null) PaceSource(thresholds)
 }

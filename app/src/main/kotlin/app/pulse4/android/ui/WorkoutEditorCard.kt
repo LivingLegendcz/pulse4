@@ -6,7 +6,6 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -35,13 +34,9 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -50,13 +45,9 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.zIndex
 import app.pulse4.domain.tr
 import app.pulse4.training.StepType
 import app.pulse4.training.Workout
@@ -118,7 +109,7 @@ internal fun WorkoutEditor(draft: WorkoutDraft, thresholds: AthleteThresholds, r
             style = MaterialTheme.typography.bodySmall, color = EditorMuted,
         )
     }
-    MovableNodes(draft, onMove = { i, by -> onChange(draft.move(NodePath(i), by)) }) { i, node ->
+    MovableColumn(draft.workout.nodes, onMove = { i, by -> onChange(draft.move(NodePath(i), by)) }) { i, node ->
         NodeCard(
             draft, i, node, onChange,
             onOpen = { path -> panel = if ((draft.at(path) as? WorkoutNode.Step ?: (node as? WorkoutNode.Repeat)?.steps?.first())?.exercise != null) Panel.Exercise(path) else Panel.Step(path) },
@@ -171,48 +162,6 @@ private fun StepType.effort() = when (this) {
     StepType.COOLDOWN -> 0.4f
     StepType.RECOVERY -> 0.3f
     StepType.REST -> 0.15f
-}
-
-/** Karty kroků, které jdou podržením a tažením přeskládat. */
-@Suppress("FunctionNaming")
-@Composable
-private fun MovableNodes(draft: WorkoutDraft, onMove: (Int, Int) -> Unit, card: @Composable (Int, WorkoutNode) -> Unit) {
-    val heights = remember { mutableStateMapOf<Int, Int>() }
-    var dragged by remember { mutableIntStateOf(-1) }
-    var offset by remember { mutableFloatStateOf(0f) }
-    val move by rememberUpdatedState(onMove)
-    val count by rememberUpdatedState(draft.workout.nodes.size)
-    Column(
-        Modifier.pointerInput(Unit) {
-            detectDragGesturesAfterLongPress(
-                onDragStart = { start ->
-                    var y = start.y
-                    dragged = (0 until count).firstOrNull { i -> (heights[i] ?: 0).let { h -> (y < h).also { y -= h } } } ?: -1
-                    offset = 0f
-                },
-                onDragEnd = { dragged = -1 }, onDragCancel = { dragged = -1 },
-            ) { change, by ->
-                if (dragged < 0) return@detectDragGesturesAfterLongPress
-                change.consume()
-                offset += by.y
-                val side = if (offset > 0) 1 else -1
-                val neighbour = heights[dragged + side]?.takeIf { dragged + side in 0 until count } ?: return@detectDragGesturesAfterLongPress
-                if (offset * side > neighbour / 2) {
-                    // Výšky se prohodí hned, aby další pohyb nečekal na nové rozložení.
-                    heights[dragged + side] = heights[dragged] ?: neighbour
-                    heights[dragged] = neighbour
-                    move(dragged, side)
-                    dragged += side
-                    offset -= side * neighbour
-                }
-            }
-        },
-    ) {
-        draft.workout.nodes.forEachIndexed { i, node ->
-            val lifted = i == dragged
-            Box(Modifier.zIndex(if (lifted) 1f else 0f).graphicsLayer { translationY = if (lifted) offset else 0f; shadowElevation = if (lifted) 12f else 0f }.onSizeChanged { heights[i] = it.height }.padding(vertical = 4.dp)) { card(i, node) }
-        }
-    }
 }
 
 /** Karta uzlu: krok, série jednoho cviku na jednom řádku, nebo blok s vnořenými kroky. */

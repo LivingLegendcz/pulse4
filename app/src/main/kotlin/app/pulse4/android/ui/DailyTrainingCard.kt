@@ -1,32 +1,59 @@
 package app.pulse4.android.ui
 
 import androidx.annotation.StringRes
+import androidx.compose.foundation.border
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.DirectionsWalk
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import app.pulse4.analytics.BodyPart
 import app.pulse4.analytics.DailyTraining
 import app.pulse4.analytics.DailyTraining.Reason
 import app.pulse4.analytics.DailyTraining.Result
 import app.pulse4.analytics.PersonalLoad
 import app.pulse4.analytics.RatedSession
+import app.pulse4.analytics.RunStyle
 import app.pulse4.analytics.Strain
+import app.pulse4.analytics.TrainingChoice
 import app.pulse4.analytics.TrainingLevel
+import app.pulse4.analytics.TrainingOption
 import app.pulse4.android.R
 import app.pulse4.domain.Sport
+import app.pulse4.training.WorkoutKind
+import app.pulse4.training.WorkoutNode
 import app.pulse4.ui.AthleteThresholds
+import app.pulse4.ui.HarderRun
 import app.pulse4.ui.SuggestedWorkout
 import app.pulse4.ui.WorkoutDraft
+import app.pulse4.ui.WorkoutEstimate
+import app.pulse4.ui.exerciseTitles
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -37,8 +64,8 @@ private const val HOURS_PER_DAY = 24L
 private const val S_PER_MIN = 60
 
 /**
- * Karta „Dnešní trénink“: jeden návrh na den a proč. Pravidla a jejich zdroje jsou v [DailyTraining]; stav po noci bere
- * z Připravenosti a karty „Váš den“, takže jim nemůže odporovat. Sbalená ukazuje jen návrh, důvody a odeslání po klepnutí.
+ * Karta „Dnešní trénink“: návrh na den, proč, a přepínání mezi druhy pohybu, které dnes dávají smysl. Pravidla a jejich zdroje jsou v [DailyTraining]; stav po noci bere
+ * z Připravenosti a karty „Váš den“, takže jim nemůže odporovat. Sbalená ukazuje jen návrh a výběr, důvody a odeslání po klepnutí.
  */
 @Suppress("FunctionNaming")
 @Composable
@@ -58,9 +85,21 @@ internal fun DailyTrainingCard(
         else -> DAY_BELOW
     }
     var open by rememberSaveable { mutableStateOf(false) }
+    var picked by rememberSaveable { mutableStateOf<TrainingChoice?>(null) }
+    var style by rememberSaveable { mutableStateOf<RunStyle?>(null) }
+    // Nabídka se přes den mění; co v ní už není, nahradí hlavní návrh.
+    val kind = advice?.options?.let { all -> all.firstOrNull { it.choice == picked } ?: all.firstOrNull { it.available } ?: all.first() }
+    val styles = kind?.let { HarderRun.styles(it, thresholds) }.orEmpty()
+    val option = kind?.copy(styles = listOfNotNull(style?.takeIf { it in styles } ?: styles.firstOrNull()))
+    val picker: @Composable () -> Unit = {
+        if (advice != null && option != null && !advice.doneToday && advice.planned == null) {
+            ChoicePicker(advice.options, option.choice) { picked = it }
+            if (styles.size > 1) StylePicker(styles, option.styles.first()) { style = it }
+        }
+    }
     DayCard(stringResource(R.string.daily_title), accent, advice?.let { DayFold(open) { open = !open } }) {
-        if (advice != null && !open) return@DayCard Column {
-            AdviceBrief(advice, thresholds)
+        if (advice != null && option != null && !open) return@DayCard Column {
+            AdviceBrief(advice, option, thresholds, picker)
             if (!advice.doneToday) WatchResult(watch, brief = true)
         }
         when (result) {
@@ -73,32 +112,85 @@ internal fun DailyTrainingCard(
                 DayDetail(stringResource(R.string.daily_old_detail, fmt.dateOf(result.lastDataMs)))
             }
             is Result.Advice -> {
-                AdviceBody(result, zone, today, thresholds, onOpenActivity)
-                DailyTrainingActions(result, thresholds, watch, onPrepare)
+                val shown = option ?: result.options.first()
+                DayHeadline(stringResource(headline(result)))
+                picker()
+                if (!result.doneToday) Suggestion(result, shown, thresholds, zone, today)
+                DailyTrainingActions(result, shown, thresholds, watch, onPrepare)
+                AdviceReasons(result, zone, today, onOpenActivity)
             }
         }
         HowWeKnow()
     }
 }
 
+/** Druhy pohybu na dnešek v jednom řádku, aby karta zůstala krátká; první je hlavní návrh. */
+@Suppress("FunctionNaming")
+@Composable
+private fun ChoicePicker(options: List<TrainingOption>, selected: TrainingChoice, onPick: (TrainingChoice) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().padding(vertical = 8.dp).horizontalScroll(rememberScrollState()).selectableGroup(),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        options.forEach { o -> KindChip(choiceName(o.choice, o.sport), choiceLook(o.choice), o.choice == selected) { onPick(o.choice) } }
+    }
+}
+
+/** Podoby náročnějšího běhu; bez ikon, ať je vidět, že patří pod vybraný druh. */
+@OptIn(ExperimentalLayoutApi::class)
+@Suppress("FunctionNaming")
+@Composable
+private fun StylePicker(styles: List<RunStyle>, selected: RunStyle, onPick: (RunStyle) -> Unit) {
+    val accent = choiceLook(TrainingChoice.RUN).accent
+    FlowRow(Modifier.fillMaxWidth().padding(bottom = 8.dp).selectableGroup(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        styles.forEach { s ->
+            val on = s == selected
+            val shape = RoundedCornerShape(11.dp)
+            Text(
+                stringResource(styleName(s)),
+                Modifier.clip(shape).border(1.dp, if (on) accent else Color.White.copy(alpha = 0.10f), shape).selectable(on, role = Role.RadioButton) { onPick(s) }.padding(horizontal = 12.dp, vertical = 9.dp),
+                style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.ExtraBold, color = if (on) accent else Color(0xFFCBD5E1), maxLines = 1,
+            )
+        }
+    }
+}
+
+@StringRes
+private fun styleName(s: RunStyle): Int = when (s) {
+    RunStyle.TEMPO -> R.string.daily_style_tempo
+    RunStyle.INTERVALS -> R.string.daily_style_intervals
+    RunStyle.SPRINTS -> R.string.daily_style_sprints
+}
+
+private val KINDS = mapOf(
+    TrainingChoice.RUN to WorkoutKind.RUN, TrainingChoice.RIDE to WorkoutKind.RIDE, TrainingChoice.STRENGTH to WorkoutKind.STRENGTH,
+    TrainingChoice.CARDIO to WorkoutKind.CARDIO, TrainingChoice.SWIM to WorkoutKind.SWIM, TrainingChoice.MOBILITY to WorkoutKind.MOBILITY,
+)
+
+@Composable
+internal fun choiceName(c: TrainingChoice, sport: Sport = Sport.WALKING): String = KINDS[c]?.title ?: stringResource(sportName(sport))
+
+internal fun choiceLook(c: TrainingChoice): WorkoutLook =
+    KINDS[c]?.look() ?: WorkoutLook(Icons.AutoMirrored.Outlined.DirectionsWalk, Color(0xFFA3E635), R.drawable.img_alpine_trail_hero)
+
 /** Sbalená karta: návrh jedním řádkem a jen to, bez čeho by zavedl (stará data, náročnější plán). */
 @Suppress("FunctionNaming")
 @Composable
-private fun AdviceBrief(advice: Result.Advice, thresholds: AthleteThresholds) {
+private fun AdviceBrief(advice: Result.Advice, option: TrainingOption, thresholds: AthleteThresholds, picker: @Composable () -> Unit) {
     DayHeadline(stringResource(headline(advice)))
+    picker()
     if (!advice.doneToday) {
-        val facts = guideLine(advice)
-        if (facts.isEmpty()) SuggestionText(advice, thresholds)
-        else DayDetail((listOf(stringResource(sportName(advice.sport))) + facts).joinToString(" · "))
+        val facts = guideLine(option)
+        if (facts.isEmpty() || option.choice == TrainingChoice.CARDIO) SuggestionText(option, thresholds)
+        else DayDetail((listOf(stringResource(sportName(option.sport))) + facts).joinToString(" · "))
     }
     StaleAndPlanned(advice, onlyTooHard = true)
 }
 
+/** Proč zrovna takhle; je až pod návrhem a tlačítky. */
 @Suppress("FunctionNaming")
 @Composable
-private fun AdviceBody(advice: Result.Advice, zone: ZoneId, today: LocalDate, thresholds: AthleteThresholds, onOpenActivity: (String) -> Unit) {
-    DayHeadline(stringResource(headline(advice)))
-    if (!advice.doneToday) Suggestion(advice, thresholds)
+private fun AdviceReasons(advice: Result.Advice, zone: ZoneId, today: LocalDate, onOpenActivity: (String) -> Unit) {
     val nowMs = System.currentTimeMillis()
     Spacer(Modifier.height(8.dp))
     SessionRow(R.string.daily_last, advice.last, nowMs, onOpenActivity)
@@ -109,19 +201,19 @@ private fun AdviceBody(advice: Result.Advice, zone: ZoneId, today: LocalDate, th
         stringResource(R.string.daily_decided),
         shown.map { reasonText(it, advice.level) } + (if (advice.doneToday) emptyList() else recoveryPoints(advice.recovery)) + uncertain(advice, deciding),
     )
-    advice.regularFromMs?.let { DayDetail(regularFrom(it, zone, today)) }
+    advice.regularFromMs?.let { DayDetail(whenText(R.string.daily_from, it, zone, today)) }
     StaleAndPlanned(advice, onlyTooHard = false)
     Spacer(Modifier.height(8.dp))
 }
 
 @Composable
-private fun regularFrom(ms: Long, zone: ZoneId, today: LocalDate): String {
+private fun whenText(@StringRes text: Int, ms: Long, zone: ZoneId, today: LocalDate): String {
     val day = when (Instant.ofEpochMilli(ms).atZone(zone).toLocalDate()) {
         today -> R.string.daily_today
         today.plusDays(1) -> R.string.daily_tomorrow
         else -> R.string.daily_after_tomorrow
     }
-    return stringResource(R.string.daily_from, stringResource(day), fmt.hourMinute(ms))
+    return stringResource(text, stringResource(day), fmt.hourMinute(ms))
 }
 
 @StringRes
@@ -137,36 +229,64 @@ private fun headline(advice: Result.Advice): Int = when {
 
 @Suppress("FunctionNaming")
 @Composable
-private fun Suggestion(advice: Result.Advice, thresholds: AthleteThresholds) {
-    SuggestionText(advice, thresholds)
-    SuggestedWorkout.tempoMinutes(advice, thresholds)?.let { return TempoDetails(it, thresholds) }
-    GuideFacts(advice)
-    advice.maxRunM?.let { m ->
+private fun Suggestion(advice: Result.Advice, o: TrainingOption, thresholds: AthleteThresholds, zone: ZoneId, today: LocalDate) {
+    if (advice.level == TrainingLevel.REST) DayDetail(stringResource(R.string.daily_do_rest))
+    SuggestionText(o, thresholds)
+    HarderRun.tempoMinutes(o, thresholds)?.let { return TempoDetails(it, thresholds) }
+    o.styles.firstOrNull()?.let { return FastRunDetails(it, thresholds) }
+    GuideFacts(o)
+    o.maxRunM?.let { m ->
         DayNote(stringResource(R.string.daily_max_run, "${fmt.number(fmt.convertDistanceKm(m), 0)} ${fmt.distanceUnit()}"))
     }
+    when (val why = o.why) {
+        is TrainingOption.Why.TooSoon -> DayNote(whenText(R.string.daily_strength_from, why.fromMs, zone, today))
+        is TrainingOption.Why.Alternate -> DayNote(stringResource(if (why.trained == BodyPart.UPPER) R.string.daily_strength_after_upper else R.string.daily_strength_after_legs))
+        TrainingOption.Why.LegsRest -> DayNote(stringResource(R.string.daily_strength_legs_rest))
+        TrainingOption.Why.NewToYou -> DayNote(stringResource(R.string.daily_new_to_you))
+        TrainingOption.Why.NotRested, null -> Unit
+    }
+    ExerciseList(o, thresholds)
+}
+
+/** Z jakých cviků se návrh skládá; u běhu, kola, plavání a chůze se neukáže. */
+@Suppress("FunctionNaming")
+@Composable
+private fun ExerciseList(o: TrainingOption, thresholds: AthleteThresholds) {
+    val workout = SuggestedWorkout.of(o, thresholds)?.workout ?: return
+    val count = workout.nodes.firstNotNullOfOrNull { (it as? WorkoutNode.Repeat)?.count }
+    val title = when {
+        count == null -> stringResource(R.string.daily_exercises)
+        o.choice == TrainingChoice.STRENGTH -> pluralStringResource(R.plurals.daily_sets, count, count)
+        else -> pluralStringResource(R.plurals.daily_rounds, count, count)
+    }
+    DayPoints(title, workout.exerciseTitles())
+    if (o.choice == TrainingChoice.STRENGTH) DayNote(stringResource(R.string.daily_strength_reserve))
 }
 
 /** Návrh jednou větou. */
 @Suppress("FunctionNaming")
 @Composable
-private fun SuggestionText(advice: Result.Advice, thresholds: AthleteThresholds) {
-    SuggestedWorkout.tempoMinutes(advice, thresholds)?.let { return DayDetail(tempoText(it, thresholds)) }
-    val sport = stringResource(sportName(advice.sport))
-    val minutes = advice.minutes
+private fun SuggestionText(o: TrainingOption, thresholds: AthleteThresholds) {
+    HarderRun.tempoMinutes(o, thresholds)?.let { return DayDetail(tempoText(it, thresholds)) }
+    val sport = stringResource(sportName(o.sport))
+    val minutes = o.minutes
+    val light = o.level == TrainingLevel.LIGHT
     DayDetail(
-        when (advice.level) {
-            TrainingLevel.REST -> stringResource(R.string.daily_do_rest)
-            TrainingLevel.LIGHT ->
-                if (minutes == null || advice.guide != null) stringResource(R.string.daily_do_light, sport)
-                else stringResource(R.string.daily_do_light_min, sport, minutes)
-            TrainingLevel.REGULAR ->
-                if (minutes == null || advice.guide != null) stringResource(R.string.daily_do_regular, sport)
-                else stringResource(R.string.daily_do_regular_min, sport, minutes)
-            TrainingLevel.HARD ->
-                if (advice.sport == Sport.STRENGTH) stringResource(R.string.daily_do_hard_strength) else stringResource(R.string.daily_do_hard, sport)
+        when (o.choice) {
+            TrainingChoice.RUN, TrainingChoice.RIDE, TrainingChoice.WALK -> when {
+                o.styles.isNotEmpty() -> workoutLine(o, thresholds).orEmpty()
+                o.level == TrainingLevel.HARD -> stringResource(R.string.daily_do_hard, sport)
+                minutes == null || o.guide != null -> stringResource(if (light) R.string.daily_do_light else R.string.daily_do_regular, sport)
+                else -> stringResource(if (light) R.string.daily_do_light_min else R.string.daily_do_regular_min, sport, minutes)
+            }
+            else -> workoutLine(o, thresholds)
+                ?: stringResource(if (o.why == TrainingOption.Why.NotRested) R.string.daily_strength_not_rested else R.string.daily_strength_wait)
         }
     )
 }
+
+private fun workoutLine(o: TrainingOption, t: AthleteThresholds): String? =
+    SuggestedWorkout.of(o, t)?.workout?.let { w -> listOfNotNull(w.name, WorkoutEstimate.of(w, t).text).joinToString(" · ") }
 
 /** Co o návrhu nevíme jistě. */
 @Composable
@@ -277,5 +397,7 @@ private val RULE_DETAILS = listOf(
     R.string.daily_how_few_title to R.string.daily_how_few,
     R.string.daily_how_night_title to R.string.daily_how_night,
     R.string.daily_how_tempo_title to R.string.daily_how_tempo,
+    R.string.daily_how_sprints_title to R.string.daily_how_sprints,
+    R.string.daily_how_strength_title to R.string.daily_how_strength,
     R.string.daily_how_sources_title to R.string.daily_how_sources,
 )

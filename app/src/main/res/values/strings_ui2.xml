@@ -40,12 +40,6 @@
         <item quantity="many">%d aktivity</item>
         <item quantity="other">%d aktivit</item>
     </plurals>
-    <plurals name="ui2_sharing_sections">
-        <item quantity="one">Sdílím %d sekci</item>
-        <item quantity="few">Sdílím %d sekce</item>
-        <item quantity="many">Sdílím %d sekce</item>
-        <item quantity="other">Sdílím %d sekcí</item>
-    </plurals>
     <plurals name="ui2_members_receiving_otherwise">
         <item quantity="one">%d člen už tato data dostává jinak</item>
         <item quantity="few">%d členové už tato data dostávají jinak</item>

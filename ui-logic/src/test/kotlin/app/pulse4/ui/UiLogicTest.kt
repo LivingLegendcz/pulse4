@@ -206,12 +206,12 @@ class ActivityViewTest {
         assertNull(ActivityView(listOf(TrackPoint(0))).nearestWithPosition(0))
     }
 
-    @Test fun `selected interval is summarised separately and moving time differs from total`() {
-        val full = v.summary(null, movingOnly = false); val moving = v.summary(null, movingOnly = true)
-        assertEquals(200.0, full.timeS); assertEquals(100.0, moving.timeS, 15.0) // pauza se nepočítá do pohybu
-        val part = v.summary(0..5, false)
-        assertTrue(part.timeS < full.timeS && (part.distanceM ?: 0.0) < (full.distanceM ?: 0.0))
-        assertNull(ActivityView(emptyList()).summary(null, true).distanceM)
+    @Test fun `selected interval is summarised separately with its duration and matching pace`() {
+        val full = v.summary(null)
+        assertEquals(200.0, full.timeS); assertEquals(200.0 / (full.distanceM!! / 1000.0), full.paceSPerKm!!, 1e-9)
+        val part = v.summary(0..5)
+        assertTrue(part.timeS < full.timeS && (part.distanceM ?: 0.0) < full.distanceM)
+        assertNull(ActivityView(emptyList()).summary(null).distanceM)
     }
 
     @Test fun `point details show dashes for missing values`() {

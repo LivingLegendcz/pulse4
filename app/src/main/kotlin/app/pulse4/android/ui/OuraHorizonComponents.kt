@@ -74,7 +74,7 @@ import app.pulse4.analytics.Readiness
 import app.pulse4.android.R
 import app.pulse4.android.data.ActivitySummaryRow
 import app.pulse4.android.data.ContactRow
-import app.pulse4.android.data.effectiveMovingTimeS
+import app.pulse4.android.data.effectiveDurationS
 import app.pulse4.android.di.ServiceLocator
 import app.pulse4.domain.MetricObservation
 import app.pulse4.domain.MetricType
@@ -221,7 +221,7 @@ object OuraScoreCalculator {
         val aero = act.aerobicTe?.takeIf { it.isFinite() && it > 0.0 }
         val anaero = act.anaerobicTe?.takeIf { it.isFinite() && it > 0.0 }
         val kcal = act.caloriesKcal?.takeIf { it.isFinite() && it > 0.0 }
-        val mins = (act.effectiveMovingTimeS() ?: 0.0).coerceAtLeast(0.0) / 60.0
+        val mins = (act.effectiveDurationS() ?: 0.0).coerceAtLeast(0.0) / 60.0
         val hr = act.avgHeartRate
 
         val isPassiveByTitle = PASSIVE_ACTIVITY_KEYWORDS.any { it in titleLow }
@@ -392,7 +392,7 @@ object OuraScoreCalculator {
             todayActivities.isNotEmpty() -> {
                 val actSummary = todayActivities.take(2).joinToString(", ") { act ->
                     val name = act.title?.takeIf { it.isNotBlank() } ?: runCatchingCancellable { Sport.valueOf(act.sport).czechName() }.getOrDefault(tr("Aktivita", "Activity"))
-                    val mins = ((act.effectiveMovingTimeS() ?: 0.0) / 60.0).toInt()
+                    val mins = ((act.effectiveDurationS() ?: 0.0) / 60.0).toInt()
                     if (mins > 0) "$name ($mins min)" else name
                 }
                 tr("Dnes: $actSummary.", "Today: ${actSummary}.")
@@ -1736,7 +1736,7 @@ fun OuraFeaturedActivityBanner(
                     )
                     Spacer(Modifier.height(2.dp))
                     val distStr = activity.distanceM?.let { fmt.km(it) } ?: ""
-                    val durStr = activity.effectiveMovingTimeS()?.takeIf { it > 0.0 }?.let { fmt.duration(it) } ?: ""
+                    val durStr = activity.effectiveDurationS()?.takeIf { it > 0.0 }?.let { fmt.duration(it) } ?: ""
                     val hrStr = activity.avgHeartRate?.let { "$it bpm" } ?: ""
                     val summaryLine = listOf(distStr, durStr, hrStr).filter { it.isNotBlank() }.joinToString(" · ")
                     Text(

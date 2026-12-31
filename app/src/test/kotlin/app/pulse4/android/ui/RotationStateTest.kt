@@ -22,7 +22,7 @@ class RotationStateTest {
 
     private val saveable = mapOf(
         "PersonalScreens.kt" to listOf(
-            "selectedForCompare", "daysCount", "bodyUnitMode", "manualWeightInput", "channel", "axis", "movingOnly",
+            "selectedForCompare", "daysCount", "bodyUnitMode", "manualWeightInput", "channel", "axis",
             "showAllChartsStacked", "detailSectionTab", "internalUnitMode", "selectedSegmentPos", "isExpanded",
             // The message under the weight field belongs to the text in it: both survive, or the field keeps a
             // refused value with nothing saying why.
@@ -30,13 +30,12 @@ class RotationStateTest {
         ),
         "GroupsScreen.kt" to listOf(
             "activeTab", "activeField", "windowDays", "filterMode", "selectedActsForCompare",
-            // Circle sharing editor: the chosen sources decide what is shared, so a rotation must not quietly put
-            // them back to "all sources"; the open confirmation keeps its ticked options.
-            "selectedSourceMode", "pendingGroupEnableCat", "pendingGroupDisableCat", "includeActRoute", "includeActExactTime",
+            // Circle sharing editor: the open confirmation keeps its ticked options.
+            "pendingGroupEnableCat", "pendingGroupDisableCat", "includeActRoute", "includeActExactTime",
             "includeActCharts",
         ),
         "SettingsSharingUi.kt" to listOf(
-            "enabledCategoryNames", "selectedRecipients", "extraActFieldNames", "selectedSourceChoiceName", "sourceModified", "isDirty",
+            "enabledCategoryNames", "selectedRecipients", "extraActFieldNames", "isDirty",
             // Direct sharing editor: the open confirmations and the ticked consent survive too.
             "showConfirmSaveDialog", "pendingRevokeGrantId", "confirmedWidening",
         ),

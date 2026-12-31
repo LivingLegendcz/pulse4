@@ -41,7 +41,6 @@ import androidx.compose.material.icons.automirrored.outlined.CompareArrows
 import androidx.compose.material.icons.automirrored.outlined.DirectionsRun
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.AdminPanelSettings
-import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.EmojiEvents
@@ -101,7 +100,7 @@ import app.pulse4.android.ui.theme.MutedText
 import app.pulse4.android.ui.theme.JetBrainsMonoFamily
 import app.pulse4.android.data.ContactRow
 import app.pulse4.android.data.ReceivedRow
-import app.pulse4.android.data.effectiveMovingTimeS
+import app.pulse4.android.data.effectiveDurationS
 import app.pulse4.android.data.toDomain
 import app.pulse4.android.di.ConsentUiState
 import app.pulse4.android.di.ServiceLocator
@@ -126,6 +125,7 @@ import app.pulse4.ui.CircleLeaderboard
 import app.pulse4.ui.GrantEditor
 import app.pulse4.ui.QrEncoder
 import androidx.compose.ui.graphics.FilterQuality
+import app.pulse4.domain.durationS
 import app.pulse4.domain.tr
 import java.time.Instant
 import java.time.LocalDate
@@ -188,6 +188,7 @@ fun GroupsScreen(
     onOpenActivity: (String) -> Unit = {},
     onCompareActivities: (List<String>) -> Unit = {},
     onOpenSharingOverview: () -> Unit = {},
+    onOpenContactSharing: (String) -> Unit = {},
 ) {
     val contacts by remember(sl) { sl.db.contacts().all() }.collectAsStateWithLifecycle(emptyList())
     val groups by remember(sl) { sl.db.grants().groups() }.collectAsStateWithLifecycle(emptyList())
@@ -267,6 +268,7 @@ fun GroupsScreen(
             onOpenNewGroup = { showNewGroupDialog = true },
             onOpenPairing = { showPairingDialog = true },
             onOpenSharingOverview = onOpenSharingOverview,
+            onOpenContactSharing = onOpenContactSharing,
             onOpenAddFamily = { showAddFamilyDialog = true }
         )
     } else {
@@ -310,6 +312,7 @@ private fun GroupsTreeRootView(
     onOpenNewGroup: () -> Unit,
     onOpenPairing: () -> Unit,
     onOpenSharingOverview: () -> Unit,
+    onOpenContactSharing: (String) -> Unit,
     onOpenAddFamily: () -> Unit,
 ) {
     val activeCatsTotal = remember(activeGrants) {
@@ -407,10 +410,7 @@ private fun GroupsTreeRootView(
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(50))
-                                .background(Color(0xFF0A1926).copy(alpha = 0.85f))
-                                .padding(horizontal = 10.dp, vertical = 4.dp)
+                            modifier = Modifier.padding(vertical = 4.dp)
                         ) {
                             Box(Modifier.size(7.dp).background(Color(0xFF2DD4BF), CircleShape))
                             Spacer(Modifier.width(6.dp))
@@ -458,7 +458,6 @@ private fun GroupsTreeRootView(
                             Card(
                                 shape = RoundedCornerShape(14.dp),
                                 colors = CardDefaults.cardColors(containerColor = Color(0xFF0B1320).copy(alpha = 0.82f)),
-                                border = BorderStroke(1.dp, col.copy(alpha = 0.32f)),
                                 modifier = Modifier.weight(1f)
                             ) {
                                 Column(Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
@@ -744,9 +743,11 @@ private fun GroupsTreeRootView(
                 }
             }
         } else {
-            contacts.forEachIndexed { idx, c ->
-                val hasSentData = c.identity in dailyAuthors || c.identity in actsByAuthor
-                val nodeAccent = if (hasSentData) Color(0xFF38BDF8) else Color(0xFF10B981)
+            // Jen sdílení, která opravdu posílají (u dítěte schválená rodičem), stejně jako je bere plánovač.
+            val sending by io(activeGrants) { sl.shareService.effectiveGrants() }
+            val groupsById = remember(decodedGroups) { decodedGroups.associateBy { it.id } }
+            contacts.forEach { c ->
+                val nodeAccent = Color(0xFF38BDF8)
                 Card(
                     shape = RoundedCornerShape(18.dp),
                     border = BorderStroke(1.dp, nodeAccent.copy(alpha = 0.32f)),
@@ -759,26 +760,6 @@ private fun GroupsTreeRootView(
                             .padding(14.dp),
                         actions = {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    modifier = Modifier
-                                        .background(nodeAccent.copy(alpha = 0.15f), RoundedCornerShape(10.dp))
-                                        .padding(horizontal = 10.dp, vertical = 5.dp)
-                                ) {
-                                    Icon(
-                                        if (hasSentData) Icons.Outlined.Share else Icons.Outlined.CheckCircle,
-                                        contentDescription = null,
-                                        tint = nodeAccent,
-                                        modifier = Modifier.size(13.dp)
-                                    )
-                                    Spacer(Modifier.width(4.dp))
-                                    Text(
-                                        if (hasSentData) tr("Sdílíte", "You share") else tr("Ověřeno", "Verified"),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = FontWeight.Bold,
-                                        color = nodeAccent
-                                    )
-                                }
                                 IconButton(
                                     onClick = { contactToDelete = c },
                                     modifier = Modifier.size(48.dp)
@@ -825,6 +806,11 @@ private fun GroupsTreeRootView(
                             }
                         }
                     }
+                    ContactSharingLine(
+                        sent = sending?.let { app.pulse4.ui.ContactSharing.grantsTo(it, groupsById, c.identity) },
+                        sendsDaily = c.identity in dailyAuthors,
+                        activities = actsByAuthor[c.identity] ?: 0,
+                    ) { onOpenContactSharing(c.identity) }
                     ContactServerLine(sl, c)
                 }
             }
@@ -1025,70 +1011,10 @@ private fun GroupTreeFolderCard(
 
                 Spacer(Modifier.height(10.dp))
 
-                // Souhrnné štítky sdílených dat ve skupině
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .background(Color(0xFF0F172A).copy(alpha = 0.85f), RoundedCornerShape(9.dp))
-                            .padding(horizontal = 9.dp, vertical = 4.dp)
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Outlined.Equalizer, contentDescription = null, tint = Color(0xFF38BDF8), modifier = Modifier.size(13.dp))
-                            Spacer(Modifier.width(4.dp))
-                            Text(
-                                tr("Metriky: $sharedDailyCount přátel", "Metrics: $sharedDailyCount friends"),
-                                style = MaterialTheme.typography.labelSmall,
-                                fontFamily = JetBrainsMonoFamily,
-                                color = Color(0xFF38BDF8),
-                                fontSize = 10.sp,
-                                maxLines = 1,
-                                softWrap = false
-                            )
-                        }
-                    }
-                    Box(
-                        modifier = Modifier
-                            .background(Color(0xFF0F172A).copy(alpha = 0.85f), RoundedCornerShape(9.dp))
-                            .padding(horizontal = 9.dp, vertical = 4.dp)
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.AutoMirrored.Outlined.DirectionsRun, contentDescription = null, tint = Color(0xFF10B981), modifier = Modifier.size(13.dp))
-                            Spacer(Modifier.width(4.dp))
-                            Text(
-                                pluralStringResource(R.plurals.ui2_activities, sharedActivitiesCount, sharedActivitiesCount),
-                                style = MaterialTheme.typography.labelSmall,
-                                fontFamily = JetBrainsMonoFamily,
-                                color = Color(0xFF10B981),
-                                fontSize = 10.sp,
-                                maxLines = 1,
-                                softWrap = false
-                            )
-                        }
-                    }
-                    if (activeCategoriesCount > 0) {
-                        Box(
-                            modifier = Modifier
-                                .background(accentColor.copy(alpha = 0.20f), RoundedCornerShape(9.dp))
-                                .padding(horizontal = 9.dp, vertical = 4.dp)
-                        ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.Outlined.Share, contentDescription = null, tint = accentColor, modifier = Modifier.size(13.dp))
-                                Spacer(Modifier.width(4.dp))
-                                Text(
-                                    pluralStringResource(R.plurals.ui2_sharing_sections, activeCategoriesCount, activeCategoriesCount),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = accentColor,
-                                    fontSize = 10.sp,
-                                    maxLines = 1,
-                                    softWrap = false
-                                )
-                            }
-                        }
-                    }
+                // Co z kruhu přichází a co do něj posílám: obyčejné řádky, klepnutí otevírá celou kartu.
+                ReceivedLine(sharedDailyCount, sharedActivitiesCount)
+                if (activeCategoriesCount > 0) {
+                    DirectionLine(true, pluralStringResource(R.plurals.circle_sends, activeCategoriesCount, activeCategoriesCount))
                 }
             }
         }
@@ -1723,7 +1649,7 @@ private fun GroupSharedActivitiesSection(
                     startUtcMs = p.startUtcMs,
                     localDate = p.localDate,
                     distanceM = p.distanceM,
-                    movingTimeS = p.movingTimeS?.takeIf { it > 0.0 } ?: p.totalTimeS,
+                    durationS = p.durationS,
                     ascentM = p.ascentM,
                     avgHeartRate = p.avgHeartRate,
                     maxHeartRate = null
@@ -1744,7 +1670,7 @@ private fun GroupSharedActivitiesSection(
                         startUtcMs = row.startUtcMs,
                         localDate = Instant.ofEpochMilli(row.startUtcMs).atZone(zone).toLocalDate().toString(),
                         distanceM = row.distanceM,
-                        movingTimeS = row.effectiveMovingTimeS(),
+                        durationS = row.effectiveDurationS(),
                         ascentM = row.ascentM,
                         avgHeartRate = row.avgHeartRate,
                         maxHeartRate = row.maxHeartRate,
@@ -1765,7 +1691,7 @@ private fun GroupSharedActivitiesSection(
                         startUtcMs = a.startUtcMs,
                         localDate = Instant.ofEpochMilli(a.startUtcMs).atZone(zone).toLocalDate().toString(),
                         distanceM = a.distanceM,
-                        movingTimeS = a.movingTimeS?.takeIf { it > 0.0 } ?: a.totalTimeS,
+                        durationS = a.durationS,
                         ascentM = a.ascentM,
                         avgHeartRate = a.avgHeartRate,
                         maxHeartRate = a.maxHeartRate,
@@ -1916,7 +1842,6 @@ private fun GroupBranchMembersAndSharingSection(
     fun nameOf(id: String): String =
         contacts.firstOrNull { it.identity == id }?.displayName ?: passedOn[id]?.name?.takeIf { it.isNotBlank() } ?: id.take(10)
     var notice by remember { mutableStateOf<String?>(null) }
-    var selectedSourceMode by rememberSaveable { mutableStateOf(0) } // 0 = Všechny zdroje, 1 = Withings, 2 = Garmin
     var showHandoverDialog by remember { mutableStateOf(false) }
     var showDissolveConfirmDialog by remember { mutableStateOf(false) }
     val confirm = rememberConfirmAction()
@@ -2213,21 +2138,6 @@ private fun GroupBranchMembersAndSharingSection(
                 }
 
                 Spacer(Modifier.height(10.dp))
-                Text(stringResource(R.string.ui_zdroj_dat_pro_nova_sdileni), style = MaterialTheme.typography.labelSmall, color = Color(0xFFCBD5E1))
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    modifier = Modifier.padding(top = 4.dp, bottom = 6.dp)
-                ) {
-                    GrantEditor.SourceChoice.entries.forEachIndexed { mode, choice ->
-                        FilterChip(
-                            selected = selectedSourceMode == mode,
-                            onClick = { selectedSourceMode = mode },
-                            label = { Text(choice.label) }
-                        )
-                    }
-                }
-                ButtonNote(stringResource(R.string.note_share_source_new))
-
                 var pendingGroupEnableCat by rememberSaveable { mutableStateOf<Pair<Category, String>?>(null) }
                 var pendingGroupDisableCat by rememberSaveable { mutableStateOf<Pair<Category, String>?>(null) }
                 var includeActRoute by rememberSaveable { mutableStateOf(false) }
@@ -2269,7 +2179,6 @@ private fun GroupBranchMembersAndSharingSection(
                         },
                         confirmButton = {
                             Button(onClick = {
-                                val chosenSources = GrantEditor.SourceChoice.entries.getOrNull(selectedSourceMode)?.providers
                                 val extraAct = buildSet {
                                     if (includeActRoute) add(Field.ACT_ROUTE)
                                     if (includeActExactTime) add(Field.ACT_EXACT_TIME)
@@ -2290,7 +2199,6 @@ private fun GroupBranchMembersAndSharingSection(
                                             ownerId = self,
                                             today = today,
                                             nowMs = now,
-                                            sources = chosenSources,
                                             newGrantId = UUID.randomUUID().toString(),
                                             extraActivityFields = extraAct,
                                         )
@@ -2346,7 +2254,6 @@ private fun GroupBranchMembersAndSharingSection(
                                             ownerId = self,
                                             today = today,
                                             nowMs = now,
-                                            sources = null,
                                             newGrantId = "",
                                         )) {
                                             is GrantEditor.GroupToggleResult.Save -> {
@@ -2389,7 +2296,7 @@ private fun GroupBranchMembersAndSharingSection(
                         val isEnabled = matchingGrant != null
                         val otherCoverage = GrantEditor.otherCoverageRecipients(activeGrants, currentGroup.id, targetRecipients, cat)
                         val grantSourceText = matchingGrant?.let { g ->
-                            GrantEditor.sourceChoiceFrom(g.sources)?.let { " · ${it.label}" }.orEmpty() +
+                            g.sources?.let { " · " + app.pulse4.ui.Labels.sources(it) }.orEmpty() +
                                 (consentUiLabel(grantStates[g.id] ?: ConsentUiState.NOT_REQUIRED)?.let { " · $it" } ?: "")
                         }.orEmpty()
                         val otherInfoText = if (!isEnabled && otherCoverage.isNotEmpty()) {

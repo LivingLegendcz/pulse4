@@ -46,6 +46,7 @@ fun SettingsHubScreen(
     garminDeviceFirst: Boolean = false,
     onLeave: () -> Unit = {},
     onOpenSharingOverview: (() -> Unit)? = null,
+    onOpenContactSharing: (String) -> Unit = {},
 ) {
     // Místo se ukládá jako dvě hodnoty, které se vejdou do Bundle.
     var page by rememberSaveable(initialPage) { mutableStateOf(initialPage) }
@@ -72,7 +73,7 @@ fun SettingsHubScreen(
             SettingsPage.WITHINGS -> WithingsSettings(sl)
             SettingsPage.HEALTH_CONNECT -> SettingsPageColumn { HealthConnectCard(sl) }
             SettingsPage.WEIGHT -> WeightSettings(sl)
-            SettingsPage.SHARING -> GlobalSharingSection(sl, onOpenSharingOverview)
+            SettingsPage.SHARING -> GlobalSharingSection(sl, onOpenSharingOverview, onOpenContactSharing)
             SettingsPage.CONNECTION -> ConnectionSettings(sl)
             SettingsPage.FAMILY -> FamilySettingsSection(sl)
             SettingsPage.HIDDEN_PLACES -> HiddenPlacesSettings(sl)

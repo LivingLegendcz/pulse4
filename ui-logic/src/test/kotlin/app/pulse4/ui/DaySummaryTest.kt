@@ -1,11 +1,15 @@
 package app.pulse4.ui
 
 import app.pulse4.analytics.NightDeviation
+import app.pulse4.analytics.RatedSession
 import app.pulse4.analytics.RecoveryKind
+import app.pulse4.analytics.Strain
 import app.pulse4.domain.MetricObservation
 import app.pulse4.domain.MetricType
 import app.pulse4.domain.Provider
+import app.pulse4.domain.Sport
 import java.time.LocalDate
+import java.time.ZoneId
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -123,5 +127,48 @@ class DaySummaryTest {
         assertTrue(DaySummaries.recovery(base + nights.take(2), today).none { it.kind == RecoveryKind.SLEEP_THREE_NIGHTS })
         val stressed = base.filterNot { it.type == MetricType.STRESS && it.localDate == today.minusDays(1).toString() } + obs(MetricType.STRESS, 1, 60.0)
         assertEquals(listOf(RecoveryKind.STRESS_YESTERDAY), worse(stressed + obs(MetricType.STRESS, 0, 5.0)))
+    }
+
+    private val zone = ZoneId.of("Europe/Prague")
+    private val run = RatedSession("r", Sport.RUNNING, 0, 0, 44.0, 6000.0, Strain.MODERATE, true)
+
+    private fun progress(rows: List<MetricObservation>, hour: Int, activities: List<RatedSession> = emptyList()) =
+        DayProgress.of(rows, activities, today.atTime(hour, 0).atZone(zone).toInstant().toEpochMilli(), zone)
+
+    private fun window(type: MetricType, back: Int, hour: Int, value: Double) = obs(type, back, value).let {
+        val at = today.minusDays(back.toLong()).atTime(hour, 0).atZone(zone).toInstant().toEpochMilli()
+        it.copy(id = "$type-$back-$hour", provider = Provider.GARMIN_DIRECT, startUtcMs = at, endUtcMs = at)
+    }
+
+    @Test
+    fun `growing steps are compared with a whole day only in the evening or once they pass the usual range`() {
+        val few = rows(mapOf(MetricType.STEPS to 3000.0))
+        assertEquals(DayStage.MORNING, progress(few, 9).stage)
+        assertEquals(DayStage.DAY to DayVerdict.UNDERWAY, progress(few, 17).let { it.stage to it.verdict })
+        assertEquals(DayVerdict.CALMER, progress(few, 22).verdict)
+        assertEquals(DayVerdict.USUAL, progress(rows(mapOf(MetricType.STEPS to 9000.0)), 22).verdict)
+        assertEquals(DayVerdict.MORE_ACTIVE, progress(rows(mapOf(MetricType.STEPS to 15_000.0)), 13).verdict)
+        assertEquals(9000.0, progress(few, 17).usualSteps!!, 100.0)
+    }
+
+    @Test
+    fun `an activity moves the card on in the morning and a trained day is never called calm`() {
+        val few = rows(mapOf(MetricType.STEPS to 3000.0))
+        assertEquals(DayStage.DAY to DayVerdict.TRAINED, progress(few, 8, listOf(run)).let { it.stage to it.verdict })
+        assertEquals(DayVerdict.TRAINED, progress(few, 22, listOf(run)).verdict)
+        assertEquals(DayStage.MORNING, progress(emptyList(), 17).stage)
+    }
+
+    @Test
+    fun `body battery and stress are compared with the same time of other days`() {
+        fun day(back: Int) = listOf(8 to 80.0, 16 to 50.0, 22 to 20.0).map { (h, v) -> window(MetricType.BODY_BATTERY, back, h, v) } +
+            listOf(8 to 20.0, 16 to 40.0, 22 to 90.0).map { (h, v) -> window(MetricType.STRESS, back, h, v) }
+        val soFar = listOf(window(MetricType.BODY_BATTERY, 0, 8, 81.0), window(MetricType.BODY_BATTERY, 0, 16, 43.0), window(MetricType.STRESS, 0, 16, 31.0))
+        val p = progress((1..30).flatMap(::day) + soFar, 17)
+        assertEquals(43.0 to 50.0, p.battery?.let { it.value to it.usualNow })
+        assertEquals(81.0, p.batteryPeak)
+        assertEquals(31.0 to 30.0, p.stress?.let { it.value to it.usualNow })
+        assertNull(progress((1..5).flatMap(::day) + soFar, 17).battery?.usualNow, "pět dní na srovnání nestačí")
+        assertNull(progress(soFar, 20).battery, "čtyři hodiny starý vzorek není teď")
     }
 }

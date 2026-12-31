@@ -2,7 +2,7 @@
 
 *English version: [PRIVACY.md](PRIVACY.md)*
 
-*Stav: návrh ke zveřejnění (údaje o poskytovateli v oddílu 2 je ještě třeba doplnit). Poslední aktualizace: 30. prosince 2026. Popisuje aplikaci ve verzi 0.2.23.*
+*Stav: platné znění. Poslední aktualizace: 31. prosince 2026. Popisuje aplikaci ve verzi 0.2.23.*
 
 Pulse4 je Android aplikace s důrazem na soukromí, která na jednom místě sbírá vaše sportovní a zdravotní údaje z Garminu, Withings a Health Connect. **Nemá vlastní server, uživatelské účty, reklamy ani vlastní analytiku.** Tyto zásady vysvětlují prostým jazykem, co aplikace s vašimi údaji dělá, a neslibují víc, než kolik skutečně dělá kód.
 
@@ -19,7 +19,7 @@ Pulse4 je Android aplikace s důrazem na soukromí, která na jednom místě sb�
 
 ## 2. Kdo aplikaci poskytuje a jak nás kontaktovat
 
-Poskytovatel: **[JMÉNO A POŠTOVNÍ ADRESA POSKYTOVATELE]**
+Poskytovatel: **LivingLegend**, vývojář aplikace Pulse4
 
 Kontakt pro dotazy k ochraně soukromí: **pepe.kocourek@gmail.com**
 
@@ -279,6 +279,14 @@ Aplikace umí vyexportovat **šifrovaný záložní soubor**, který si sami vyt
 
 Poskytovatel o vás žádná data nedrží, s výjimkou diagnostického balíčku, který jste mu poslali (oddíl 5.8), takže uchovávání máte ve svých rukou.
 
+### Jak smazat data v Pulse4
+
+- **Data v telefonu.** Vymažte úložiště aplikace v nastavení Androidu, nebo aplikaci odinstalujte. Záložní soubory, které jste si uložili, smažte zvlášť.
+- **Data v účtech Garmin a Withings.** Smažte je přímo u těchto služeb. Platí to i pro tréninky a úpravy aktivit, které Pulse4 na váš pokyn zapsal do účtu Garmin.
+- **Diagnostický balíček, který jste nám poslali.** O smazání požádejte na **pepe.kocourek@gmail.com**, aplikaci k tomu nepotřebujete. Smažeme celý balíček včetně přiložených souborů z hodinek. Bez žádosti ho smažeme nejpozději do 30 dnů od přijetí.
+
+Co se stane při jednotlivých krocích, ukazuje tabulka. Data, která už dostali jiní lidé, popisuje oddíl 7.
+
 | Co uděláte | Co se stane |
 |---|---|
 | **Odpojíte Garmin nebo Withings** v aplikaci | Příslušné tokeny, relace a zapamatované heslo se z telefonu smažou. Už stažená měření v aplikaci zůstanou. |
@@ -339,7 +347,6 @@ Garmin, Withings, Google, OpenStreetMap, OpenTopoMap, CyclOSM a Reticulum jsou m
 ## Poznámky k nasazení (nejsou součástí zásad)
 
 - Google Play vyžaduje **veřejnou, needitovatelnou URL** zásad ochrany soukromí, dostupnou bez přihlášení, a tytéž zásady musí být odkazované i v aplikaci. Aplikace odkazuje na zobrazení tohoto souboru v repozitáři (řetězec `play_privacy_policy_url`; odkaz je v Nastavení, O aplikaci, na obrazovce diagnostiky a na obrazovce odůvodnění Health Connect). Přesunou-li se zásady na **GitHub Pages** nebo jinam, změňte tento řetězec v obou jazycích a URL v Play Console současně.
-- Před zveřejněním nahraďte zástupný text `[JMÉNO A POŠTOVNÍ ADRESA POSKYTOVATELE]`.
 - Hlavička uvádí verzi aplikace, kterou zásady popisují. Test `PrivacyDocsConsistencyTest` selže, když se liší od `versionName` v `app/build.gradle.kts`: před jejím zvýšením zásady znovu projděte proti kódu. Stejný test hlídá, že generovaná tabulka polí v oddílu 3 odpovídá kódu (`PULSE4_UPDATE_DOCS=1 ./gradlew :ui-logic:test --tests "*PrivacyDocsConsistencyTest*"` ji přepíše).
 - Oddíl 5.8 slibuje smazání přijaté diagnostiky do 30 dnů. Kdo balíčky přijímá, musí to skutečně dělat.
 - Položky, které je třeba ještě ověřit proti oficiálním zdrojům, jsou v [PRIVACY_OPEN_ITEMS.md](PRIVACY_OPEN_ITEMS.md). Nepopisujte tyto zásady jako vyhovující jakémukoli zákonu či pravidlům obchodu, dokud nejsou vyřešeny.

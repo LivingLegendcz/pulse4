@@ -1314,10 +1314,12 @@ fun TodayScreen(
         }
 
         // 0. „Váš den“: co se dnes liší od obvyklého, dřív než čísla
-        loaded.daySummary?.takeIf { it.night !is app.pulse4.analytics.NightDeviation.Result.NoData }?.let { summary ->
+        val progress = loaded.dayProgress?.takeIf { it.stage != app.pulse4.ui.DayStage.MORNING }
+        loaded.daySummary?.takeIf { progress != null || it.night !is app.pulse4.analytics.NightDeviation.Result.NoData }?.let { summary ->
             item(key = "today_day_summary") {
                 DaySummaryCard(
                     summary,
+                    progress,
                     readinessLowered = app.pulse4.analytics.Readiness.evaluate(loaded.readiness).lowered,
                     lastSyncMs = loaded.garminLastSyncMs,
                     onOpenMetric = onOpenMetric,

@@ -6,16 +6,17 @@ import app.pulse4.provider.ProviderError
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.serialization.Serializable
 
-data class RemoteWorkout(val id: String, val name: String, val signature: String)
+/** @property note poznámka k tréninku; nese značku, podle které export svůj trénink pozná */
+data class RemoteWorkout(val id: String, val name: String, val signature: String, val note: String = "")
 data class RemoteScheduled(val calendarId: String, val workoutId: String, val date: String)
 
 /** Zápis do Garminu; implementuje neoficiální konektor (nebo budoucí oficiální Training API). */
 interface GarminWorkoutApi {
-    /** Seznam tréninků v knihovně. Slouží k dohledání podle značky v názvu; podpis v položkách seznamu být nemusí. */
+    /** Seznam tréninků v knihovně k dohledání po nejasném zápisu; podpis ani poznámka v položkách být nemusí. */
     fun listWorkouts(): List<RemoteWorkout>
     /** Trénink včetně podpisu struktury (srovnatelného s [Workout.signature]); `null`, když v Garminu neexistuje. */
     fun getWorkout(id: String): RemoteWorkout?
-    /** Vytvoří (existingId == null) nebo aktualizuje. [marker] je součást názvu pro dohledání po nejasném timeoutu. */
+    /** Vytvoří (existingId == null) nebo aktualizuje. [marker] jde do poznámky, aby šel trénink po nejasném timeoutu dohledat. */
     fun upsertWorkout(w: Workout, marker: String, existingId: String?): String
     fun listCalendar(date: String): List<RemoteScheduled>
     fun schedule(workoutId: String, date: String): String
@@ -121,7 +122,7 @@ sealed interface ExportOutcome {
  * Bez idempotency klíče poskytovatele nelze předstírat exactly-once zápis: po timeoutu se nejdřív dohledá výsledek.
  *
  * [save] dostane záznam před prvním vzdáleným voláním a po každém kroku, takže po pádu procesu nebo nečekané chybě
- * zůstane uloženo, co už v Garminu vzniklo (ID tréninku, položka kalendáře) a podle čeho to dohledat (značka v názvu).
+ * zůstane uloženo, co už v Garminu vzniklo (ID tréninku, položka kalendáře) a podle čeho to dohledat (značka v poznámce).
  * Selže-li uložení ještě před prvním zápisem do Garminu, export se nezahájí.
  */
 @Suppress("TooManyFunctions") // jedna malá funkce na krok exportu a na dohledání nejasného výsledku
@@ -185,7 +186,7 @@ class ExportRunner(
         if (p.r.steps[ExportStep.UPSERT] == StepState.DONE && p.r.exportedSignature == w.signature()) {
             null
         } else {
-            externalChange(p, forceOverwriteExternal) ?: adoptByMarker(p) ?: write(p, w)
+            externalChange(p, forceOverwriteExternal) ?: adoptByMarker(p, w) ?: write(p, w)
         }
 
     private fun externalChange(p: Progress, forceOverwriteExternal: Boolean): ExportOutcome? {
@@ -196,10 +197,10 @@ class ExportRunner(
     }
 
     /** Dřívější pokus mohl trénink založit, aniž se stihlo uložit jeho ID: před dalším vytvořením dohledat podle značky. */
-    private fun adoptByMarker(p: Progress): ExportOutcome? {
+    private fun adoptByMarker(p: Progress, w: Workout): ExportOutcome? {
         if (p.r.garminWorkoutId != null || !p.r.createAttempted) return null
         return try {
-            val found = api.listWorkouts().filter { it.name.contains(p.r.marker) }
+            val found = stored(p.r.marker, w)
             if (found.size > 1) {
                 ExportOutcome.NeedsVerification(
                     p.r.with(ExportStep.UPSERT, StepState.UNCERTAIN, tr(
@@ -219,6 +220,19 @@ class ExportRunner(
                 )),
             )
         }
+    }
+
+    /**
+     * Tréninky, které v Garminu založil tenhle export. Do verze 0.2.23 byla značka v názvu, teď je v poznámce; seznam ji
+     * nést nemusí, proto se u stejnojmenných tréninků čte i detail. Kdyby Garmin poznámku neuložil, platí za založený
+     * stejnojmenný trénink se stejnými kroky a bez poznámky: druhý takový by byl jen navíc.
+     */
+    private fun stored(marker: String, w: Workout): List<RemoteWorkout> {
+        val all = api.listWorkouts()
+        val named = all.filter { marker in it.name || marker in it.note }
+        if (named.isNotEmpty()) return named
+        val alike = all.filter { it.name == GarminWorkoutMapper.nameInGarmin(w) }.mapNotNull { api.getWorkout(it.id) }
+        return alike.filter { marker in it.note }.ifEmpty { alike.filter { it.note.isBlank() && it.signature == w.signature() }.take(1) }
     }
 
     private fun write(p: Progress, w: Workout): ExportOutcome? {
@@ -347,7 +361,7 @@ class ExportRunner(
                 else p.r.with(ExportStep.UPSERT, StepState.PENDING, null),
             )
         } else {
-            val found = api.listWorkouts().filter { it.name.contains(p.r.marker) }
+            val found = stored(p.r.marker, w)
             when (found.size) {
                 0 -> p.set(p.r.copy(createAttempted = false).with(ExportStep.UPSERT, StepState.PENDING, null))
                 1 -> p.set(p.r.copy(garminWorkoutId = found.single().id).with(ExportStep.UPSERT, StepState.PENDING, null))
@@ -368,7 +382,7 @@ class ExportRunner(
     /** Po timeoutu zápisu tréninku: `null`, když se výsledek podařilo dohledat a export může pokračovat. */
     private fun afterUpsertTimeout(p: Progress, w: Workout): ExportOutcome? {
         val r = p.r
-        val found = try { api.listWorkouts().filter { it.name.contains(r.marker) } } catch (e: ProviderError) {
+        val found = try { stored(r.marker, w) } catch (e: ProviderError) {
             return ExportOutcome.NeedsVerification(r.with(ExportStep.UPSERT, StepState.UNCERTAIN, tr("Timeout a výsledek nelze dohledat", "Timeout and the result cannot be found")))
         }
         return when {

@@ -1,5 +1,6 @@
 package app.pulse4.android.ui
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
@@ -28,6 +29,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.collapse
 import androidx.compose.ui.semantics.expand
 import androidx.compose.ui.semantics.heading
@@ -40,6 +42,8 @@ private val CARD_BG = Color(0xFF0E1A28)
 internal val DAY_CALM = Color(0xFF2DD4BF)
 internal val DAY_BELOW = Color(0xFFF59E0B)
 internal val DAY_QUIET = Color(0xFF94A3B8)
+/** Barva, ne jen řez: nadpis oddílu se musí od textu odlišit na první pohled. */
+private val SECTION = Color(0xFF7DD3FC)
 private val BODY = Color(0xFFE2E8F0)
 
 private val CARD_SHAPE = RoundedCornerShape(20.dp)
@@ -84,6 +88,40 @@ internal fun DayHeadline(text: String) =
 internal fun DayDetail(text: String) =
     Text(text, Modifier.padding(vertical = 2.dp), style = MaterialTheme.typography.bodyMedium, color = BODY)
 
+/** Doplňující poznámka, která smí zůstat nepřečtená. */
+@Suppress("FunctionNaming")
+@Composable
+internal fun DayNote(text: String) =
+    Text(text, Modifier.padding(vertical = 2.dp), style = MaterialTheme.typography.bodySmall, color = DAY_QUIET)
+
+/** Nadpis oddílu uvnitř karty. */
+@Suppress("FunctionNaming")
+@Composable
+internal fun DaySection(text: String) =
+    Text(text, Modifier.padding(top = 12.dp, bottom = 2.dp).semantics { heading() }, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = SECTION)
+
+/** Jedno pravidlo z vysvětlení: nadpis a nejvýš dvě krátké věty. */
+@Suppress("FunctionNaming")
+@Composable
+internal fun DayRule(@StringRes title: Int, @StringRes text: Int) {
+    DaySection(stringResource(title))
+    DayDetail(stringResource(text))
+}
+
+/** Oddíl s krátkými body; bez bodů se neukáže. */
+@Suppress("FunctionNaming")
+@Composable
+internal fun DayPoints(title: String, points: List<String>) {
+    if (points.isEmpty()) return
+    DaySection(title)
+    points.forEach { point ->
+        Row(Modifier.padding(vertical = 2.dp)) {
+            Text("•", Modifier.padding(end = 8.dp).clearAndSetSemantics {}, style = MaterialTheme.typography.bodyMedium, color = DAY_CALM)
+            Text(point, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = BODY)
+        }
+    }
+}
+
 /** Popisek a pod ním hodnota; s [onClick] otevře podrobnosti. */
 @Suppress("FunctionNaming")
 @Composable
@@ -112,8 +150,12 @@ internal fun DayFacts(facts: List<Pair<String, String>>) {
 
 @Suppress("FunctionNaming")
 @Composable
-internal fun ExplanationToggle(open: Boolean, onToggle: () -> Unit) {
-    TextButton(onClick = onToggle, contentPadding = PaddingValues(0.dp)) {
-        Text(stringResource(if (open) R.string.day_hide else R.string.day_how), color = DAY_CALM, fontWeight = FontWeight.SemiBold)
+internal fun ExplanationToggle(open: Boolean, onToggle: () -> Unit) = DayLink(if (open) R.string.day_hide else R.string.day_how, onToggle)
+
+@Suppress("FunctionNaming")
+@Composable
+internal fun DayLink(@StringRes text: Int, onClick: () -> Unit) {
+    TextButton(onClick = onClick, contentPadding = PaddingValues(0.dp)) {
+        Text(stringResource(text), color = DAY_CALM, fontWeight = FontWeight.SemiBold)
     }
 }

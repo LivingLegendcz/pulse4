@@ -176,7 +176,7 @@ fun TrainingScreen(sl: ServiceLocator, onOpenActivity: (String) -> Unit) {
     }
 
     val dailyTraining by vm.dailyTraining.collectAsStateWithLifecycle()
-    val sendProblem by vm.sendProblem.collectAsStateWithLifecycle()
+    val sending by vm.sending.collectAsStateWithLifecycle()
     val garminConnected by produceState(false, dailyTraining) { value = withContext(Dispatchers.IO) { sl.garminExt.connected } }
     val watchNearby by produceState(false, dailyTraining) { value = withContext(Dispatchers.IO) { sl.garminDirect.canUpload } }
     val editorPosition = remember { BringIntoViewRequester() }
@@ -384,10 +384,11 @@ fun TrainingScreen(sl: ServiceLocator, onOpenActivity: (String) -> Unit) {
         dailyTraining?.let { training ->
             val planned = scheduledList.firstOrNull { it.id == (training as? DailyTraining.Result.Advice)?.planned?.id }
             val watch = WatchDelivery(
-                account = garminConnected && planId != null, direct = watchNearby && planId != null, busy = busy, problem = sendProblem, planned = planned,
-                level = planned?.let { exportRecords[it.id]?.movedTo(it.date) }?.level ?: ExportLevel.LOCAL_ONLY,
-                onSend = { vm.sendToday(it, today) }, onSendPlanned = vm::sendPlanned,
+                account = garminConnected && planId != null, direct = watchNearby && planId != null, busy = busy, state = sending, planned = planned,
+                record = planned?.let { exportRecords[it.id]?.movedTo(it.date) },
+                onSend = { vm.sendToday(it, today) }, onSendPlanned = vm::sendPlanned, onAccount = vm::sendViaAccount, onDecline = vm::declineAccount,
             )
+            AskForAccount(watch)
             DailyTrainingCard(training, java.time.ZoneId.of(sl.settings.zoneId), today, thresholds, watch, onOpenActivity) { suggested ->
                 draft = suggested
                 dateText = today.toString()

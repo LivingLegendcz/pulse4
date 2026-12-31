@@ -3,6 +3,7 @@ package app.pulse4.ui
 import app.pulse4.analytics.BodyPart
 import app.pulse4.analytics.DailyTraining
 import app.pulse4.analytics.RatedSession
+import app.pulse4.analytics.RunStyle
 import app.pulse4.analytics.SessionGuide
 import app.pulse4.analytics.Strain
 import app.pulse4.analytics.StrengthFocus
@@ -22,8 +23,8 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class SuggestedWorkoutTest {
-    private fun option(level: TrainingLevel, choice: TrainingChoice = TrainingChoice.RUN, minutes: Int? = null, maxRunM: Double? = null, focus: StrengthFocus? = null) =
-        TrainingOption(choice, level, Sport.RUNNING, minutes, maxRunM, focus = focus)
+    private fun option(level: TrainingLevel, choice: TrainingChoice = TrainingChoice.RUN, minutes: Int? = null, maxRunM: Double? = null, focus: StrengthFocus? = null, styles: List<RunStyle> = listOf(RunStyle.TEMPO)) =
+        TrainingOption(choice, level, Sport.RUNNING, minutes, maxRunM, focus = focus, styles = styles.takeIf { choice == TrainingChoice.RUN && level == TrainingLevel.HARD }.orEmpty())
 
     private fun advice(o: TrainingOption) = DailyTraining.Result.Advice(
         o.level, doneToday = false, last = RatedSession("a", Sport.RUNNING, 0, 1, 40.0, null, Strain.LIGHT, true), reasons = emptyList(), options = listOf(o),
@@ -50,7 +51,7 @@ class SuggestedWorkoutTest {
     @Test
     fun `a harder run is a tempo run at the runner's own pace and within the longest run limit`() {
         // Práh 5:00/km: 20 + 20 min je 7,2 km, 15 + 20 min 6,2 km.
-        val lengths = listOf(7_300.0, 7_100.0, 6_100.0).map { SuggestedWorkout.tempoMinutes(option(TrainingLevel.HARD, maxRunM = it), known) }
+        val lengths = listOf(7_300.0, 7_100.0, 6_100.0).map { HarderRun.tempoMinutes(option(TrainingLevel.HARD, maxRunM = it), known) }
         assertEquals(listOf(20, 15, null), lengths)
         val short = of(option(TrainingLevel.HARD, maxRunM = 7_100.0), known)!!
         val work = short.workout.nodes[1] as WorkoutNode.Step
@@ -62,6 +63,33 @@ class SuggestedWorkoutTest {
         assertNull(of(option(TrainingLevel.HARD)))
         assertEquals(WorkoutPreset.SWEETSPOT_RIDE.workoutName, of(option(TrainingLevel.HARD, TrainingChoice.RIDE))!!.workout.name)
         assertFalse(WorkoutTraits.isDemanding(WorkoutPreset.EASY_RUN.build(known).workout))
+    }
+
+    @Test
+    fun `intervals and sprints are offered only when they fit the longest run limit`() {
+        fun run(maxRunM: Double, vararg s: RunStyle) = option(TrainingLevel.HARD, maxRunM = maxRunM, styles = s.toList().ifEmpty { RunStyle.entries })
+        assertEquals(RunStyle.entries.toList(), HarderRun.styles(run(9_000.0), known))
+        assertEquals(emptyList(), HarderRun.styles(run(3_000.0), known))
+        // Práh 5:00/km: kratší běh v tempu 6,2 km, sprinty i s rozklusáním 6,2 km, intervaly 7,8 km.
+        assertEquals(listOf(RunStyle.TEMPO, RunStyle.SPRINTS), HarderRun.styles(run(6_300.0), known))
+        assertNull(HarderRun.tempoMinutes(run(9_000.0, RunStyle.SPRINTS), known))
+        val sprints = of(run(9_000.0, RunStyle.SPRINTS), known)!!
+        assertTrue(sprints.valid && WorkoutTraits.isDemanding(sprints.workout))
+        assertEquals(listOf(WorkoutPreset.SPRINT_RUN, WorkoutPreset.VO2MAX_RUN).map { it.workoutName }, listOf(sprints, of(run(9_000.0, RunStyle.INTERVALS))!!).map { it.workout.name })
+    }
+
+    @Test
+    fun `own order of kinds survives unknown and missing names and sorts the offer`() {
+        assertNull(ChoiceOrder.parse(null) ?: ChoiceOrder.parse(" ,NONSENSE"))
+        val order = ChoiceOrder.parse("STRENGTH,NONSENSE,WALK,STRENGTH")!!
+        assertEquals(TrainingChoice.entries.toSet() to listOf(TrainingChoice.STRENGTH, TrainingChoice.WALK, TrainingChoice.RUN), order.toSet() to order.take(3))
+        assertEquals(TrainingChoice.entries.size, order.size)
+        assertEquals(order, ChoiceOrder.parse(ChoiceOrder.format(order)))
+        assertEquals(listOf(TrainingChoice.WALK, TrainingChoice.STRENGTH), ChoiceOrder.move(order, 0, 1).take(2))
+        assertEquals(order to order, ChoiceOrder.move(order, 0, -1) to ChoiceOrder.move(order, order.lastIndex, 1))
+        val offer = listOf(TrainingChoice.RUN, TrainingChoice.STRENGTH, TrainingChoice.WALK).map { option(TrainingLevel.LIGHT, it) }
+        assertEquals(listOf(TrainingChoice.STRENGTH, TrainingChoice.WALK, TrainingChoice.RUN), ChoiceOrder.sort(offer, "STRENGTH,WALK").map { it.choice })
+        assertEquals(offer, ChoiceOrder.sort(offer, null))
     }
 
     @Test

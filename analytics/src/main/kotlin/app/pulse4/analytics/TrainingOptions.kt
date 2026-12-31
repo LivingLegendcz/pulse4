@@ -6,6 +6,9 @@ import app.pulse4.domain.Sport
 /** Druhy pohybu, mezi kterými si jde na kartě „Dnešní trénink“ vybrat; pořadí je pořadí nabídky. */
 enum class TrainingChoice { RUN, RIDE, STRENGTH, CARDIO, SWIM, WALK, MOBILITY }
 
+/** Podoby náročnějšího běhu v pořadí nabídky: souvisle v tempu, rychlé 400m úseky, krátké sprinty. */
+enum class RunStyle { TEMPO, INTERVALS, SPRINTS }
+
 /** Část těla pro střídání posilování. Střed těla se nepočítá, zapojuje se skoro vždy. */
 enum class BodyPart { UPPER, LEGS }
 
@@ -26,6 +29,8 @@ data class TrainingOption(
     /** Jen u posilování; `null` = dnes raději ne. */
     val focus: StrengthFocus? = null,
     val why: Why? = null,
+    /** Jen u náročnějšího běhu: které podoby dnes připadají v úvahu, první je hlavní. */
+    val styles: List<RunStyle> = emptyList(),
 ) {
     val available: Boolean get() = choice != TrainingChoice.STRENGTH || focus != null
 
@@ -50,6 +55,9 @@ data class TrainingOption(
  * tréninky týdně (cituje je Cuthbert et al. 2021, Sports Med) a podobně dlouho trvalo zotavení po sériích do selhání
  * (Morán-Navarro et al. 2017, Eur J Appl Physiol). Kdy se smí cvičit druhá polovina těla a že po běhu nebo kole
  * odpočívají jen nohy, jsou naše pravidla. Stejně tak lehký začátek u pohybu, který člověk nedělá.
+ *
+ * Sprinty dostane jen ten, kdo v poslední době běhá ([FAMILIAR] běhy), a jako každý náročný trénink nejdřív dva dny po
+ * větší zátěži. Studie sprintů měly trénované běžce a mezi tréninky dva dny volna (Koral et al. 2018, Front Physiol).
  */
 internal class TrainingOptions(private val input: DailyTraining.Input, private val sessions: List<RatedSession>, private val rules: TrainingCaps, private val level: TrainingLevel) {
     private val now = input.nowMs
@@ -88,6 +96,7 @@ internal class TrainingOptions(private val input: DailyTraining.Input, private v
         return TrainingOption(
             choice, own, sport, target.minutes ?: TrainingTarget.MIN_SUGGESTED.takeIf { new }, target.maxRunM,
             SessionGuide.of(input, sessions, own, target), why = TrainingOption.Why.NewToYou.takeIf { new },
+            styles = if (choice != TrainingChoice.RUN || own != TrainingLevel.HARD) emptyList() else RunStyle.entries.filter { it != RunStyle.SPRINTS || times(sport) >= FAMILIAR },
         )
     }
 

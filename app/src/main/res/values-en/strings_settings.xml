@@ -94,7 +94,7 @@
     <string name="settings_profile_find">My name|Time zone|Maximum heart rate and zones</string>
     <string name="settings_display_title">Units, charts and maps</string>
     <string name="settings_display_body">Kilometres or miles, charts and map</string>
-    <string name="settings_display_find">Kilometres or miles|Kilograms or pounds|All cards on Today|Measurement dots in charts|Map under activity routes|Esri satellite map|Maps stored on the phone</string>
+    <string name="settings_display_find">Kilometres or miles|Kilograms or pounds|All cards on Today|Measurement dots in charts|Icon order in Today’s training|Map under activity routes|Esri satellite map|Maps stored on the phone</string>
     <string name="settings_background_title">Background work</string>
     <string name="settings_background_body">Delivery while the app is closed, and battery</string>
     <string name="settings_background_find">Battery saving|Quiet mode|Battery use|Pausing of an unused app|Allow notifications|When Garmin and Withings are downloaded</string>
@@ -104,4 +104,9 @@
     <string name="settings_diagnostics_title">Diagnostics</string>
     <string name="settings_diagnostics_body">Records that help find a fault</string>
     <string name="settings_diagnostics_find">Record of Bluetooth traffic with the watch|Package for the developer</string>
+    <string name="settings_order_title">Icon order in Today’s training</string>
+    <string name="settings_order_auto">Automatic, your usual sport comes first</string>
+    <string name="settings_order_own">Your own order</string>
+    <string name="settings_order_how">Hold a row and drag it. The first kind that makes sense that day will be selected on the card.</string>
+    <string name="settings_order_reset">Restore automatic order</string>
 </resources>

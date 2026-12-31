@@ -213,6 +213,17 @@ class Settings(private val dbProvider: () -> AppDatabase) {
     private val _zoneIdFlow = MutableStateFlow(java.time.ZoneId.systemDefault().id)
     val zoneIdFlow: StateFlow<String> get() = _zoneIdFlow
 
+    private val _trainingChoiceOrderFlow = MutableStateFlow<String?>(null)
+    val trainingChoiceOrderFlow: StateFlow<String?> get() = _trainingChoiceOrderFlow
+
+    /** Vlastní pořadí druhů na kartě „Dnešní trénink“ ([app.pulse4.ui.ChoiceOrder]); `null` = podle aktivit. */
+    var trainingChoiceOrder: String?
+        get() = getRaw(KEY_CHOICE_ORDER)?.takeIf { it.isNotBlank() }.also { _trainingChoiceOrderFlow.value = it }
+        set(v) {
+            put(KEY_CHOICE_ORDER, v.orEmpty())
+            _trainingChoiceOrderFlow.value = v
+        }
+
     var unitSystem: UnitSystem
         get() = runCatchingCancellable { UnitSystem.valueOf(get("unitSystem", UnitSystem.METRIC.name)) }.getOrDefault(UnitSystem.METRIC).also { _unitSystemFlow.value = it }
         set(v) {
@@ -545,6 +556,7 @@ class Settings(private val dbProvider: () -> AppDatabase) {
         /** Ruční prahové hodnoty pro cíle tréninkových předvoleb; přenášejí se zálohou. */
         internal const val KEY_THRESHOLD_PACE = "training.thresholdPaceSPerKm"
         internal const val KEY_FTP = "training.ftpW"
+        internal const val KEY_CHOICE_ORDER = "training.choiceOrder"
 
         const val KEY_RELAY_SERVERS = "connection.relayServers"
         const val KEY_MAILBOXES = "connection.mailboxes"

@@ -43,34 +43,9 @@ object SuggestedWorkout {
         TrainingChoice.CARDIO to Triple(WorkoutKind.CARDIO, EASY_CARDIO, EASY_CARDIO),
         TrainingChoice.WALK to Triple(WorkoutKind.OTHER, WALK, WALK),
     )
-    private const val M_PER_KM = 1000.0
-
-    /** Tempo pro výpočet vzdálenosti, když prahové tempo neznáme. */
-    private const val USUAL_THRESHOLD_S = 360
-    private const val EASY_SHARE = 1.25
-
-    /** Kolik minut volně má běh v tempu před svižnou částí a po ní dohromady ([WorkoutPreset.TEMPO_RUN]). */
-    private const val TEMPO_EASY_MIN = 20
-    internal val TEMPO_MIN = listOf(20, 15)
-
-    /**
-     * Minuty svižné části běhu v tempu, když na něj dnes je; `null` jindy. Celý běh se musí vejít do meze pro nejdelší
-     * běh ([TrainingOption.maxRunM]), jinak by návrh porušil vlastní pravidlo.
-     */
-    fun tempoMinutes(option: TrainingOption, t: AthleteThresholds): Int? {
-        val max = option.maxRunM?.takeIf { option.level == TrainingLevel.HARD && option.choice == TrainingChoice.RUN } ?: return null
-        return TEMPO_MIN.firstOrNull { tempoDistanceM(it, t) <= max }
-    }
-
-    /** Celý běh v tempu: délka i s rozklusáním a odhad vzdálenosti (bez prahového tempa jen pro kontrolu meze). */
-    fun tempoTotalMinutes(minutes: Int): Int = minutes + TEMPO_EASY_MIN
-
-    fun tempoDistanceM(minutes: Int, t: AthleteThresholds): Double =
-        (minutes + TEMPO_EASY_MIN / EASY_SHARE) * S_PER_MIN / (t.pace?.amount ?: USUAL_THRESHOLD_S) * M_PER_KM
-
     /**
      * Vybraný návrh jako trénink; `null`, když není co připravit: hotovo, trénink už v plánu, dnes neposilovat, nebo
-     * na běh v tempu nestačí nejdelší běh.
+     * na náročnější běh nestačí nejdelší běh.
      */
     fun of(advice: DailyTraining.Result.Advice, option: TrainingOption, t: AthleteThresholds): WorkoutDraft? =
         if (advice.doneToday || advice.planned != null) null else of(option, t)
@@ -82,7 +57,7 @@ object SuggestedWorkout {
             o.choice == TrainingChoice.MOBILITY -> WorkoutPreset.MOBILITY_SHORT.build(t)
             preset != null -> preset.build(t)
             o.choice == TrainingChoice.SWIM -> WorkoutPreset.SWIM_INTERVALS.build(t).repeated(LIGHT_SWIM_LENGTHS).rename(LIGHT_SWIM())
-            o.choice == TrainingChoice.RUN && o.level == TrainingLevel.HARD -> tempoMinutes(o, t)?.let { tempo(it, t) }
+            o.choice == TrainingChoice.RUN && o.level == TrainingLevel.HARD -> HarderRun.of(o, t)
             else -> STEADY[o.choice]?.let { (kind, easy, usual) -> steady(o, kind, if (o.level == TrainingLevel.LIGHT) easy else usual) }
         }
     }
@@ -123,15 +98,6 @@ object SuggestedWorkout {
             else -> TargetSpec.None
         }
     }
-
-    private fun tempo(minutes: Int, t: AthleteThresholds): WorkoutDraft {
-        val full = WorkoutPreset.TEMPO_RUN.build(t)
-        if (minutes == TEMPO_MIN.first()) return full
-        val nodes = full.workout.nodes.map { n ->
-            if (n is WorkoutNode.Step && n.stepType == StepType.WORK) n.copy(duration = DurationSpec.Time(minutes * S_PER_MIN)) else n
-        }
-        return WorkoutDraft(full.workout.copy(name = full.workout.name.replace("${TEMPO_MIN.first()}", "$minutes"), nodes = nodes))
-    }
 }
 
 /** Co z hotového nebo naplánovaného tréninku plyne pro další návrh. */
@@ -152,7 +118,7 @@ object WorkoutTraits {
     /** Chůze a protažení nevadí ani v den volna. */
     fun isGentle(w: Workout): Boolean = w.kind == WorkoutKind.MOBILITY || w.name == SuggestedWorkout.WALK()
 
-    private fun isTempo(w: Workout): Boolean = SuggestedWorkout.TEMPO_MIN.any { w.name == WorkoutPreset.TEMPO_RUN.workoutName.replace("${SuggestedWorkout.TEMPO_MIN.first()}", "$it") }
+    private fun isTempo(w: Workout): Boolean = HarderRun.TEMPO_MIN.any { w.name == WorkoutPreset.TEMPO_RUN.workoutName.replace("${HarderRun.TEMPO_MIN.first()}", "$it") }
 
     /** Cviky, které se v posilování sečtou k horní polovině těla a k nohám; co poznat nejde, bere se jako celé tělo. */
     fun trained(sets: List<StrengthSet>): Set<BodyPart>? {

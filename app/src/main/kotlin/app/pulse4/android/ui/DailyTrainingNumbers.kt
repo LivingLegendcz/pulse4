@@ -13,7 +13,7 @@ import app.pulse4.domain.MetricType
 import app.pulse4.domain.Sport
 import app.pulse4.training.TargetSpec
 import app.pulse4.ui.AthleteThresholds
-import app.pulse4.ui.SuggestedWorkout
+import app.pulse4.ui.HarderRun
 import app.pulse4.ui.TextFit
 import kotlin.math.roundToInt
 
@@ -91,8 +91,8 @@ internal fun GuideFacts(o: TrainingOption) {
 @Composable
 internal fun TempoFacts(minutes: Int, thresholds: AthleteThresholds, pace: TargetSpec.Pace) = DayFacts(
     listOf(
-        lengthFact(SuggestedWorkout.tempoTotalMinutes(minutes)),
-        distanceFact(SuggestedWorkout.tempoDistanceM(minutes, thresholds), about = true),
+        lengthFact(HarderRun.tempoTotalMinutes(minutes)),
+        distanceFact(HarderRun.tempoDistanceM(minutes, thresholds), about = true),
         paceFact(pace.minSecPerKm, pace.maxSecPerKm),
     )
 )

@@ -37,6 +37,8 @@ enum class WorkoutPreset(private val workoutNameText: Tr, val kind: WorkoutKind)
     VO2MAX_RUN(Tr("VO2max 6×400 m"), WorkoutKind.RUN),
     /** Souvislý běh těsně pod prahem; klasická podoba je 20 minut (Daniels). */
     TEMPO_RUN(Tr("Běh v tempu 20 min", "Tempo run 20 min"), WorkoutKind.RUN),
+    /** Mírnější než studie sprintů (4 až 7×30 s naplno, Koral et al. 2018): kratší úseky a rozcvičení 15 minut jsou naše volba. */
+    SPRINT_RUN(Tr("Sprinty 6×20 s", "Sprints 6×20 s"), WorkoutKind.RUN),
     EASY_RUN(Tr("Aerobní výklus Z2", "Aerobic easy run Z2"), WorkoutKind.RUN),
     SWEETSPOT_RIDE(Tr("Cyklistický Sweetspot 3×10m", "Cycling sweetspot 3×10m"), WorkoutKind.RIDE),
     STRENGTH_FULL(Tr("Síla celého těla", "Full-body strength"), WorkoutKind.STRENGTH),
@@ -72,6 +74,7 @@ enum class WorkoutPreset(private val workoutNameText: Tr, val kind: WorkoutKind)
             THRESHOLD_RUN -> listOf(time(StepType.WARMUP, 600), intervals(4, DurationSpec.Distance(1000), 120, target), time(StepType.COOLDOWN, 600))
             VO2MAX_RUN -> listOf(time(StepType.WARMUP, 900), intervals(6, DurationSpec.Distance(400), 90, target), time(StepType.COOLDOWN, 600))
             TEMPO_RUN -> listOf(time(StepType.WARMUP, 600), time(StepType.WORK, 1200).copy(target = target), time(StepType.COOLDOWN, 600))
+            SPRINT_RUN -> listOf(time(StepType.WARMUP, 900), intervals(6, DurationSpec.Time(20), 120, target), time(StepType.COOLDOWN, 600))
             EASY_RUN -> listOf(time(StepType.WARMUP, 300), time(StepType.WORK, 2100), time(StepType.COOLDOWN, 300))
             SWEETSPOT_RIDE -> listOf(time(StepType.WARMUP, 600), intervals(3, DurationSpec.Time(600), 180, target), time(StepType.COOLDOWN, 600))
             SWIM_INTERVALS -> listOf(

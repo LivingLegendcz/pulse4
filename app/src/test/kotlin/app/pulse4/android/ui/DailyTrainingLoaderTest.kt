@@ -3,6 +3,7 @@ package app.pulse4.android.ui
 import app.pulse4.analytics.DailyTraining
 import app.pulse4.analytics.RecoveryKind
 import app.pulse4.analytics.Strain
+import app.pulse4.analytics.TrainingChoice
 import app.pulse4.analytics.TrainingLevel
 import app.pulse4.android.data.ActivityRow
 import app.pulse4.android.data.AppDatabase
@@ -56,6 +57,11 @@ class DailyTrainingLoaderTest {
         assertEquals(TrainingLevel.REGULAR, assertIs<DailyTraining.Result.Advice>(db.load(settings)).level) // věk neznáme
         settings.put(KEY_BIRTH_DATE, "1985-05-05")
         assertEquals(TrainingLevel.HARD, assertIs<DailyTraining.Result.Advice>(db.load(settings)).level)
+
+        assertEquals(TrainingChoice.RUN, assertIs<DailyTraining.Result.Advice>(db.load(settings)).options.first().choice)
+        settings.trainingChoiceOrder = "MOBILITY"
+        assertEquals(TrainingChoice.MOBILITY to TrainingChoice.RUN, assertIs<DailyTraining.Result.Advice>(db.load(settings)).options.let { it[0].choice to it[1].choice })
+        settings.trainingChoiceOrder = null
 
         db.save("tempo", 20) { it.copy(aerobicTrainingEffect = 4.2) }
         db.save("tempo-s1", 19, tags = setOf("multisport-leg", "parent:tempo"))

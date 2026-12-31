@@ -268,6 +268,8 @@ class DailyTrainingTest {
         val rested = regularPlus(session(72, Strain.LIGHT, Sport.CYCLING), session(100, Strain.LIGHT, Sport.SWIMMING))
         assertEquals(listOf(TrainingChoice.RUN, TrainingChoice.RIDE, TrainingChoice.STRENGTH, TrainingChoice.CARDIO, TrainingChoice.SWIM, TrainingChoice.WALK, TrainingChoice.MOBILITY), rested.options.map { it.choice })
         assertEquals(TrainingLevel.HARD to TrainingLevel.HARD, rested.options.first().level to rested.option(TrainingChoice.CARDIO).level)
+        assertEquals(RunStyle.entries.toList(), rested.options.first().styles)
+        assertEquals(emptyList(), rested.option(TrainingChoice.RIDE).styles)
         val ride = rested.option(TrainingChoice.RIDE)
         assertEquals(TrainingLevel.LIGHT to TrainingOption.Why.NewToYou, ride.level to ride.why)
         val tired = regularPlus(session(30, Strain.HARD))

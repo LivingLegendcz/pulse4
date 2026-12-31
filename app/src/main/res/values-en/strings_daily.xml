@@ -140,5 +140,17 @@
     <string name="daily_how_strength_title">Strength training</string>
     <string name="daily_how_strength">The same muscles get 48 hours between workouts. After a run or a ride we offer upper body only, that is our own rule.</string>
     <string name="daily_how_sources_title">Studies</string>
-    <string name="daily_how_sources">Recovery: review of studies, Stanley et al., 2013. Longest run: 5,205 runners, Frandsen et al., 2025. Short sleep: a 2022 review of studies. Strength training: Morán-Navarro et al., 2017, and ACSM guidance.</string>
+    <string name="daily_how_sources">Recovery: review of studies, Stanley et al., 2013. Longest run: 5,205 runners, Frandsen et al., 2025. Short sleep: a 2022 review of studies. Strength training: Morán-Navarro et al., 2017, and ACSM guidance. Sprints: 16 runners, Koral et al., 2018.</string>
+    <string name="daily_style_tempo">Tempo</string>
+    <string name="daily_style_intervals">Intervals</string>
+    <string name="daily_style_sprints">Sprints</string>
+    <string name="daily_run_steps">How to do it</string>
+    <string name="daily_run_warmup">15 min easy to warm up</string>
+    <string name="daily_run_cooldown">10 min easy to finish</string>
+    <string name="daily_intervals_pace">6× 400 m at %1$s to %2$s, 90 s of jogging in between</string>
+    <string name="daily_intervals_feel">6× 400 m fast, 90 s of jogging in between</string>
+    <string name="daily_sprints_work">6× 20 s sprint, 2 min of walking or jogging in between</string>
+    <string name="daily_sprints_care">Do not go all out in the first two. Stop when you slow down or feel something pull.</string>
+    <string name="daily_how_sprints_title">Sprints</string>
+    <string name="daily_how_sprints">We offer them after three runs in 60 days and two days after a bigger effort. In the study trained runners sprinted 30 s all out, we chose a shorter 20 s.</string>
 </resources>

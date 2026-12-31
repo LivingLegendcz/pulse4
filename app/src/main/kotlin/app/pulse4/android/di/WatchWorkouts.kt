@@ -49,14 +49,22 @@ class WatchWorkouts internal constructor(
      * a uživatel se může rozhodnout sám.
      */
     suspend fun send(planId: String, sw: ScheduledWorkout, onLinked: suspend () -> Unit = {}) {
+        PLog.i(TAG) { "workout upload asked" }
+        runCatchingCancellable { write(planId, sw, onLinked) }
+            .onFailure { PLog.w(TAG) { "workout upload failed: ${it.javaClass.simpleName}" } }
+            .getOrThrow()
+        PLog.i(TAG) { "workout upload taken by the watch" }
+        exports.markDelivered(planId, sw, now())
+    }
+
+    private suspend fun write(planId: String, sw: ScheduledWorkout, onLinked: suspend () -> Unit) {
         upload {
             onLinked()
             val calendar = calendar(planId, sw)
             // Nejdřív rozvrh, potom tréninky, na které odkazuje; stejné pořadí má i Garmin Connect.
             listOf(WatchUpload(WatchUpload.SCHEDULE, WatchFit.schedule(calendar, PLAN_NAME, now()))) +
-                calendar.distinctBy { it.id }.map { WatchUpload(WatchUpload.WORKOUT, it.fit) }
+                calendar.distinctBy { it.id }.map { WatchUpload(WatchUpload.WORKOUT, it.fit) }.also { PLog.i(TAG) { "watch linked, workouts to send: ${it.size}" } }
         }
-        exports.markDelivered(planId, sw, now())
     }
 
     private fun calendar(planId: String, sw: ScheduledWorkout): List<WatchWorkout> {

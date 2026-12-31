@@ -141,6 +141,8 @@ data class TodayDashboardBundle(
     val readiness: app.pulse4.analytics.Readiness.Inputs = app.pulse4.analytics.Readiness.Inputs.NONE,
     /** Karta „Váš den“; stejně jako [readiness] z pevného okna. */
     val daySummary: app.pulse4.ui.DaySummary? = null,
+    /** Co se dnes už stalo, ke kartě „Váš den“. */
+    val dayProgress: app.pulse4.ui.DayProgress? = null,
     /** Obvyklá hodnota (medián 60 dní před posledním měřením) pro srovnání na kartách. */
     val usualByType: Map<MetricType, Double> = emptyMap(),
 )
@@ -235,6 +237,9 @@ private fun loadTodayDashboard(sl: ServiceLocator, today: LocalDate, windowDays:
         syncByArea = success,
         readiness = app.pulse4.ui.ReadinessWindow.inputs(rangeObs, today),
         daySummary = app.pulse4.ui.DaySummaries.of(rangeObs, today),
+        dayProgress = ZoneId.of(sl.settings.zoneId).let { zone ->
+            app.pulse4.ui.DayProgress.of(rangeObs, DailyTrainingLoader.activitiesOf(sl.db, today, zone), System.currentTimeMillis(), zone)
+        },
         usualByType = usualByType,
     )
 }

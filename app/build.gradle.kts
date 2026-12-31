@@ -30,8 +30,8 @@ android {
 
         // Google Play vyzaduje pro kazde nove vydani
         // vyssi versionCode nez u predchoziho vydani.
-        versionCode = 2023
-        versionName = "0.2.23"
+        versionCode = 2024
+        versionName = "0.2.24"
 
         // Podporovane architektury.
         ndk {

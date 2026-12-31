@@ -27,10 +27,10 @@
     "sharing-policy:test": 4687,
     "sync-protocol:main": 2791,
     "sync-protocol:test": 5456,
-    "training:main": 1423,
-    "training:test": 1628,
-    "ui-logic:main": 5137,
-    "ui-logic:test": 5478
+    "training:main": 1584,
+    "training:test": 1699,
+    "ui-logic:main": 5609,
+    "ui-logic:test": 5547
   },
   "duplicated": {
     "main": 618,
@@ -50,7 +50,6 @@
     "app/src/main/kotlin/app/pulse4/android/ui/OuraHorizonComponents.kt": 1616,
     "app/src/main/kotlin/app/pulse4/android/ui/PersonalScreens.kt": 9815,
     "app/src/main/kotlin/app/pulse4/android/ui/SharingOverviewScreen.kt": 1218,
-    "app/src/main/kotlin/app/pulse4/android/ui/TrainingScreen.kt": 1012,
     "app/src/main/kotlin/app/pulse4/android/ui/WithingsWebLoginDialog.kt": 1419,
     "app/src/test/kotlin/app/pulse4/android/di/GuardianConsentHandlersTest.kt": 1147,
     "rns-core/src/main/kotlin/app/pulse4/android/reticulum/RnsResource.kt": 947,
@@ -93,13 +92,12 @@
     "training/src/main/kotlin/app/pulse4/training/Plan.kt:headRevision"
   ],
   "last_raise": {
-    "reason": "zdravotní snímky z hodinek a z účtu Garmin",
+    "reason": "nový editor tréninků: druhy, celý katalog cviků s hledáním, dopočet tempa, odhad délky",
     "limits": [
-      "lines app:main",
-      "lines domain:main",
-      "lines domain:test",
-      "lines fit-import:main",
-      "lines garmin-ble:test"
+      "lines training:main",
+      "lines training:test",
+      "lines ui-logic:main",
+      "lines ui-logic:test"
     ]
   }
 }

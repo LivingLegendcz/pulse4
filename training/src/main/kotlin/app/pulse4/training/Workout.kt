@@ -29,7 +29,12 @@ enum class StepType { WARMUP, WORK, RECOVERY, REST, COOLDOWN }
 @Serializable
 sealed interface WorkoutNode {
     @Serializable @SerialName("step")
-    data class Step(val stepType: StepType, val duration: DurationSpec, val target: TargetSpec = TargetSpec.None) : WorkoutNode
+    data class Step(
+        val stepType: StepType,
+        val duration: DurationSpec,
+        val target: TargetSpec = TargetSpec.None,
+        val exercise: Exercise? = null,
+    ) : WorkoutNode
 
     @Serializable @SerialName("repeat")
     data class Repeat(val count: Int, val steps: List<Step>) : WorkoutNode
@@ -42,12 +47,15 @@ data class Workout(
     val sport: Sport,
     val nodes: List<WorkoutNode>,
     val ownerId: String,
+    val style: WorkoutStyle? = null,
 ) {
+    val kind: WorkoutKind? get() = WorkoutKind.of(this)
 
     /** Podpis struktury bez názvu; slouží k odhalení změny provedené mimo aplikaci. */
     fun signature(): String {
         val canon = buildString {
             append(sport.name)
+            style?.let { append('/').append(it.name) }
             for (n in nodes) when (n) {
                 is WorkoutNode.Step -> append("|S").append(stepCanon(n))
                 is WorkoutNode.Repeat -> { append("|R").append(n.count).append('['); n.steps.forEach { append(stepCanon(it)).append(';') }; append(']') }
@@ -56,17 +64,22 @@ data class Workout(
         return MessageDigest.getInstance("SHA-256").digest(canon.toByteArray()).joinToString("") { "%02x".format(it) }
     }
 
-    private fun stepCanon(s: WorkoutNode.Step) = "${s.stepType}:${s.duration}:${s.target}"
+    /** Krok bez cviku má podpis jako dřív: podle něj se pozná trénink, který už v Garminu je. */
+    private fun stepCanon(s: WorkoutNode.Step) = "${s.stepType}:${s.duration}:${s.target}" +
+        (s.exercise?.let { ":${it.category}/${it.name}:${it.reps}:${it.weightG}" } ?: "")
 }
 
 /** Co které zařízení a sport podporují; matice se plní z ověřených schopností konkrétních hodinek. */
 data class DeviceCapabilities(val targets: Map<Sport, Set<Class<out TargetSpec>>>, val maxFlatSteps: Int = 50) {
     companion object {
-        /** Výchozí konzervativní matice pro běh a kolo; konkrétní model hodinek ji může zúžit. */
+        /** Výchozí konzervativní matice; konkrétní model hodinek ji může zúžit. */
         val default = DeviceCapabilities(
             mapOf(
                 Sport.RUNNING to setOf(TargetSpec.None::class.java, TargetSpec.Pace::class.java, TargetSpec.HeartRate::class.java, TargetSpec.Cadence::class.java),
                 Sport.CYCLING to setOf(TargetSpec.None::class.java, TargetSpec.HeartRate::class.java, TargetSpec.Power::class.java, TargetSpec.Cadence::class.java),
+                Sport.SWIMMING to setOf(TargetSpec.None::class.java),
+                Sport.STRENGTH to setOf(TargetSpec.None::class.java, TargetSpec.HeartRate::class.java),
+                Sport.OTHER to setOf(TargetSpec.None::class.java, TargetSpec.HeartRate::class.java),
             ),
         )
     }
@@ -75,21 +88,29 @@ data class DeviceCapabilities(val targets: Map<Sport, Set<Class<out TargetSpec>>
 data class Issue(val path: String, val message: String)
 
 object WorkoutValidator {
+    /** Délka bazénu, se kterou se tréninky plavání posílají. */
+    const val POOL_M = 25
+
     fun validate(w: Workout, caps: DeviceCapabilities = DeviceCapabilities.default): List<Issue> {
         val out = mutableListOf<Issue>()
         if (w.name.isBlank() || w.name.length > 60) out += Issue("name", tr("Název musí mít 1–60 znaků", "The name must have 1–60 characters"))
         val allowed = caps.targets[w.sport]
         if (allowed == null) { out += Issue("sport", tr(
-            "Sport ${w.sport} editor nepodporuje (v1: běh a kolo)",
-            "The editor does not support the sport ${w.sport} (v1: running and cycling)",
+            "Trénink pro sport ${w.sport} Garmin nemá; vyberte jiný druh",
+            "Garmin has no workout for the sport ${w.sport}; choose another kind",
         )); return out }
         if (w.nodes.isEmpty()) out += Issue("nodes", tr("Trénink nemá žádný krok", "The workout has no steps"))
+        // U tréninku z cviků se počítají kroky, jak jsou zapsané: čtyři série po dvou krocích jsou pro hodinky tři kroky.
+        val exercises = w.kind?.hasExercises == true
         var totalFlatSteps = 0L
         var allCountsValid = true
+        if (w.kind == WorkoutKind.SWIM && w.nodes.flatMap { if (it is WorkoutNode.Repeat) it.steps else listOf(it as WorkoutNode.Step) }
+                .any { s -> (s.duration as? DurationSpec.Distance)?.let { it.meters % POOL_M != 0 } == true }
+        ) out += Issue("nodes", tr("Vzdálenost v bazénu musí být násobek $POOL_M m", "A pool distance must be a multiple of $POOL_M m"))
         w.nodes.forEachIndexed { i, n ->
             when (n) {
                 is WorkoutNode.Step -> {
-                    step("nodes[$i]", n, allowed, out)
+                    step("nodes[$i]", n, allowed, exercises, out)
                     totalFlatSteps += 1L
                 }
                 is WorkoutNode.Repeat -> {
@@ -97,27 +118,33 @@ object WorkoutValidator {
                         out += Issue("nodes[$i].count", tr("Počet opakování musí být 2–99", "The number of repeats must be 2–99"))
                         allCountsValid = false
                     } else {
-                        totalFlatSteps += n.count.toLong() * n.steps.size
+                        totalFlatSteps += if (exercises) n.steps.size + 1L else n.count.toLong() * n.steps.size
                     }
                     if (n.steps.isEmpty()) out += Issue("nodes[$i].steps", tr("Opakování je prázdné", "The repeat is empty"))
-                    n.steps.forEachIndexed { j, s -> step("nodes[$i].steps[$j]", s, allowed, out) }
+                    n.steps.forEachIndexed { j, s -> step("nodes[$i].steps[$j]", s, allowed, exercises, out) }
                 }
             }
         }
         if (allCountsValid && totalFlatSteps > caps.maxFlatSteps) {
             out += Issue("nodes", tr(
-                "Po rozbalení opakování je kroků více než ${caps.maxFlatSteps}",
-                "After expanding the repeats there are more than ${caps.maxFlatSteps} steps",
+                if (exercises) "Trénink má více než ${caps.maxFlatSteps} kroků" else "Po rozbalení opakování je kroků více než ${caps.maxFlatSteps}",
+                if (exercises) "The workout has more than ${caps.maxFlatSteps} steps" else "After expanding the repeats there are more than ${caps.maxFlatSteps} steps",
             ))
         }
         return out
     }
 
-    private fun step(path: String, s: WorkoutNode.Step, allowed: Set<Class<out TargetSpec>>, out: MutableList<Issue>) {
+    private fun step(path: String, s: WorkoutNode.Step, allowed: Set<Class<out TargetSpec>>, exercises: Boolean, out: MutableList<Issue>) {
         when (val d = s.duration) {
             is DurationSpec.Time -> if (d.seconds !in 1..24 * 3600) out += Issue("$path.duration", tr("Čas musí být 1 s až 24 h", "The time must be 1 s to 24 h"))
             is DurationSpec.Distance -> if (d.meters !in 1..500_000) out += Issue("$path.duration", tr("Vzdálenost musí být 1 m až 500 km", "The distance must be 1 m to 500 km"))
             DurationSpec.LapButton -> Unit
+        }
+        s.exercise?.let { e ->
+            if (!exercises || !e.wellFormed || (e.reps != null && s.duration != DurationSpec.LapButton)) out += Issue("$path.exercise", tr(
+                "Cvik musí mít 1–999 opakování nebo čas a váhu nejvýš 500 kg",
+                "An exercise needs 1–999 reps or a time, and a weight of at most 500 kg",
+            ))
         }
         if (s.target.javaClass !in allowed) out += Issue("$path.target", tr(
             "Tento cíl vybraný sport nebo zařízení nepodporuje",

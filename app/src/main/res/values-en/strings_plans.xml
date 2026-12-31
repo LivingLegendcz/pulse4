@@ -149,9 +149,6 @@
     <string name="plans_change_steps">Steps: %1$s</string>
     <string name="plans_change_sport_is">Sport: %1$s</string>
     <string name="plans_change_sport">Sport: %1$s → %2$s</string>
-    <string name="plans_sport_running">running</string>
-    <string name="plans_sport_cycling">cycling</string>
-    <string name="plans_sport_other">other sport</string>
     <plurals name="plans_incoming_more_changes">
         <item quantity="one">and %d more change</item>
         <item quantity="other">and %d more changes</item>

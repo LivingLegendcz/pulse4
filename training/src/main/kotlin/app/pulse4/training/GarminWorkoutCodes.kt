@@ -1,24 +1,15 @@
 package app.pulse4.training
 
-import app.pulse4.domain.Sport
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
 /**
- * Číselníky služby `workout-service` Garmin Connect (sport, typ kroku, ukončovací podmínka, typ cíle) tak, jak je
- * vrací `/workout-service/workout/types` a jak je posílá webová aplikace Garminu.
+ * Číselníky služby `workout-service` Garmin Connect (typ kroku, ukončovací podmínka, typ cíle) tak, jak je
+ * vrací `/workout-service/workout/types` a jak je posílá webová aplikace Garminu. Sporty jsou ve [WorkoutKind].
  */
 internal object GarminWorkoutCodes {
     data class Coded(val id: Int, val key: String, val displayOrder: Int)
-
-    /** Garmin nemá typ tréninku pro chůzi a turistiku. */
-    val SPORTS: Map<Sport, Coded> = mapOf(
-        Sport.RUNNING to Coded(1, "running", 1),
-        Sport.CYCLING to Coded(2, "cycling", 2),
-        Sport.SWIMMING to Coded(4, "swimming", 3),
-        Sport.STRENGTH to Coded(5, "strength_training", 5),
-    )
 
     val STEP_TYPES: Map<StepType, Coded> = mapOf(
         StepType.WARMUP to Coded(1, "warmup", 1),
@@ -34,6 +25,10 @@ internal object GarminWorkoutCodes {
     val END_DISTANCE = Coded(3, "distance", 3)
     val END_ITERATIONS = Coded(7, "iterations", 7)
 
+    /** Odpočinek na čas mezi úseky v bazénu; jinde má odpočinek obyčejný [END_TIME]. */
+    val END_FIXED_REST = Coded(8, "fixed.rest", 8)
+    val END_REPS = Coded(10, "reps", 10)
+
     val TARGET_NONE = Coded(1, "no.target", 1)
     val TARGET_POWER = Coded(2, "power.zone", 2)
     val TARGET_CADENCE = Coded(3, "cadence", 3)
@@ -43,6 +38,19 @@ internal object GarminWorkoutCodes {
     const val REPEAT_GROUP = "RepeatGroupDTO"
     const val EXECUTABLE_STEP = "ExecutableStepDTO"
     const val METERS_PER_KM = 1000.0
+
+    const val UNIT_KILOGRAM = "kilogram"
+    const val UNIT_POUND = "pound"
+
+    /** Váha se u tréninku posílá přímo v kilogramech; `factor` je jen popis jednotky. */
+    fun weightUnit(): JsonObject = unit(8, UNIT_KILOGRAM, 1000.0)
+    fun poolUnit(): JsonObject = unit(1, "meter", 100.0)
+
+    private fun unit(id: Int, key: String, factor: Double): JsonObject = buildJsonObject {
+        put("unitId", id)
+        put("unitKey", key)
+        put("factor", factor)
+    }
 
     fun sportType(c: Coded): JsonObject = buildJsonObject {
         put("sportTypeId", c.id)

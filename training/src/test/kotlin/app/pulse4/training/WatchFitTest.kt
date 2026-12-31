@@ -3,11 +3,14 @@ package app.pulse4.training
 import app.pulse4.domain.Sport
 import com.garmin.fit.DateTime as FitDate
 import com.garmin.fit.Decode
+import com.garmin.fit.ExerciseCategory
+import com.garmin.fit.ExerciseTitleMesg
 import com.garmin.fit.FileIdMesg
 import com.garmin.fit.Intensity
 import com.garmin.fit.Mesg
 import com.garmin.fit.MesgListener
 import com.garmin.fit.ScheduleMesg
+import com.garmin.fit.SubSport
 import com.garmin.fit.WktStepDuration
 import com.garmin.fit.WktStepTarget
 import com.garmin.fit.WorkoutMesg
@@ -81,5 +84,30 @@ class WatchFitTest {
         fun id(w: Workout) = WatchFit.workout(w, "plan-1", "2026-12-30").id
         assertEquals(id(run), id(run))
         assertNotEquals(id(run), id(run.copy(nodes = run.nodes.drop(1))))
+    }
+
+    @Test fun `strength workout names its exercises, reps and weight for the watch`() {
+        val squat = WorkoutNode.Step(StepType.WORK, DurationSpec.LapButton, exercise = Exercise("SQUAT", "GOBLET_SQUAT", 10, 12_500))
+        val unknown = WorkoutNode.Step(StepType.WORK, DurationSpec.Time(30), exercise = Exercise("NEW_THING", "SOMETHING"))
+        val w = Workout("s", "Síla", Sport.STRENGTH, listOf(WorkoutNode.Repeat(3, listOf(squat, WorkoutNode.Step(StepType.REST, DurationSpec.Time(90)))), unknown), "me")
+        val mesgs = read(WatchFit.workout(w, "plan-1", "2026-12-30").fit)
+        val head = WorkoutMesg(mesgs.single { it.num == 26 })
+        assertEquals(listOf<Any>(com.garmin.fit.Sport.TRAINING, SubSport.STRENGTH_TRAINING, 4), listOf(head.sport, head.subSport, head.numValidSteps))
+        val steps = mesgs.filter { it.num == 27 }.map(::WorkoutStepMesg)
+        assertEquals(listOf<Any>(WktStepDuration.REPS, 10L, 28, 37, 12.5f, 1), steps[0].let { listOf(it.durationType, it.durationReps, it.exerciseCategory, it.exerciseName, it.exerciseWeight, it.weightDisplayUnit) })
+        assertEquals(listOf<Any?>(Intensity.REST, 90f, null), steps[1].let { listOf(it.intensity, it.durationTime, it.exerciseCategory) })
+        assertEquals(ExerciseCategory.UNKNOWN, steps[3].exerciseCategory)
+        val titles = mesgs.filter { it.num == 264 }.map(::ExerciseTitleMesg)
+        assertEquals(listOf(ExerciseCatalog.title(squat.exercise!!), "Something"), titles.map { it.getWktStepName(0) })
+        val swim = Workout("p", "Bazén", Sport.SWIMMING, listOf(WorkoutNode.Step(StepType.WORK, DurationSpec.Distance(50))), "me")
+        assertEquals(25f, WorkoutMesg(read(WatchFit.workout(swim, "x", "2026-12-30").fit).single { it.num == 26 }).poolLength)
+    }
+
+    @Test fun `catalog numbers are the ones of the FIT profile`() {
+        for (e in ExerciseCatalog.entries) {
+            val names = Class.forName("com.garmin.fit." + e.category.split('_').joinToString("") { it.lowercase().replaceFirstChar(Char::uppercase) } + "ExerciseName")
+            assertEquals(ExerciseCategory::class.java.getField(e.category).getInt(null) to names.getField(e.name).getInt(null), e.categoryCode to e.nameCode, e.key)
+        }
+        assertEquals(ExerciseCatalog.entries.size, ExerciseCatalog.entries.map { it.key }.toSet().size)
     }
 }

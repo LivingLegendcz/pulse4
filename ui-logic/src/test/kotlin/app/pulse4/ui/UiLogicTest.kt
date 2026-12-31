@@ -4,7 +4,6 @@ import app.pulse4.domain.MetricObservation
 import app.pulse4.domain.MetricType
 import app.pulse4.domain.Provider
 import app.pulse4.domain.Reading
-import app.pulse4.domain.Sport
 import app.pulse4.domain.TrackPoint
 import app.pulse4.provider.AreaResult
 import app.pulse4.provider.ProviderError
@@ -17,6 +16,7 @@ import app.pulse4.training.DurationSpec
 import app.pulse4.training.ExportLevel
 import app.pulse4.training.StepType
 import app.pulse4.training.TargetSpec
+import app.pulse4.training.WorkoutKind
 import app.pulse4.training.WorkoutNode
 import java.time.LocalDate
 import java.time.ZoneId
@@ -223,43 +223,80 @@ class ActivityViewTest {
 }
 
 class EditorTest {
+    private val run = WorkoutKind.RUN
+    private fun km(target: TargetSpec = TargetSpec.None) = WorkoutNode.Step(StepType.WORK, DurationSpec.Distance(1000), target)
+
     @Test fun `texts describe steps and repeats`() {
-        val r = IntervalForm.build(Sport.RUNNING, "4", "distance", "1000", "120", "270", "285")
-        assertEquals("4× [ práce · 1000 m @ 4:30–4:45 /km → zotavení · 2:00 min ]", WorkoutText.describe(r))
-        assertEquals("rozcvičení · 10:00 min", WorkoutText.describe(WorkoutNode.Step(StepType.WARMUP, DurationSpec.Time(600))))
-        assertEquals("závěr · tlačítko kola", WorkoutText.describe(WorkoutNode.Step(StepType.COOLDOWN, DurationSpec.LapButton)))
+        val r = WorkoutNode.Repeat(4, listOf(km(TargetSpec.Pace(270, 285)), WorkoutNode.Step(StepType.RECOVERY, DurationSpec.Time(90))))
+        assertEquals("4× [ úsek · 1 km @ 4:30–4:45 /km → zotavení · 1:30 min ]", WorkoutText.describe(r))
+        assertEquals("rozcvičení · 10 min", WorkoutText.describe(WorkoutNode.Step(StepType.WARMUP, DurationSpec.Time(600))))
+        val lap = WorkoutNode.Step(StepType.COOLDOWN, DurationSpec.LapButton)
+        assertEquals("Závěr" to "do stisknutí tlačítka Lap", WorkoutText.title(lap) to WorkoutText.detail(lap))
     }
 
-    @Test fun `interval form normalises swapped bounds and picks power for cycling`() {
-        val swapped = IntervalForm.build(Sport.RUNNING, "4", "time", "60", "30", "300", "270")
-        assertEquals(TargetSpec.Pace(270, 300), (swapped.steps[0]).target)
-        assertEquals(TargetSpec.Power(220, 250), IntervalForm.build(Sport.CYCLING, "3", "time", "600", "120", "250", "220").steps[0].target)
-        assertEquals(TargetSpec.None, IntervalForm.build(Sport.RUNNING, "3", "time", "60", "30", "", "").steps[0].target)
+    @Test fun `any two of distance, time and pace give the third`() {
+        val f = StepForm.new(run)
+        assertEquals("1", f.distance); assertNull(f.computed); assertEquals(km(), f.build())
+        val byTime = f.time("4", "30")
+        assertEquals(StepForm.Field.PACE to "4:30", byTime.computed to byTime.pace); assertEquals(km(TargetSpec.Pace(265, 275)), byTime.build())
+        val byPace = f.pace("5:00").distance("10")
+        assertEquals("50:00", "${byPace.minutes}:${byPace.seconds}")
+        // Přepsání dopočítaného tempa pustí nejstarší zadanou hodnotu.
+        val rewritten = byTime.pace("5:00")
+        assertEquals(StepForm.Field.DISTANCE to "900", rewritten.computed to rewritten.distance); assertFalse(rewritten.inKm)
+        assertEquals("", byTime.time("", "").pace, "tempo bez času nemá z čeho být")
     }
 
-    @Test fun `invalid form input surfaces as a validation problem instead of being hidden`() {
-        val d = WorkoutDraft.empty().add(IntervalForm.build(Sport.RUNNING, "1", "time", "abc", "30", "", ""))
-        assertFalse(d.valid); assertTrue(d.issues.any { it.path.endsWith("count") }); assertTrue(d.issues.any { it.message.contains("Čas") })
-        assertTrue(WorkoutDraft.empty().issues.any { it.path == "nodes" }, "prázdný trénink není platný")
+    @Test fun `step ends the way it was chosen and keeps what was entered`() {
+        val timed = StepForm.new(run).end(StepForm.End.TIME)
+        assertEquals("" to DurationSpec.Time(300), timed.distance to timed.build().duration)
+        val paced = StepForm.new(run).time("4", "30").end(StepForm.End.TIME)
+        assertEquals(WorkoutNode.Step(StepType.WORK, DurationSpec.Time(270), TargetSpec.Pace(265, 275)), paced.build())
+        assertEquals(DurationSpec.LapButton, paced.end(StepForm.End.LAP).build().duration)
+    }
+
+    @Test fun `editing a step without a change gives the same step`() {
+        val targets = listOf(TargetSpec.None, TargetSpec.Pace(270, 285), TargetSpec.HeartRate(130, 145), TargetSpec.Cadence(170, 180))
+        for (d in listOf(DurationSpec.Time(95), DurationSpec.Distance(1234), DurationSpec.Distance(400), DurationSpec.LapButton)) for (t in targets) {
+            val s = WorkoutNode.Step(StepType.WARMUP, d, t)
+            assertEquals(s, StepForm.of(run, s).also { assertTrue(it.ready, "$s") }.build())
+        }
+        assertEquals(TargetSpec.Pace(275, 281), StepForm.of(run, km(TargetSpec.Pace(270, 285))).copy(tolerance = 3).pace("4:38").build().target)
+    }
+
+    @Test fun `unreadable or half filled values are not silently dropped`() {
+        val f = StepForm.new(run)
+        for (bad in listOf(f.pace("4:75"), f.distance(""), f.distance("x"), f.time("a", ""), f.goal(StepForm.Goal.HEART).copy(from = "140"), f.end(StepForm.End.TIME).time("0", "00"))) assertFalse(bad.ready, "$bad")
+        assertEquals(TargetSpec.HeartRate(140, 150), f.goal(StepForm.Goal.HEART).copy(from = "150", to = "140").build().target)
+        val pool = StepForm.new(WorkoutKind.SWIM)
+        assertEquals(DurationSpec.Distance(100), pool.build().duration); assertFalse(pool.distance("110").ready)
     }
 
     @Test fun `draft operations are immutable and bounds safe`() {
-        val a = StepForm.build(StepType.WARMUP, "time", "600"); val b = StepForm.build(StepType.WORK, "distance", "1000")
+        val a = WorkoutNode.Step(StepType.WARMUP, DurationSpec.Time(600)); val b = km()
         val d0 = WorkoutDraft.empty().rename("Tempo")
         val d = d0.add(a).add(b)
-        assertEquals(0, d0.workout.nodes.size); assertEquals(listOf<WorkoutNode>(a, b), d.workout.nodes)
-        assertEquals(listOf<WorkoutNode>(b, a), d.move(0, 1).workout.nodes); assertEquals(d, d.move(0, -1)); assertEquals(d, d.move(5, 1))
-        assertEquals(listOf<WorkoutNode>(b), d.removeAt(0).workout.nodes); assertEquals(d, d.removeAt(9))
-        assertTrue(d.valid)
-        assertEquals(0, d.sport(Sport.CYCLING).workout.nodes.size, "změna sportu vymaže kroky"); assertEquals(d, d.sport(Sport.RUNNING))
-        assertFalse(StepForm.build(StepType.WORK, "time", "").let { d0.add(it) }.valid)
+        assertEquals(0, d0.workout.nodes.size); assertEquals(listOf<WorkoutNode>(a, b), d.workout.nodes); assertTrue(d.valid)
+        assertEquals(listOf<WorkoutNode>(b, a), d.move(NodePath(0), 1).workout.nodes); assertEquals(d, d.move(NodePath(0), -1)); assertEquals(d, d.move(NodePath(5), 1))
+        assertEquals(listOf<WorkoutNode>(b), d.remove(NodePath(0)).workout.nodes); assertEquals(d, d.remove(NodePath(9))); assertEquals(d, d.set(NodePath(9), a))
+        assertEquals(listOf<WorkoutNode>(a, a, b), d.duplicate(NodePath(0)).workout.nodes)
+        assertEquals(0, d.kind(WorkoutKind.RIDE).workout.nodes.size, "změna sportu vymaže kroky"); assertEquals(d, d.kind(run))
+        assertTrue(WorkoutDraft.empty().issues.any { it.path == "nodes" }, "prázdný trénink není platný")
     }
 
-    @Test fun `date input`() {
-        assertEquals(DateInput.Parsed.Ok(LocalDate.of(2026, 11, 2), false), DateInput.parse(" 2026-11-02 ", TODAY))
-        assertEquals(DateInput.Parsed.Ok(LocalDate.of(2026, 10, 1), true), DateInput.parse("2026-10-01", TODAY))
-        assertEquals(DateInput.Parsed.Invalid, DateInput.parse("2. 11. 2026", TODAY)); assertEquals(DateInput.Parsed.Invalid, DateInput.parse("2026-13-40", TODAY))
+    @Test fun `steps inside a block are edited in place`() {
+        val d = WorkoutDraft.empty().addInterval().addTo(0, km())
+        val block = d.workout.nodes.single() as WorkoutNode.Repeat
+        assertEquals(4 to 3, block.count to block.steps.size); assertTrue(d.valid)
+        assertEquals(DurationSpec.Time(120), (d.at(NodePath(0, 1)) as WorkoutNode.Step).duration)
+        val fast = km(TargetSpec.Pace(200, 210))
+        assertEquals(fast, d.set(NodePath(0, 1), fast).at(NodePath(0, 1)))
+        assertEquals(DurationSpec.Time(120), (d.move(NodePath(0, 1), 1).at(NodePath(0, 2)) as WorkoutNode.Step).duration)
+        assertEquals(emptyList(), (1..3).fold(d) { x, _ -> x.remove(NodePath(0, 0)) }.workout.nodes, "prázdný blok zmizí")
+        assertEquals(listOf(2, 7), listOf(d.repeats(0, 1), d.repeats(0, 7)).map { (it.workout.nodes[0] as WorkoutNode.Repeat).count })
+        assertEquals(WorkoutNode.Repeat(4, listOf(km())), WorkoutDraft.empty().add(km()).wrap(0).at(NodePath(0)))
     }
+
 }
 
 class StatusTest {

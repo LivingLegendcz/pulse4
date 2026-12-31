@@ -1,6 +1,5 @@
 package app.pulse4.training
 
-import app.pulse4.domain.Sport
 import java.security.MessageDigest
 import kotlin.math.roundToInt
 import kotlinx.serialization.json.JsonArray
@@ -28,12 +27,14 @@ internal object GarminWorkoutReader {
         return if (nodes == null || nodes.any { it == null }) {
             null
         } else {
+            val kind = WorkoutKind.ofGarmin(dto.obj("sportType")?.str("sportTypeKey")) ?: WorkoutKind.OTHER
             Workout(
                 id = dto.str("workoutId").orEmpty(),
                 name = dto.str("workoutName").orEmpty(),
-                sport = sportOf(dto.obj("sportType")?.str("sportTypeKey")),
+                sport = kind.sport,
                 nodes = nodes.filterNotNull(),
                 ownerId = "",
+                style = kind.style,
             )
         }
     }
@@ -41,9 +42,6 @@ internal object GarminWorkoutReader {
     /** Podpis struktury: [Workout.signature], nebo otisk odpovědi, když trénink v pulse4 vyjádřit nejde. */
     fun signatureOf(dto: JsonObject): String =
         read(dto)?.signature() ?: ("garmin:" + sha256(canonical(dto["workoutSegments"] ?: JsonNull)))
-
-    private fun sportOf(key: String?): Sport =
-        GarminWorkoutCodes.SPORTS.entries.firstOrNull { it.value.key == key }?.key ?: Sport.OTHER
 
     private fun ordered(steps: JsonArray): List<JsonObject> {
         val objects = steps.mapNotNull { it as? JsonObject }
@@ -67,15 +65,28 @@ internal object GarminWorkoutReader {
         val stepType = GarminWorkoutCodes.STEP_TYPES.entries.firstOrNull { it.value.key == typeKey }?.key
         val duration = durationOf(raw)
         val target = targetOf(raw)
-        return if (stepType == null || duration == null || target == null) null else WorkoutNode.Step(stepType, duration, target)
+        return if (stepType == null || duration == null || target == null) null else WorkoutNode.Step(stepType, duration, target, exerciseOf(raw))
     }
+
+    /** Krok bez cviku má v Garminu kategorii prázdnou, cvik bez váhy váhu prázdnou nebo zápornou. */
+    private fun exerciseOf(raw: JsonObject): Exercise? {
+        val category = raw.str("category")?.takeIf { it.isNotEmpty() } ?: return null
+        val kg = raw.num("weightValue")?.takeIf { it > 0 }?.let { if (raw.obj("weightUnit")?.str("unitKey") == GarminWorkoutCodes.UNIT_POUND) it * KG_PER_LB else it }
+        val reps = raw.num("endConditionValue")?.roundToInt().takeIf { raw.obj("endCondition")?.str("conditionTypeKey") == GarminWorkoutCodes.END_REPS.key }
+        // Na desítky gramů, stejně jemně váhu zadává editor.
+        return Exercise(category, raw.str("exerciseName").orEmpty(), reps, kg?.let { (it * KG_TENS).roundToInt() * G_PER_TEN })
+    }
+
+    private const val KG_PER_LB = 0.45359237
+    private const val KG_TENS = 100
+    private const val G_PER_TEN = 10
 
     private fun durationOf(raw: JsonObject): DurationSpec? {
         val value = raw.num("endConditionValue")?.roundToInt()
         return when (raw.obj("endCondition")?.str("conditionTypeKey")) {
-            GarminWorkoutCodes.END_TIME.key -> value?.let(DurationSpec::Time)
+            GarminWorkoutCodes.END_TIME.key, GarminWorkoutCodes.END_FIXED_REST.key -> value?.let(DurationSpec::Time)
             GarminWorkoutCodes.END_DISTANCE.key -> value?.let(DurationSpec::Distance)
-            GarminWorkoutCodes.END_LAP_BUTTON.key -> DurationSpec.LapButton
+            GarminWorkoutCodes.END_LAP_BUTTON.key, GarminWorkoutCodes.END_REPS.key -> DurationSpec.LapButton
             else -> null
         }
     }

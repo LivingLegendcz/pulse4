@@ -167,7 +167,7 @@ class ExportRunner(
     /** 1) validace; záznam je uložen dřív, než se v Garminu cokoli změní. */
     private fun validate(p: Progress, w: Workout): ExportOutcome? {
         val problem = WorkoutValidator.validate(w, caps).firstOrNull()?.message
-            ?: tr("Garmin Connect nemá typ tréninku pro tento sport", "Garmin Connect has no workout type for this sport").takeUnless { GarminWorkoutMapper.supports(w.sport) }
+            ?: tr("Garmin Connect nemá typ tréninku pro tento sport", "Garmin Connect has no workout type for this sport").takeUnless { GarminWorkoutMapper.supports(w) }
         if (problem != null) return ExportOutcome.Failed(p.r.with(ExportStep.VALIDATE, StepState.FAILED, problem))
         p.set(p.r.with(ExportStep.VALIDATE, StepState.DONE, null))
         return null

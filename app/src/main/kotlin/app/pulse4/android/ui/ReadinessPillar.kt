@@ -95,7 +95,7 @@ internal object ReadinessPillar {
         }
         val summary = when (verdict) {
             Readiness.Verdict.ABOVE -> tr("Připravenost je vyšší než obvykle.", "Readiness is higher than usual.")
-            Readiness.Verdict.USUAL -> tr("Připravenost je jako obvykle.", "Readiness is as usual.")
+            Readiness.Verdict.USUAL -> tr("Z čeho připravenost vychází", "What readiness is based on")
             Readiness.Verdict.BELOW -> tr("Připravenost je nižší než obvykle.", "Readiness is lower than usual.")
             Readiness.Verdict.FAR_BELOW -> tr("Připravenost je výrazně nižší než obvykle.", "Readiness is well below usual.")
         }

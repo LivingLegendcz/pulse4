@@ -29,7 +29,7 @@
     "sync-protocol:test": 5456,
     "training:main": 1423,
     "training:test": 1628,
-    "ui-logic:main": 5137,
+    "ui-logic:main": 5241,
     "ui-logic:test": 5478
   },
   "duplicated": {
@@ -93,9 +93,9 @@
     "training/src/main/kotlin/app/pulse4/training/Plan.kt:headRevision"
   ],
   "last_raise": {
-    "reason": "test návratu na přehled Nastavení a dotazu na rozepsané hodnoty",
+    "reason": "karta Váš den mluví ráno o noci, přes den a večer o dosavadním dni (přání uživatele 31. 12. 2026)",
     "limits": [
-      "lines app:test"
+      "lines ui-logic:main"
     ]
   }
 }

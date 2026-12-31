@@ -239,6 +239,7 @@ internal object PrivacyDocsCatalog {
         Field.ACT_SUMMARY to "Activity: summary", Field.ACT_CHARTS to "Activity: selected charts", Field.ACT_ROUTE to "Activity: route",
         Field.ACT_FULL_RECORD to "Activity: full record", Field.ACT_EXACT_TIME to "Activity: exact time",
         Field.WEIGHT to "Weight (off by default)", Field.BODY_FAT to "Body fat (off by default)",
+        Field.STEPS_DAILY to "Steps: daily count",
     )
 
     fun flowsTable(): String = buildString {

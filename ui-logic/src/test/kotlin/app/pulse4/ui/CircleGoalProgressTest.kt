@@ -8,9 +8,11 @@ import app.pulse4.sync.CircleGoalSport
 import app.pulse4.ui.CircleGoalProgress.State
 import java.time.LocalDate
 import java.time.ZoneId
+import java.util.Locale
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -73,6 +75,21 @@ class CircleGoalProgressTest {
     }
 
     @Test
+    fun `steps count whole days whatever the sport, climbed metres come from activities`() {
+        fun day(d: LocalDate, steps: Double?) = GoalActivity(d, Sport.OTHER, null, null, steps = steps)
+        val steps = goal.copy(metric = CircleGoalMetric.STEPS, sport = CircleGoalSport.RUNNING, target = 100_000)
+        val mine = listOf(day(wednesday, 12_000.0), day(wednesday.minusDays(1), 8_500.0), day(wednesday.minusDays(7), 50_000.0))
+        val p = CircleGoalProgress.of(steps, wednesday, listOf("me" to mine, "eva" to listOf(day(wednesday, -5.0), day(wednesday, 1e9)), "old app" to null))
+        assertEquals(20_500.0, p.total)
+        assertEquals(listOf(State.COUNTED, State.NOTHING_YET, State.NOT_SHARING), p.members.map { it.state })
+
+        val climbs = listOf(Sport.CYCLING to 700.0, Sport.RUNNING to 120.0, Sport.RUNNING to Double.NaN).map { (s, m) -> GoalActivity(wednesday, s, 1.0, 1.0, ascentM = m) }
+        val ascent = goal.copy(metric = CircleGoalMetric.ASCENT, target = 1000)
+        assertEquals(820.0, CircleGoalProgress.of(ascent, wednesday, listOf("me" to climbs)).total)
+        assertEquals(120.0, CircleGoalProgress.of(ascent.copy(sport = CircleGoalSport.RUNNING), wednesday, listOf("me" to climbs)).total)
+    }
+
+    @Test
     fun `nonsense from another phone does not break the total`() {
         val bad = listOf(Double.NaN, Double.POSITIVE_INFINITY, -50_000.0, 1e12).map { GoalActivity(wednesday, Sport.RUNNING, it, it) }
         val p = CircleGoalProgress.of(goal, wednesday, listOf("me" to listOf(run(wednesday, 5.0)), "eva" to bad))
@@ -101,5 +118,10 @@ class CircleGoalProgressTest {
             CircleGoalMetric.entries.forEach { assertNull(CircleGoalText.target(it, bad, imperial = false), "$it $bad") }
         }
         assertNull(CircleGoalText.target(CircleGoalMetric.COUNT, "2,5", imperial = false))
+        assertEquals(100_000L, CircleGoalText.target(CircleGoalMetric.STEPS, "100 000", imperial = false))
+        assertEquals(1_000L, CircleGoalText.target(CircleGoalMetric.ASCENT, CircleGoalText.editable(CircleGoalMetric.ASCENT, 1_000, miles), imperial = true))
+        assertEquals("3,281 ft", CircleGoalText.withUnit(CircleGoalMetric.ASCENT, 1_000.1, Fmt(ZoneId.of("Europe/Prague"), Locale.ENGLISH, UnitSystem.IMPERIAL)))
+        CircleGoalMetric.entries.forEach { assertNotNull(CircleGoalText.target(it, CircleGoalText.suggested(it), imperial = true), "$it") }
+        assertEquals(7_200L, CircleGoalText.stepsPerDay(100_000, days = 7, members = 2))
     }
 }

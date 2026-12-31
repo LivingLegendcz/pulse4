@@ -25,11 +25,11 @@
     "rns-core:test": 1314,
     "sharing-policy:main": 3450,
     "sharing-policy:test": 4687,
-    "sync-protocol:main": 2791,
+    "sync-protocol:main": 2828,
     "sync-protocol:test": 5456,
     "training:main": 1601,
     "training:test": 1714,
-    "ui-logic:main": 5768,
+    "ui-logic:main": 5877,
     "ui-logic:test": 5693
   },
   "duplicated": {
@@ -92,9 +92,10 @@
     "training/src/main/kotlin/app/pulse4/training/Plan.kt:headRevision"
   ],
   "last_raise": {
-    "reason": "test, že nadpis karty Váš den neodporuje obvyklým krokům",
+    "reason": "kroky jako druh sdílených dat a kroky a převýšení ve společném cíli kruhu",
     "limits": [
-      "lines ui-logic:test"
+      "lines sync-protocol:main",
+      "lines ui-logic:main"
     ]
   }
 }

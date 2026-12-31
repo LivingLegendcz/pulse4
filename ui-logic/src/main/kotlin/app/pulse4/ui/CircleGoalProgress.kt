@@ -10,7 +10,15 @@ import java.time.temporal.ChronoUnit
 import java.time.temporal.TemporalAdjusters
 
 /** Jedna aktivita tak, jak ji telefon smí započítat: vlastní, kterou uživatel kruhu sdílí, nebo přijatá od člena. */
-data class GoalActivity(val day: LocalDate, val sport: Sport, val distanceM: Double?, val timeS: Double?)
+data class GoalActivity(
+    val day: LocalDate,
+    val sport: Sport,
+    val distanceM: Double?,
+    val timeS: Double?,
+    val ascentM: Double? = null,
+    /** Kroky celého dne; takový záznam není aktivita a do cílů z aktivit se nepočítá. */
+    val steps: Double? = null,
+)
 
 /** Stav společného cíle kruhu v jednom období. Hodnoty jsou v jednotkách cíle (metry, sekundy, počet). */
 data class CircleGoalProgress(
@@ -36,6 +44,8 @@ data class CircleGoalProgress(
     companion object {
         private const val MAX_DISTANCE_M = 2_000_000.0
         private const val MAX_TIME_S = 7.0 * 24 * 3600
+        private const val MAX_ASCENT_M = 50_000.0
+        private const val MAX_STEPS = 200_000.0
 
         /** První a poslední den období, do kterého patří [day]: týden od pondělí do neděle, nebo kalendářní měsíc. */
         fun window(period: CircleGoalPeriod, day: LocalDate): Pair<LocalDate, LocalDate> = when (period) {
@@ -47,7 +57,7 @@ data class CircleGoalProgress(
         fun neededFrom(period: CircleGoalPeriod, today: LocalDate): LocalDate = window(period, window(period, today).first.minusDays(1)).first
 
         /**
-         * [members] jsou členové v pořadí zobrazení a jejich aktivity; `null` = člen aktivity s kruhem nesdílí, takže
+         * [members] jsou členové v pořadí zobrazení a jejich aktivity (u kroků dny); `null` = člen je s kruhem nesdílí, takže
          * se u něj neukáže nula, jako by nic nedělal.
          */
         fun of(goal: CircleGoal, today: LocalDate, members: List<Pair<String, List<GoalActivity>?>>): CircleGoalProgress {
@@ -71,13 +81,15 @@ data class CircleGoalProgress(
         }
 
         private fun sum(goal: CircleGoal, activities: List<GoalActivity>, from: LocalDate, to: LocalDate): Double =
-            activities.filter { it.day in from..to && goal.sport.counts(it.sport) }.sumOf { value(goal.metric, it) }
+            activities.filter { it.day in from..to && (!goal.metric.bySport || goal.sport.counts(it.sport)) }.sumOf { value(goal.metric, it) }
 
-        /** Přijatá hodnota je cizí vstup: nesmyslná (záporná, nekonečná, přes 2000 km nebo týden) se nezapočítá. */
+        /** Přijatá hodnota je cizí vstup: nesmyslná (záporná, nekonečná, přes 2000 km, týden nebo 200 000 kroků za den) se nezapočítá. */
         private fun value(metric: CircleGoalMetric, a: GoalActivity): Double = when (metric) {
             CircleGoalMetric.DISTANCE -> a.distanceM?.takeIf { it in 0.0..MAX_DISTANCE_M } ?: 0.0
             CircleGoalMetric.TIME -> a.timeS?.takeIf { it in 0.0..MAX_TIME_S } ?: 0.0
             CircleGoalMetric.COUNT -> 1.0
+            CircleGoalMetric.ASCENT -> a.ascentM?.takeIf { it in 0.0..MAX_ASCENT_M } ?: 0.0
+            CircleGoalMetric.STEPS -> a.steps?.takeIf { it in 0.0..MAX_STEPS } ?: 0.0
         }
     }
 }

@@ -81,6 +81,12 @@ class CircleSharingService(
     fun ask(circleId: String, categories: Set<Category>, nowMs: Long = System.currentTimeMillis()): Result<Unit> =
         notes.change(circleId, nowMs) { current -> CircleSharing.of(circleId, CircleNote.nextRev(current, nowMs), categories) }
 
+    /** Přidá [category] k tomu, o co kruh žádá; co už žádá, se znovu nerozesílá. */
+    fun alsoAsk(circleId: String, category: Category) {
+        val asked = notes.stored(circleId)?.note?.categories.orEmpty()
+        if (category !in asked) ask(circleId, asked + category).getOrThrow()
+    }
+
     fun view(self: String, group: Group, nowMs: Long = System.currentTimeMillis()): CircleSharingView {
         val note = notes.stored(group.id)?.takeIf { notes.takesPart(self, group) }
         val asked = note?.note?.categories.orEmpty()

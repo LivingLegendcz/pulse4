@@ -316,6 +316,7 @@ private fun GroupsTreeRootView(
     onOpenContactSharing: (String) -> Unit,
     onOpenAddFamily: () -> Unit,
 ) {
+    val receivedForGoal = remember(receivedActs, receivedDaily) { ReceivedForGoal(receivedActs, receivedDaily) }
     val activeCatsTotal = remember(activeGrants) {
         activeGrants.flatMap { it.fields }.map { it.category }.distinct().size
     }
@@ -454,7 +455,7 @@ private fun GroupsTreeRootView(
                         listOf(
                             Triple(tr("KRUHY", "CIRCLES"), "${decodedGroups.size + 1}", Color(0xFF38BDF8)),
                             Triple(tr("KONTAKTY", "CONTACTS"), "${contacts.size}", Color(0xFF2DD4BF)),
-                            Triple(tr("SDÍLENÁ DATA", "SHARED DATA"), "$activeCatsTotal/6", Color(0xFFA855F7))
+                            Triple(tr("SDÍLENÁ DATA", "SHARED DATA"), "$activeCatsTotal/${Category.entries.size}", Color(0xFFA855F7))
                         ).forEach { (lbl, valueStr, col) ->
                             Card(
                                 shape = RoundedCornerShape(14.dp),
@@ -635,7 +636,7 @@ private fun GroupsTreeRootView(
                 bgImageRes = bgRes,
                 onClick = { onOpenGroup(g.id) }
             )
-            CircleGoalLine(sl, g, meId, receivedActs)
+            CircleGoalLine(sl, g, meId, receivedForGoal)
         }
 
         // Atmosférická karta pro rychlé vytvoření nové skupiny
@@ -1209,7 +1210,7 @@ private fun GroupDetailBranchView(
         Spacer(Modifier.height(8.dp))
         // Review B-13: a claim to take over the circle, or the prompt to name a co-admin.
         if (currentGroup != null) CircleSuccessionSection(sl, currentGroup, meId, circleContacts)
-        if (currentGroup != null) CircleGoalSection(sl, currentGroup, meId, circleContacts, receivedActs)
+        if (currentGroup != null) CircleGoalSection(sl, currentGroup, meId, circleContacts, remember(receivedActs, receivedDaily) { ReceivedForGoal(receivedActs, receivedDaily) })
 
         when (activeTab) {
             0 -> GroupMetricsComparisonSection(
@@ -1372,6 +1373,7 @@ private fun GroupMetricsComparisonSection(
         Field.BB_LAST -> R.drawable.img_motif_body_battery
         Field.HR_DAILY -> R.drawable.img_motif_heart_pulse
         Field.WEIGHT -> R.drawable.img_motif_body_silhouette
+        Field.STEPS_DAILY -> R.drawable.img_motif_steps_trail
         else -> R.drawable.img_nordic_wellness_hero
     }
 
@@ -1387,6 +1389,7 @@ private fun GroupMetricsComparisonSection(
                 Triple(Field.SLEEP_DURATION, tr("Spánek", "Sleep"), PulseIcons.Sleep),
                 Triple(Field.BB_LAST, "Body Battery", PulseIcons.BodyBattery),
                 Triple(Field.HR_DAILY, tr("Klidový tep", "Resting heart rate"), PulseIcons.HeartRate),
+                Triple(Field.STEPS_DAILY, tr("Kroky", "Steps"), Category.STEPS.unifiedIcon()),
                 Triple(Field.WEIGHT, tr("Váha", "Weight"), PulseIcons.Weight)
             ).forEach { (f, label, icon) ->
                 FilterChip(
@@ -1605,6 +1608,7 @@ private fun formatGroupFieldValue(field: Field, value: Double): String = when (f
     Field.HRV_DAILY -> "${fmt.number(value, 0)} ms"
     Field.HR_DAILY -> "${fmt.number(value, 0)} bpm"
     Field.BB_LAST -> "${fmt.number(value, 0)} b."
+    Field.STEPS_DAILY -> fmt.grouped(value.toLong())
     else -> fmt.number(value, 0)
 }
 

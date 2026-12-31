@@ -4,7 +4,12 @@ import app.pulse4.android.data.GrantRow
 import app.pulse4.android.data.GroupRow
 import app.pulse4.android.data.ReceivedRow
 import app.pulse4.android.data.RoomReceiverStore
+import app.pulse4.android.data.toRow
+import app.pulse4.domain.MetricObservation
+import app.pulse4.domain.MetricType
+import app.pulse4.domain.Provider
 import app.pulse4.sharing.AgeState
+import app.pulse4.sharing.Category
 import app.pulse4.sharing.Field
 import app.pulse4.sharing.Group
 import app.pulse4.sharing.ShareGrant
@@ -41,9 +46,11 @@ class CircleGoalServiceTest {
     fun tearDown() = phones.close()
 
     private inner class Side(val phone: SharePhone) {
+        val asked = ArrayList<Pair<String, Category>>()
         val goals = CircleGoalService(
             { phone.db }, phone.settings, phone.outbox, { phone.self }, { phone.share.effectiveGrants() },
             { self, group, at -> phone.share.consent.mayBroadcastGroup(self, group, at) },
+            askFor = { circle, category -> asked += circle to category },
         )
         private val receiver = Receiver(
             phone.self, RoomReceiverStore(phone.db), goals.handlers(), AckSink { from, ack -> phone.outbox.onAck(from, ack) },
@@ -70,9 +77,11 @@ class CircleGoalServiceTest {
         return Triple(sides[0], sides[1], sides[2])
     }
 
-    private fun shareActivities(side: Side, vararg to: String) {
+    private fun shareActivities(side: Side, vararg to: String) = share(side, Field.ACT_SUMMARY, *to)
+
+    private fun share(side: Side, field: Field, vararg to: String) {
         val grant = ShareGrant(
-            "g-${side.phone.self}", side.phone.self, to.toSet(), setOf(Field.ACT_SUMMARY),
+            "g-${side.phone.self}", side.phone.self, to.toSet(), setOf(field),
             scope = TimeScope.from(side.phone.today.minusDays(60)), groupId = CIRCLE, createdAtMs = 1,
         )
         side.phone.db.grants().upsert(GrantRow(grant.id, false, Wire.json.encodeToString(ShareGrant.serializer(), grant)))
@@ -217,6 +226,27 @@ class CircleGoalServiceTest {
             ReceivedRow("bob", "activity", id, 1, """{"activityId":"$id","sport":"STRENGTH","localDate":"$today","totalTimeS":3600.0,"movingTimeS":$moving}""")
         }
         assertEquals(6600.0, alice.goals.progress("alice", circle("alice", "bob", "carl"), received, today)!!.total)
+    }
+
+    @Test
+    fun `steps count for whoever sends them, others are named as not sending`() {
+        val (alice, _, _) = three()
+        val today = alice.phone.today
+        assertTrue(alice.goals.set(CIRCLE, CircleGoalMetric.STEPS, CircleGoalSport.RUNNING, CircleGoalPeriod.WEEK, 100_000, now).isSuccess)
+        assertEquals(CircleGoalSport.ALL, alice.goals.goalOf(CIRCLE)!!.sport)
+        assertEquals(listOf(CIRCLE to Category.STEPS), alice.asked)
+        alice.phone.db.observations().upsert(
+            listOf(Provider.GARMIN_PERSONAL to 9_000.0, Provider.WITHINGS_API to 8_000.0).map { (provider, count) ->
+                MetricObservation("$provider", provider, "acc", null, MetricType.STEPS, now, now, count, "UTC", today.toString()).toRow()
+            },
+        )
+        fun day(author: String, fields: String) =
+            ReceivedRow(author, "daily", "$today", 1, """{"ownerId":"$author","grantId":"g","date":"$today","fields":{$fields},"producedAtMs":1}""")
+        val received = listOf(day("bob", """"STEPS_DAILY":4000.0"""), day("carl", """"HRV_DAILY":50.0"""), day("stranger", """"STEPS_DAILY":4000.0"""))
+        fun progress() = alice.goals.progress("alice", circle("alice", "bob", "carl"), received, today)!!
+        assertEquals(listOf(State.NOT_SHARING, State.COUNTED, State.NOT_SHARING), progress().members.map { it.state })
+        share(alice, Field.STEPS_DAILY, "bob")
+        assertEquals(13_000.0, progress().total)
     }
 
     @Test

@@ -91,6 +91,11 @@ object OwnerDayAssembler {
             values[Field.BODY_FAT] = JsonPrimitive(it.value)
             fieldTimestamps[Field.BODY_FAT] = tsOf(it)
         }
+        val steps = DailySources.ofPreferredProvider(of(MetricType.STEPS))
+        if (steps.isNotEmpty()) {
+            values[Field.STEPS_DAILY] = JsonPrimitive(steps.sumOf { it.value })
+            fieldTimestamps[Field.STEPS_DAILY] = steps.maxOf(::tsOf)
+        }
 
         return OwnerDay(date, values, day.maxOfOrNull(::tsOf), fieldTimestamps)
     }

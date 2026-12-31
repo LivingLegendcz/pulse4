@@ -85,6 +85,7 @@ internal fun sharingArtwork(category: Category): Int = when (category) {
     Category.HEART_RATE -> R.drawable.img_motif_heart_pulse
     Category.ACTIVITY -> R.drawable.img_alpine_trail_hero
     Category.BODY_COMPOSITION -> R.drawable.img_motif_body_silhouette
+    Category.STEPS -> R.drawable.img_motif_steps_trail
 }
 
 /** Přepínač jednoho druhu dat; klepnout jde na celý řádek. [subtitle] říká, co přesně se posílá. */

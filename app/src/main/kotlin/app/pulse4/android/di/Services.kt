@@ -519,6 +519,7 @@ class ServiceLocator internal constructor(
             effectiveGrants = { shareService.effectiveGrants() },
             mayBroadcast = { self, group, nowMs -> shareService.consent.mayBroadcastGroup(self, group, nowMs) },
             onQueued = ::shareQueued,
+            askFor = { circleId, category -> circleSharing.alsoAsk(circleId, category) },
         )
     }
 

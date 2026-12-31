@@ -52,6 +52,7 @@ object SharingCategoryText {
         Field.ACT_EXACT_TIME to tr("přesný čas", "exact time"),
         Field.WEIGHT to "hmotnost",
         Field.BODY_FAT to tr("procento tuku", "fat percentage"),
+        Field.STEPS_DAILY to tr("počet kroků za den", "number of steps per day"),
     )
 
     /** Pole bez vlastních slov (nové pole, na které se tu zapomnělo) dostane aspoň obecný název; hlídá to test. */

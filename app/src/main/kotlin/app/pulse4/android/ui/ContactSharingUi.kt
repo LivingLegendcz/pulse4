@@ -57,8 +57,8 @@ internal fun ReceivedLine(dailyFrom: Int, activities: Int) {
 
 /**
  * Na kartě kontaktu: co mu posílám ([sent], `null` = ještě se čte) a co posílá on. Klepnutí na řádky i na tlačítko
- * otevře sdílení s ním. Dřívější štítek „Sdílíte“ klepnout nešel a ukazoval opačný směr: svítil, když kontakt něco
- * poslal mně.
+ * otevře sdílení s ním. Tlačítko patří k řádku „Posíláte“: samotné „Sdílení“ se četlo jako „poslat tenhle kontakt
+ * někomu“.
  */
 @Composable
 internal fun ContactSharingLine(sent: List<ShareGrant>?, sendsDaily: Boolean, activities: Int, onOpen: () -> Unit) {
@@ -66,35 +66,31 @@ internal fun ContactSharingLine(sent: List<ShareGrant>?, sendsDaily: Boolean, ac
         stringResource(R.string.contact_daily).takeIf { sendsDaily },
         pluralStringResource(R.plurals.ui2_activities, activities, activities).takeIf { activities > 0 },
     )
-    ContentWithActions(
-        Modifier.fillMaxWidth().clickable(onClick = onOpen).padding(start = 14.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
-        actions = { TextButton(onClick = onOpen) { Text(stringResource(R.string.contact_sharing_open), color = Out, fontWeight = FontWeight.Bold) } },
-    ) {
-        Column {
-            SentLine(sent)
-            DirectionLine(false, if (received.isEmpty()) stringResource(R.string.contact_receives_nothing) else stringResource(R.string.contact_receives, received.joinToString(", ")))
-        }
+    Column(Modifier.fillMaxWidth().clickable(onClick = onOpen).padding(start = 14.dp, end = 6.dp, top = 4.dp, bottom = 4.dp)) {
+        SentLine(sent, onOpen)
+        DirectionLine(false, if (received.isEmpty()) stringResource(R.string.contact_receives_nothing) else stringResource(R.string.contact_receives, received.joinToString(", ")))
     }
 }
 
+/** Co posílám a hned vedle tlačítko, které to změní, nebo s posíláním začne. */
 @Composable
-private fun SentLine(sent: List<ShareGrant>?) {
+private fun SentLine(sent: List<ShareGrant>?, onOpen: () -> Unit) {
     if (sent == null) return
     val names = sent.flatMap { it.fields }.map { it.category }.distinct().sorted().map(::categoryLabel) +
         listOfNotNull(stringResource(R.string.plans_share_chip).takeIf { sent.any { it.isPlanOnly } })
-    DirectionLine(true, if (names.isEmpty()) stringResource(R.string.contact_sends_nothing) else stringResource(R.string.contact_sends, names.joinToString(", ")))
+    ContentWithActions(
+        Modifier.fillMaxWidth(),
+        actions = { TextButton(onOpen) { Text(stringResource(if (names.isEmpty()) R.string.contact_start_sending else R.string.ui_upravit), color = Out, fontWeight = FontWeight.Bold) } },
+    ) {
+        DirectionLine(true, if (names.isEmpty()) stringResource(R.string.contact_sends_nothing) else stringResource(R.string.contact_sends, names.joinToString(", ")))
+    }
 }
 
 /** Řádek v „Co sdílím“: komu teď co odchází. */
 @Composable
-internal fun ContactSendingRow(name: String, sent: List<ShareGrant>?, onOpen: () -> Unit) = ContentWithActions(
-    Modifier.fillMaxWidth().clickable(onClick = onOpen),
-    actions = { TextButton(onClick = onOpen) { Text(stringResource(R.string.contact_sharing_open), color = Out, fontWeight = FontWeight.Bold) } },
-) {
-    Column {
-        Text(name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = Color.White)
-        SentLine(sent)
-    }
+internal fun ContactSendingRow(name: String, sent: List<ShareGrant>?, onOpen: () -> Unit) = Column(Modifier.fillMaxWidth().clickable(onClick = onOpen)) {
+    Text(name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = Color.White)
+    SentLine(sent, onOpen)
 }
 
 /** Pruh dole, dokud jsou v „Co sdílím“ neuložené volby: říká, že ještě neplatí, a co chybí k uložení ([missing]). */

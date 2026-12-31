@@ -620,14 +620,24 @@ private fun MainScreens(sl: app.pulse4.android.di.ServiceLocator, onCompletePlay
                     contentColor = Color(0xFFFCA5A5),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ContentWithActions(
+                        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+                        actions = {
+                            TextButton(
+                                onClick = {
+                                    nav.openOver(app.pulse4.ui.SettingsPage.CONNECTION.route)
+                                }
+                            ) {
+                                Text(stringResource(R.string.relay_bar_pick), color = Color(0xFF38BDF8), fontWeight = FontWeight.Bold)
+                            }
+                            TextButton(
+                                onClick = { dismissedUnreachableKey = healthKey }
+                            ) {
+                                Text("✕", color = Color(0xFFFCA5A5))
+                            }
+                        },
                     ) {
-                        Column(Modifier.weight(1f)) {
+                        Column {
                             Text(
                                 stringResource(R.string.relay_bar_title),
                                 fontWeight = FontWeight.SemiBold,
@@ -638,18 +648,6 @@ private fun MainScreens(sl: app.pulse4.android.di.ServiceLocator, onCompletePlay
                                 fontSize = 11.sp,
                                 color = Color(0xFFFCA5A5)
                             )
-                        }
-                        TextButton(
-                            onClick = {
-                                nav.openOver(app.pulse4.ui.SettingsPage.CONNECTION.route)
-                            }
-                        ) {
-                            Text(stringResource(R.string.relay_bar_pick), color = Color(0xFF38BDF8), fontWeight = FontWeight.Bold)
-                        }
-                        TextButton(
-                            onClick = { dismissedUnreachableKey = healthKey }
-                        ) {
-                            Text("✕", color = Color(0xFFFCA5A5))
                         }
                     }
                 }

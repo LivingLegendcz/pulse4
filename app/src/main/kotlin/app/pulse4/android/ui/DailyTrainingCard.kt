@@ -4,6 +4,7 @@ import androidx.annotation.StringRes
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
@@ -97,7 +98,10 @@ internal fun DailyTrainingCard(
         }
     }
     DayCard(stringResource(R.string.daily_title), accent, advice?.let { DayFold(open) { open = !open } }) {
-        if (advice != null && option != null && !open) return@DayCard AdviceBrief(advice, option, thresholds, picker)
+        if (advice != null && option != null && !open) return@DayCard Column {
+            AdviceBrief(advice, option, thresholds, picker)
+            if (!advice.doneToday) WatchResult(watch, brief = true)
+        }
         when (result) {
             Result.NoActivities -> {
                 DayHeadline(stringResource(R.string.daily_none))

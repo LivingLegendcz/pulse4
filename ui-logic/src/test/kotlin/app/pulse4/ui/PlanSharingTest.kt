@@ -13,7 +13,11 @@ import app.pulse4.training.ScheduledWorkout
 import app.pulse4.training.StepType
 import app.pulse4.training.Workout
 import app.pulse4.training.WorkoutNode
+import java.time.Clock
+import java.time.Instant
 import java.time.LocalDate
+import java.time.ZoneId
+import java.time.ZoneOffset
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -160,6 +164,7 @@ class PlanChangesTest {
 
     @Test
     fun `workout content is spelled out so a change of steps cannot hide behind the same name and day`() {
+        val fmt = Fmt(ZoneId.of("Europe/Prague"), clock = Clock.fixed(Instant.parse("2026-12-20T10:00:00Z"), ZoneOffset.UTC))
         val easy = unit("a", "2026-12-20")
         val hard = easy.copy(
             workout = easy.workout.copy(
@@ -171,13 +176,13 @@ class PlanChangesTest {
         )
         val change = PlanChanges.describe(listOf(PlanOp.Replace(hard)), plan).single() as PlanChanges.Edited
 
-        val before = PlanChanges.summary(assertNotNull(change.before))
-        val after = PlanChanges.summary(change.after)
-        assertTrue(before.startsWith("Klus · 2026-12-20 · "))
-        assertTrue(after.startsWith("Klus · 2026-12-20 · "))
+        val before = PlanChanges.summary(assertNotNull(change.before), fmt)
+        val after = PlanChanges.summary(change.after, fmt)
+        assertTrue(before.startsWith("Klus · 20. 12. · "))
+        assertTrue(after.startsWith("Klus · 20. 12. · "))
         assertTrue(before != after, "stejný název a den, jiné kroky: řádky se musí lišit")
         assertTrue("8×" in after && "1 km" in after, after)
-        assertEquals(PlanChanges.steps(hard.workout), after.removePrefix("Klus · 2026-12-20 · "))
+        assertEquals(PlanChanges.steps(hard.workout), after.removePrefix("Klus · 20. 12. · "))
     }
 }
 

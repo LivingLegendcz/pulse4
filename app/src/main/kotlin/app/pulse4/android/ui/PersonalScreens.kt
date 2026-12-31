@@ -3494,12 +3494,45 @@ fun DedicatedMetricDetailScreen(
                             )
                             ButtonNote(stringResource(R.string.note_weighing_verdict))
                             b.suspectWeights.forEach { sObs ->
-                                Row(
+                                ContentWithActions(
                                     Modifier.fillMaxWidth().padding(vertical = 2.dp),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
+                                    actions = {
+                                        Row {
+                                            TextButton(onClick = {
+                                                scope.launch(Dispatchers.IO) {
+                                                    sl.withings.confirm(sObs.id)
+                                                    refreshTick++
+                                                }
+                                            }) {
+                                                Text(stringResource(R.string.ui_moje), color = Color(0xFF10B981), maxLines = 1, softWrap = false)
+                                            }
+                                            TextButton(onClick = {
+                                                scope.launch(Dispatchers.IO) {
+                                                    val ok = sl.withings.forwardSingleWeightToChild(sObs, System.currentTimeMillis(), excludeFromParent = true)
+                                                    weightSavedMsg = if (ok) tr(
+                                                        "Váha ${fmt.weight(sObs.value)} odeslána do telefonu dítěte.",
+                                                        "Weight ${fmt.weight(sObs.value)} was sent to the child's phone.",
+                                                    ) else tr(
+                                                        "Nejprve vyberte kontakt dítěte v Nastavení → Váha.",
+                                                        "First choose the child's contact in Settings → Weight.",
+                                                    )
+                                                    refreshTick++
+                                                }
+                                            }) {
+                                                Text(stringResource(R.string.ui_poslat_diteti), color = Color(0xFF38BDF8), maxLines = 1, softWrap = false)
+                                            }
+                                            TextButton(onClick = {
+                                                scope.launch(Dispatchers.IO) {
+                                                    sl.withings.markWrong(sObs.id, System.currentTimeMillis())
+                                                    refreshTick++
+                                                }
+                                            }) {
+                                                Text(stringResource(R.string.ui_cizi), color = MaterialTheme.colorScheme.error, maxLines = 1, softWrap = false)
+                                            }
+                                        }
+                                    },
                                 ) {
-                                    Column(Modifier.weight(1f)) {
+                                    Column {
                                         Text(
                                             "${fmt.weight(sObs.value)} · ${sObs.localDate?.let(fmt::date) ?: fmt.time(sObs.startUtcMs, sObs.zoneId)}",
                                             style = MaterialTheme.typography.bodyMedium,
@@ -3511,39 +3544,6 @@ fun DedicatedMetricDetailScreen(
                                             style = MaterialTheme.typography.labelSmall,
                                             color = Color(0xFF94A3B8)
                                         )
-                                    }
-                                    Row {
-                                        TextButton(onClick = {
-                                            scope.launch(Dispatchers.IO) {
-                                                sl.withings.confirm(sObs.id)
-                                                refreshTick++
-                                            }
-                                        }) {
-                                            Text(stringResource(R.string.ui_moje), color = Color(0xFF10B981), maxLines = 1, softWrap = false)
-                                        }
-                                        TextButton(onClick = {
-                                            scope.launch(Dispatchers.IO) {
-                                                val ok = sl.withings.forwardSingleWeightToChild(sObs, System.currentTimeMillis(), excludeFromParent = true)
-                                                weightSavedMsg = if (ok) tr(
-                                                    "Váha ${fmt.weight(sObs.value)} odeslána do telefonu dítěte.",
-                                                    "Weight ${fmt.weight(sObs.value)} was sent to the child's phone.",
-                                                ) else tr(
-                                                    "Nejprve vyberte kontakt dítěte v Nastavení → Váha.",
-                                                    "First choose the child's contact in Settings → Weight.",
-                                                )
-                                                refreshTick++
-                                            }
-                                        }) {
-                                            Text(stringResource(R.string.ui_poslat_diteti), color = Color(0xFF38BDF8), maxLines = 1, softWrap = false)
-                                        }
-                                        TextButton(onClick = {
-                                            scope.launch(Dispatchers.IO) {
-                                                sl.withings.markWrong(sObs.id, System.currentTimeMillis())
-                                                refreshTick++
-                                            }
-                                        }) {
-                                            Text(stringResource(R.string.ui_cizi), color = MaterialTheme.colorScheme.error, maxLines = 1, softWrap = false)
-                                        }
                                     }
                                 }
                             }
@@ -7226,7 +7226,6 @@ fun ActivitiesScreen(
 
                 // 3. DATUM / KALENDÁŘ
                 Box {
-                    val isCustom = dateFilter == ActivityDateFilter.CUSTOM_DATE && customDate != null
                     FilterChip(
                         selected = dateFilter != ActivityDateFilter.ALL,
                         onClick = { dateMenuExpanded = true },
@@ -7234,7 +7233,7 @@ fun ActivitiesScreen(
                             Icon(Icons.Outlined.ArrowDropDown, contentDescription = null, modifier = Modifier.size(18.dp))
                         },
                         label = {
-                            Text(if (isCustom) customDate.toString() else tr("Období: ${dateFilter.label}", "Period: ${dateFilter.label}"))
+                            Text(customDate?.takeIf { dateFilter == ActivityDateFilter.CUSTOM_DATE }?.let { fmt.date(it) } ?: tr("Období: ${dateFilter.label}", "Period: ${dateFilter.label}"))
                         }
                     )
                     DropdownMenu(
@@ -7262,7 +7261,7 @@ fun ActivitiesScreen(
                             onClick = { dateFilter = ActivityDateFilter.THIS_YEAR; dateMenuExpanded = false }
                         )
                         DropdownMenuItem(
-                            text = { Text(if (customDate != null) tr("Den: $customDate", "Day: $customDate") else tr("Zvolit den v kalendáři…", "Pick a day in the calendar…")) },
+                            text = { Text(customDate?.let { tr("Den: ${fmt.date(it)}", "Day: ${fmt.date(it)}") } ?: tr("Zvolit den v kalendáři…", "Pick a day in the calendar…")) },
                             onClick = {
                                 dateMenuExpanded = false
                                 showDatePicker()
@@ -8550,15 +8549,14 @@ fun ActivityDetailScreen(sl: ServiceLocator, id: String, onBack: () -> Unit = {}
                                 leg.avgHeartRate?.let { add("$it bpm") }
                                 leg.ascentM?.takeIf { it > 0 }?.let { add("+${fmt.elevation(it)}") }
                             }.joinToString(" · ")
-                            Row(
+                            ContentWithActions(
                                 Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
+                                below = Alignment.Start,
+                                actions = {
+                                    if (legDetails.isNotBlank()) Text(legDetails, style = MaterialTheme.typography.labelSmall, color = Color(0xFFCBD5E1))
+                                },
                             ) {
-                                Text(legTitle, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold, color = Color.White, modifier = Modifier.weight(1f))
-                                if (legDetails.isNotBlank()) {
-                                    Text(legDetails, style = MaterialTheme.typography.labelSmall, color = Color(0xFFCBD5E1))
-                                }
+                                Text(legTitle, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold, color = Color.White)
                             }
                         }
                     }

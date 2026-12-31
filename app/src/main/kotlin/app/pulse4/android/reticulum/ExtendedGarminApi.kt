@@ -1080,7 +1080,7 @@ class ExtendedGarminApi internal constructor(
 
     /**
      * Seznam tréninků v knihovně Garmin Connect (stránkovaně). Položky seznamu nenesou kroky, proto je podpis prázdný;
-     * seznam slouží jen k dohledání tréninku podle značky v názvu.
+     * seznam slouží jen k dohledání tréninku podle značky.
      */
     override fun listWorkouts(): List<RemoteWorkout> = call(false) {
         val out = ArrayList<RemoteWorkout>()
@@ -1092,7 +1092,7 @@ class ExtendedGarminApi internal constructor(
             out += page.mapNotNull { e ->
                 val o = e as? JsonObject
                 val id = (o?.get("workoutId") as? JsonPrimitive)?.contentOrNull
-                if (o == null || id == null) null else RemoteWorkout(id, (o["workoutName"] as? JsonPrimitive)?.contentOrNull.orEmpty(), "")
+                if (o == null || id == null) null else remoteWorkout(id, o, "")
             }
             more = page.size >= WORKOUT_PAGE_SIZE
             start += WORKOUT_PAGE_SIZE
@@ -1110,12 +1110,17 @@ class ExtendedGarminApi internal constructor(
             throw e
         }
         val o = json.parseToJsonElement(res.ifBlank { "null" }) as? JsonObject ?: return@call null
-        RemoteWorkout(safeId, (o["workoutName"] as? JsonPrimitive)?.contentOrNull.orEmpty(), GarminWorkoutMapper.signatureOf(o))
+        remoteWorkout(safeId, o, GarminWorkoutMapper.signatureOf(o))
+    }
+
+    private fun remoteWorkout(id: String, o: JsonObject, signature: String): RemoteWorkout {
+        fun text(key: String) = (o[key] as? JsonPrimitive)?.contentOrNull.orEmpty()
+        return RemoteWorkout(id, text("workoutName"), signature, note = text("description"))
     }
 
     /**
      * Vytvoření je `POST /workout-service/workout`, nahrazení `PUT /workout-service/workout/{id}` s celým objektem
-     * (a `workoutId` v těle), stejně jako u klienta Garminu. Tělo je DTO Garminu se značkou v `workoutName`.
+     * (a `workoutId` v těle), stejně jako u klienta Garminu. Tělo je DTO Garminu se značkou v `description`.
      */
     override fun upsertWorkout(w: Workout, marker: String, existingId: String?): String {
         val safeExistingId = existingId?.takeIf { it.isNotBlank() }?.let { requireSafeId(it, "workoutId") }
@@ -1127,7 +1132,7 @@ class ExtendedGarminApi internal constructor(
             } else {
                 val created = json.parseToJsonElement(sendJson("POST", "/workout-service/workout", body).ifBlank { "null" }) as? JsonObject
                 // Odpověď bez ID: trénink možná vznikl, jen nevíme pod jakým číslem. Výsledek je nejistý, ne chybný;
-                // volající jej dohledá podle značky v názvu místo slepého opakování.
+                // volající jej dohledá podle značky místo slepého opakování.
                 (created?.get("workoutId") as? JsonPrimitive)?.contentOrNull ?: throw ProviderError.Timeout()
             }
         }

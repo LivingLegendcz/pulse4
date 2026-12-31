@@ -194,23 +194,24 @@ class PlanTest {
 
 // ----------------------------------------------------------------------------------------------
 private class FakeGarmin : GarminWorkoutApi {
-    val workouts = LinkedHashMap<String, Pair<String, Workout>>() // id -> (název s markerem, trénink)
+    val workouts = LinkedHashMap<String, Pair<String, Workout>>() // id -> (poznámka se značkou, trénink)
     val calendar = mutableListOf<RemoteScheduled>()
     var syncRequests = 0
     private var seq = 0
     var timeoutAfterUpsert = false; var timeoutBeforeUpsert = false
     var timeoutAfterSchedule = false; var timeoutBeforeSchedule = false
+    var dropsNotes = false
     var listFails = false; var calendarFails = false
     var external: ((String) -> RemoteWorkout?)? = null
     var upserts = 0; var schedules = 0
 
-    override fun listWorkouts(): List<RemoteWorkout> { if (listFails) throw ProviderError.Network("down"); return workouts.map { (id, p) -> RemoteWorkout(id, p.first, p.second.signature()) } }
-    override fun getWorkout(id: String): RemoteWorkout? = external?.invoke(id) ?: workouts[id]?.let { RemoteWorkout(id, it.first, it.second.signature()) }
+    override fun listWorkouts(): List<RemoteWorkout> { if (listFails) throw ProviderError.Network("down"); return workouts.map { (id, p) -> RemoteWorkout(id, p.second.name, "") } }
+    override fun getWorkout(id: String): RemoteWorkout? = external?.invoke(id) ?: workouts[id]?.let { RemoteWorkout(id, it.second.name, it.second.signature(), note = it.first) }
     override fun upsertWorkout(w: Workout, marker: String, existingId: String?): String {
         upserts++
         if (timeoutBeforeUpsert) { timeoutBeforeUpsert = false; throw ProviderError.Timeout() }
         val id = existingId ?: "gw${++seq}"
-        workouts[id] = "${w.name} $marker" to w
+        workouts[id] = (if (dropsNotes) "" else "Pulse4 $marker") to w
         if (timeoutAfterUpsert) { timeoutAfterUpsert = false; throw ProviderError.Timeout() }
         return id
     }
@@ -382,6 +383,24 @@ class ExportTest {
         val out = assertIs<ExportOutcome.Finished>(ExportRunner(g).run(left, run1()))
         assertEquals(1, g.workouts.size, "druhý trénink nesmí vzniknout")
         assertEquals("gw1", out.record.garminWorkoutId)
+    }
+
+    @Test fun `a stored workout is recognised by an old name marker, by its note, or by being the same`() {
+        fun resumed(prepare: FakeGarmin.() -> Unit): Pair<FakeGarmin, String?> {
+            val g = FakeGarmin().apply(prepare)
+            val out = assertIs<ExportOutcome.Finished>(ExportRunner(g).run(rec.copy(createAttempted = true), run1()))
+            return g to out.record.garminWorkoutId
+        }
+        // Verze 0.2.23 psala značku do názvu; po dalším zápisu z něj zmizí.
+        val (old, oldId) = resumed { workouts["old"] = "" to run1().copy(name = "${run1().name} ${rec.marker}") }
+        assertEquals("old", oldId); assertEquals(run1().name, old.workouts.values.single().second.name)
+        // Stejnojmenný trénink z jiného dne nese cizí značku, náš se pozná podle poznámky v detailu.
+        assertEquals("ours", resumed { workouts["other"] = "Pulse4 [p4-999999]" to run1(); workouts["ours"] = "Pulse4 ${rec.marker}" to run1() }.second)
+        assertEquals(2, resumed { workouts["other"] = "Pulse4 [p4-999999]" to run1() }.first.workouts.size)
+        // Kdyby Garmin poznámku zahodil, druhý stejný trénink přesto nevznikne.
+        val lost = FakeGarmin().apply { dropsNotes = true; timeoutAfterUpsert = true }
+        assertIs<ExportOutcome.Finished>(ExportRunner(lost).run(rec, run1()))
+        assertEquals(1, lost.workouts.size)
     }
 
     @Test fun `a refused or missing device sync still finishes the export at the scheduled level`() {

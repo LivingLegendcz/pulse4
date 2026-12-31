@@ -603,7 +603,23 @@ internal fun ConnectionSettings(sl: ServiceLocator) {
                             runCatchingCancellable { DeliveryState.valueOf(it.state) }.getOrNull() == DeliveryState.ACKED
                         }
                         Spacer(Modifier.height(10.dp))
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        ContentWithActions(
+                            Modifier.fillMaxWidth(),
+                            actions = {
+                                if (ackedRows.isNotEmpty()) {
+                                    TextButton(
+                                        onClick = {
+                                            scope.launch {
+                                                val removed = withContext(Dispatchers.IO) { sl.shareService.clearAckedOutbox() }
+                                                feedback = if (removed > 0) tr("Vyčištěno $removed vyzvednutých zpráv.", "Cleared picked up messages: ${removed}.") else tr("Žádné vyzvednuté zprávy k vyčištění.", "No picked up messages to clear.")
+                                            }
+                                        }
+                                    ) {
+                                        Text(stringResource(R.string.ui_vycistit_vyzvednute), fontSize = 11.sp)
+                                    }
+                                }
+                            },
+                        ) {
                             Text(
                                 tr(
                                     "Zprávy: ${localPendingRows.size} v telefonu · ${storedOnNodeRows.size} ve schránce · ${ackedRows.size} vyzvednuto",
@@ -611,21 +627,8 @@ internal fun ConnectionSettings(sl: ServiceLocator) {
                                 ),
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Bold,
-                                color = Color(0xFF94A3B8),
-                                modifier = Modifier.weight(1f)
+                                color = Color(0xFF94A3B8)
                             )
-                            if (ackedRows.isNotEmpty()) {
-                                TextButton(
-                                    onClick = {
-                                        scope.launch {
-                                            val removed = withContext(Dispatchers.IO) { sl.shareService.clearAckedOutbox() }
-                                            feedback = if (removed > 0) tr("Vyčištěno $removed vyzvednutých zpráv.", "Cleared picked up messages: ${removed}.") else tr("Žádné vyzvednuté zprávy k vyčištění.", "No picked up messages to clear.")
-                                        }
-                                    }
-                                ) {
-                                    Text(stringResource(R.string.ui_vycistit_vyzvednute), fontSize = 11.sp)
-                                }
-                            }
                         }
                         if (ackedRows.isNotEmpty()) ButtonNote(stringResource(R.string.note_clear_delivered))
                         if (localPendingRows.isEmpty() && storedOnNodeRows.isEmpty()) {

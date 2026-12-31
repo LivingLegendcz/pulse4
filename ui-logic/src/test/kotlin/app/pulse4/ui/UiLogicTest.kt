@@ -61,8 +61,9 @@ class FormatLabelsTest {
     }
 
     @Test fun `device verification is claimed only with evidence`() {
-        assertFalse(Labels.export(ExportLevel.DEVICE_REQUESTED).contains("ověřeno ") && !Labels.export(ExportLevel.DEVICE_REQUESTED).contains("není ověřeno"))
-        assertEquals("Přijetí hodinkami ověřeno", Labels.export(ExportLevel.DEVICE_VERIFIED))
+        val labels = ExportLevel.entries.associateWith(Labels::export)
+        assertEquals(listOf(ExportLevel.DEVICE_VERIFIED), labels.filterValues { "hodink" in it }.keys.toList())
+        assertTrue(labels.values.all { it.length <= 25 }, "štítek stojí vedle názvu tréninku, musí být krátký: $labels")
     }
 
     @Test fun `errors are explained as what they are`() {

@@ -42,9 +42,10 @@ class GarminWorkoutMapperTest {
     private fun JsonObject.key(obj: String, key: String) = getValue(obj).jsonObject.getValue(key).jsonPrimitive.content
     private fun JsonObject.id(obj: String, key: String) = getValue(obj).jsonObject.getValue(key).jsonPrimitive.int
 
-    @Test fun `workout is sent as Garmin's DTO with the marker in the name`() {
+    @Test fun `workout is sent as Garmin's DTO with the marker in the note, not in the name`() {
         val dto = GarminWorkoutMapper.toGarmin(intervals, "[p4-abc123]")
-        assertEquals("Intervaly 5x1 km [p4-abc123]", dto.getValue("workoutName").jsonPrimitive.content)
+        assertEquals("Intervaly 5x1 km", dto.getValue("workoutName").jsonPrimitive.content)
+        assertEquals("Pulse4 [p4-abc123]", dto.getValue("description").jsonPrimitive.content)
         assertEquals(1, dto.id("sportType", "sportTypeId")); assertEquals("running", dto.key("sportType", "sportTypeKey"))
         assertFalse("workoutId" in dto, "a new workout has no id in the body")
         assertEquals(600 + 5 * 120 + 600, dto.getValue("estimatedDurationInSecs").jsonPrimitive.int)
@@ -124,11 +125,10 @@ class GarminWorkoutMapperTest {
         assertEquals(1055637L, dto.getValue("workoutId").jsonPrimitive.long)
     }
 
-    @Test fun `long name is shortened so that the marker stays whole`() {
-        val name = "Dlouhý název tréninku ".repeat(6)
-        val full = GarminWorkoutMapper.nameWithMarker(name, "[p4-abc123]")
+    @Test fun `long name is shortened and an empty one replaced`() {
+        val full = GarminWorkoutMapper.nameInGarmin(intervals.copy(name = "Dlouhý název tréninku ".repeat(6)))
         assertTrue(full.length <= GarminWorkoutMapper.MAX_NAME_LENGTH, "length ${full.length}")
-        assertTrue(full.endsWith(" [p4-abc123]"))
+        assertEquals("Pulse4", GarminWorkoutMapper.nameInGarmin(intervals.copy(name = " ")))
     }
 
     @Test fun `signature of the stored workout equals the signature of what was sent`() {
@@ -136,7 +136,7 @@ class GarminWorkoutMapperTest {
         assertEquals(intervals.signature(), GarminWorkoutMapper.signatureOf(sent))
         val back = GarminWorkoutMapper.fromGarmin(sent)!!
         assertEquals(intervals.nodes, back.nodes); assertEquals(Sport.RUNNING, back.sport)
-        assertEquals("Intervaly 5x1 km [p4-abc123]", back.name)
+        assertEquals("Intervaly 5x1 km", back.name)
     }
 
     @Test fun `signature survives what the server does to a stored workout`() {

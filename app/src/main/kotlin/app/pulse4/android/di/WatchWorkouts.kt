@@ -32,7 +32,7 @@ class WatchWorkouts internal constructor(
     private val exports: ExportService,
     /** `null` = účet Garmin není připojený. */
     private val account: () -> WatchCalendarApi?,
-    private val upload: suspend (List<WatchUpload>) -> Unit,
+    private val upload: suspend (suspend () -> List<WatchUpload>) -> Unit,
     private val now: () -> Long = System::currentTimeMillis,
 ) {
     constructor(sl: ServiceLocator) : this(
@@ -42,14 +42,29 @@ class WatchWorkouts internal constructor(
         upload = sl.garminDirect::upload,
     )
 
-    /** Pošle [sw] a zapíše, že ho hodinky převzaly. Neúspěch vyhodí výjimku ze spojení s hodinkami. */
-    suspend fun send(planId: String, sw: ScheduledWorkout) {
-        val calendar = calendar(planId, sw)
-        // Nejdřív rozvrh, potom tréninky, na které odkazuje; stejné pořadí má i Garmin Connect.
-        val files = listOf(WatchUpload(WatchUpload.SCHEDULE, WatchFit.schedule(calendar, PLAN_NAME, now()))) +
-            calendar.distinctBy { it.id }.map { WatchUpload(WatchUpload.WORKOUT, it.fit) }
-        upload(files)
+    /**
+     * Pošle [sw] a zapíše, že ho hodinky převzaly. Neúspěch vyhodí výjimku ze spojení s hodinkami.
+     *
+     * [onLinked] zapíše trénink do účtu, a to až když hodinky odpoví: když se spojit nepodaří, v účtu nic nepřibude
+     * a uživatel se může rozhodnout sám.
+     */
+    suspend fun send(planId: String, sw: ScheduledWorkout, onLinked: suspend () -> Unit = {}) {
+        PLog.i(TAG) { "workout upload asked" }
+        runCatchingCancellable { write(planId, sw, onLinked) }
+            .onFailure { PLog.w(TAG) { "workout upload failed: ${it.javaClass.simpleName}" } }
+            .getOrThrow()
+        PLog.i(TAG) { "workout upload taken by the watch" }
         exports.markDelivered(planId, sw, now())
+    }
+
+    private suspend fun write(planId: String, sw: ScheduledWorkout, onLinked: suspend () -> Unit) {
+        upload {
+            onLinked()
+            val calendar = calendar(planId, sw)
+            // Nejdřív rozvrh, potom tréninky, na které odkazuje; stejné pořadí má i Garmin Connect.
+            listOf(WatchUpload(WatchUpload.SCHEDULE, WatchFit.schedule(calendar, PLAN_NAME, now()))) +
+                calendar.distinctBy { it.id }.map { WatchUpload(WatchUpload.WORKOUT, it.fit) }.also { PLog.i(TAG) { "watch linked, workouts to send: ${it.size}" } }
+        }
     }
 
     private fun calendar(planId: String, sw: ScheduledWorkout): List<WatchWorkout> {

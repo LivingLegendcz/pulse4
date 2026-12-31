@@ -3538,6 +3538,7 @@ class ShareService internal constructor(
         drainPendingRevokes(nowMs)
         runCatchingCancellable { identityMaintenance(self, nowMs) }.onFailure { e -> PLog.w("ShareService", e) { "Identity maintenance failed" } }
         consent.maintenance(self, nowMs)
+        liftSourceLimits()
         contactCleanup.finishDue(nowMs)
         circleKeys.maintain(self, groups(), nowMs) { g -> broadcastMembershipUpdate(g, nowMs, selfOverride = self) }
         succession.maintain(self, groups().values, nowMs)
@@ -3546,6 +3547,16 @@ class ShareService internal constructor(
         // Send-time enforcement: only grants that are effective (age rule + signature-verified guardian approval).
         // Porovnání s evidencí odeslaného, limity na příjemce i odebírání řeší plánovač (SharePlanning.kt).
         sharePlanner.run(self, nowMs, effectiveGrants(nowMs), groups())
+    }
+
+    /**
+     * Výběr zdroje dat už sdílení nemá (rozhodl uživatel 2026-12-31): sdílí se hodnota, ať přišla odkudkoli. Omezení
+     * uložená starší verzí nebo obnovená ze zálohy se tu zruší. U nezletilého zůstanou: schválil je rodič a širší
+     * sdílení potřebuje jeho nový souhlas.
+     */
+    private fun liftSourceLimits() {
+        if (ageProfile.state != AgeState.ADULT) return
+        grants().filter { it.active && it.sources != null }.forEach { saveGrantDirect(it.copy(sources = null)) }
     }
 
     private val sharePlanner = SharePlanner(data, settings, outbox, recordSent, ownerBodyView, ownerBodyViewVersion) { grantId, recipient, key ->

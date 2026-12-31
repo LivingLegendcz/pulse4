@@ -1,5 +1,8 @@
 package app.pulse4.android.di
 
+import app.pulse4.fit.FitSessionIndex
+import app.pulse4.domain.hasLegs
+import app.pulse4.android.ui.atmosphere
 import app.pulse4.android.data.ActivityEditRow
 import app.pulse4.android.data.ActivityRow
 import app.pulse4.android.data.ActivitySummaryRow
@@ -505,5 +508,79 @@ class GarminActivityReconcileTest {
         assertEquals(3000.0, store.activities.getValue("fit-0a1b2c").durationS)
         sync(store, listOf(cloud(777003, start = startMs - day)))
         assertEquals(3000.0, store.activities.getValue("garmin-777003").durationS)
+    }
+
+    // ---------- druhy aktivit ----------
+
+    private fun rest(kind: String?, start: Long = startMs, sport: Sport = Sport.OTHER) = ParsedFit(
+        sport = sport, startMs = start, totalTimeS = 300.0, movingTimeS = 300.0, distanceM = null, ascentM = null,
+        avgHeartRate = 58, maxHeartRate = 70, points = emptyList(), laps = emptyList(), kind = kind,
+    )
+
+    private fun importParts(store: InMemoryActivityStore, vararg parts: ParsedFit) = ImportService.importParsedFitSessions(
+        FitResult.Ok(parts.first(), parts.toList()), "0a1b2c", nowMs, store = store, accountId = "acc-1", zoneId = "UTC", sourceProvider = Provider.GARMIN_DIRECT,
+    )
+
+    @Test
+    fun `breathing from the watch is called breathwork and never multisport`() {
+        val store = InMemoryActivityStore()
+        importFromWatch(store, rest("breathwork"))
+        val row = store.activities.getValue("fit-0a1b2c")
+        assertEquals(listOf("Dechové cvičení", "breathwork", "OTHER"), listOf(row.title, row.garminType, row.sport))
+        assertEquals("DECHOVÉ CVIČENÍ", Sport.OTHER.atmosphere(row.title.orEmpty(), row.garminType).disciplineTag)
+        assertEquals("OSTATNÍ", Sport.OTHER.atmosphere("Cokoli").disciplineTag)
+        assertEquals("MULTISPORT", Sport.OTHER.atmosphere("Závod", "multi_sport").disciplineTag)
+        // Vlastní profil v hodinkách, jehož druh Garmin nepopisuje, se jmenuje jako v hodinkách.
+        importFromWatch(store, rest(null, startMs + day).copy(profileName = "Otužování"), hash = "0c")
+        assertEquals("Otužování", store.activities.getValue("fit-0c").title)
+    }
+
+    @Test
+    fun `parts of one kind stay that kind and only different sports make a multisport`() {
+        val breath = InMemoryActivityStore().also { importParts(it, rest("breathwork"), rest("breathwork", startMs + 300_000)) }
+        val whole = act(breath, "fit-0a1b2c")
+        assertEquals("breathwork" to "Dechové cvičení", whole.garminType to breath.activities.getValue(whole.id).title)
+        assertTrue(whole.hasLegs)
+        assertEquals("2. Dechové cvičení", act(breath, "fit-0a1b2c-s2").title)
+
+        val race = InMemoryActivityStore().also { importParts(it, rest("cycling", sport = Sport.CYCLING), rest("running", startMs + 300_000, Sport.RUNNING)) }
+        assertEquals("multi_sport" to "Multisport (2 úseky)", act(race, "fit-0a1b2c").let { it.garminType to it.title })
+    }
+
+    @Test
+    fun `an account that says only other keeps the kind from the watch in both orders`() {
+        val first = InMemoryActivityStore()
+        importFromWatch(first, rest("breathwork"))
+        val listed = cloud(7, name = "Dýchání", typeKey = "other")
+        sync(first, listOf(listed))
+        assertEquals("breathwork", act(first, "garmin-7").garminType)
+
+        val second = InMemoryActivityStore()
+        sync(second, listOf(listed))
+        importFromWatch(second, rest("breathwork"))
+        assertEquals("breathwork" to "Dýchání", act(second, "garmin-7").let { it.garminType to it.title })
+        sync(second, listOf(listed))
+        assertEquals("breathwork", act(second, "garmin-7").garminType)
+    }
+
+    @Test
+    fun `older activities get their kind from the stored file and keep what the user changed`() {
+        val store = InMemoryActivityStore()
+        importFromWatch(store, rest(null))
+        importFromWatch(store, rest(null, startMs + day), hash = "0b")
+        assertTrue(ActivityEditing.save(store, "fit-0b", ActivityChange(title = "Ráno u vody", garminType = "yoga")))
+        val files = mapOf(
+            "0a1b2c" to listOf(FitSessionIndex(Sport.OTHER, startMs, "breathwork")),
+            "0b" to listOf(FitSessionIndex(Sport.OTHER, startMs + day, "breathwork")),
+        )
+        ActivityKindRepair.run(store, store.allIds()) { files[it].orEmpty() }
+        assertEquals("Dechové cvičení" to "breathwork", store.activities.getValue("fit-0a1b2c").let { it.title to it.garminType })
+        assertEquals("Ráno u vody" to "yoga", store.activities.getValue("fit-0b").let { it.title to it.garminType })
+
+        val old = InMemoryActivityStore()
+        importParts(old, rest("cycling", sport = Sport.CYCLING), rest(null, startMs + 300_000))
+        ActivityKindRepair.run(old, old.allIds()) { List(2) { FitSessionIndex(Sport.OTHER, startMs, "breathwork") } }
+        assertEquals("Dechové cvičení" to "breathwork", old.activities.getValue("fit-0a1b2c").let { it.title to it.garminType })
+        assertEquals("2. Dechové cvičení", act(old, "fit-0a1b2c-s2").title)
     }
 }

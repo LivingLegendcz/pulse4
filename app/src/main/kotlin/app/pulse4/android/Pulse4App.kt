@@ -106,6 +106,7 @@ class Pulse4App : Application() {
             // Asynchronní backfill normalizovaných summary sloupců pro bleskurychlé procházení a škálování 10 000+ aktivit
             runCatchingCancellable {
                 services.importService.backfillActivitySummaries()
+                services.importService.nameFileActivitiesOnce()
             }
             // Tichý proaktivní keepalive Garmin & Withings relací: odložen, aby nesoutěžil se startem UI o síť a zámky.
             kotlinx.coroutines.delay(KEEPALIVE_DELAY_MS)

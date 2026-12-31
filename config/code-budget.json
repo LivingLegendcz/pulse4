@@ -11,10 +11,10 @@
     "connector-garmin-personal:test": 849,
     "connector-withings:main": 1967,
     "connector-withings:test": 1564,
-    "domain:main": 887,
-    "domain:test": 615,
-    "fit-import:main": 1079,
-    "fit-import:test": 621,
+    "domain:main": 1097,
+    "domain:test": 665,
+    "fit-import:main": 1162,
+    "fit-import:test": 644,
     "garmin-ble:main": 4504,
     "garmin-ble:test": 2419,
     "physio:main": 780,
@@ -93,9 +93,12 @@
     "training/src/main/kotlin/app/pulse4/training/Plan.kt:headRevision"
   ],
   "last_raise": {
-    "reason": "testy délky aktivity při ořezu, u síly a u pauz",
+    "reason": "úplný seznam druhů aktivit (hodinky i účet Garmin), aby se nepoznané druhy neukazovaly jako Multisport",
     "limits": [
-      "lines analytics:test"
+      "lines domain:main",
+      "lines domain:test",
+      "lines fit-import:main",
+      "lines fit-import:test"
     ]
   }
 }

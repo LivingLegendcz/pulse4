@@ -317,7 +317,7 @@ internal object ActivityEditing {
         val ours = edit.applyTo(fresh)
         return when (field) {
             EditField.TITLE -> fresh.title == ours.title
-            EditField.TYPE -> fresh.garminType == ours.garminType
+            EditField.TYPE -> (fresh.garminType ?: GarminActivityTypes.UNSPECIFIED) == ours.garminType
             EditField.NOTES -> fresh.notes == ours.notes
             EditField.EFFORT -> fresh.perceivedEffort == ours.perceivedEffort
             EditField.FEEL -> fresh.feel == ours.feel

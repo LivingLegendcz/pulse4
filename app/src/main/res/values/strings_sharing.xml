@@ -45,7 +45,7 @@
     <string name="contact_receives">Dostáváte: %1$s</string>
     <string name="contact_receives_nothing">Zatím nic nedostáváte</string>
     <string name="contact_daily">denní hodnoty</string>
-    <string name="contact_sharing_open">Sdílení</string>
+    <string name="contact_start_sending">Začít posílat</string>
     <plurals name="circle_daily_from">
         <item quantity="one">denní hodnoty od %d člena</item>
         <item quantity="few">denní hodnoty od %d členů</item>

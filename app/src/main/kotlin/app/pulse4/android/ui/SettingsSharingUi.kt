@@ -81,8 +81,6 @@ internal fun GlobalSharingSection(
     sl: ServiceLocator,
     onOpenSharingOverview: (() -> Unit)? = null,
     onOpenContactSharing: (String) -> Unit = {},
-    /** Neuložené volby: [SettingsHubScreen] se před odchodem zeptá, ať tiše nezmizí. */
-    onUnsaved: (Boolean) -> Unit = {},
 ) {
     val scope = rememberCoroutineScope()
     // null = oprávnění se z databáze ještě nenačetla. Potvrzení obnovené po otočení nebo obnově procesu se do té doby
@@ -130,7 +128,7 @@ internal fun GlobalSharingSection(
         GrantEditor.computeGlobalDiff(directGrants, enabledCategories, selectedRecipients, extraActivityFields, today = today)
     }
     val unsaved = isDirty && (enabledCategories != form.enabledCategories || extraActivityFields != form.extraActivityFields || selectedRecipients != form.selectedRecipients)
-    LaunchedEffect(unsaved) { onUnsaved(unsaved) }
+    UnsavedDraft(unsaved)
     // Co ukládání brání; `null` = jde uložit.
     val missing = when {
         !unsaved -> null

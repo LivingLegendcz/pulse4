@@ -4,6 +4,7 @@ import app.pulse4.android.PlainSealer
 import app.pulse4.android.data.AppDatabase
 import app.pulse4.android.ui.DiagnosticsTexts
 import app.pulse4.android.ui.GarminDirectTexts
+import app.pulse4.android.ui.WatchState
 import app.pulse4.android.testContext
 import app.pulse4.android.withJdbcRoomDb
 import app.pulse4.android.work.BleSessions
@@ -191,24 +192,25 @@ class GarminDirectStoreTest {
         val time = { ms: Long -> "v $ms" }
         val nothing = WatchListenStatus(enabled = true, lastHeardMs = null, lastFileMs = null, files = 0, incomplete = 0)
         val heard = nothing.copy(lastHeardMs = 15, lastFileMs = 16, files = 3, incomplete = 1)
-        val lines = listOf(
-            GarminDirectTexts.listenState(WatchListenPhase.OFF, nothing, time),
-            GarminDirectTexts.listenState(WatchListenPhase.WAITING, heard, time),
-            GarminDirectTexts.listenState(WatchListenPhase.RADIO_OFF, heard, time),
-            GarminDirectTexts.listenState(WatchListenPhase.NO_WATCH_DATA, heard, time),
-            GarminDirectTexts.listenState(WatchListenPhase.CONNECTED, nothing, time),
-            GarminDirectTexts.listenState(WatchListenPhase.CONNECTED, heard, time),
-        )
-        assertEquals(6, lines.toSet().size)
-        assertTrue("teď z hodinek nechodí" in GarminDirectTexts.listenHow(on = false), "vypnuté čtení nesmí slibovat spánek a aktivity")
-        assertEquals(GarminDirectTexts.LISTEN_HOW, GarminDirectTexts.listenHow(on = true))
+        val status = GarminDirectStatus("AA", "Hodinky", null, null, recordTraffic = false, coexistenceMode = true, heard, running = false, permissionGranted = true)
+        fun label(s: GarminDirectStatus, phase: WatchListenPhase = WatchListenPhase.OFF, link: WatchLinkPhase = WatchLinkPhase.OFF) = WatchState.of(s, phase, link).label
+        val alone = status.copy(coexistenceMode = false)
+        assertEquals(WatchListenPhase.entries.size, WatchListenPhase.entries.map { label(status, it) }.toSet().size)
+        assertEquals(WatchLinkPhase.entries.size, WatchLinkPhase.entries.map { label(alone, link = it) }.toSet().size)
+        assertEquals("Připojeno", label(status, WatchListenPhase.CONNECTED))
+        assertEquals("Připojeno", label(alone, link = WatchLinkPhase.CONNECTED))
+        assertEquals("Připojeno, čtu data", label(status.copy(running = true), WatchListenPhase.CONNECTED))
+        assertEquals("Čtu data z hodinek…", label(status.copy(running = true), WatchListenPhase.WAITING))
+        assertEquals("Čtení je vypnuté", label(status.copy(listen = heard.copy(enabled = false))), "vypnuté čtení se nesmí tvářit jako čekání na hodinky")
+        assertEquals("Chybí oprávnění", label(status.copy(permissionGranted = false), WatchListenPhase.CONNECTED))
+        assertTrue("teď z hodinek nechodí" in GarminDirectTexts.LISTEN_OFF, "vypnuté čtení nesmí slibovat spánek a aktivity")
+        assertTrue("v 15" in GarminDirectTexts.lastHeard(heard, time)!!)
+        assertTrue("nic neposlaly" in GarminDirectTexts.lastHeard(nothing, time)!!)
         val notes = listOf(true to false, true to true, false to false).map { (withConnect, on) -> GarminDirectTexts.readNote(withConnect, on) }
         assertEquals(listOf(true, true, false), notes.map { "Spánek a aktivity ne" in it }, "vedle Garmin Connect tlačítko soubory nestahuje")
         assertTrue("po dvou hodinách" in notes[0] && "ohlásí nová data" in notes[1] && notes.take(2).all { "po otevření" in it })
-        assertTrue("vypnutý Bluetooth" in lines[2])
-        assertTrue("v 15" in lines.last())
         assertEquals(null, GarminDirectTexts.listenFiles(nothing, time))
-        assertEquals("Uloženo z hodinek: 3 soubory, naposledy v 16. Nedošlo celých: 1.", GarminDirectTexts.listenFiles(heard, time))
+        assertEquals("Uloženo 3 soubory, naposledy v 16. Nedošlo celých: 1.", GarminDirectTexts.listenFiles(heard, time))
         assertEquals("Teď v hodinkách: tep 61, kroky 5000.", GarminLiveTexts.describe(LiveSnapshot(1, listOf(TimedValue(1, 61.0)), steps = 5_000)))
         assertEquals("Teď v hodinkách: kalorie 2100, patra 7.", GarminLiveTexts.describe(LiveSnapshot(1, totals = mapOf(MetricType.FLOORS to 7L, MetricType.CALORIES to 2_100L))))
         assertEquals(GarminLiveTexts.BUSY, GarminLiveTexts.describe(LiveSnapshot(1, refused = mapOf(MlService.REALTIME_HR to 3))))

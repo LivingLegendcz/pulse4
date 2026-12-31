@@ -76,6 +76,7 @@ internal fun HrMaxSettingCard(sl: ServiceLocator) {
     val stored by io(revision) { sl.settings.hrMaxUserBpm() }
     var text by rememberSaveable(stored) { mutableStateOf(stored?.toString().orEmpty()) }
     var problem by remember { mutableStateOf<Int?>(null) }
+    UnsavedDraft(text != stored?.toString().orEmpty())
 
     Card(
         shape = RoundedCornerShape(22.dp),

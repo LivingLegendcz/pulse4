@@ -76,6 +76,7 @@ internal fun BackupCard(sl: ServiceLocator) {
     val state by controller.state.collectAsStateWithLifecycle()
     var pass by rememberSaveable { mutableStateOf("") }
     var passRepeat by rememberSaveable { mutableStateOf("") }
+    UnsavedDraft(state.outcome == null && (pass.isNotEmpty() || passRepeat.isNotEmpty()))
     var pendingPath by rememberSaveable { mutableStateOf<String?>(null) }
     // Review G-01: co záloha nese z identity; přibalení identity se před vytvořením potvrzuje.
     var identity by rememberSaveable { mutableStateOf(IdentityExport.NONE) }

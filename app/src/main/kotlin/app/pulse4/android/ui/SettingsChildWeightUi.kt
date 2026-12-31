@@ -64,6 +64,7 @@ internal fun ChildWeightCard(
     var notice by noticeState
     var tick by tickState
     var childWeightSendKg by remember { mutableStateOf("") }
+    UnsavedDraft(childWeightSendKg.isNotBlank())
     val childUid = config?.childWithingsUserId
     // StrictMode (L5): čtení relace (soubor + Keystore) mimo hlavní vlákno.
     val childSession = io(tick) { sl.withings.loadWebSession() }.value

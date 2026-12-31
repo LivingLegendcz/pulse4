@@ -77,6 +77,4 @@
     <string name="sharing_pick_data">Zapněte aspoň jeden druh dat, který se má posílat.</string>
     <string name="sharing_no_change">Tato volba na posílání nic nemění.</string>
     <string name="sharing_discard">Zahodit změny</string>
-    <string name="sharing_leave_title">Odejít bez uložení?</string>
-    <string name="sharing_leave_text">Změny sdílení jste neuložili. Když odejdete, zahodí se a posílat se bude dál to, co dosud.</string>
 </resources>

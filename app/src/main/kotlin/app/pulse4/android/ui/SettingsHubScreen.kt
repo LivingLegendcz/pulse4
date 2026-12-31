@@ -36,6 +36,7 @@ import app.pulse4.ui.SettingsPlace
 /**
  * Nastavení: přehled všech stránek se stavem a hledáním, a stránka, kterou z něj uživatel otevřel. Oznámení a jiné
  * obrazovky otevírají svou stránku přímo přes [initialPage]; co je na které stránce, popisuje [SettingsPage].
+ * Zpět z přímo otevřené stránky dělá [onLeave]; na rozepsané hodnoty se odchod nejdřív zeptá ([UnsavedDrafts]).
  * Po připojení hodinek kabelem je na stránce Garmin nahoře načtení z hodinek ([garminDeviceFirst]).
  */
 @Composable
@@ -43,6 +44,7 @@ fun SettingsHubScreen(
     sl: ServiceLocator,
     initialPage: SettingsPage = SettingsPage.OVERVIEW,
     garminDeviceFirst: Boolean = false,
+    onLeave: () -> Unit = {},
     onOpenSharingOverview: (() -> Unit)? = null,
     onOpenContactSharing: (String) -> Unit = {},
 ) {
@@ -58,27 +60,20 @@ fun SettingsHubScreen(
         page = target
         direct = false
     }
-    // Neuložené volby v „Co sdílím“ se neztratí potichu.
-    var unsavedSharing by rememberSaveable { mutableStateOf(false) }
-    val confirm = rememberConfirmAction()
-    ConfirmActionHost(confirm)
-    val leaveTitle = stringResource(R.string.sharing_leave_title)
-    val leaveText = stringResource(R.string.sharing_leave_text)
-    val leaveDiscard = stringResource(R.string.sharing_discard)
-    val warnUnsaved = page == SettingsPage.SHARING && unsavedSharing
-    fun back() = if (warnUnsaved) confirm.ask(leaveTitle, leaveText, leaveDiscard) { open(SettingsPage.OVERVIEW) } else open(SettingsPage.OVERVIEW)
-    BackHandler(enabled = warnUnsaved || SettingsPlace(page, direct).backGoesToOverview(showExperimental)) { back() }
+    val drafts = LocalUnsavedDrafts.current
+    val toOverview = SettingsPlace(page, direct).backGoesToOverview(showExperimental)
+    BackHandler(enabled = toOverview || drafts.any) { drafts.leave { if (toOverview) open(SettingsPage.OVERVIEW) else onLeave() } }
 
     val shown = page.shown(showExperimental)
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-        SettingsHeader(shown) { back() }
+        SettingsHeader(shown) { drafts.leave { open(SettingsPage.OVERVIEW) } }
         when (shown) {
             SettingsPage.OVERVIEW -> SettingsOverview(sl, showExperimental, overviewScroll, query, onQuery = { query = it }, onOpen = ::open)
             SettingsPage.GARMIN -> GarminSettings(sl, garminDeviceFirst)
             SettingsPage.WITHINGS -> WithingsSettings(sl)
             SettingsPage.HEALTH_CONNECT -> SettingsPageColumn { HealthConnectCard(sl) }
             SettingsPage.WEIGHT -> WeightSettings(sl)
-            SettingsPage.SHARING -> GlobalSharingSection(sl, onOpenSharingOverview, onOpenContactSharing) { unsavedSharing = it }
+            SettingsPage.SHARING -> GlobalSharingSection(sl, onOpenSharingOverview, onOpenContactSharing)
             SettingsPage.CONNECTION -> ConnectionSettings(sl)
             SettingsPage.FAMILY -> FamilySettingsSection(sl)
             SettingsPage.HIDDEN_PLACES -> HiddenPlacesSettings(sl)

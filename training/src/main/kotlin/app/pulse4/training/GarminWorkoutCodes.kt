@@ -43,8 +43,10 @@ internal object GarminWorkoutCodes {
     const val UNIT_POUND = "pound"
 
     /** Váha se u tréninku posílá přímo v kilogramech; `factor` je jen popis jednotky. */
-    fun weightUnit(): JsonObject = unit(8, UNIT_KILOGRAM, 1000.0)
-    fun poolUnit(): JsonObject = unit(1, "meter", 100.0)
+    fun weightUnit(): JsonObject = unit(WEIGHT_UNIT_ID, UNIT_KILOGRAM, Exercise.G_PER_KG)
+    fun poolUnit(): JsonObject = unit(1, "meter", CM_PER_M)
+    private const val WEIGHT_UNIT_ID = 8
+    private const val CM_PER_M = 100.0
 
     private fun unit(id: Int, key: String, factor: Double): JsonObject = buildJsonObject {
         put("unitId", id)

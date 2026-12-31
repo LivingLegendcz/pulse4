@@ -22,7 +22,7 @@ object WorkoutText {
             d.seconds % S_PER_MIN == 0 -> "${d.seconds / S_PER_MIN} min"
             else -> "${d.seconds / S_PER_MIN}:%02d min".format(d.seconds % S_PER_MIN)
         }
-        is DurationSpec.Distance -> if (d.meters < M_PER_KM) "${d.meters} m" else "${ExerciseForm.decimal(d.meters / M_PER_KM, 3)} km"
+        is DurationSpec.Distance -> if (d.meters < M_PER_KM) "${d.meters} m" else "${ExerciseForm.decimal(d.meters / M_PER_KM, StepForm.PLACES_M)} km"
         DurationSpec.LapButton -> tr("do stisknutí tlačítka Lap", "until you press Lap")
     }
 
@@ -70,6 +70,7 @@ object WorkoutText {
 data class NodePath(val node: Int, val child: Int? = null)
 
 /** Neměnný stav editoru. Změna druhu vymaže kroky (cíle i cviky se mezi druhy liší). */
+@Suppress("TooManyFunctions") // každá úprava tréninku je jedna krátká neměnná funkce
 data class WorkoutDraft(val workout: Workout) {
     val issues: List<Issue> get() = WorkoutValidator.validate(workout)
     val valid get() = issues.isEmpty()

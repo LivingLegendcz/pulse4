@@ -12,6 +12,7 @@ import kotlin.math.roundToInt
  * Formulář jednoho kroku. Krok na hodinkách končí po vzdálenosti, po čase, nebo tlačítkem ([end]). U běhu s cílem
  * tempo spolu vzdálenost, čas a tempo souvisí: stačí zadat dvě hodnoty a třetí se dopočítá ([computed]).
  */
+@Suppress("TooManyFunctions") // každá úprava pole je jedna krátká neměnná funkce
 data class StepForm(
     val kind: WorkoutKind?,
     val type: StepType,
@@ -107,13 +108,12 @@ data class StepForm(
         Field.PACE -> copy(pace = "")
     }
 
-    private fun recomputed(): StepForm = when (computed) {
-        Field.DISTANCE -> time?.let { t -> paceS?.let { p -> ((t * M_PER_KM / p) / ROUND_M).roundToInt() * ROUND_M.toInt() } }
-            ?.let { copy(distance = text(it, it >= M_PER_KM), inKm = it >= M_PER_KM) } ?: cleared(Field.DISTANCE)
-        Field.TIME -> meters?.let { m -> paceS?.let { p -> (m * p / M_PER_KM).roundToInt() } }
-            ?.let { copy(minutes = "${it / S_PER_MIN}", seconds = "%02d".format(it % S_PER_MIN)) } ?: cleared(Field.TIME)
-        Field.PACE -> meters?.let { m -> time?.let { t -> (t * M_PER_KM / m).roundToInt() } }?.let { copy(pace = PaceInput.format(it)) } ?: cleared(Field.PACE)
-        null -> this
+    private fun recomputed(): StepForm = computed?.let { counted(it) ?: cleared(it) } ?: this
+
+    private fun counted(f: Field): StepForm? = when (f) {
+        Field.DISTANCE -> both(time, paceS) { t, p -> (t * M_PER_KM / p / ROUND_M).roundToInt() * ROUND_M.toInt() }?.let { copy(distance = text(it, it >= M_PER_KM), inKm = it >= M_PER_KM) }
+        Field.TIME -> both(meters, paceS) { m, p -> (m * p / M_PER_KM).roundToInt() }?.let { copy(minutes = "${it / S_PER_MIN}", seconds = "%02d".format(it % S_PER_MIN)) }
+        Field.PACE -> both(time, meters) { t, m -> (t * M_PER_KM / m).roundToInt() }?.let { copy(pace = PaceInput.format(it)) }
     }
 
     private fun limits(): Pair<Int, Int>? {
@@ -128,14 +128,15 @@ data class StepForm(
             End.TIME -> DurationSpec.Time(time ?: 0)
             End.LAP -> DurationSpec.LapButton
         },
-        when (goal) {
-            Goal.PACE -> paceRange
-            Goal.HEART -> limits()?.let { TargetSpec.HeartRate(it.first, it.second) }
-            Goal.POWER -> limits()?.let { TargetSpec.Power(it.first, it.second) }
-            Goal.CADENCE -> limits()?.let { TargetSpec.Cadence(it.first, it.second) }
-            null -> null
-        } ?: TargetSpec.None,
+        (if (goal == Goal.PACE) paceRange else limits()?.let { (lo, hi) -> target(lo, hi) }) ?: TargetSpec.None,
     )
+
+    private fun target(lo: Int, hi: Int): TargetSpec? = when (goal) {
+        Goal.HEART -> TargetSpec.HeartRate(lo, hi)
+        Goal.POWER -> TargetSpec.Power(lo, hi)
+        Goal.CADENCE -> TargetSpec.Cadence(lo, hi)
+        Goal.PACE, null -> null
+    }
 
     companion object {
         const val TOLERANCE = 5
@@ -144,6 +145,9 @@ data class StepForm(
         private const val MAX_S = 86_400L
         private const val S_PER_MIN = 60
         private const val ROUND_M = 10.0
+
+        /** Kilometry na tři místa jsou celé metry. */
+        internal const val PLACES_M = 3
         private const val DEFAULT_S = 300
         private const val POOL_START_M = 100
         private val PACES = 60..1800
@@ -188,6 +192,7 @@ data class StepForm(
         private fun StepForm.range(g: Goal, lo: Int, hi: Int) = copy(goal = g, from = "$lo", to = "$hi")
         private fun centre(t: TargetSpec.Pace) = (t.minSecPerKm + t.maxSecPerKm) / 2
         private fun spread(t: TargetSpec.Pace) = (t.maxSecPerKm - t.minSecPerKm + 1) / 2
-        private fun text(meters: Int, km: Boolean) = if (km) ExerciseForm.decimal(meters / M_PER_KM, 3) else "$meters"
+        private fun both(a: Int?, b: Int?, count: (Int, Int) -> Int): Int? = if (a == null || b == null) null else count(a, b)
+        private fun text(meters: Int, km: Boolean) = if (km) ExerciseForm.decimal(meters / M_PER_KM, PLACES_M) else "$meters"
     }
 }

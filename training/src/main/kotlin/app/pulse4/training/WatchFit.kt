@@ -71,11 +71,12 @@ object WatchFit {
 
     /** Kroky v pořadí, v jakém je hodinky projdou; opakování je krok navíc, který se vrací na začátek skupiny. */
     private fun steps(w: Workout): List<Array<FitField>> = buildList {
+        val perLeg = if (w.sport == Sport.CYCLING) 1 else 2 // běžecká kadence je ve FIT v krocích jedné nohy
         for (node in w.nodes) when (node) {
-            is WorkoutNode.Step -> add(step(node, w.sport))
+            is WorkoutNode.Step -> add(step(node, perLeg))
             is WorkoutNode.Repeat -> {
                 val first = size
-                node.steps.forEach { add(step(it, w.sport)) }
+                node.steps.forEach { add(step(it, perLeg)) }
                 add(fields(intensity = 0, duration = 6 to first.toLong(), target = 2, value = node.count.toLong(), range = null))
             }
         }
@@ -88,19 +89,13 @@ object WatchFit {
 
     private fun codes(e: Exercise): Pair<Int, Int> = ExerciseCatalog.find(e)?.let { it.categoryCode to it.nameCode } ?: (UNKNOWN to 0)
 
-    private fun exercise(e: Exercise): Array<FitField> {
-        val (category, name) = codes(e)
-        return arrayOf(u16(10, category), u16(11, name)) + listOfNotNull(e.weightG?.let { u16(12, it / 10) })
-    }
-
-    private fun step(s: WorkoutNode.Step, sport: Sport): Array<FitField> {
+    private fun step(s: WorkoutNode.Step, perLeg: Int): Array<FitField> {
         val duration = s.exercise?.reps?.let { 29 to it.toLong() } ?: when (val d = s.duration) {
             is DurationSpec.Time -> 0 to d.seconds * 1000L
             is DurationSpec.Distance -> 1 to d.meters * 100L
             DurationSpec.LapButton -> 5 to FitFile.EMPTY_U32
         }
-        // Běžecká kadence je ve FIT v krocích jedné nohy, tep a výkon mají posun, aby se nepletly s procenty.
-        val perLeg = if (sport == Sport.CYCLING) 1 else 2
+        // Tep a výkon mají posun, aby se nepletly s procenty.
         val (target, range) = when (val t = s.target) {
             TargetSpec.None -> 2 to null
             is TargetSpec.Pace -> 0 to (1_000_000L / t.maxSecPerKm to 1_000_000L / t.minSecPerKm)
@@ -108,8 +103,11 @@ object WatchFit {
             is TargetSpec.Cadence -> 3 to ((t.min / perLeg).toLong() to (t.max / perLeg).toLong())
             is TargetSpec.Power -> 4 to (t.minW + 1000L to t.maxW + 1000L)
         }
-        val unit = if (s.exercise?.weightG != null) KILOGRAM else POUND
-        return fields(INTENSITY.getValue(s.stepType), duration, target, 0, range, unit) + s.exercise?.let(::exercise).orEmpty()
+        val exercise = s.exercise?.let { e ->
+            val (category, name) = codes(e)
+            listOfNotNull(u16(10, category), u16(11, name), e.weightG?.let { u16(12, it / 10) })
+        }.orEmpty()
+        return fields(INTENSITY.getValue(s.stepType), duration, target, 0, range, if (exercise.size > 2) KILOGRAM else POUND) + exercise
     }
 
     private fun fields(intensity: Int, duration: Pair<Int, Long>, target: Int, value: Long, range: Pair<Long, Long>?, weightUnit: Int = POUND) = arrayOf(

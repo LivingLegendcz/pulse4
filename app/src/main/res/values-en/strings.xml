@@ -20,7 +20,6 @@
     <string name="ui_body_mereni_v_grafech">Measurement dots in charts</string>
     <string name="ui_bouncycastle_bcprov_mit_license_bouncy_castle">• BouncyCastle (bcprov) — MIT License (Bouncy Castle Licence)</string>
     <string name="ui_budouci_synchronizace_i_neodeslane_zpravy_ve">• The phone will no longer send new data or unsent messages from this sharing.</string>
-    <string name="ui_budouci_synchronizace_teto_sekce_pro_kruh">This data stops being sent to the circle right away. It is deleted at the recipient unless they also receive it through other sharing. Copies they saved elsewhere cannot be taken back.</string>
     <string name="ui_cas">TIME</string>
     <string name="ui_delka">Duration</string>
     <string name="ui_delka_velka">DURATION</string>
@@ -392,7 +391,6 @@
     <string name="ui_v_kalendari">IN CALENDAR</string>
     <string name="ui_v_procentech">In percent (%)</string>
     <string name="ui_v_telefonu_ceka_predano_siti">On the phone (waiting to be sent or confirmed):</string>
-    <string name="ui_v_tomto_kruhu_zatim_neni_zadny">There is no other paired recipient in this circle yet. Add a member below or pair a contact.</string>
     <string name="ui_vaha_kg">Weight (kg)</string>
     <string name="ui_vaha_svaly_a_tuk_v_case">WEIGHT, MUSCLE AND FAT OVER TIME</string>
     <string name="ui_vazeni_mimo_rozsah_dite_na_vaze">Weigh-ins out of range (child on the scale, child in your arms) are not counted in your trend.</string>
@@ -410,7 +408,6 @@
     <string name="ui_vyberte_profil_ditete_na_vaze">Choose the child\'s profile on the scale.</string>
     <string name="ui_vyberte_sparovany_kontakt">Choose a paired contact:</string>
     <string name="ui_vybrat_e_mail_z_telefonu">Pick email from phone</string>
-    <string name="ui_vychozi_volba_sdili_pouze_souhrn_aktivity">The default shares only the activity summary. Sensitive details must be turned on explicitly:</string>
     <string name="ui_vycistit_vyzvednute">Clear picked up</string>
     <string name="ui_vyhrazeny_prostor_metriky">Value details</string>
     <string name="ui_vykresli_na_krivkach_grafu_male_puntiky">Draws small dots on chart curves where a value was actually measured.</string>
@@ -442,10 +439,8 @@
     <string name="ui_zalozit_novy_kruh_duvery">Create a new circle</string>
     <string name="ui_zamitnout">Reject</string>
     <string name="ui_zapnete_biometricke_domeny_ktere_chcete_automaticky">Turn on the data you want to share automatically and encrypted. Anything you leave off never leaves your phone.</string>
-    <string name="ui_zapnete_biometricke_domeny_ktere_chcete_automaticky_2">Turn on the data you want to send automatically and encrypted to members of this circle.</string>
     <string name="ui_zapnete_na_telefonu_ditete_vaha_zaslana">Enable on the child\'s phone. Weight sent from the parent\'s family account is added to the charts automatically.</string>
     <string name="ui_zapnout_vse">Turn all on</string>
-    <string name="ui_zapnutim_sdileni_do_kruhu_se_clenum">Turning on sharing to the circle also sends members the last 60 days of history for this section.</string>
     <string name="ui_zapsat">Record</string>
     <string name="ui_zaskrtnete_2_az_4_aktivity_clenu">Tick 2 to 4 activities of circle members to compare their routes, pace and heart rate.</string>
     <string name="ui_zatim_bez_namerenych_dat_ve_zvolenem">No measured data in the selected period yet.</string>

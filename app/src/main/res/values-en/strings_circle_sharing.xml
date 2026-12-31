@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="circle_share_title">What I share with the circle</string>
+    <string name="circle_share_title_in">What I share with the circle %1$s</string>
+    <string name="circle_share_alone">Nobody else is here yet. You can choose now; sending starts when somebody joins and you confirm it.</string>
+    <string name="circle_share_prepared">Chosen in advance: %1$s</string>
+    <string name="circle_share_asks">The circle asks for: %1$s</string>
+    <string name="circle_share_undecided">Waiting for you: the circle also asks for data you do not send yet (%1$s).</string>
+    <string name="circle_share_confirm_prepared">Waiting for you: confirm sending what you chose in advance.</string>
+    <string name="circle_share_new_members">Waiting for you: %1$s does not get everything you send to the circle yet.</string>
+    <string name="circle_share_open">Choose what to share</string>
+    <string name="circle_share_answer">Choose and confirm</string>
+    <string name="circle_share_change">Change what I share</string>
+    <string name="circle_share_request_title">%1$s: choose what to share</string>
+    <string name="circle_share_all_note">The buttons only switch the options below. Nothing is sent until you confirm.</string>
+    <string name="circle_share_suggested">What the circle asks for is switched on too. Turn off what you do not want to send.</string>
+    <string name="circle_share_continue">Continue</string>
+    <string name="circle_share_keep">Save choice</string>
+    <string name="circle_share_nothing">You will send nothing. The circle keeps working, only your values will be missing.</string>
+    <string name="circle_share_confirm_title">Confirm sharing with the circle %1$s</string>
+    <string name="circle_share_gains">%1$s will newly see: %2$s</string>
+    <string name="circle_share_loses">%1$s will stop seeing: %2$s</string>
+    <string name="circle_share_history">History since %1$s is sent too, that is %2$s back.</string>
+    <string name="circle_share_send">Confirm and send</string>
+    <string name="circle_share_save">Save changes</string>
+    <string name="circle_share_minor">A parent approves what you add, and it is sent only after they agree. What you turn off applies right away.</string>
+    <string name="circle_share_saved">Saved.</string>
+    <string name="circle_share_failed">It could not be saved. Try again.</string>
+    <string name="circle_ask_none">You do not ask the members for any data yet.</string>
+    <string name="circle_ask_yours">You ask the members for: %1$s</string>
+    <string name="circle_ask_open">What to ask members for</string>
+    <string name="circle_ask_note">Whoever joins gets a request and confirms what they will send. They can leave something out.</string>
+    <string name="circle_ask_no_route">You cannot ask for the route and exact time of activities; everyone turns those on themselves.</string>
+    <string name="circle_ask_save">Save request</string>
+    <string name="circle_ask_create">What to ask members for (optional)</string>
+    <string name="sharing_details_too">From activities they will also see:</string>
+    <string name="notify_circle_sharing_title">A circle asks for sharing</string>
+    <string name="notify_circle_sharing_text">%1$s would like data to be shared in the circle %2$s. You choose what you send.</string>
+</resources>

@@ -29,7 +29,7 @@
     "sync-protocol:test": 5456,
     "training:main": 1601,
     "training:test": 1714,
-    "ui-logic:main": 5768,
+    "ui-logic:main": 5844,
     "ui-logic:test": 5693
   },
   "duplicated": {
@@ -92,9 +92,9 @@
     "training/src/main/kotlin/app/pulse4/training/Plan.kt:headRevision"
   ],
   "last_raise": {
-    "reason": "test, že nadpis karty Váš den neodporuje obvyklým krokům",
+    "reason": "žádost kruhu o sdílení a jeden výběr s jedním potvrzením (CircleSharingEditor)",
     "limits": [
-      "lines ui-logic:test"
+      "lines ui-logic:main"
     ]
   }
 }

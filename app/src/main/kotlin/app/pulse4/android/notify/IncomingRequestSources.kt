@@ -3,6 +3,7 @@ package app.pulse4.android.notify
 import app.pulse4.android.data.AppDatabase
 import app.pulse4.android.data.CircleMemberKeys
 import app.pulse4.android.data.Settings
+import app.pulse4.android.di.CircleSharingService
 import app.pulse4.android.di.ContactPairingService
 import app.pulse4.android.di.ContactServerService
 import app.pulse4.android.di.PlanRequests
@@ -170,6 +171,21 @@ private fun IncomingRequestNotifier.withCircleMemberSource(
                     senders = it.map { id -> NoticeSender.of(id, contacts, passedOn).let { s -> RequestSender(s.name, s.circleMember) } },
                 )
             }
+        }
+    }
+}
+
+/** Žádosti správců o sdílení v kruhu, o kterých uživatel ještě nerozhodl; změněná žádost se ohlásí znovu. */
+internal fun IncomingRequestNotifier.withCircleSharing(db: AppDatabase, sharing: CircleSharingService, selfId: () -> String): IncomingRequestNotifier = apply {
+    registerSource(setOf(RequestKind.CIRCLE_SHARING)) {
+        val known: Map<String, String?> = db.contacts().allNow().associate { it.identity to it.displayName }
+        val passedOn = NoticeSender.passedOnNames(db)
+        sharing.waiting(selfId()).filter { it.undecided.isNotEmpty() }.mapNotNull { view ->
+            val author = NoticeSender.of(view.askedBy ?: return@mapNotNull null, known, passedOn)
+            IncomingRequest(
+                RequestKind.CIRCLE_SHARING, "${view.group.id}@${view.askedRev}",
+                from = author.name, subject = view.group.name, fromCircleMember = author.circleMember,
+            )
         }
     }
 }

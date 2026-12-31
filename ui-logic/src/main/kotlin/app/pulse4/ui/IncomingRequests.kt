@@ -36,6 +36,9 @@ enum class RequestKind(val route: String, val channel: RequestChannel, val asksF
     /** Nový člen kruhu: sdílení do kruhu se na něj rozšíří, až to vlastník dat potvrdí. */
     CIRCLE_MEMBER(REQUESTS_ROUTE, RequestChannel.CIRCLES),
 
+    /** Správce kruhu žádá členy, aby v něm sdíleli některá data; každý si vybírá sám. */
+    CIRCLE_SHARING("groups", RequestChannel.CIRCLES),
+
     /** Nabídka převzít správu kruhu. */
     ADMIN_HANDOVER(REQUESTS_ROUTE, RequestChannel.CIRCLES),
 

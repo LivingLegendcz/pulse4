@@ -21,7 +21,6 @@
     <string name="ui_body_mereni_v_grafech">Puntíky měření v grafech</string>
     <string name="ui_bouncycastle_bcprov_mit_license_bouncy_castle">• BouncyCastle (bcprov) — MIT License (Bouncy Castle Licence)</string>
     <string name="ui_budouci_synchronizace_i_neodeslane_zpravy_ve">• Další data ani neodeslané zprávy z tohoto sdílení už telefon neodešle.</string>
-    <string name="ui_budouci_synchronizace_teto_sekce_pro_kruh">Tato data se do kruhu hned přestanou posílat. U příjemce se smažou, pokud je nedostává i přes jiné sdílení. Kopie, které už si uložil jinam, vzít zpět nejde.</string>
     <string name="ui_cas">ČAS</string>
     <string name="ui_delka">Délka</string>
     <string name="ui_delka_velka">DÉLKA</string>
@@ -393,7 +392,6 @@
     <string name="ui_v_kalendari">V KALENDÁŘI</string>
     <string name="ui_v_procentech">V procentech (%)</string>
     <string name="ui_v_telefonu_ceka_predano_siti">V telefonu (čeká na odeslání nebo potvrzení):</string>
-    <string name="ui_v_tomto_kruhu_zatim_neni_zadny">V tomto kruhu zatím není žádný další spárovaný příjemce. Přidejte člena níže nebo spárujte kontakt.</string>
     <string name="ui_vaha_kg">Váha (kg)</string>
     <string name="ui_vaha_svaly_a_tuk_v_case">VÁHA, SVALY A TUK V ČASE</string>
     <string name="ui_vazeni_mimo_rozsah_dite_na_vaze">Vážení mimo rozsah (dítě na váze, dítě v náručí) se nezapočítá do vašeho trendu.</string>
@@ -411,7 +409,6 @@
     <string name="ui_vyberte_profil_ditete_na_vaze">Vyberte profil dítěte na váze.</string>
     <string name="ui_vyberte_sparovany_kontakt">Vyberte spárovaný kontakt:</string>
     <string name="ui_vybrat_e_mail_z_telefonu">Vybrat e-mail z telefonu</string>
-    <string name="ui_vychozi_volba_sdili_pouze_souhrn_aktivity">Výchozí volba sdílí pouze souhrn aktivity. Citlivé detaily vyžadují výslovné zapnutí:</string>
     <string name="ui_vycistit_vyzvednute">Vyčistit vyzvednuté</string>
     <string name="ui_vyhrazeny_prostor_metriky">Podrobnosti hodnoty</string>
     <string name="ui_vykresli_na_krivkach_grafu_male_puntiky">Vykreslí na křivkách grafů malé puntíky v místech, kde byla hodnota skutečně naměřená.</string>
@@ -443,10 +440,8 @@
     <string name="ui_zalozit_novy_kruh_duvery">Založit nový kruh</string>
     <string name="ui_zamitnout">Zamítnout</string>
     <string name="ui_zapnete_biometricke_domeny_ktere_chcete_automaticky">Zapněte data, která chcete automaticky a šifrovaně sdílet. Co nezapnete, telefon nikdy neopustí.</string>
-    <string name="ui_zapnete_biometricke_domeny_ktere_chcete_automaticky_2">Zapněte data, která chcete automaticky a šifrovaně posílat členům tohoto kruhu.</string>
     <string name="ui_zapnete_na_telefonu_ditete_vaha_zaslana">Zapněte na telefonu dítěte. Váha zaslaná z rodinného účtu rodiče se automaticky zařadí do grafů.</string>
     <string name="ui_zapnout_vse">Zapnout vše</string>
-    <string name="ui_zapnutim_sdileni_do_kruhu_se_clenum">Zapnutím sdílení do kruhu se členům odešle i posledních 60 dní historie této sekce.</string>
     <string name="ui_zapsat">Zapsat</string>
     <string name="ui_zaskrtnete_2_az_4_aktivity_clenu">Zaškrtněte 2 až 4 aktivity členů kruhu a porovnejte jejich trasy, tempo a tep.</string>
     <string name="ui_zatim_bez_namerenych_dat_ve_zvolenem">Zatím bez naměřených dat ve zvoleném období.</string>

@@ -286,6 +286,7 @@ internal class IdentityRemap(private val db: AppDatabase) {
             "contact_mailbox" to Step(::contactMailboxes),
             "contact_server" to Step(::contactServers),
             "circle_goal" to Step { noteOf(it, CircleGoalService.TYPE) },
+            "circle_sharing" to Step { noteOf(it, CircleSharingService.TYPE) },
         )
 
         private fun contacts(c: Ctx): Int {

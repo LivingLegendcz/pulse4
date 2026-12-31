@@ -14,6 +14,7 @@ import app.pulse4.android.net.readStringBounded
 import app.pulse4.android.net.secureHttpClient
 import app.pulse4.android.notify.IncomingRequestNotifier
 import app.pulse4.android.notify.withBuiltInSources
+import app.pulse4.android.notify.withCircleSharing
 import app.pulse4.android.notify.withFamilyNotices
 import app.pulse4.android.notify.withPlanProposals
 import app.pulse4.android.reticulum.BridgeInfo
@@ -622,6 +623,7 @@ class ServiceLocator internal constructor(
         val selfId = { bridge.ensureStarted().deliveryHash }
         IncomingRequestNotifier(context, settings)
             .withBuiltInSources(contactPairing, contactServers, db, shareService, selfId)
+            .withCircleSharing(db, circleSharing, selfId)
             .withPlanProposals(db, settings)
             .withFamilyNotices({ familyContinuity }, { identity }, db, selfId, ageState = { shareService.ageState() })
     }

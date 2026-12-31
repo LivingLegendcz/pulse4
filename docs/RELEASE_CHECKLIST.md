@@ -68,6 +68,12 @@ Dva telefony (A a B), ideálně jeden s Androidem 14 nebo novějším. Stačí i
 - [ ] Ukončený cíl zmizí na obou telefonech a po další synchronizaci se nevrátí.
 - [ ] Telefon se starší verzí aplikace cíl neukáže, ostatní sdílení funguje dál; po aktualizaci cíl dorazí.
 
+### Žádost o sdílení v kruhu (dva telefony v jednom kruhu)
+
+- [ ] Správce v kruhu zvolí „O co žádat členy“. Na druhém telefonu přijde oznámení a v kruhu je karta, co na uživatele čeká; dokud ji nepotvrdí, neposílá se nic nového.
+- [ ] „Zapnout vše“ a potvrzení: potvrzení jmenuje trasu, přesný čas a délku historie, data pak dorazí na první telefon. „Vypnout vše“ sdílení ukončí.
+- [ ] Co člen z žádosti vynechá, na to se kruh znovu neptá.
+
 ### Sdílení, okruhy, děti
 
 - [ ] Spárování A a B, vytvoření sdílení, hodnota dorazí. Odvolání sdílení zastaví další odesílání.

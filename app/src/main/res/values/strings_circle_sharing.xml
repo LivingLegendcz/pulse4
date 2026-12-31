@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Co uživatel posílá do kruhu a o co kruh žádá členy. -->
+    <string name="circle_share_title">Co sdílím do kruhu</string>
+    <string name="circle_share_title_in">Co sdílím do kruhu %1$s</string>
+    <string name="circle_share_alone">Zatím tu nikdo další není. Vybrat můžete už teď, posílat se začne, až někdo přibude a vy to potvrdíte.</string>
+    <string name="circle_share_prepared">Vybráno předem: %1$s</string>
+    <string name="circle_share_asks">Kruh žádá o: %1$s</string>
+    <string name="circle_share_undecided">Čeká na vás: kruh žádá i o data, která zatím neposíláte (%1$s).</string>
+    <string name="circle_share_confirm_prepared">Čeká na vás: potvrďte, že se má posílat, co jste vybrali předem.</string>
+    <string name="circle_share_new_members">Čeká na vás: %1$s ještě nedostává všechno, co do kruhu posíláte.</string>
+    <string name="circle_share_open">Vybrat, co sdílet</string>
+    <string name="circle_share_answer">Vybrat a potvrdit</string>
+    <string name="circle_share_change">Změnit, co sdílím</string>
+    <string name="circle_share_request_title">%1$s: vyberte, co sdílet</string>
+    <string name="circle_share_all_note">Tlačítka jen přepnou volby níže. Nic neodejde, dokud výběr nepotvrdíte.</string>
+    <string name="circle_share_suggested">Zapnuté je i to, o co kruh žádá. Co posílat nechcete, vypněte.</string>
+    <string name="circle_share_continue">Pokračovat</string>
+    <string name="circle_share_keep">Uložit výběr</string>
+    <string name="circle_share_nothing">Nebudete posílat nic. Kruh funguje dál, jen u vás budou hodnoty chybět.</string>
+    <string name="circle_share_confirm_title">Potvrdit sdílení do kruhu %1$s</string>
+    <string name="circle_share_gains">Nově uvidí %1$s: %2$s</string>
+    <string name="circle_share_loses">Přestane vidět %1$s: %2$s</string>
+    <string name="circle_share_history">Odejde i historie od %1$s, tedy %2$s zpět.</string>
+    <string name="circle_share_send">Potvrdit a posílat</string>
+    <string name="circle_share_save">Uložit změny</string>
+    <string name="circle_share_minor">Co přidáváte, schvaluje rodič a začne se posílat až po jeho souhlasu. Co vypínáte, platí hned.</string>
+    <string name="circle_share_saved">Uloženo.</string>
+    <string name="circle_share_failed">Uložit se to nepodařilo. Zkuste to znovu.</string>
+    <string name="circle_ask_none">Členy zatím o žádná data nežádáte.</string>
+    <string name="circle_ask_yours">Členy žádáte o: %1$s</string>
+    <string name="circle_ask_open">O co žádat členy</string>
+    <string name="circle_ask_note">Kdo se připojí, dostane žádost a sám potvrdí, co bude posílat. Může i něco vynechat.</string>
+    <string name="circle_ask_no_route">O trasu a přesný čas aktivit žádat nejde, ty si každý zapíná sám.</string>
+    <string name="circle_ask_save">Uložit žádost</string>
+    <string name="circle_ask_create">O co členy požádat (nepovinné)</string>
+    <string name="sharing_details_too">Z aktivit uvidí i:</string>
+    <string name="notify_circle_sharing_title">Kruh žádá o sdílení</string>
+    <string name="notify_circle_sharing_text">%1$s chce, aby se v kruhu %2$s sdílela data. Co budete posílat, vyberete sami.</string>
+</resources>

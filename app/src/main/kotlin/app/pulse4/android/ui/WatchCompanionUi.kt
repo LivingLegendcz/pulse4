@@ -76,22 +76,10 @@ internal object WatchCompanionTexts {
     val NO_APPS get() = tr("Zatím není vybraná žádná aplikace, na hodinky nic nechodí.", "No app is selected yet, nothing is sent to the watch.")
     val SAMPLE get() = tr("Zkušební upozornění. Zkuste ho na hodinkách otevřít a smazat.", "Test notification. Try opening and deleting it on the watch.")
 
-    fun state(phase: WatchLinkPhase): String = when (phase) {
-        WatchLinkPhase.OFF -> tr(
-            "Stálé spojení je vypnuté. Data se stahují jen občas a na tlačítko.",
-            "The permanent connection is off. Data downloads only now and then and with the button.",
-        )
-        WatchLinkPhase.RADIO_OFF -> tr(
-            "V telefonu je vypnutý Bluetooth. Po zapnutí se hodinky připojí samy.",
-            "Bluetooth is off on the phone. The watch connects by itself once you turn it on.",
-        )
-        WatchLinkPhase.WAITING -> tr("Čekám, až se hodinky připojí k telefonu.", "Waiting for the watch to connect to the phone.")
-        WatchLinkPhase.BUSY -> tr(
-            "Hodinky jsou ještě spojené s jinou aplikací, nejspíš s Garmin Connect. Vezměte mu oprávnění „Zařízení v okolí“ a vypněte a zapněte Bluetooth.",
-            "The watch is still connected to another app, probably Garmin Connect. Take away its “Nearby devices” permission and turn Bluetooth off and on.",
-        )
-        WatchLinkPhase.CONNECTED -> tr("Hodinky jsou spojené s Pulse4.", "The watch is connected to Pulse4.")
-    }
+    val BUSY get() = tr(
+        "Hodinky jsou ještě spojené s jinou aplikací, nejspíš s Garmin Connect. Vezměte mu oprávnění „Zařízení v okolí“ a vypněte a zapněte Bluetooth.",
+        "The watch is still connected to another app, probably Garmin Connect. Take away its “Nearby devices” permission and turn Bluetooth off and on.",
+    )
 
     fun apps(count: Int) = if (count == 0) NO_APPS else tr("Vybrané aplikace: $count.", "Selected apps: ${count}.")
 }
@@ -104,7 +92,6 @@ internal fun WatchCompanionSection(sl: ServiceLocator, enabled: Boolean, canTurn
     val ringing by companion.ringing.collectAsStateWithLifecycle()
     val connected = phase == WatchLinkPhase.CONNECTED
     if (!enabled) Note(WatchCompanionTexts.INTRO)
-    Text(WatchCompanionTexts.state(phase), style = MaterialTheme.typography.bodySmall, color = Color.White)
     if (!enabled) Note(WatchCompanionTexts.BEFORE)
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Button(onClick = { onSwitch(!enabled) }, enabled = canTurnOn) { Text(if (enabled) tr("Vypnout stálé spojení", "Turn off the permanent connection") else tr("Zapnout stálé spojení", "Turn on the permanent connection")) }

@@ -1,14 +1,23 @@
 package app.pulse4.android.ui
 
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import app.pulse4.analytics.NightDeviation
 import app.pulse4.analytics.NightDeviation.Compared
@@ -116,6 +125,24 @@ private fun DifferingRow(item: Compared<MetricType>, onOpenMetric: (MetricType) 
         onOpenMetric(item.key)
     }
 
+/** Hodnota dneška a pod ní obvyklé rozmezí; [days] je nejdelší historie, kratší se přizná. */
+@Suppress("FunctionNaming")
+@Composable
+private fun MeasuredRow(c: Compared<MetricType>, days: Int) {
+    val notes = listOfNotNull(
+        stringResource(R.string.day_how_range, TextFit.range(lowText(c), highText(c))),
+        if (c.nearEdge) stringResource(if (c.aboveUsual) R.string.day_how_near_high else R.string.day_how_near_low) else null,
+        if (c.days < days) stringResource(R.string.day_how_days, c.days) else null,
+    )
+    Column(Modifier.fillMaxWidth().padding(vertical = 5.dp).semantics(mergeDescendants = true) {}) {
+        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(dayMetricName(c.key), style = MaterialTheme.typography.bodyMedium, color = Color.White)
+            Text(dayMetricValue(c.key, c.today), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, color = Color.White)
+        }
+        Text(notes.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = if (c.nearEdge && c.towardBetter < 0) DAY_BELOW else DAY_QUIET)
+    }
+}
+
 @Suppress("FunctionNaming")
 @Composable
 private fun Explanation(compared: List<Compared<MetricType>>) {
@@ -123,20 +150,12 @@ private fun Explanation(compared: List<Compared<MetricType>>) {
     if (open) {
         Spacer(Modifier.height(6.dp))
         val days = compared.maxOf { it.days }
-        compared.forEach { c ->
-            val row = stringResource(
-                if (c.days == days) R.string.day_how_row else R.string.day_how_row_days,
-                dayMetricName(c.key),
-                dayMetricValue(c.key, c.today),
-                lowText(c),
-                highText(c),
-                c.days,
-            )
-            val near = if (c.aboveUsual) R.string.day_how_near_high else R.string.day_how_near_low
-            DayDetail(if (c.nearEdge) stringResource(near, row) else row)
-        }
-        Spacer(Modifier.height(4.dp))
-        DayDetail(stringResource(R.string.day_how_text, days))
+        compared.forEach { MeasuredRow(it, days) }
+        DaySection(stringResource(R.string.day_how_compare_title))
+        DayDetail(stringResource(R.string.day_how_compare, days))
+        DayRule(R.string.day_how_below_title, R.string.day_how_below)
+        Spacer(Modifier.height(8.dp))
+        DayNote(stringResource(R.string.day_how_not_medical))
     }
     ExplanationToggle(open) { open = !open }
 }

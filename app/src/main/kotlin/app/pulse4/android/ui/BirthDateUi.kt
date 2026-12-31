@@ -111,6 +111,7 @@ internal fun BirthDateEntryScreen(
     var month by rememberSaveable { mutableStateOf("") }
     var year by rememberSaveable { mutableStateOf("") }
     var confirming by rememberSaveable { mutableStateOf(false) }
+    UnsavedDraft(day.isNotEmpty() || month.isNotEmpty() || year.isNotEmpty())
     var failed by remember { mutableStateOf(false) }
     val input = BirthDatePolicy.parse(day, month, year, LocalDate.now())
 

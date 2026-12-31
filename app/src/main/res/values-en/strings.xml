@@ -477,8 +477,6 @@
     <string name="ui_zatim_zadne_kroky_vyberte_sablonu_vyse">No steps yet. Choose a template above or add a step below.</string>
     <string name="ui_zavrit">Close ✕</string>
     <string name="ui_zavrit_2">Close</string>
-    <string name="ui_zdroj_dat_pro_nova_sdileni">Data source for new sharing:</string>
-    <string name="ui_zdroj_zdravotnich_dat">Health data source:</string>
     <string name="ui_zero_cloud">NO CLOUD</string>
     <string name="ui_zklidneni">CALM</string>
     <string name="ui_zkusit_znovu">Try again</string>

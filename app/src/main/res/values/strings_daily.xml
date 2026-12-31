@@ -136,17 +136,18 @@
     <string name="daily_strength_after_legs">Naposledy jste posilovali nohy, proto dnes horní polovina těla.</string>
     <string name="daily_strength_reserve">Každou sérii skončete, když byste zvládli ještě asi dvě opakování. Zotavíte se rychleji.</string>
     <string name="daily_new_to_you">V poslední době jste to skoro nedělali, proto lehký začátek.</string>
+    <string name="daily_exercises">Cviky</string>
     <plurals name="daily_sets">
-        <item quantity="one">%1$d série od každého cviku: %2$s.</item>
-        <item quantity="few">%1$d série od každého cviku: %2$s.</item>
-        <item quantity="many">%1$d série od každého cviku: %2$s.</item>
-        <item quantity="other">%1$d sérií od každého cviku: %2$s.</item>
+        <item quantity="one">%1$d série od každého cviku</item>
+        <item quantity="few">%1$d série od každého cviku</item>
+        <item quantity="many">%1$d série od každého cviku</item>
+        <item quantity="other">%1$d sérií od každého cviku</item>
     </plurals>
     <plurals name="daily_rounds">
-        <item quantity="one">%1$d kolo: %2$s.</item>
-        <item quantity="few">%1$d kola: %2$s.</item>
-        <item quantity="many">%1$d kola: %2$s.</item>
-        <item quantity="other">%1$d kol: %2$s.</item>
+        <item quantity="one">%1$d kolo</item>
+        <item quantity="few">%1$d kola</item>
+        <item quantity="many">%1$d kola</item>
+        <item quantity="other">%1$d kol</item>
     </plurals>
     <string name="daily_how_strength_title">Posilování</string>
     <string name="daily_how_strength">Stejné svaly mají mezi tréninky 48 hodin pauzu. Po běhu nebo kole nabídneme jen horní polovinu těla, to je naše pravidlo.</string>

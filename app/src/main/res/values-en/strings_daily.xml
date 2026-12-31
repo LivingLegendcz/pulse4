@@ -128,13 +128,14 @@
     <string name="daily_strength_after_legs">Last time you trained your legs, so upper body today.</string>
     <string name="daily_strength_reserve">Stop each set when you could still do about two more reps. You will recover faster.</string>
     <string name="daily_new_to_you">You have hardly done this lately, so start easy.</string>
+    <string name="daily_exercises">Exercises</string>
     <plurals name="daily_sets">
-        <item quantity="one">%1$d set of each exercise: %2$s.</item>
-        <item quantity="other">%1$d sets of each exercise: %2$s.</item>
+        <item quantity="one">%1$d set of each exercise</item>
+        <item quantity="other">%1$d sets of each exercise</item>
     </plurals>
     <plurals name="daily_rounds">
-        <item quantity="one">%1$d round: %2$s.</item>
-        <item quantity="other">%1$d rounds: %2$s.</item>
+        <item quantity="one">%1$d round</item>
+        <item quantity="other">%1$d rounds</item>
     </plurals>
     <string name="daily_how_strength_title">Strength training</string>
     <string name="daily_how_strength">The same muscles get 48 hours between workouts. After a run or a ride we offer upper body only, that is our own rule.</string>

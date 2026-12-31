@@ -203,15 +203,13 @@ private fun Suggestion(advice: Result.Advice, o: TrainingOption, thresholds: Ath
 @Composable
 private fun ExerciseList(o: TrainingOption, thresholds: AthleteThresholds) {
     val workout = SuggestedWorkout.of(o, thresholds)?.workout ?: return
-    val names = workout.exerciseTitles().ifEmpty { return }.joinToString(", ")
     val count = workout.nodes.firstNotNullOfOrNull { (it as? WorkoutNode.Repeat)?.count }
-    DayDetail(
-        when {
-            count == null -> names
-            o.choice == TrainingChoice.STRENGTH -> pluralStringResource(R.plurals.daily_sets, count, count, names)
-            else -> pluralStringResource(R.plurals.daily_rounds, count, count, names)
-        }
-    )
+    val title = when {
+        count == null -> stringResource(R.string.daily_exercises)
+        o.choice == TrainingChoice.STRENGTH -> pluralStringResource(R.plurals.daily_sets, count, count)
+        else -> pluralStringResource(R.plurals.daily_rounds, count, count)
+    }
+    DayPoints(title, workout.exerciseTitles())
     if (o.choice == TrainingChoice.STRENGTH) DayNote(stringResource(R.string.daily_strength_reserve))
 }
 

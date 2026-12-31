@@ -451,8 +451,8 @@ private fun GroupsTreeRootView(
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         listOf(
-                            Triple("KRUHY", "${decodedGroups.size + 1}", Color(0xFF38BDF8)),
-                            Triple("KONTAKTY", "${contacts.size}", Color(0xFF2DD4BF)),
+                            Triple(tr("KRUHY", "CIRCLES"), "${decodedGroups.size + 1}", Color(0xFF38BDF8)),
+                            Triple(tr("KONTAKTY", "CONTACTS"), "${contacts.size}", Color(0xFF2DD4BF)),
                             Triple(tr("SDÍLENÁ DATA", "SHARED DATA"), "$activeCatsTotal/6", Color(0xFFA855F7))
                         ).forEach { (lbl, valueStr, col) ->
                             Card(

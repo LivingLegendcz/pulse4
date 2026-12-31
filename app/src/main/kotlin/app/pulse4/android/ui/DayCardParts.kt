@@ -45,25 +45,26 @@ private val BODY = Color(0xFFE2E8F0)
 private val CARD_SHAPE = RoundedCornerShape(20.dp)
 
 /** Sbalení karty; sbalenou otevře klepnutí kamkoli, otevřenou zavře záhlaví. */
-internal class DayFold(val open: Boolean, val onToggle: () -> Unit) {
-    /** Čtečka obrazovky díky akcím ohlásí „sbaleno“ nebo „rozbaleno“. */
-    fun tap(): Modifier = Modifier.clickable(role = Role.Button, onClick = onToggle).semantics {
-        if (open) collapse { onToggle(); true } else expand { onToggle(); true }
+internal class DayFold(val open: Boolean, val onToggle: () -> Unit)
+
+/** Klepnutí platí jen tam, kde má karta [open] takto. Čtečka obrazovky díky akcím ohlásí „sbaleno“ nebo „rozbaleno“. */
+private fun Modifier.foldTap(fold: DayFold?, open: Boolean): Modifier = if (fold?.open != open) this else
+    clickable(role = Role.Button, onClick = fold.onToggle).semantics {
+        if (open) collapse { fold.onToggle(); true } else expand { fold.onToggle(); true }
     }
-}
 
 /** Rám karet s jednou zprávou na den („Váš den“, „Dnešní trénink“); s [fold] jde sbalit. */
 @Suppress("FunctionNaming")
 @Composable
 internal fun DayCard(title: String, accent: Color, fold: DayFold? = null, content: @Composable ColumnScope.() -> Unit) {
     Card(
-        modifier = Modifier.fillMaxWidth().clip(CARD_SHAPE).then(fold?.takeUnless { it.open }?.tap() ?: Modifier),
+        modifier = Modifier.fillMaxWidth().clip(CARD_SHAPE).foldTap(fold, open = false),
         shape = CARD_SHAPE,
         border = BorderStroke(1.dp, accent.copy(alpha = 0.55f)),
         colors = CardDefaults.cardColors(containerColor = CARD_BG),
     ) {
         Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = if (fold?.open == false) 14.dp else 6.dp)) {
-            Row(Modifier.fillMaxWidth().then(fold?.takeIf { it.open }?.tap() ?: Modifier), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().foldTap(fold, open = true), verticalAlignment = Alignment.CenterVertically) {
                 Text(title, Modifier.weight(1f), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = accent)
                 fold?.let { Icon(if (it.open) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore, contentDescription = null, Modifier.size(20.dp), tint = accent) }
             }

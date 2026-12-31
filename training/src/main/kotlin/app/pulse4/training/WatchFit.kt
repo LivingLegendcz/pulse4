@@ -125,6 +125,7 @@ object WatchFit {
     private fun text(num: Int, v: String): FitField {
         var cut = v
         while (cut.toByteArray().size > MAX_NAME_BYTES) cut = cut.substring(0, cut.offsetByCodePoints(cut.length, -1))
+        if (cut != v) cut = cut.substringBeforeLast(' ')
         val bytes = cut.toByteArray() + 0
         return FitField(num, 0x07, bytes.size, 0, bytes)
     }

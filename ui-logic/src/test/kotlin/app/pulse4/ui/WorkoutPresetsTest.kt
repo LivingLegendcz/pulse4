@@ -76,7 +76,7 @@ class WorkoutPresetsTest {
         val node = form.build() as WorkoutNode.Repeat
         assertEquals(10 to 12_500, node.steps[0].exercise?.let { it.reps to it.weightG })
         assertEquals(form, ExerciseForm.of(node))
-        assertEquals("4× [ Dřep s jednoručkou před tělem · 10× · 12,5 kg → odpočinek · 1 min ]", WorkoutText.describe(node))
+        assertEquals("4× [ Goblet dřep · 10× · 12,5 kg → odpočinek · 1 min ]", WorkoutText.describe(node))
         assertTrue(form.copy(sets = "1").build() is WorkoutNode.Step)
         assertTrue(ExerciseForm.new(entry("PLANK/PLANK")).timed)
         for (bad in listOf(form.copy(sets = "0"), form.copy(rest = "x"), form.copy(weight = "abc"), form.copy(amount = ""), form.timed(true).copy(amount = "9999"))) assertTrue(!bad.ready)
@@ -107,6 +107,22 @@ class WorkoutPresetsTest {
         val wrong = expected.mapNotNull { (q, key) -> ExerciseSearch.find(q, null).map { it.key }.let { if (key in it.take(TOP)) null else "$q: ${it.indexOf(key)} ${it.take(TOP)}" } }
         assertEquals(emptyList(), wrong)
         assertEquals(emptyList(), ExerciseSearch.find("xyzxyz", null))
+    }
+
+    /** Každý cvik má český název a najde se pod ním i pod anglickým; běžné pojmy dají v obou jazycích tentýž cvik. */
+    @Test
+    fun czechAndEnglishLeadToTheSameExercise() {
+        val lost = ExerciseCatalog.entries.flatMap { e -> listOf(e.czech, e.english).filter { name -> e !in ExerciseSearch.find(name, null).take(TOP) }.map { "${e.key}: $it" } }
+        assertEquals(emptyList(), lost)
+        val pairs = listOf(
+            "mrtvý tah" to "deadlift", "rumunský mrtvý tah" to "romanian deadlift", "dřep" to "squat", "výpad" to "lunge", "shyb" to "pull up", "klik" to "push up", "prkno" to "plank",
+            "boční prkno" to "side plank", "krčení ramen" to "shrug", "francouzský tlak" to "lying triceps extension", "přítahy v předklonu" to "bent over row", "angličák" to "burpee",
+            "hýžďový most" to "glute bridge", "farmářská chůze" to "farmers walk", "turecký zvedák" to "turkish get up", "výskok na bednu" to "box jump", "přemístění" to "clean", "nadhoz" to "clean and jerk",
+            "trh" to "snatch", "rozpažky" to "flye", "upažování" to "lateral raise", "předpažování" to "front raise", "zkracovačka" to "crunch", "sed leh" to "sit up", "horolezec" to "mountain climber",
+            "švihadlo" to "jump rope", "kladivový zdvih" to "hammer curl", "zakopávání" to "leg curl", "předkopávání" to "leg extension", "výpony" to "calf raise", "bojovník" to "warrior", "holub" to "pigeon",
+        )
+        val apart = pairs.mapNotNull { (cs, en) -> (ExerciseSearch.find(cs, null).first() to ExerciseSearch.find(en, null).first()).takeIf { it.first != it.second }?.let { "$cs=${it.first.key} $en=${it.second.key}" } }
+        assertEquals(emptyList(), apart)
     }
 
     @Test

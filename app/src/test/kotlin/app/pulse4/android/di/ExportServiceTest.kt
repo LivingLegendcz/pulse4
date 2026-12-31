@@ -53,9 +53,10 @@ class ExportServiceTest {
         var onGet: () -> Unit = {}
 
         override fun listWorkouts() = stored.map { RemoteWorkout(it.key, it.value.name, "") }
+        val notes = HashMap<String, String>()
         override fun getWorkout(id: String): RemoteWorkout? {
             onGet()
-            return stored[id]?.let { RemoteWorkout(id, it.name, it.signature()) }
+            return stored[id]?.let { RemoteWorkout(id, it.name, it.signature(), notes[id].orEmpty()) }
         }
         override fun upsertWorkout(w: Workout, marker: String, existingId: String?): String {
             val id = existingId ?: run {
@@ -63,7 +64,8 @@ class ExportServiceTest {
                 creates++
                 "gw$creates"
             }
-            stored[id] = w.copy(name = "${w.name} $marker")
+            stored[id] = w
+            notes[id] = "Pulse4 $marker"
             if (existingId == null) afterCreate()
             return id
         }
@@ -120,7 +122,7 @@ class ExportServiceTest {
     }
 
     @Test
-    fun `process death right after create is recovered through the marker in the workout name`() = withJdbcRoomDb { db ->
+    fun `process death right after create is recovered through the marker in the workout note`() = withJdbcRoomDb { db ->
         val garmin = FakeGarmin()
         val service = service(db, garmin)
         // Konec procesu mezi odpovědí Garminu a uložením ID: runner ani služba už nic neuloží.
@@ -131,7 +133,7 @@ class ExportServiceTest {
         val left = service.records("plan").single()
         assertNull(left.garminWorkoutId)
         assertTrue(left.createAttempted)
-        assertTrue(garmin.stored.values.single().name.endsWith(left.marker))
+        assertTrue(garmin.notes.values.single().endsWith(left.marker))
 
         garmin.afterCreate = {}
         val out = service.export()

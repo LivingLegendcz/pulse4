@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="day_title">Váš den</string>
-    <string name="day_below">Dnes pod vaším normálem</string>
-    <string name="day_usual">Dnes je vše jako obvykle</string>
-    <string name="day_mostly">Dnes celkem jako obvykle</string>
+    <string name="day_below">Noc pod vaším normálem</string>
+    <string name="day_usual">Noc byla jako obvykle</string>
+    <string name="day_mostly">Noc celkem jako obvykle</string>
     <string name="day_usual_detail">Hodnoty z dnešní noci jsou ve vašem obvyklém rozmezí.</string>
     <string name="day_slightly_worse">Hodnoty z dnešní noci jsou v obvyklém rozmezí, jen o něco horší. Proto je nižší i Připravenost.</string>
     <string name="day_single">Výkyv jedné hodnoty bývá běžný.</string>
@@ -24,7 +24,7 @@
     <string name="day_how_near_low">blízko spodní hranice</string>
     <string name="day_how_compare_title">S čím srovnáváme</string>
     <string name="day_how_compare">S vašimi posledními %1$d dny.</string>
-    <string name="day_how_below_title">Kdy je den pod normálem</string>
+    <string name="day_how_below_title">Kdy je noc pod normálem</string>
     <string name="day_how_below">Když jsou aspoň dvě hodnoty zřetelně horší, nebo jedna výrazně. Zřetelně horší může být i hodnota těsně u hranice.</string>
     <string name="day_how_not_medical">Není to lékařské hodnocení.</string>
     <string name="day_near_high">Blízko horní hranice: %1$s %2$s, obvykle do %3$s.</string>
@@ -38,4 +38,30 @@
     <string name="day_delta_less">o %1$s méně než obvykle</string>
     <string name="day_delta_same">jako obvykle</string>
     <string name="day_delta_daily">obvykle %1$s za celý den</string>
+    <string name="day_so_far">Jak zatím jde den</string>
+    <string name="day_trained">Dnes už jste sportovali</string>
+    <string name="day_more_active">Aktivnější den než obvykle</string>
+    <string name="day_calmer">Zatím klidnější den než obvykle</string>
+    <string name="day_as_usual">Kroky jako za obvyklý den</string>
+    <string name="day_fact_steps">kroky</string>
+    <string name="day_fact_stress">průměrný stres</string>
+    <string name="day_usual_steps">Obvyklý den má asi %1$s kroků.</string>
+    <string name="day_night_usual">Noc byla jako obvykle.</string>
+    <string name="day_night_near">Noc byla jako obvykle, jen u hranice rozmezí: %1$s.</string>
+    <string name="day_night_lowered">Noc byla o něco horší než obvykle.</string>
+    <string name="day_night_differs">Noc byla celkem jako obvykle, liší se jen: %1$s.</string>
+    <string name="day_night_below">Noc byla pod vaším normálem: %1$s.</string>
+    <string name="day_night_missing">Data z dnešní noci chybí.</string>
+    <string name="day_night_learning">Noc zatím není s čím srovnat, máme %1$d z %2$d dní.</string>
+    <string name="day_part_day">Během dne</string>
+    <string name="day_battery_peak">Body Battery, nejvyšší</string>
+    <string name="day_part_night">Noc</string>
+    <string name="day_steps">Kroky</string>
+    <string name="day_stress">Průměrný stres</string>
+    <string name="day_whole_usual">za celý obvyklý den %1$s</string>
+    <string name="day_same_time">v tuto dobu obvykle %1$s</string>
+    <string name="day_peak">dnes nejvíc %1$s</string>
+    <string name="day_measured_at">měřeno v %1$s</string>
+    <string name="day_how_growing_title">Kdy hodnotíme celý den</string>
+    <string name="day_how_growing">Až večer po 21. hodině, protože kroky přes den přibývají. Že je den aktivnější, řekneme hned, jak překročíte své obvyklé rozmezí.</string>
 </resources>

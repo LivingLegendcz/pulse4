@@ -5,6 +5,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import app.pulse4.analytics.DailyTraining
+import app.pulse4.analytics.TrainingOption
 import app.pulse4.android.R
 import app.pulse4.training.ExportLevel
 import app.pulse4.training.ScheduledWorkout
@@ -42,8 +43,8 @@ internal class WatchDelivery(
 /** Co jde s návrhem udělat: poslat do hodinek, nebo si ho nejdřív upravit v editoru. */
 @Suppress("FunctionNaming")
 @Composable
-internal fun DailyTrainingActions(advice: DailyTraining.Result.Advice, thresholds: AthleteThresholds, watch: WatchDelivery, onPrepare: (WorkoutDraft) -> Unit) {
-    val draft = SuggestedWorkout.of(advice, stringResource(R.string.daily_easy_workout), thresholds)
+internal fun DailyTrainingActions(advice: DailyTraining.Result.Advice, option: TrainingOption, thresholds: AthleteThresholds, watch: WatchDelivery, onPrepare: (WorkoutDraft) -> Unit) {
+    val draft = SuggestedWorkout.of(advice, option, thresholds)
     val planned = watch.planned?.takeUnless { advice.doneToday }
     if (watch.offered && (draft != null || planned != null)) {
         if (watch.level == ExportLevel.DEVICE_VERIFIED) {

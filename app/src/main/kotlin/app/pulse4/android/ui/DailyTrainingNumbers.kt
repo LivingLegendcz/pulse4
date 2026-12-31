@@ -2,11 +2,12 @@ package app.pulse4.android.ui
 
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
-import app.pulse4.analytics.DailyTraining
 import app.pulse4.analytics.RatedSession
 import app.pulse4.analytics.RecoveryKind
 import app.pulse4.analytics.RecoveryReading
 import app.pulse4.analytics.SessionGuide
+import app.pulse4.analytics.TrainingChoice
+import app.pulse4.analytics.TrainingOption
 import app.pulse4.android.R
 import app.pulse4.domain.MetricType
 import app.pulse4.domain.Sport
@@ -50,12 +51,12 @@ private fun lengthFact(minutes: Int): Pair<String, String> = stringResource(R.st
 
 /** Délka, vzdálenost a tempo návrhu do jednoho řádku sbalené karty; bez vlastních čísel prázdné. */
 @Composable
-internal fun guideLine(advice: DailyTraining.Result.Advice): List<String> {
-    val g = advice.guide ?: return emptyList()
+internal fun guideLine(o: TrainingOption): List<String> {
+    val g = o.guide ?: return emptyList()
     val fast = g.paceFast
     val slow = g.paceSlow
     return listOfNotNull(
-        advice.minutes?.let { lengthFact(it).second },
+        o.minutes?.let { lengthFact(it).second },
         g.distanceM?.let { distanceFact(it, about = true).second },
         if (fast != null && slow != null) TextFit.unbroken(paceRange(fast, slow)) else null,
     )
@@ -64,21 +65,21 @@ internal fun guideLine(advice: DailyTraining.Result.Advice): List<String> {
 /** Čísla k navrženému volnému nebo běžnému tréninku a odkud jsou; co z vlastních dat spočítat nejde, chybí. */
 @Suppress("FunctionNaming")
 @Composable
-internal fun GuideFacts(advice: DailyTraining.Result.Advice) {
-    val g = advice.guide ?: return
+internal fun GuideFacts(o: TrainingOption) {
+    val g = o.guide ?: return
     val fast = g.paceFast
     val slow = g.paceSlow
     val hasPace = fast != null && slow != null
     DayFacts(
         listOfNotNull(
-            advice.minutes?.let { lengthFact(it) },
+            o.minutes?.let { lengthFact(it) },
             g.distanceM?.let { distanceFact(it, about = true) },
             if (fast != null && slow != null) paceFact(fast, slow) else null,
             g.hrLow?.let { stringResource(R.string.daily_fact_hr) to "$it–${g.hrHigh}" },
         )
     )
     when {
-        advice.sport != Sport.RUNNING -> Unit
+        o.choice != TrainingChoice.RUN -> Unit
         !hasPace -> DayNote(stringResource(R.string.daily_pace_missing, SessionGuide.MIN_RUNS))
         g.paceFromHeartRate -> DayNote(stringResource(R.string.daily_pace_from_hr))
         else -> DayNote(stringResource(R.string.daily_pace_usual))

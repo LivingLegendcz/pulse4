@@ -62,26 +62,29 @@ internal fun WorkoutKind.look(): WorkoutLook = when (this) {
 @Composable
 internal fun WorkoutKindPicker(selected: WorkoutKind?, onPick: (WorkoutKind) -> Unit) {
     FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        WorkoutKind.entries.forEach { kind ->
-            val look = kind.look()
-            val on = kind == selected
-            val shape = RoundedCornerShape(11.dp)
-            Surface(
-                shape = shape,
-                color = if (on) look.accent else Color(0xFF060B13),
-                border = BorderStroke(1.dp, if (on) look.accent else Color.White.copy(alpha = 0.10f)),
-                modifier = Modifier.clip(shape).selectable(on, role = Role.RadioButton) { onPick(kind) },
-            ) {
-                Row(
-                    Modifier.padding(horizontal = 10.dp, vertical = 9.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    val ink = if (on) Color(0xFF041E1E) else Color(0xFFCBD5E1)
-                    Icon(look.icon, contentDescription = null, tint = if (on) ink else look.accent, modifier = Modifier.size(16.dp))
-                    Text(kind.title, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.ExtraBold, color = ink, maxLines = 1, softWrap = false)
-                }
-            }
+        WorkoutKind.entries.forEach { kind -> KindChip(kind.title, kind.look(), kind == selected) { onPick(kind) } }
+    }
+}
+
+/** Jeden druh ve výběru; vybraný je vybarvený. */
+@Suppress("FunctionNaming")
+@Composable
+internal fun KindChip(title: String, look: WorkoutLook, on: Boolean, onPick: () -> Unit) {
+    val shape = RoundedCornerShape(11.dp)
+    Surface(
+        shape = shape,
+        color = if (on) look.accent else Color(0xFF060B13),
+        border = BorderStroke(1.dp, if (on) look.accent else Color.White.copy(alpha = 0.10f)),
+        modifier = Modifier.clip(shape).selectable(on, role = Role.RadioButton, onClick = onPick),
+    ) {
+        Row(
+            Modifier.padding(horizontal = 10.dp, vertical = 9.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            val ink = if (on) Color(0xFF041E1E) else Color(0xFFCBD5E1)
+            Icon(look.icon, contentDescription = null, tint = if (on) ink else look.accent, modifier = Modifier.size(16.dp))
+            Text(title, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.ExtraBold, color = ink, maxLines = 1, softWrap = false)
         }
     }
 }

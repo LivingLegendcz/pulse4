@@ -30,6 +30,8 @@ data class RatedSession(
     val avgHeartRate: Int? = null,
     /** Hodinky k aktivitě spočítaly tréninkový efekt; při dvou kopiích téže aktivity má přednost před jen změřeným tepem. */
     val ratedByDevice: Boolean = false,
+    /** Co se při posilování cvičilo; `null`, když to z aktivity poznat nejde. */
+    val trained: Set<BodyPart>? = null,
 ) {
     /** Minuty vážené náročností 1/2/3, obdoba třízónového součtu zátěže (Foster et al. 2001, Lucía et al. 2003). */
     val load: Double get() = minutes * (strain.ordinal + 1)

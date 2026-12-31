@@ -71,7 +71,7 @@ internal object DailyTrainingLoader {
         val historyFrom = nowMs - DailyTraining.HISTORY_DAYS * DAY_MS
         fun rated(rows: List<ActivityRow>) = rows.mapNotNull { row ->
             val activity = runCatchingCancellable { Wire.json.decodeFromString(Activity.serializer(), row.json) }.getOrNull()
-            activity?.takeUnless { isMultisportLeg(it) }?.let { SessionEffort.rate(it, hrMax, resting) }
+            activity?.takeUnless { isMultisportLeg(it) }?.let { a -> SessionEffort.rate(a, hrMax, resting)?.let { if (a.sport == Sport.STRENGTH) it.copy(trained = SuggestedWorkout.trained(a.strengthSets)) else it } }
         }
         val sessions = rated(db.activities().since(historyFrom))
         // Kdo má za 60 dní málo aktivit, toho srovnáme i s jeho staršími; ostatním se starší ani nečtou.
@@ -109,7 +109,7 @@ internal object DailyTrainingLoader {
         val planId = settings.getRaw(Settings.KEY_OWN_PLAN_ID)?.takeIf { it.isNotBlank() }
         val workouts = planId?.let { runCatchingCancellable { RoomPlanStore(db).head(it) }.getOrNull() }?.workouts.orEmpty()
         return workouts.filter { it.date == today.toString() }
-            .map { sw -> DailyTraining.Planned(sw.id, sw.workout.name, SuggestedWorkout.isDemanding(sw.workout)) }
+            .map { sw -> DailyTraining.Planned(sw.id, sw.workout.name, SuggestedWorkout.isDemanding(sw.workout), SuggestedWorkout.isGentle(sw.workout)) }
             .maxByOrNull { it.demanding }
     }
 }

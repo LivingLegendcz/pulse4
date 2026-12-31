@@ -4,7 +4,7 @@ import app.pulse4.domain.Sport
 import kotlin.math.roundToInt
 
 /**
- * Konkrétní čísla k navrženému volnému nebo běžnému běhu a jízdě. Co se z vlastních dat spočítat nedá, je `null`.
+ * Konkrétní čísla k navrženému volnému nebo běžnému běhu a jízdě; u kardia jen tep. Co se z vlastních dat spočítat nedá, je `null`.
  * Meze tempa jsou v sekundách na kilometr, [paceFast] je ta rychlejší.
  */
 data class SessionGuide(
@@ -42,7 +42,7 @@ data class SessionGuide(
             return when {
                 band == null -> null
                 target.sport == Sport.RUNNING -> hr.withPace(runs(input, sessions), reserve, band, target.minutes)
-                else -> hr.takeIf { target.sport == Sport.CYCLING && it.hrLow != null }
+                else -> hr.takeIf { target.sport in listOf(Sport.CYCLING, Sport.OTHER) && it.hrLow != null }
             }
         }
 

@@ -1,0 +1,141 @@
+package app.pulse4.analytics
+
+import app.pulse4.analytics.DailyTraining.Reason
+import app.pulse4.domain.Sport
+
+/** Druhy pohybu, mezi kterými si jde na kartě „Dnešní trénink“ vybrat; pořadí je pořadí nabídky. */
+enum class TrainingChoice { RUN, RIDE, STRENGTH, CARDIO, SWIM, WALK, MOBILITY }
+
+/** Část těla pro střídání posilování. Střed těla se nepočítá, zapojuje se skoro vždy. */
+enum class BodyPart { UPPER, LEGS }
+
+/** Co dnes posilovat. [BODYWEIGHT] je celé tělo jen s vlastní vahou. */
+enum class StrengthFocus { FULL, BODYWEIGHT, UPPER, LEGS }
+
+/** Jedna možnost na dnešek. [level] nikdy nepřekročí to, co dnes dovolují pravidla v [DailyTraining]. */
+data class TrainingOption(
+    val choice: TrainingChoice,
+    val level: TrainingLevel,
+    val sport: Sport,
+    /** Délka podle vlastních aktivit; `null`, když ji určuje hotový trénink. */
+    val minutes: Int? = null,
+    /** Horní mez běhu v metrech: o desetinu víc než nejdelší běh za 30 dní. */
+    val maxRunM: Double? = null,
+    /** Tempo, tep a vzdálenost k volnému a běžnému běhu nebo jízdě; u klidného kardia tep. */
+    val guide: SessionGuide? = null,
+    /** Jen u posilování; `null` = dnes raději ne. */
+    val focus: StrengthFocus? = null,
+    val why: Why? = null,
+) {
+    val available: Boolean get() = choice != TrainingChoice.STRENGTH || focus != null
+
+    sealed interface Why {
+        /** Nohy odpočívají po běhu, kole nebo chůzi. */
+        data object LegsRest : Why
+        /** Část těla, která se cvičila v posledních dvou dnech, má pauzu. */
+        data class Alternate(val trained: BodyPart) : Why
+        /** Tenhle pohyb člověk v poslední době nedělal: začít krátce a lehce. */
+        data object NewToYou : Why
+        /** Posilovat až od [fromMs]. */
+        data class TooSoon(val fromMs: Long) : Why
+        /** Posilování dnes brzdí noc, ne čas od aktivity. */
+        data object NotRested : Why
+    }
+}
+
+/**
+ * Nabídka na dnešek: hlavní návrh a k němu další druhy pohybu pod stejným stropem.
+ *
+ * Posilování má navíc pauzu [DailyTraining.HARD_RECOVERY_H] h pro stejné svaly. Tolik uvádí doporučení ACSM pro 2 až 3
+ * tréninky týdně (cituje je Cuthbert et al. 2021, Sports Med) a podobně dlouho trvalo zotavení po sériích do selhání
+ * (Morán-Navarro et al. 2017, Eur J Appl Physiol). Kdy se smí cvičit druhá polovina těla a že po běhu nebo kole
+ * odpočívají jen nohy, jsou naše pravidla. Stejně tak lehký začátek u pohybu, který člověk nedělá.
+ */
+internal class TrainingOptions(private val input: DailyTraining.Input, private val sessions: List<RatedSession>, private val rules: TrainingCaps, private val level: TrainingLevel) {
+    private val now = input.nowMs
+
+    private val main = TrainingTarget.of(sessions, level, now).sport
+    private val first = choiceOf(main)
+
+    fun all(): List<TrainingOption> {
+        val offered = TrainingChoice.entries.filter {
+            when (it) {
+                TrainingChoice.WALK, TrainingChoice.MOBILITY -> true
+                // Bazén nemá každý po ruce.
+                TrainingChoice.SWIM -> level > TrainingLevel.REST && times(Sport.SWIMMING) > 0
+                else -> level > TrainingLevel.REST
+            }
+        }
+        val options = offered.map { if (it == first) option(it, main) else option(it) }
+        return options.sortedByDescending { it.choice == first }
+    }
+
+    private fun option(choice: TrainingChoice, sport: Sport = SPORTS.getValue(choice)): TrainingOption = when (choice) {
+        TrainingChoice.RUN, TrainingChoice.RIDE, TrainingChoice.SWIM -> moving(choice, sport)
+        TrainingChoice.STRENGTH -> strength()
+        TrainingChoice.CARDIO -> cardio()
+        TrainingChoice.WALK -> TrainingOption(choice, TrainingLevel.LIGHT, sport, target(TrainingLevel.LIGHT, sport).minutes ?: WALK_MIN)
+        TrainingChoice.MOBILITY -> TrainingOption(choice, TrainingLevel.LIGHT, sport)
+    }
+
+    private fun moving(choice: TrainingChoice, sport: Sport): TrainingOption {
+        val new = choice != first && times(sport) < FAMILIAR
+        val own = if (new) TrainingLevel.LIGHT else level
+        val target = target(own, sport)
+        return TrainingOption(
+            choice, own, sport, target.minutes ?: TrainingTarget.MIN_SUGGESTED.takeIf { new }, target.maxRunM,
+            SessionGuide.of(input, sessions, own, target), why = TrainingOption.Why.NewToYou.takeIf { new },
+        )
+    }
+
+    /** Lehký den: klidné souvislé kardio podle tepu. Běžný den kruh, náročnější intervaly. */
+    private fun cardio(): TrainingOption {
+        val target = TrainingTarget(Sport.OTHER, TrainingTarget.MIN_SUGGESTED, null).takeIf { level == TrainingLevel.LIGHT }
+        return TrainingOption(TrainingChoice.CARDIO, level, Sport.OTHER, target?.minutes, guide = target?.let { SessionGuide.of(input, sessions, level, it) })
+    }
+
+    private fun strength(): TrainingOption {
+        fun result(focus: StrengthFocus?, why: TrainingOption.Why? = null) = TrainingOption(TrainingChoice.STRENGTH, level, Sport.STRENGTH, focus = focus, why = why)
+        val recent = sessions.filter { it.sport == Sport.STRENGTH && now - it.endMs < DailyTraining.HARD_RECOVERY_H * HOUR_MS }
+        val caps = rules.caps.filter { it.level == TrainingLevel.LIGHT }.map { it.reason }
+        val tired = rules.holding.filter { it.sport != Sport.STRENGTH }
+        val fresh = recent.any { now - it.endMs < DailyTraining.MODERATE_RECOVERY_H * HOUR_MS } || tired.any { it.strain == Strain.HARD && now - it.endMs < DailyTraining.MODERATE_RECOVERY_H * HOUR_MS }
+        val resting = recent.flatMap { it.trained ?: BodyPart.entries }.toSet() + if (tired.isEmpty()) emptySet() else setOf(BodyPart.LEGS)
+        val free = BodyPart.entries - resting
+        return when {
+            caps.any { it is Reason.BelowUsual } -> result(null, TrainingOption.Why.NotRested)
+            free.isEmpty() || fresh || tired.any { it.sport !in LEG_SPORTS } -> result(null, TrainingOption.Why.TooSoon(from(recent, tired)))
+            caps.any { it is Reason.LongPause } || !input.adult -> result(StrengthFocus.BODYWEIGHT)
+            free.size == 1 -> result(
+                if (free.single() == BodyPart.UPPER) StrengthFocus.UPPER else StrengthFocus.LEGS,
+                if (tired.isEmpty()) TrainingOption.Why.Alternate(resting.single()) else TrainingOption.Why.LegsRest,
+            )
+            times(Sport.STRENGTH) == 0 -> result(StrengthFocus.BODYWEIGHT, TrainingOption.Why.NewToYou)
+            else -> result(StrengthFocus.FULL)
+        }
+    }
+
+    /** Kdy už budou odpočaté všechny svaly; dřívější termín by závisel na tom, co si člověk vybere. */
+    private fun from(recent: List<RatedSession>, tired: List<RatedSession>): Long =
+        (recent.map { it.endMs + DailyTraining.HARD_RECOVERY_H * HOUR_MS } + tired.map(rules::regularFrom)).max()
+
+    private fun target(level: TrainingLevel, sport: Sport) = TrainingTarget.of(sessions, level, now, sport)
+
+    private fun times(sport: Sport) = sessions.count { it.sport == sport }
+
+    private companion object {
+        /** Kolikrát za [DailyTraining.HISTORY_DAYS] dní stačí, aby pohyb nebyl nový. */
+        const val FAMILIAR = 3
+        const val WALK_MIN = 30
+        val LEG_SPORTS = setOf(Sport.RUNNING, Sport.CYCLING, Sport.WALKING, Sport.HIKING)
+        val SPORTS = mapOf(
+            TrainingChoice.RUN to Sport.RUNNING, TrainingChoice.RIDE to Sport.CYCLING, TrainingChoice.STRENGTH to Sport.STRENGTH,
+            TrainingChoice.CARDIO to Sport.OTHER, TrainingChoice.SWIM to Sport.SWIMMING, TrainingChoice.WALK to Sport.WALKING, TrainingChoice.MOBILITY to Sport.OTHER,
+        )
+
+        fun choiceOf(sport: Sport): TrainingChoice = when (sport) {
+            Sport.HIKING -> TrainingChoice.WALK
+            else -> SPORTS.entries.first { it.value == sport }.key
+        }
+    }
+}

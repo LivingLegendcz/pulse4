@@ -24,7 +24,10 @@ internal class TrainingCaps(private val input: DailyTraining.Input, private val 
     val regularFromMs: Long? = sessions.maxOf(::regularFrom)
         .takeIf { it > now && caps.all { c -> c === recovery || c.level >= TrainingLevel.REGULAR } }
 
-    private fun regularFrom(s: RatedSession): Long = s.endMs + HOUR_MS * when (s.strain) {
+    /** Aktivity, po kterých je dnes na místě jen lehký pohyb. */
+    val holding: List<RatedSession> = sessions.filter { allowedAfter(it) == TrainingLevel.LIGHT }
+
+    fun regularFrom(s: RatedSession): Long = s.endMs + HOUR_MS * when (s.strain) {
         Strain.LIGHT -> 0
         Strain.MODERATE -> DailyTraining.MODERATE_RECOVERY_H
         Strain.HARD -> DailyTraining.HARD_RECOVERY_H
@@ -98,14 +101,15 @@ internal class TrainingTarget(val sport: Sport, val minutes: Int?, val maxRunM: 
         private const val LONGEST_RUN_DAYS = 30
         private const val RUN_GROWTH = 1.1
         private const val LIGHT_SHARE = 0.7
-        private const val MIN_SUGGESTED = 20
+        const val MIN_SUGGESTED = 20
         private const val MAX_SUGGESTED = 120
         private const val ROUND_MIN = 5
         private const val MIN_BRISK_SESSIONS = 3
         private val SLOW_SPORTS = setOf(Sport.WALKING, Sport.HIKING)
 
-        fun of(sessions: List<RatedSession>, level: TrainingLevel, now: Long): TrainingTarget {
-            val sport = sport(sessions, level, now)
+        /** Bez [chosen] je to sport, který člověk dělá nejčastěji. */
+        fun of(sessions: List<RatedSession>, level: TrainingLevel, now: Long, chosen: Sport? = null): TrainingTarget {
+            val sport = chosen ?: sport(sessions, level, now)
             val longestRun = sessions.filter { it.sport == Sport.RUNNING && it.startMs >= now - LONGEST_RUN_DAYS * DAY_MS }
                 .mapNotNull { it.distanceM }.filter { it > 0.0 }.maxOrNull()
             return TrainingTarget(

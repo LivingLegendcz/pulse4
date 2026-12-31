@@ -127,18 +127,18 @@ class DailyTrainingTest {
     fun `length, sport and the longest run come from the person's own history`() {
         val rested = regularPlus(session(24, km = 10.0))
         assertEquals(TrainingLevel.REGULAR, rested.level)
-        assertEquals(Triple(Sport.RUNNING, 50, 11_000), Triple(rested.sport, rested.minutes, rested.maxRunM!!.toInt()))
+        assertEquals(Triple(Sport.RUNNING, 50, 11_000), rested.options.first().let { Triple(it.sport, it.minutes, it.maxRunM!!.toInt()) })
         val light = regularPlus(session(20, Strain.HARD))
-        assertEquals(35, light.minutes)
-        assertNull(light.maxRunM)
+        assertEquals(35, light.options.first().minutes)
+        assertNull(light.options.first().maxRunM)
         // Kdo víc chodí po horách než běhá, dostane na náročnější den běh.
         val hikes = (4..26 step 2).map { session(it * 24, Strain.LIGHT, Sport.HIKING) }.toTypedArray()
         val hiker = advice(*hikes, *listOf(3, 9, 15).map { session(it * 24, Strain.LIGHT) }.toTypedArray())
-        assertEquals(TrainingLevel.HARD to Sport.RUNNING, hiker.level to hiker.sport)
+        assertEquals(TrainingLevel.HARD to Sport.RUNNING, hiker.level to hiker.options.first().sport)
         // Posilování se nenavrhuje na lehký den ani hned po posledním posilování.
         val lifts = (1..5).map { session(it * 48 + 2, sport = Sport.STRENGTH, km = null) }.toTypedArray()
-        assertEquals(Sport.STRENGTH, advice(*lifts).sport)
-        assertEquals(Sport.WALKING, advice(*lifts, session(30, sport = Sport.STRENGTH, km = null)).sport)
+        assertEquals(Sport.STRENGTH, advice(*lifts).options.first().sport)
+        assertEquals(Sport.WALKING, advice(*lifts, session(30, sport = Sport.STRENGTH, km = null)).options.first().sport)
     }
 
     @Test
@@ -232,7 +232,7 @@ class DailyTrainingTest {
     fun `an easy run gets a pace, heart rate and distance from own runs only`() {
         // 9 km za 50 min je 3 m/s; tep 155 je při klidovém 50 a maximu 190 tři čtvrtiny rozpětí.
         val runs = (2..26 step 3).map { session(it * 24, Strain.LIGHT, km = 9.0).copy(avgHeartRate = 155) }.toTypedArray()
-        fun guide(vararg s: RatedSession, hrMax: Int? = 190) = advice(*s, session(20, Strain.HARD)) { it.copy(hrMaxBpm = hrMax, restingBpm = 50) }.guide!!
+        fun guide(vararg s: RatedSession, hrMax: Int? = 190) = advice(*s, session(20, Strain.HARD)) { it.copy(hrMaxBpm = hrMax, restingBpm = 50) }.options.first().guide!!
         val byHeart = guide(*runs)
         assertEquals(listOf(127, 148, 357, 455), listOf(byHeart.hrLow, byHeart.hrHigh, byHeart.paceFast, byHeart.paceSlow))
         assertEquals(true to 2.5 * 35 * 60, byHeart.paceFromHeartRate to byHeart.distanceM!!)
@@ -241,7 +241,7 @@ class DailyTrainingTest {
         // Dva běhy na odhad tempa nestačí, tep známe i tak; na náročnější den a volno se čísla volného běhu nehodí.
         val few = guide(session(9 * 24, Strain.LIGHT))
         assertEquals(listOf(127, null, null), listOf(few.hrLow, few.paceFast, few.distanceM))
-        assertNull(regularPlus().guide)
+        assertNull(regularPlus().options.first().guide)
     }
 
     @Test
@@ -256,5 +256,54 @@ class DailyTrainingTest {
         assertEquals(lowered, level(RecoveryKind.SLEEP_THREE_NIGHTS, 6.5 * 3600, -1.0))
         assertEquals(fine, level(RecoveryKind.HRV, 40.0, -1.6))
         assertEquals(lowered, level(RecoveryKind.STRESS_YESTERDAY, 60.0, -2.1))
+    }
+
+    private fun Result.Advice.option(c: TrainingChoice) = options.single { it.choice == c }
+    private fun lift(endedH: Int, trained: Set<BodyPart>? = null, strain: Strain = Strain.MODERATE) = session(endedH, strain, Sport.STRENGTH, km = null).copy(trained = trained)
+
+    @Test
+    fun `other kinds of training are offered under the same limit and new ones start easy`() {
+        val rested = regularPlus(session(72, Strain.LIGHT, Sport.CYCLING), session(100, Strain.LIGHT, Sport.SWIMMING))
+        assertEquals(listOf(TrainingChoice.RUN, TrainingChoice.RIDE, TrainingChoice.STRENGTH, TrainingChoice.CARDIO, TrainingChoice.SWIM, TrainingChoice.WALK, TrainingChoice.MOBILITY), rested.options.map { it.choice })
+        assertEquals(TrainingLevel.HARD to TrainingLevel.HARD, rested.options.first().level to rested.option(TrainingChoice.CARDIO).level)
+        val ride = rested.option(TrainingChoice.RIDE)
+        assertEquals(TrainingLevel.LIGHT to TrainingOption.Why.NewToYou, ride.level to ride.why)
+        val tired = regularPlus(session(30, Strain.HARD))
+        assertTrue(tired.options.none { it.level > TrainingLevel.LIGHT || it.choice == TrainingChoice.SWIM })
+        assertEquals(20, tired.option(TrainingChoice.CARDIO).minutes)
+        val rest = regularPlus(change = { it.copy(readiness = Readiness.Verdict.FAR_BELOW) })
+        assertEquals(listOf(TrainingChoice.WALK, TrainingChoice.MOBILITY), rest.options.map { it.choice })
+        val rider = (3..27 step 2).map { session(it * 24, Strain.LIGHT, Sport.CYCLING) }
+        assertEquals(TrainingChoice.RIDE, advice(*rider.toTypedArray()).options.first().choice)
+    }
+
+    @Test
+    fun `strength training respects what was trained last and what is tired`() {
+        fun strength(vararg s: RatedSession, change: (DailyTraining.Input) -> DailyTraining.Input = { it }) =
+            regularPlus(lift(240), *s, change = change).option(TrainingChoice.STRENGTH).let { it.focus to it.why }
+        val upper = setOf(BodyPart.UPPER)
+        val legs = setOf(BodyPart.LEGS)
+        assertEquals(StrengthFocus.FULL to null, strength())
+        assertEquals(StrengthFocus.FULL to null, strength(lift(48)))
+        // Druhá polovina těla po 24 hodinách, neznámé cviky až po 48.
+        assertEquals(StrengthFocus.LEGS to TrainingOption.Why.Alternate(BodyPart.UPPER), strength(lift(26, upper)))
+        assertEquals(StrengthFocus.UPPER to TrainingOption.Why.Alternate(BodyPart.LEGS), strength(lift(26, legs)))
+        assertEquals(null to TrainingOption.Why.TooSoon(now + 22 * hour), strength(lift(26)))
+        assertEquals(null to TrainingOption.Why.TooSoon(now + 28 * hour), strength(lift(20, upper)))
+        // Po běhu odpočívají nohy; hned po náročném celé tělo.
+        assertEquals(StrengthFocus.UPPER to TrainingOption.Why.LegsRest, strength(session(20)))
+        assertEquals(StrengthFocus.UPPER to TrainingOption.Why.LegsRest, strength(session(30, Strain.HARD)))
+        assertEquals(null, strength(session(20, Strain.HARD)).first)
+        assertEquals(null, strength(session(20, sport = Sport.SWIMMING)).first)
+        assertEquals(null, strength(session(20), lift(30, upper)).first)
+        assertEquals(null to TrainingOption.Why.NotRested, strength { it.copy(readiness = Readiness.Verdict.BELOW) })
+        assertEquals(StrengthFocus.BODYWEIGHT to null, strength { it.copy(adult = false) })
+        assertEquals(StrengthFocus.BODYWEIGHT to TrainingOption.Why.NewToYou, regularPlus().option(TrainingChoice.STRENGTH).let { it.focus to it.why })
+    }
+
+    @Test
+    fun `a planned walk is fine on a rest day, other plans are not`() {
+        fun tooHard(gentle: Boolean) = regularPlus { it.copy(readiness = Readiness.Verdict.FAR_BELOW, planned = DailyTraining.Planned("w", "X", demanding = false, gentle = gentle)) }.planTooHard
+        assertEquals(listOf(false, true), listOf(true, false).map(::tooHard))
     }
 }

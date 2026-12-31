@@ -2,7 +2,7 @@
 
 *Czech version: [PRIVACY.cs.md](PRIVACY.cs.md)*
 
-*Status: draft for publication (the provider details in section 2 are still to be filled in). Last updated: 31 December 2026. Describes the app as of version 0.2.23.*
+*Status: draft for publication (the provider name in section 2 is still to be filled in). Last updated: 31 December 2026. Describes the app as of version 0.2.23.*
 
 Pulse4 is a privacy-first Android app that gathers your fitness and health data from Garmin, Withings and Health Connect in one place. It has **no server of its own, no user accounts, no advertising and no analytics of its own**. This policy explains what the app does with your data, in plain terms and without promising more than the code does.
 
@@ -19,7 +19,7 @@ Pulse4 is a privacy-first Android app that gathers your fitness and health data 
 
 ## 2. Who provides the app and how to contact us
 
-Provider: **[PROVIDER NAME AND POSTAL ADDRESS]**
+Provider: **[PROVIDER NAME]**
 
 Contact for privacy questions: **pepe.kocourek@gmail.com**
 
@@ -347,7 +347,7 @@ Garmin, Withings, Google, OpenStreetMap, OpenTopoMap, CyclOSM and Reticulum are 
 ## Deployment notes (not part of the policy)
 
 - Google Play requires a **public, non-editable URL** for the privacy policy, reachable without sign-in, and the same policy must also be linked inside the app. The app links to the repository file view of this file (string `play_privacy_policy_url`; the link is in Settings, About, in the diagnostics screen and on the Health Connect rationale screen). If the policy moves to **GitHub Pages** or another address, change that string in both languages and the URL in Play Console together.
-- Before publishing, replace the placeholder `[PROVIDER NAME AND POSTAL ADDRESS]`.
+- Before publishing, replace the placeholder `[PROVIDER NAME]`.
 - The header names the app version the policy describes. `PrivacyDocsConsistencyTest` fails when it differs from `versionName` in `app/build.gradle.kts`: re-read the policy against the code before raising it. The same test keeps the generated field table in section 3 in step with the code (`PULSE4_UPDATE_DOCS=1 ./gradlew :ui-logic:test --tests "*PrivacyDocsConsistencyTest*"` rewrites it).
 - Section 5.8 promises deletion of received diagnostics within 30 days. Whoever receives such packages must actually do this.
 - Items that still need verification against official sources are listed in [PRIVACY_OPEN_ITEMS.md](PRIVACY_OPEN_ITEMS.md). Do not describe this policy as compliant with any law or store policy until they are resolved.

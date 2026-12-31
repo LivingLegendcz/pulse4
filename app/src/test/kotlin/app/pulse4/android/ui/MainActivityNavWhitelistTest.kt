@@ -37,6 +37,19 @@ class MainActivityNavWhitelistTest {
     }
 
     @Test
+    fun `settings tab starts with the overview and leaving asks only about unsaved values`() {
+        assertEquals(listOf("metrics", "activities", "training", "groups"), listOf("today", "metrics", "activities", "training", "groups", "settings").filter(::restoresTab))
+        val drafts = UnsavedDrafts()
+        var left = 0
+        drafts.leave { left++ }
+        val saved = drafts.add()
+        repeat(2) { drafts.leave { left++ } }
+        assertEquals(1, left.also { saved() }, "s rozepsanou hodnotou se čeká na potvrzení")
+        drafts.confirm.pending!!.action()
+        assertEquals(2 to false, left to drafts.any)
+    }
+
+    @Test
     fun `the notification entry cannot be started by another app`() {
         val entry = manifestComponents().single { it.tagName == "activity-alias" && it.android("name") == ".ui.RequestNotificationEntry" }
         assertEquals("false", entry.android("exported"))

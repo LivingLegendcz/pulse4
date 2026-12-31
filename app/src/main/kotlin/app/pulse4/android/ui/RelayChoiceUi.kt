@@ -341,6 +341,7 @@ private fun OwnPage(entry: RelayChoiceEntry, busy: Boolean, onVerify: (ScannedRe
     val address = entry.ownAddress()
     Title(stringResource(R.string.relay_own_title))
     Note(R.string.relay_own_note)
+    UnsavedDraft(entry.ownHost.isNotBlank())
     PanelTextField(entry.ownHost, R.string.relay_own_host, KeyboardType.Uri) { entry.ownHost = it }
     PanelTextField(entry.ownPort, R.string.relay_own_port, KeyboardType.Number) { entry.ownPort = it.filter(Char::isDigit) }
     if (entry.ownHost.isNotBlank() && address == null) Text(stringResource(R.string.relay_own_invalid), style = MaterialTheme.typography.bodySmall, color = Problem)

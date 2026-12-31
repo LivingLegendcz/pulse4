@@ -315,6 +315,20 @@ private fun NavController.leaveDirectSettings() {
     if (route == "settings_sources" || route.startsWith("settings/")) popBackStack()
 }
 
+/** Obnoví se po návratu na záložku to, co na ní bylo otevřené? Nastavení začíná vždy přehledem, ne poslední stránkou. */
+// Pod Dnes se uloží i to, co z ní bylo otevřené; obnova by místo Dnes vrátila právě to.
+internal fun restoresTab(route: String): Boolean = route != "today" && route != "settings"
+
+/** Záložka spodní lišty. Klepnutí na Nastavení v Nastavení vede také na přehled. */
+internal fun NavController.openTab(route: String) {
+    leaveDirectSettings()
+    navigate(route) {
+        popUpTo(graph.findStartDestination().id) { saveState = true }
+        launchSingleTop = true
+        restoreState = restoresTab(route)
+    }
+}
+
 /** Otevře [route] nad současnou obrazovkou. Přímo otevřenou stránku Nastavení nahradí: jiná stránka je stejný cíl. */
 private fun NavController.openOver(route: String) {
     leaveDirectSettings()
@@ -449,6 +463,8 @@ private fun Root(sl: app.pulse4.android.di.ServiceLocator, onCompletePlayUpdate:
 @Composable
 private fun MainScreens(sl: app.pulse4.android.di.ServiceLocator, onCompletePlayUpdate: () -> Unit) {
     val nav = rememberNavController()
+    val drafts = remember { UnsavedDrafts() }
+    ConfirmActionHost(drafts.confirm)
     val main = listOf(
         Dest("today", tr("Dnes", "Today"), Icons.Outlined.CalendarToday),
         Dest("metrics", tr("Metriky", "Metrics"), Icons.Outlined.QueryStats),
@@ -470,7 +486,7 @@ private fun MainScreens(sl: app.pulse4.android.di.ServiceLocator, onCompletePlay
         val target = navReq
         if (!target.isNullOrBlank()) {
             navRequestFlow.value = null
-            nav.openOver(target)
+            drafts.leave { nav.openOver(target) }
         }
     }
 
@@ -482,7 +498,7 @@ private fun MainScreens(sl: app.pulse4.android.di.ServiceLocator, onCompletePlay
 
     val snackbarHostState = remember { androidx.compose.material3.SnackbarHostState() }
     // Společný Snackbar pro celé UI (bod 38); odsazení obsahu ponecháno kvůli menším konfliktům.
-    androidx.compose.runtime.CompositionLocalProvider(LocalPulseSnackbar provides snackbarHostState) {
+    androidx.compose.runtime.CompositionLocalProvider(LocalPulseSnackbar provides snackbarHostState, LocalUnsavedDrafts provides drafts) {
     Scaffold(
         snackbarHost = { androidx.compose.material3.SnackbarHost(snackbarHostState) },
         bottomBar = {
@@ -520,17 +536,7 @@ private fun MainScreens(sl: app.pulse4.android.di.ServiceLocator, onCompletePlay
                         }
                         NavigationBarItem(
                             selected = isSelected,
-                            onClick = {
-                                nav.leaveDirectSettings()
-                                nav.navigate(d.route) {
-                                    popUpTo(nav.graph.findStartDestination().id) {
-                                        saveState = true
-                                    }
-                                    launchSingleTop = true
-                                    // Pod Dnes se uloží i to, co z ní bylo otevřené; obnova by místo Dnes vrátila právě to.
-                                    restoreState = d.route != "today"
-                                }
-                            },
+                            onClick = { drafts.leave { nav.openTab(d.route) } },
                             icon = {
                                 // Zvýraznění od Material je široké 64 dp a na malém displeji by přesahovalo přes kraj.
                                 androidx.compose.foundation.layout.Box(
@@ -766,6 +772,7 @@ private fun MainScreens(sl: app.pulse4.android.di.ServiceLocator, onCompletePlay
                     sl = sl,
                     initialPage = app.pulse4.ui.SettingsPage.GARMIN,
                     garminDeviceFirst = true,
+                    onLeave = { nav.popBackStack() },
                     onOpenSharingOverview = { nav.navigate("sharing_overview") }
                 )
             }
@@ -773,6 +780,7 @@ private fun MainScreens(sl: app.pulse4.android.di.ServiceLocator, onCompletePlay
                 SettingsHubScreen(
                     sl = sl,
                     initialPage = app.pulse4.ui.SettingsPage.fromRoute(backStack.arguments?.getString("page")),
+                    onLeave = { nav.popBackStack() },
                     onOpenSharingOverview = { nav.navigate("sharing_overview") }
                 )
             }

@@ -41,7 +41,7 @@
     <string name="contact_receives">You receive: %1$s</string>
     <string name="contact_receives_nothing">You receive nothing yet</string>
     <string name="contact_daily">daily values</string>
-    <string name="contact_sharing_open">Sharing</string>
+    <string name="contact_start_sending">Start sending</string>
     <plurals name="circle_daily_from">
         <item quantity="one">daily values from %d member</item>
         <item quantity="other">daily values from %d members</item>

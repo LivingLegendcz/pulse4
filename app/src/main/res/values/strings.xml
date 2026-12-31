@@ -481,8 +481,6 @@
     <string name="ui_zatim_zadne_kroky_vyberte_sablonu_vyse">Zatím žádné kroky. Vyberte šablonu výše nebo přidejte krok níže.</string>
     <string name="ui_zavrit">Zavřít ✕</string>
     <string name="ui_zavrit_2">Zavřít</string>
-    <string name="ui_zdroj_dat_pro_nova_sdileni">Zdroj dat pro nová sdílení:</string>
-    <string name="ui_zdroj_zdravotnich_dat">Zdroj zdravotních dat:</string>
     <string name="ui_zero_cloud">BEZ CLOUDU</string>
     <string name="ui_zklidneni">ZKLIDNĚNÍ</string>
     <string name="ui_zkusit_znovu">Zkusit znovu</string>

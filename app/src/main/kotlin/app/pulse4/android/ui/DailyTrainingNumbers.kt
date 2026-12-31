@@ -79,9 +79,9 @@ internal fun GuideFacts(advice: DailyTraining.Result.Advice) {
     )
     when {
         advice.sport != Sport.RUNNING -> Unit
-        !hasPace -> DayDetail(stringResource(R.string.daily_pace_missing, SessionGuide.MIN_RUNS))
-        g.paceFromHeartRate -> DayDetail(stringResource(R.string.daily_pace_from_hr))
-        else -> DayDetail(stringResource(R.string.daily_pace_usual))
+        !hasPace -> DayNote(stringResource(R.string.daily_pace_missing, SessionGuide.MIN_RUNS))
+        g.paceFromHeartRate -> DayNote(stringResource(R.string.daily_pace_from_hr))
+        else -> DayNote(stringResource(R.string.daily_pace_usual))
     }
 }
 
@@ -113,15 +113,14 @@ internal fun sessionFacts(s: RatedSession): List<Pair<String, String>> {
 }
 
 /** Spánek a další hodnoty regenerace: zhoršené s čísly, ostatní jen jmenovitě. */
-@Suppress("FunctionNaming")
 @Composable
-internal fun RecoveryRows(readings: List<RecoveryReading>) {
+internal fun recoveryPoints(readings: List<RecoveryReading>): List<String> {
     val (worse, usual) = readings.partition { it.worse }
-    worse.forEach { DayRow(recoveryName(it.kind), stringResource(R.string.day_row, recoveryValue(it.kind, it.value), recoveryValue(it.kind, it.usual))) }
+    val lines = worse.map { "${recoveryName(it.kind)}: ${stringResource(R.string.day_row, recoveryValue(it.kind, it.value), recoveryValue(it.kind, it.usual))}" }
     val names = usual.filter { it.kind != RecoveryKind.SLEEP_THREE_NIGHTS }.map { r ->
         recoveryName(r.kind).let { if (r.kind == RecoveryKind.BODY_BATTERY) it else it.replaceFirstChar(Char::lowercaseChar) }
     }
-    if (names.isNotEmpty()) DayDetail(stringResource(R.string.daily_recovery_fine, names.joinToString(", ")))
+    return if (names.isEmpty()) lines else lines + stringResource(R.string.daily_recovery_fine, names.joinToString(", "))
 }
 
 private val METRIC_OF = mapOf(

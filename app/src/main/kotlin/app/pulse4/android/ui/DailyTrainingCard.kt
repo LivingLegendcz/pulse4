@@ -2,13 +2,19 @@ package app.pulse4.android.ui
 
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import app.pulse4.analytics.DailyTraining
 import app.pulse4.analytics.DailyTraining.Reason
 import app.pulse4.analytics.DailyTraining.Result
@@ -94,22 +100,28 @@ private fun AdviceBody(advice: Result.Advice, zone: ZoneId, today: LocalDate, th
     DayHeadline(stringResource(headline(advice)))
     if (!advice.doneToday) Suggestion(advice, thresholds)
     val nowMs = System.currentTimeMillis()
+    Spacer(Modifier.height(8.dp))
     SessionRow(R.string.daily_last, advice.last, nowMs, onOpenActivity)
     val deciding = advice.reasons.firstNotNullOfOrNull { it as? Reason.Recovering }?.session?.takeIf { it.id != advice.last.id }
     deciding?.let { SessionRow(R.string.daily_deciding, it, nowMs, onOpenActivity) }
     val shown = advice.reasons.filterNot { advice.doneToday && it == Reason.Rested }
-    shown.forEach { DayDetail(reasonText(it, advice.level)) }
-    if (!advice.doneToday) RecoveryRows(advice.recovery)
-    advice.regularFromMs?.let { ms ->
-        val at = Instant.ofEpochMilli(ms).atZone(zone)
-        val day = when (at.toLocalDate()) {
-            today -> R.string.daily_today
-            today.plusDays(1) -> R.string.daily_tomorrow
-            else -> R.string.daily_after_tomorrow
-        }
-        DayDetail(stringResource(R.string.daily_from, stringResource(day), fmt.hourMinute(ms)))
+    DayPoints(
+        stringResource(R.string.daily_decided),
+        shown.map { reasonText(it, advice.level) } + (if (advice.doneToday) emptyList() else recoveryPoints(advice.recovery)) + uncertain(advice, deciding),
+    )
+    advice.regularFromMs?.let { DayDetail(regularFrom(it, zone, today)) }
+    StaleAndPlanned(advice, onlyTooHard = false)
+    Spacer(Modifier.height(8.dp))
+}
+
+@Composable
+private fun regularFrom(ms: Long, zone: ZoneId, today: LocalDate): String {
+    val day = when (Instant.ofEpochMilli(ms).atZone(zone).toLocalDate()) {
+        today -> R.string.daily_today
+        today.plusDays(1) -> R.string.daily_tomorrow
+        else -> R.string.daily_after_tomorrow
     }
-    Caveats(advice, deciding)
+    return stringResource(R.string.daily_from, stringResource(day), fmt.hourMinute(ms))
 }
 
 @StringRes
@@ -130,7 +142,7 @@ private fun Suggestion(advice: Result.Advice, thresholds: AthleteThresholds) {
     SuggestedWorkout.tempoMinutes(advice, thresholds)?.let { return TempoDetails(it, thresholds) }
     GuideFacts(advice)
     advice.maxRunM?.let { m ->
-        DayDetail(stringResource(R.string.daily_max_run, "${fmt.number(fmt.convertDistanceKm(m), 0)} ${fmt.distanceUnit()}"))
+        DayNote(stringResource(R.string.daily_max_run, "${fmt.number(fmt.convertDistanceKm(m), 0)} ${fmt.distanceUnit()}"))
     }
 }
 
@@ -156,15 +168,15 @@ private fun SuggestionText(advice: Result.Advice, thresholds: AthleteThresholds)
     )
 }
 
-/** Co o návrhu nevíme jistě a co je na dnešek v plánu. */
-@Suppress("FunctionNaming")
+/** Co o návrhu nevíme jistě. */
 @Composable
-private fun Caveats(advice: Result.Advice, deciding: RatedSession?) {
+private fun uncertain(advice: Result.Advice, deciding: RatedSession?): List<String> {
     val shown = deciding ?: advice.last
-    if (!shown.measured) DayDetail(stringResource(R.string.daily_estimated))
-    if (shown.shareOfUsual == null && !shown.ownRating) DayDetail(stringResource(R.string.daily_share_none, PersonalLoad.MIN_HISTORY + 1))
-    if (!advice.nightKnown && !advice.doneToday) DayDetail(stringResource(R.string.daily_no_night))
-    StaleAndPlanned(advice, onlyTooHard = false)
+    return listOfNotNull(
+        if (!shown.measured) stringResource(R.string.daily_estimated) else null,
+        if (shown.shareOfUsual == null && !shown.ownRating) stringResource(R.string.daily_share_none, PersonalLoad.MIN_HISTORY + 1) else null,
+        if (!advice.nightKnown && !advice.doneToday) stringResource(R.string.daily_no_night) else null,
+    )
 }
 
 @Suppress("FunctionNaming")
@@ -233,13 +245,37 @@ private fun strainName(strain: Strain): Int = when (strain) {
     Strain.HARD -> R.string.daily_strain_hard
 }
 
+/** Pravidla po krátkých oddílech; výjimky a studie až na další klepnutí. */
 @Suppress("FunctionNaming")
 @Composable
 private fun HowWeKnow() {
     var open by rememberSaveable { mutableStateOf(false) }
+    var more by rememberSaveable { mutableStateOf(false) }
     if (open) {
-        DayDetail(stringResource(R.string.daily_how_text))
-        DayDetail(stringResource(R.string.daily_how_sources))
+        HorizontalDivider(Modifier.padding(top = 12.dp), color = DAY_QUIET.copy(alpha = 0.3f))
+        RULES.forEach { (title, text) -> DayRule(title, text) }
+        if (more) RULE_DETAILS.forEach { (title, text) -> DayRule(title, text) }
+        Spacer(Modifier.height(8.dp))
+        DayNote(stringResource(R.string.daily_how_not_medical))
+        if (!more) DayLink(R.string.daily_how_more) { more = true }
     }
-    ExplanationToggle(open) { open = !open }
+    ExplanationToggle(open) {
+        open = !open
+        more = false
+    }
 }
+
+private val RULES = listOf(
+    R.string.daily_how_effort_title to R.string.daily_how_effort,
+    R.string.daily_how_rest_title to R.string.daily_how_rest,
+    R.string.daily_how_less_title to R.string.daily_how_less,
+    R.string.daily_how_hard_title to R.string.daily_how_hard,
+)
+
+private val RULE_DETAILS = listOf(
+    R.string.daily_how_high_title to R.string.daily_how_high,
+    R.string.daily_how_few_title to R.string.daily_how_few,
+    R.string.daily_how_night_title to R.string.daily_how_night,
+    R.string.daily_how_tempo_title to R.string.daily_how_tempo,
+    R.string.daily_how_sources_title to R.string.daily_how_sources,
+)

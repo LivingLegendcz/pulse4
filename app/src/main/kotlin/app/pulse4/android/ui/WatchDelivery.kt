@@ -203,5 +203,5 @@ internal fun tempoText(minutes: Int, thresholds: AthleteThresholds): String {
 internal fun TempoDetails(minutes: Int, thresholds: AthleteThresholds) {
     val target = tempoTarget(thresholds) ?: return
     TempoFacts(minutes, thresholds, target)
-    DayDetail(stringResource(if (thresholds.pace?.manual == true) R.string.daily_tempo_manual else R.string.daily_tempo_estimate))
+    DayNote(stringResource(if (thresholds.pace?.manual == true) R.string.daily_tempo_manual else R.string.daily_tempo_estimate))
 }

@@ -12,7 +12,15 @@ import app.pulse4.training.WorkoutNode
 import app.pulse4.training.WorkoutValidator
 import java.util.UUID
 
+/** Tempo, které člověk zadal, a odchylka, do které se hodinky neozvou. */
+internal val TargetSpec.Pace.centre: Int get() = (minSecPerKm + maxSecPerKm) / 2
+internal val TargetSpec.Pace.spread: Int get() = (maxSecPerKm - minSecPerKm + 1) / 2
+
 object WorkoutText {
+    /** Širší rozmezí už není jedno tempo a ukazuje se celé. */
+    private const val ONE_PACE_S = 15
+    private const val SPRINT_S = 60
+
     private const val S_PER_MIN = 60
     private const val M_PER_KM = 1000.0
 
@@ -28,7 +36,7 @@ object WorkoutText {
 
     fun target(t: TargetSpec) = when (t) {
         TargetSpec.None -> ""
-        is TargetSpec.Pace -> " @ ${t.minSecPerKm / 60}:%02d–${t.maxSecPerKm / 60}:%02d /km".format(t.minSecPerKm % 60, t.maxSecPerKm % 60)
+        is TargetSpec.Pace -> " @ ${if (t.spread <= ONE_PACE_S) PaceInput.format(t.centre) else "${PaceInput.format(t.minSecPerKm)}–${PaceInput.format(t.maxSecPerKm)}"} /km"
         is TargetSpec.HeartRate -> " @ ♥ ${t.minBpm}–${t.maxBpm}"
         is TargetSpec.Power -> " @ ${t.minW}–${t.maxW} W"
         is TargetSpec.Cadence -> " @ ${t.min}–${t.max} rpm"
@@ -47,6 +55,15 @@ object WorkoutText {
 
     /** Co krok obnáší, bez druhu kroku nebo názvu cviku; ty jsou v editoru nadpisem. */
     fun detail(s: WorkoutNode.Step): String = step(s).substringAfter(" · ").replace(" @ ", " · ")
+
+    /** Jak rychle běžet krok bez cíle: „volně, asi 9:20 /km“; `null` u úseků a jiných sportů. */
+    fun easy(kind: WorkoutKind?, s: WorkoutNode.Step, easyS: Int?): String? =
+        if (kind != WorkoutKind.RUN || s.target != TargetSpec.None || s.stepType in setOf(StepType.WORK, StepType.REST)) null
+        else tr("volně", "easy") + easyS?.let { tr(", asi ", ", about ") + PaceInput.format(it) + " /km" }.orEmpty()
+
+    /** Běžeckému úseku chybí tempo; krátké sprinty se běží naplno a tempo nepotřebují. */
+    fun lacksPace(kind: WorkoutKind?, s: WorkoutNode.Step): Boolean =
+        kind == WorkoutKind.RUN && s.stepType == StepType.WORK && s.target == TargetSpec.None && (s.duration as? DurationSpec.Time)?.let { it.seconds >= SPRINT_S } != false
 
     fun title(s: WorkoutNode.Step): String = s.exercise?.let(ExerciseCatalog::title) ?: stepType(s.stepType).replaceFirstChar(Char::uppercase)
 

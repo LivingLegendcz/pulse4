@@ -109,6 +109,7 @@
     <string name="daily_tempo">Běh v tempu: 10 min volně, %1$d min tempem %2$s až %3$s, 10 min volně.</string>
     <string name="daily_tempo_feel">Běh v tempu: 10 min volně, %1$d min svižně, ale tak, abyste zvládli říct pár slov, a 10 min volně.</string>
     <string name="daily_tempo_estimate">Tempo je odhad z vašich běhů za posledních 90 dní. Vlastní hodnotu zadáte níže pod hotovými tréninky.</string>
+    <string name="daily_tempo_rough">Tempo je zatím hrubý odhad z vašich posledních běhů. Vlastní hodnotu zadáte níže pod hotovými tréninky.</string>
     <string name="daily_tempo_manual">Tempo vychází z prahového tempa, které jste zadali.</string>
     <string name="daily_fact_length">délka</string>
     <string name="daily_fact_distance">vzdálenost</string>

@@ -213,7 +213,15 @@ internal fun TempoDetails(minutes: Int, thresholds: AthleteThresholds) {
 @Suppress("FunctionNaming")
 @Composable
 private fun PaceSource(thresholds: AthleteThresholds) =
-    DayNote(stringResource(if (thresholds.pace?.manual == true) R.string.daily_tempo_manual else R.string.daily_tempo_estimate))
+    DayNote(
+        stringResource(
+            when {
+                thresholds.pace?.manual == true -> R.string.daily_tempo_manual
+                thresholds.pace?.rough == true -> R.string.daily_tempo_rough
+                else -> R.string.daily_tempo_estimate
+            },
+        ),
+    )
 
 /** Intervaly a sprinty krok za krokem a na co si dát pozor. */
 @Suppress("FunctionNaming")

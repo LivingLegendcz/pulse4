@@ -100,7 +100,8 @@ internal fun WorkoutEditor(draft: WorkoutDraft, thresholds: AthleteThresholds, r
         draft.workout.name, { onChange(draft.rename(it)) }, Modifier.fillMaxWidth().padding(vertical = 12.dp),
         label = { Text(tr("Název tréninku", "Workout name")) }, singleLine = true,
     )
-    WorkoutOverview(draft.workout, thresholds)
+    val estimate = remember(draft.workout, thresholds) { WorkoutEstimate.of(draft.workout, thresholds) }
+    WorkoutOverview(estimate)
     if (draft.workout.nodes.isEmpty()) {
         Text(
             if (kind?.hasExercises == true) tr("Začněte cvikem, nebo si vezměte hotový trénink výše.", "Start with an exercise, or take a ready-made workout above.")
@@ -111,7 +112,7 @@ internal fun WorkoutEditor(draft: WorkoutDraft, thresholds: AthleteThresholds, r
     }
     MovableColumn(draft.workout.nodes, onMove = { i, by -> onChange(draft.move(NodePath(i), by)) }) { i, node ->
         NodeCard(
-            draft, i, node, onChange,
+            draft, i, node, estimate.easyS, onChange,
             onOpen = { path -> panel = if ((draft.at(path) as? WorkoutNode.Step ?: (node as? WorkoutNode.Repeat)?.steps?.first())?.exercise != null) Panel.Exercise(path) else Panel.Step(path) },
             onAdd = { exercise -> panel = if (exercise) Panel.Exercise(block = i) else Panel.Step(block = i) },
             onRemove = { undoable(draft.remove(it), tr("Smazáno", "Deleted")) },
@@ -137,8 +138,7 @@ internal fun WorkoutEditor(draft: WorkoutDraft, thresholds: AthleteThresholds, r
 /** Délka tréninku slovy a sloupec za každý krok: šířka je čas, výška náročnost. */
 @Suppress("FunctionNaming")
 @Composable
-private fun WorkoutOverview(workout: Workout, thresholds: AthleteThresholds) {
-    val estimate = remember(workout, thresholds) { WorkoutEstimate.of(workout, thresholds) }
+private fun WorkoutOverview(estimate: WorkoutEstimate) {
     if (estimate.bars.isEmpty()) return
     Column(Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
         estimate.text?.let { Text(it, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = Color.White) }
@@ -167,7 +167,7 @@ private fun StepType.effort() = when (this) {
 /** Karta uzlu: krok, série jednoho cviku na jednom řádku, nebo blok s vnořenými kroky. */
 @Suppress("FunctionNaming")
 @Composable
-private fun NodeCard(draft: WorkoutDraft, i: Int, node: WorkoutNode, onChange: (WorkoutDraft) -> Unit, onOpen: (NodePath) -> Unit, onAdd: (Boolean) -> Unit, onRemove: (NodePath) -> Unit) {
+private fun NodeCard(draft: WorkoutDraft, i: Int, node: WorkoutNode, easyS: Int?, onChange: (WorkoutDraft) -> Unit, onOpen: (NodePath) -> Unit, onAdd: (Boolean) -> Unit, onRemove: (NodePath) -> Unit) {
     val block = (node as? WorkoutNode.Repeat)?.takeIf { ExerciseForm.of(it) == null }
     val accent = if (block != null) RepeatAccent else if (node is WorkoutNode.Step) node.stepType.accent() else StepType.WORK.accent()
     val exercises = draft.workout.kind?.hasExercises == true
@@ -183,10 +183,12 @@ private fun NodeCard(draft: WorkoutDraft, i: Int, node: WorkoutNode, onChange: (
         )
     }
     val path = NodePath(i)
+    val kind = draft.workout.kind
+    fun detail(s: WorkoutNode.Step) = listOfNotNull(WorkoutText.detail(s), WorkoutText.easy(kind, s, easyS)).joinToString(" · ")
     Surface(shape = RoundedCornerShape(15.dp), color = EditorRow, border = BorderStroke(1.dp, accent.copy(alpha = 0.38f)), modifier = Modifier.fillMaxWidth()) {
         if (block == null) {
             val step = if (node is WorkoutNode.Repeat) node.steps.first() else node as WorkoutNode.Step
-            NodeRow(accent, WorkoutText.title(step), if (node is WorkoutNode.Repeat) WorkoutText.sets(node) else WorkoutText.detail(step), menu(path, draft.workout.nodes.size)) { onOpen(path) }
+            NodeRow(accent, WorkoutText.title(step), if (node is WorkoutNode.Repeat) WorkoutText.sets(node) else detail(step), menu(path, draft.workout.nodes.size), askPace = WorkoutText.lacksPace(kind, step)) { onOpen(path) }
         } else Column(Modifier.padding(bottom = 4.dp)) {
             Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 2.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(WorkoutText.repeats(block), Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.ExtraBold, color = accent)
@@ -194,7 +196,7 @@ private fun NodeCard(draft: WorkoutDraft, i: Int, node: WorkoutNode, onChange: (
                 IconButton({ onChange(draft.repeats(i, block.count + 1)) }, enabled = block.count < WorkoutDraft.REPEATS.last) { Icon(Icons.Outlined.Add, tr("Více opakování", "More repeats"), tint = accent) }
                 NodeMenu(menu(path, draft.workout.nodes.size))
             }
-            block.steps.forEachIndexed { j, s -> NodeRow(s.stepType.accent(), WorkoutText.title(s), WorkoutText.detail(s), menu(NodePath(i, j), block.steps.size), inset = true) { onOpen(NodePath(i, j)) } }
+            block.steps.forEachIndexed { j, s -> NodeRow(s.stepType.accent(), WorkoutText.title(s), detail(s), menu(NodePath(i, j), block.steps.size), inset = true, askPace = WorkoutText.lacksPace(kind, s)) { onOpen(NodePath(i, j)) } }
             FlowRow(Modifier.padding(start = 14.dp)) {
                 if (exercises) TextButton({ onAdd(true) }) { Text(tr("+ Cvik", "+ Exercise"), color = accent) }
                 TextButton({ onAdd(false) }) { Text(tr("+ Krok", "+ Step"), color = accent) }
@@ -205,7 +207,7 @@ private fun NodeCard(draft: WorkoutDraft, i: Int, node: WorkoutNode, onChange: (
 
 @Suppress("FunctionNaming")
 @Composable
-private fun NodeRow(accent: Color, title: String, detail: String, menu: List<Pair<String, () -> Unit>>, inset: Boolean = false, onClick: () -> Unit) {
+private fun NodeRow(accent: Color, title: String, detail: String, menu: List<Pair<String, () -> Unit>>, inset: Boolean = false, askPace: Boolean = false, onClick: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().clickable(onClickLabel = tr("Upravit", "Edit"), onClick = onClick).padding(start = if (inset) 24.dp else 12.dp, top = 4.dp, bottom = 4.dp, end = 2.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -214,6 +216,8 @@ private fun NodeRow(accent: Color, title: String, detail: String, menu: List<Pai
         Column(Modifier.weight(1f).padding(vertical = 5.dp)) {
             Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = Color.White)
             Text(detail, style = MaterialTheme.typography.bodySmall, color = Color(0xFFCBD5E1))
+            // Klepnutí kamkoli na řádek otevře krok, kde se tempo zadává.
+            if (askPace) Text(tr("Zadat tempo", "Set the pace"), Modifier.padding(top = 2.dp), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = accent)
         }
         NodeMenu(menu)
     }

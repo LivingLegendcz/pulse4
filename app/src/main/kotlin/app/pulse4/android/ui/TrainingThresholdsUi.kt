@@ -58,6 +58,7 @@ internal fun ThresholdsRow(thresholds: AthleteThresholds, onEdit: () -> Unit) {
                 stringResource(
                     when {
                         pace == null && ftp == null -> R.string.training_thresholds_none
+                        pace?.rough == true -> R.string.training_thresholds_rough
                         pace?.manual == true || ftp?.manual == true -> R.string.training_thresholds_from_mixed
                         else -> R.string.training_thresholds_from_estimate
                     },

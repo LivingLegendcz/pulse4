@@ -101,6 +101,7 @@
     <string name="daily_tempo">Tempo run: 10 min easy, %1$d min at %2$s to %3$s, 10 min easy.</string>
     <string name="daily_tempo_feel">Tempo run: 10 min easy, %1$d min brisk but still able to say a few words, and 10 min easy.</string>
     <string name="daily_tempo_estimate">The pace is estimated from your runs in the last 90 days. You can enter your own value below the ready-made workouts.</string>
+    <string name="daily_tempo_rough">The pace is a rough estimate from your latest runs so far. You can enter your own value below the ready-made workouts.</string>
     <string name="daily_tempo_manual">The pace is based on the threshold pace you entered.</string>
     <string name="daily_fact_length">length</string>
     <string name="daily_fact_distance">distance</string>

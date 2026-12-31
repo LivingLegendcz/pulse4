@@ -13,8 +13,8 @@ import kotlin.math.roundToInt
 
 /** Prahové hodnoty člověka, ze kterých se počítají cíle předvoleb. Bez hodnoty je předvolba bez cíle (podle pocitu). */
 data class AthleteThresholds(val pace: Value? = null, val ftp: Value? = null) {
-    /** [sessions] je počet záznamů u odhadu; `null` = hodnotu zadal uživatel. */
-    data class Value(val amount: Int, val sessions: Int?) {
+    /** [sessions] je počet záznamů u odhadu; `null` = hodnotu zadal uživatel. [rough] viz [ThresholdEstimate.Estimate.rough]. */
+    data class Value(val amount: Int, val sessions: Int?, val rough: Boolean = false) {
         val manual: Boolean get() = sessions == null
     }
 
@@ -24,7 +24,7 @@ data class AthleteThresholds(val pace: Value? = null, val ftp: Value? = null) {
         /** Ruční hodnota má přednost před odhadem. */
         fun of(manualPaceSPerKm: Int?, manualFtpW: Int?, sessions: List<ThresholdEstimate.Session>, nowMs: Long) = AthleteThresholds(
             pace = manualPaceSPerKm?.let { Value(it, null) }
-                ?: ThresholdEstimate.thresholdPaceSPerKm(sessions, nowMs)?.let { Value(it.value.roundToInt(), it.sessions) },
+                ?: ThresholdEstimate.thresholdPaceSPerKm(sessions, nowMs)?.let { Value(it.value.roundToInt(), it.sessions, it.rough) },
             ftp = manualFtpW?.let { Value(it, null) }
                 ?: ThresholdEstimate.ftpW(sessions, nowMs)?.let { Value(it.value.roundToInt(), it.sessions) },
         )
@@ -61,6 +61,8 @@ enum class WorkoutPreset(private val workoutNameText: Tr, val kind: WorkoutKind)
         THRESHOLD_RUN -> pace(t, THRESHOLD_SPEED)
         VO2MAX_RUN -> pace(t, VO2MAX_SPEED)
         TEMPO_RUN -> pace(t, TEMPO_SPEED)
+        // Hrubý odhad vychází z obvyklých běhů, a ty už většinou volné jsou.
+        EASY_RUN -> pace(t, if (t.pace?.rough == true) EASY_OF_USUAL_SPEED else EASY_SPEED)
         SWEETSPOT_RIDE -> t.ftp?.let {
             TargetSpec.Power((it.amount * SWEETSPOT_POWER.start).roundToInt(), (it.amount * SWEETSPOT_POWER.endInclusive).roundToInt())
         } ?: TargetSpec.None
@@ -75,7 +77,7 @@ enum class WorkoutPreset(private val workoutNameText: Tr, val kind: WorkoutKind)
             VO2MAX_RUN -> listOf(time(StepType.WARMUP, 900), intervals(6, DurationSpec.Distance(400), 90, target), time(StepType.COOLDOWN, 600))
             TEMPO_RUN -> listOf(time(StepType.WARMUP, 600), time(StepType.WORK, 1200).copy(target = target), time(StepType.COOLDOWN, 600))
             SPRINT_RUN -> listOf(time(StepType.WARMUP, 900), intervals(6, DurationSpec.Time(20), 120, target), time(StepType.COOLDOWN, 600))
-            EASY_RUN -> listOf(time(StepType.WARMUP, 300), time(StepType.WORK, 2100), time(StepType.COOLDOWN, 300))
+            EASY_RUN -> listOf(time(StepType.WARMUP, 300), time(StepType.WORK, 2100).copy(target = target), time(StepType.COOLDOWN, 300))
             SWEETSPOT_RIDE -> listOf(time(StepType.WARMUP, 600), intervals(3, DurationSpec.Time(600), 180, target), time(StepType.COOLDOWN, 600))
             SWIM_INTERVALS -> listOf(
                 WorkoutNode.Step(StepType.WARMUP, DurationSpec.Distance(200)),
@@ -102,6 +104,9 @@ enum class WorkoutPreset(private val workoutNameText: Tr, val kind: WorkoutKind)
         private val THRESHOLD_SPEED = 0.98..1.03
         private val TEMPO_SPEED = 0.95..1.0
         private val VO2MAX_SPEED = 1.06..1.12
+        /** Volný běh pod prahem; rozmezí jsme zvolili sami. */
+        private val EASY_SPEED = 0.77..0.87
+        private val EASY_OF_USUAL_SPEED = 0.88..1.0
         private val SWEETSPOT_POWER = 0.88..0.94
 
         /**

@@ -209,6 +209,17 @@ class CircleGoalServiceTest {
     }
 
     @Test
+    fun `a time goal counts the duration, also from a member with an older version`() {
+        val (alice, _, _) = three()
+        val today = alice.phone.today
+        alice.goals.set(CIRCLE, CircleGoalMetric.TIME, CircleGoalSport.ALL, CircleGoalPeriod.WEEK, 36_000, now)
+        val received = listOf("garmin-9" to 240.0, "fit-9" to 3000.0).map { (id, moving) ->
+            ReceivedRow("bob", "activity", id, 1, """{"activityId":"$id","sport":"STRENGTH","localDate":"$today","totalTimeS":3600.0,"movingTimeS":$moving}""")
+        }
+        assertEquals(6600.0, alice.goals.progress("alice", circle("alice", "bob", "carl"), received, today)!!.total)
+    }
+
+    @Test
     fun `received activities count for members only, legs of a multisport not twice`() {
         val (alice, _, _) = three()
         alice.set(100, now)

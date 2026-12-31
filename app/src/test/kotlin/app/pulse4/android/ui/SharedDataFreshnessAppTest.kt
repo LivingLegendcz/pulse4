@@ -49,7 +49,7 @@ class SharedDataFreshnessAppTest {
 
     private fun item(key: String, shared: Boolean, startUtcMs: Long?, localDate: String) = UnifiedActivityItem(
         key = key, sport = Sport.RUNNING, title = key, ownerName = if (shared) "Coach" else "Já", isShared = shared,
-        startUtcMs = startUtcMs, localDate = localDate, distanceM = 10_000.0, movingTimeS = 3000.0, ascentM = null,
+        startUtcMs = startUtcMs, localDate = localDate, distanceM = 10_000.0, durationS = 3000.0, ascentM = null,
         avgHeartRate = null, maxHeartRate = null,
     )
 

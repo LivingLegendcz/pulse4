@@ -58,6 +58,8 @@ internal fun WeightSettings(sl: ServiceLocator) {
             childWithingsUserId = sl.withings.childUserId(),
         )
     }
+    fun changed(typed: String, saved: Double?) = typed.isNotEmpty() && saved != null && typed.replace(',', '.').toDoubleOrNull() != saved
+    UnsavedDraft(manualWeightKg.isNotBlank() || (showFilter && (changed(minKgInput, config?.minKg) || changed(maxKgInput, config?.maxKg))))
     val wState by sl.withings.state.collectAsStateWithLifecycle()
     val session by io(tick) { sl.withings.loadWebSession() }
     // Single source of truth for the child label (follows the R4-6 binding, never an adult profile).

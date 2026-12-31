@@ -244,6 +244,7 @@ internal fun EsriKeyCard(sl: ServiceLocator, onMessage: (String) -> Unit) {
     var saves by remember { mutableIntStateOf(0) }
     val saved by io(provider to saves) { sl.secrets.getString(MapHttp.ESRI_KEY) != null }
     var key by remember { mutableStateOf("") }
+    UnsavedDraft(key.isNotEmpty())
     var checking by remember { mutableStateOf(false) }
     val summary = stringResource(if (saved == true) R.string.play_map_esri_saved else R.string.play_map_esri_summary)
     SettingsExpandableCard(stringResource(R.string.play_map_esri_title), summary, if (saved == true) SettingsGood else SettingsMuted) {
@@ -310,6 +311,8 @@ internal fun CustomMapSourceEditor(sl: ServiceLocator, onSaved: (String) -> Unit
     var url by remember(loaded) { mutableStateOf(MapSourcePolicy.splitCustom(loaded).first) }
     var attribution by remember(loaded) { mutableStateOf(MapSourcePolicy.splitCustom(loaded).second) }
     val value = MapSourcePolicy.joinCustom(url, attribution)
+    var savedValue by remember(loaded) { mutableStateOf(value) }
+    UnsavedDraft(value != savedValue)
     val usable = MapSourcePolicy.custom(value) != null
     val savedText = stringResource(R.string.play_map_custom_saved)
 
@@ -340,6 +343,7 @@ internal fun CustomMapSourceEditor(sl: ServiceLocator, onSaved: (String) -> Unit
     Button(
         onClick = {
             sl.settings.mapStyleUrl = value
+            savedValue = value
             onSaved(savedText)
         },
         modifier = Modifier.fillMaxWidth(),

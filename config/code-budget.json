@@ -3,7 +3,7 @@
     "analytics:main": 1207,
     "analytics:test": 836,
     "app:main": 82018,
-    "app:test": 41861,
+    "app:test": 42283,
     "backup:main": 577,
     "backup:test": 378,
     "baselineprofile:main": 127,
@@ -93,13 +93,9 @@
     "training/src/main/kotlin/app/pulse4/training/Plan.kt:headRevision"
   ],
   "last_raise": {
-    "reason": "zdravotní snímky z hodinek a z účtu Garmin",
+    "reason": "test návratu na přehled Nastavení a dotazu na rozepsané hodnoty",
     "limits": [
-      "lines app:main",
-      "lines domain:main",
-      "lines domain:test",
-      "lines fit-import:main",
-      "lines garmin-ble:test"
+      "lines app:test"
     ]
   }
 }

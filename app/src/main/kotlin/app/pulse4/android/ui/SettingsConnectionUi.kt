@@ -107,6 +107,7 @@ internal fun ConnectionSettings(sl: ServiceLocator) {
     }
     var newNodeHost by remember { mutableStateOf("") }
     var newNodePort by remember { mutableStateOf("4242") }
+    UnsavedDraft(newMailbox.isNotEmpty() || newNodeHost.isNotBlank())
 
     SettingsPageColumn {
         // Dokud uživatel nerozhodl, kam data posílat, je tu jen tahle otázka; podrobná volba by se ptala na totéž.

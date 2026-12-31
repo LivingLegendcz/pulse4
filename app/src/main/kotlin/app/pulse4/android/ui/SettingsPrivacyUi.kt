@@ -47,6 +47,7 @@ internal fun HiddenPlacesSettings(sl: ServiceLocator) {
     var lat by remember { mutableStateOf("") }
     var lon by remember { mutableStateOf("") }
     var radius by remember { mutableStateOf("200") }
+    UnsavedDraft(lat.isNotBlank() || lon.isNotBlank())
     var showManualZoneCoords by remember { mutableStateOf(false) }
     var msg by remember { mutableStateOf<String?>(null) }
 

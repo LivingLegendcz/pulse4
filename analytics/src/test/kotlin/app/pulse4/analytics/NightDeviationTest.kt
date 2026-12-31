@@ -8,6 +8,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class NightDeviationTest {
@@ -49,6 +50,22 @@ class NightDeviationTest {
         val d = day(input("a", 95.0), input("b", 108.0))
         assertFalse(d.below)
         assertTrue(d.differing.isEmpty())
+    }
+
+    @Test
+    fun `a value inside the range but close to the worse limit is pointed out, two make the day below usual`() {
+        val low = day(input("a", 83.0), input("b", 100.0))
+        assertFalse(low.below)
+        assertTrue(low.differing.isEmpty())
+        assertEquals("a" to false, low.nearWorse?.let { it.key to it.aboveUsual })
+        assertEquals("a" to true, day(input("a", 117.0, higherIsBetter = false), input("b", 100.0)).nearWorse?.let { it.key to it.aboveUsual })
+        val better = day(input("a", 117.0), input("b", 100.0))
+        assertTrue(better.compared.first().nearEdge)
+        assertNull(better.nearWorse)
+        assertNull(day(input("a", 75.0), input("b", 100.0)).nearWorse, "za hranicí už je odchylka, ne blízkost")
+        val both = day(input("a", 83.0), input("b", 83.0))
+        assertTrue(both.below)
+        assertNull(both.nearWorse)
     }
 
     @Test

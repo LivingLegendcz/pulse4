@@ -13,6 +13,7 @@ import app.pulse4.domain.Sport
 import app.pulse4.training.TargetSpec
 import app.pulse4.ui.AthleteThresholds
 import app.pulse4.ui.SuggestedWorkout
+import app.pulse4.ui.TextFit
 import kotlin.math.roundToInt
 
 private const val PERCENT = 100
@@ -40,10 +41,25 @@ private fun distanceFact(m: Double, about: Boolean): Pair<String, String> {
 
 @Composable
 private fun paceFact(fast: Int, slow: Int): Pair<String, String> =
-    stringResource(R.string.daily_fact_pace_per, fmt.distanceUnit()) to listOf(fast, slow).joinToString("–") { fmt.pace(it.toDouble()).substringBefore(" ") }
+    stringResource(R.string.daily_fact_pace_per, fmt.distanceUnit()) to paceRange(fast, slow).substringBefore(" ")
+
+private fun paceRange(fast: Int, slow: Int): String = "${fmt.pace(fast.toDouble()).substringBefore(" ")}–${fmt.pace(slow.toDouble())}"
 
 @Composable
 private fun lengthFact(minutes: Int): Pair<String, String> = stringResource(R.string.daily_fact_length) to "$minutes min"
+
+/** Délka, vzdálenost a tempo návrhu do jednoho řádku sbalené karty; bez vlastních čísel prázdné. */
+@Composable
+internal fun guideLine(advice: DailyTraining.Result.Advice): List<String> {
+    val g = advice.guide ?: return emptyList()
+    val fast = g.paceFast
+    val slow = g.paceSlow
+    return listOfNotNull(
+        advice.minutes?.let { lengthFact(it).second },
+        g.distanceM?.let { distanceFact(it, about = true).second },
+        if (fast != null && slow != null) TextFit.unbroken(paceRange(fast, slow)) else null,
+    )
+}
 
 /** Čísla k navrženému volnému nebo běžnému tréninku a odkud jsou; co z vlastních dat spočítat nejde, chybí. */
 @Suppress("FunctionNaming")

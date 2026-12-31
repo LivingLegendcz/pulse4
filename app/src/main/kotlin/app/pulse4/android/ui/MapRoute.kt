@@ -28,6 +28,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import app.pulse4.android.data.MapProvider
+import app.pulse4.domain.tr
 import app.pulse4.ui.CustomMapSource
 import app.pulse4.ui.MapSourcePolicy
 import org.maplibre.android.maps.MapLibreMap
@@ -512,7 +513,7 @@ fun MapLibreMultiRoute(
     MapLibreMultiRoute(
         provider = provider,
         customStyleUrl = customStyleUrl,
-        routes = routes.mapIndexed { idx, (hex, pts) -> MultiRouteItem("Trasa ${idx + 1}", hex, pts) },
+        routes = routes.mapIndexed { idx, (hex, pts) -> MultiRouteItem(tr("Trasa ${idx + 1}", "Route ${idx + 1}"), hex, pts) },
         focusedRouteIndex = null,
         modifier = modifier
     )

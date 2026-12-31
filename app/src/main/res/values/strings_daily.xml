@@ -9,7 +9,7 @@
     <string name="daily_none">Zatím není z čeho radit</string>
     <string name="daily_none_detail">Za posledních %1$d dní tu není žádná aktivita. Jakmile nějaká přibude, karta navrhne, co dnes.</string>
     <string name="daily_old">Chybí čerstvá data</string>
-    <string name="daily_old_detail">Poslední data jsou z %1$s. Návrh se ukáže, až se stáhnou nová.</string>
+    <string name="daily_old_detail">Poslední data jsou z %1$s, návrh se ukáže, až se stáhnou nová.</string>
     <string name="daily_do_rest">Stačí krátká procházka nebo protažení.</string>
     <string name="daily_do_light">%1$s volným tempem, při kterém zvládnete mluvit v celých větách.</string>
     <string name="daily_do_light_min">%1$s volným tempem, asi %2$d min. Měli byste při tom zvládnout mluvit v celých větách.</string>
@@ -78,7 +78,7 @@
     <string name="daily_sleep_three">Spánek, průměr posledních 3 nocí</string>
     <string name="daily_stress_yesterday">Včerejší stres</string>
     <string name="daily_estimated">Zátěž je jen odhad podle druhu a délky, chybí tep.</string>
-    <string name="daily_stale">Poslední data jsou z %1$s. Novější aktivita tu může chybět.</string>
+    <string name="daily_stale">Poslední data jsou z %1$s, novější aktivita tu může chybět.</string>
     <string name="daily_no_night">Data z dnešní noci nemáme, řiďte se i tím, jak se cítíte.</string>
     <string name="daily_planned">V plánu máte dnes „%1$s“.</string>
     <string name="daily_planned_hard">V plánu máte dnes „%1$s“. Je to náročnější než dnešní návrh, zvažte lehčí verzi nebo jiný den.</string>

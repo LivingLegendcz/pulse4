@@ -54,7 +54,11 @@ object NightDeviation {
         val high: Double,
         val days: Int,
         val towardBetter: Double,
-    )
+    ) {
+        /** Uvnitř obvyklého rozmezí, ale od [CLEAR_SD] výš u jeho hranice: u horní, když [aboveUsual], jinak u spodní. */
+        val nearEdge: Boolean get() = abs(towardBetter) >= CLEAR_SD && abs(towardBetter) < NOTABLE_SD
+        val aboveUsual: Boolean get() = today > usual
+    }
 
     sealed interface Result<out K> {
         /** Žádná data k ničemu: karta se neukazuje. */
@@ -63,7 +67,10 @@ object NightDeviation {
         /** Historie stačí, ale dnešní hodnoty (aspoň [MIN_INPUTS]) nejsou. */
         data object WaitingForNight : Result<Nothing>
         /** [differing] seřazené od nejvýraznější odchylky; u [below] jen zhoršení. */
-        data class Day<K>(val below: Boolean, val differing: List<Compared<K>>, val compared: List<Compared<K>>) : Result<K>
+        data class Day<K>(val below: Boolean, val differing: List<Compared<K>>, val compared: List<Compared<K>>) : Result<K> {
+            /** Hodnota v rozmezí, ale u horší hranice. Nejvýš jedna: dvě už dělají den [below] a jsou v [differing]. */
+            val nearWorse: Compared<K>? get() = compared.firstOrNull { !below && it.nearEdge && it.towardBetter < 0 }
+        }
     }
 
     fun <K> evaluate(inputs: List<Input<K>>): Result<K> {

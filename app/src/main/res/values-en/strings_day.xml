@@ -20,7 +20,11 @@
     <string name="day_hide">Hide explanation</string>
     <string name="day_how_row">%1$s: %2$s, usually %3$s to %4$s</string>
     <string name="day_how_row_days">%1$s: %2$s, usually %3$s to %4$s (from %5$d days)</string>
-    <string name="day_how_text">We compare this morning with your last %1$d days. A day counts as below your usual only when at least two values are clearly worse, or one is much worse. This is not a medical assessment.</string>
+    <string name="day_near_high">Close to the upper limit: %1$s %2$s, usually up to %3$s.</string>
+    <string name="day_near_low">Close to the lower limit: %1$s %2$s, usually from %3$s.</string>
+    <string name="day_how_near_high">%1$s, close to the upper limit</string>
+    <string name="day_how_near_low">%1$s, close to the lower limit</string>
+    <string name="day_how_text">We compare this morning with your last %1$d days. A day counts as below your usual only when at least two values are clearly worse, or one is much worse. A value just inside the limit of your range can count as clearly worse too. This is not a medical assessment.</string>
     <string name="day_sleep">Sleep</string>
     <string name="day_hrv">Overnight HRV</string>
     <string name="day_rhr">Resting heart rate</string>

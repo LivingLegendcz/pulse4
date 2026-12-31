@@ -9,7 +9,7 @@
     <string name="daily_none">Nothing to go on yet</string>
     <string name="daily_none_detail">There is no activity in the last %1$d days. Once one arrives, this card will suggest what to do today.</string>
     <string name="daily_old">Recent data is missing</string>
-    <string name="daily_old_detail">The latest data is from %1$s. A suggestion will appear once new data is downloaded.</string>
+    <string name="daily_old_detail">The latest data is from %1$s, a suggestion will appear once new data is downloaded.</string>
     <string name="daily_do_rest">A short walk or some stretching is enough.</string>
     <string name="daily_do_light">%1$s at an easy pace that lets you talk in full sentences.</string>
     <string name="daily_do_light_min">%1$s at an easy pace, about %2$d min. You should be able to talk in full sentences.</string>
@@ -70,7 +70,7 @@
     <string name="daily_sleep_three">Sleep, average of the last 3 nights</string>
     <string name="daily_stress_yesterday">Yesterday\'s stress</string>
     <string name="daily_estimated">The effort is only estimated from the type and length, heart rate is missing.</string>
-    <string name="daily_stale">The latest data is from %1$s. A newer activity may be missing here.</string>
+    <string name="daily_stale">The latest data is from %1$s, a newer activity may be missing here.</string>
     <string name="daily_no_night">We have no data from last night, so also go by how you feel.</string>
     <string name="daily_planned">Your plan for today is “%1$s”.</string>
     <string name="daily_planned_hard">Your plan for today is “%1$s”. It is harder than today\'s suggestion, consider an easier version or another day.</string>

@@ -18,6 +18,7 @@ import app.pulse4.ui.BusyYesterday
 import app.pulse4.ui.DaySummary
 import app.pulse4.ui.MetricComparisons
 import app.pulse4.ui.MetricDelta
+import app.pulse4.ui.TextFit
 import app.pulse4.ui.UsualValue
 
 private const val MAX_ROWS = 2
@@ -75,6 +76,7 @@ private fun DayBody(
     shown.forEach { DifferingRow(it, onOpenMetric) }
     if (hidden.isNotEmpty()) DayDetail(stringResource(R.string.day_more, names(hidden)))
     DayContext(day, readinessLowered)
+    day.nearWorse?.let { DayDetail(nearText(it)) }
     if (day.below && busyYesterday != null) {
         DayDetail(stringResource(R.string.day_busy, UsualValue.steps(busyYesterday.steps, fmt), UsualValue.steps(busyYesterday.usual, fmt)))
     }
@@ -85,7 +87,7 @@ private fun DayBody(
 @Suppress("FunctionNaming")
 @Composable
 private fun DayContext(day: NightDeviation.Result.Day<MetricType>, readinessLowered: Boolean) {
-    val rest = day.compared - day.differing.toSet()
+    val rest = day.compared - day.differing.toSet() - setOfNotNull(day.nearWorse)
     when {
         day.differing.isEmpty() ->
             DayDetail(stringResource(if (readinessLowered) R.string.day_slightly_worse else R.string.day_usual_detail))
@@ -93,6 +95,19 @@ private fun DayContext(day: NightDeviation.Result.Day<MetricType>, readinessLowe
         rest.isNotEmpty() -> DayDetail(stringResource(R.string.day_rest, names(rest)))
     }
 }
+
+/** „Blízko horní hranice: dechová frekvence 18,4 d/min, obvykle do 19,0 d/min.“ */
+@Composable
+private fun nearText(item: Compared<MetricType>): String = stringResource(
+    if (item.aboveUsual) R.string.day_near_high else R.string.day_near_low,
+    names(listOf(item)),
+    dayMetricValue(item.key, item.today),
+    if (item.aboveUsual) highText(item) else lowText(item),
+)
+
+private fun lowText(c: Compared<MetricType>) = dayMetricValue(c.key, c.low.coerceAtLeast(0.0))
+
+private fun highText(c: Compared<MetricType>) = dayMetricValue(c.key, if (c.key == MetricType.BODY_BATTERY) c.high.coerceAtMost(BODY_BATTERY_MAX) else c.high)
 
 @Suppress("FunctionNaming")
 @Composable
@@ -109,16 +124,16 @@ private fun Explanation(compared: List<Compared<MetricType>>) {
         Spacer(Modifier.height(6.dp))
         val days = compared.maxOf { it.days }
         compared.forEach { c ->
-            DayDetail(
-                stringResource(
-                    if (c.days == days) R.string.day_how_row else R.string.day_how_row_days,
-                    dayMetricName(c.key),
-                    dayMetricValue(c.key, c.today),
-                    dayMetricValue(c.key, c.low.coerceAtLeast(0.0)),
-                    dayMetricValue(c.key, if (c.key == MetricType.BODY_BATTERY) c.high.coerceAtMost(BODY_BATTERY_MAX) else c.high),
-                    c.days,
-                )
+            val row = stringResource(
+                if (c.days == days) R.string.day_how_row else R.string.day_how_row_days,
+                dayMetricName(c.key),
+                dayMetricValue(c.key, c.today),
+                lowText(c),
+                highText(c),
+                c.days,
             )
+            val near = if (c.aboveUsual) R.string.day_how_near_high else R.string.day_how_near_low
+            DayDetail(if (c.nearEdge) stringResource(near, row) else row)
         }
         Spacer(Modifier.height(4.dp))
         DayDetail(stringResource(R.string.day_how_text, days))
@@ -151,7 +166,7 @@ internal fun dayMetricValue(type: MetricType, value: Double): String = when (typ
     MetricType.SLEEP_DURATION -> fmt.sleep(value)
     MetricType.HRV -> "${fmt.number(value, 0)} ms"
     MetricType.RESTING_HEART_RATE -> "${fmt.number(value, 0)} bpm"
-    MetricType.RESPIRATION -> "${fmt.number(value, 1)} ${getMetricUiConfig(type).unit}"
+    MetricType.RESPIRATION -> TextFit.unbroken("${fmt.number(value, 1)} ${getMetricUiConfig(type).unit}")
     else -> fmt.number(value, 0)
 }
 

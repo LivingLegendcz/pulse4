@@ -20,7 +20,11 @@
     <string name="day_hide">Skrýt vysvětlení</string>
     <string name="day_how_row">%1$s: %2$s, obvykle %3$s až %4$s</string>
     <string name="day_how_row_days">%1$s: %2$s, obvykle %3$s až %4$s (z %5$d dní)</string>
-    <string name="day_how_text">Dnešní ráno srovnáváme s vašimi posledními %1$d dny. O dni pod normálem mluvíme, až když jsou aspoň dvě hodnoty zřetelně horší, nebo jedna výrazně. Není to lékařské hodnocení.</string>
+    <string name="day_near_high">Blízko horní hranice: %1$s %2$s, obvykle do %3$s.</string>
+    <string name="day_near_low">Blízko spodní hranice: %1$s %2$s, obvykle od %3$s.</string>
+    <string name="day_how_near_high">%1$s, blízko horní hranice</string>
+    <string name="day_how_near_low">%1$s, blízko spodní hranice</string>
+    <string name="day_how_text">Dnešní ráno srovnáváme s vašimi posledními %1$d dny. O dni pod normálem mluvíme, až když jsou aspoň dvě hodnoty zřetelně horší, nebo jedna výrazně. Zřetelně horší může být i hodnota těsně u hranice rozmezí. Není to lékařské hodnocení.</string>
     <string name="day_sleep">Spánek</string>
     <string name="day_hrv">Noční HRV</string>
     <string name="day_rhr">Klidový tep</string>

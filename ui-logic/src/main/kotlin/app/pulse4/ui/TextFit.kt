@@ -12,6 +12,7 @@ object TextFit {
     }
 
     private const val NBSP = '\u00A0'
+    private const val WORD_JOINER = '\u2060'
     private const val UNITS = "kg|lb|km/h|km|mi/h|mi|ft|m|cm|mm|ms|sp|s|min|hod|h|bpm|kcal|W|%|tepů|MB|kB|B|dB|let|dní|dny|den|days?|hours?|years?|Hz|°C"
 
     /** Mezera mezi číslem a jednotkou, mezi částmi data nebo doby a za jednopísmennou předložkou. */
@@ -27,6 +28,9 @@ object TextFit {
 
     /** Nahradí jen mezery, takže délka i pozice znaků v textu zůstávají stejné. */
     fun keepTogether(text: String): String = if (' ' in text) GLUE.replace(text, NBSP.toString()) else text
+
+    /** Hodnota s jednotkou s lomítkem („18,4 d/min“, „7:49 /km“), která se nesmí zlomit ani v mezeře, ani za lomítkem. */
+    fun unbroken(value: String): String = value.replace(' ', NBSP).replace("/", "/$WORD_JOINER")
 
     /** Zlomil se některý řádek uprostřed slova nebo čísla? [lineEnds] jsou indexy prvního znaku za každým řádkem. */
     fun breaksWord(text: String, lineEnds: List<Int>): Boolean = lineEnds.any { end ->

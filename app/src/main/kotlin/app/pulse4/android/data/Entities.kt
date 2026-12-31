@@ -6,6 +6,7 @@ import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
 import app.pulse4.domain.czechName
+import app.pulse4.domain.durationS
 
 // Složité objekty se ukládají jako JSON (kotlinx-serialization) vedle několika indexovaných sloupců.
 
@@ -46,7 +47,9 @@ data class ActivityRow(
     val trainingLoad: Double? = null,
     val avgPowerW: Double? = null,
     val avgCadence: Double? = null,
-    val zoneId: String? = null
+    val zoneId: String? = null,
+    /** Délka ([app.pulse4.domain.durationS]); `null` u řádku z dřívější verze, než ji doplní `backfillActivitySummaries`. */
+    val durationS: Double? = null,
 )
 
 data class ActivitySummaryRow(
@@ -66,7 +69,8 @@ data class ActivitySummaryRow(
     val avgPowerW: Double?,
     val avgCadence: Double?,
     val zoneId: String?,
-    val json: String? = null
+    val json: String? = null,
+    val durationS: Double? = null,
 )
 
 data class IdAndJson(val id: String, val json: String)
@@ -88,22 +92,16 @@ fun app.pulse4.domain.Activity.toRow(jsonString: String): ActivityRow = Activity
     trainingLoad = this.trainingLoad,
     avgPowerW = this.avgPowerW,
     avgCadence = this.avgCadence,
-    zoneId = this.zoneId
+    zoneId = this.zoneId,
+    durationS = this.durationS,
 )
 
-/**
- * Vrátí reálný čas pohybu aktivity. U dříve naimportovaných indoor aktivit (kardio, silový trénink, HIIT),
- * kde Garmin poslal `movingDuration = 0.0`, doplní celkový čas tréninku z uloženého JSONu.
- */
-fun ActivitySummaryRow.effectiveMovingTimeS(): Double? {
-    val direct = movingTimeS
-    if (direct != null && direct > 0.0) return direct
-    val raw = json ?: return direct
-    val dom = runCatchingCancellable {
-        app.pulse4.sync.Wire.json.decodeFromString(app.pulse4.domain.Activity.serializer(), raw)
-    }.getOrNull() ?: return direct
-    return dom.movingTimeS?.takeIf { it > 0.0 } ?: dom.totalTimeS.takeIf { it > 0.0 } ?: direct
-}
+/** Délka aktivity; řádek z dřívější verze ji ještě nemá ve sloupci, vezme se z uloženého JSONu. */
+fun ActivitySummaryRow.effectiveDurationS(): Double? = durationS?.takeIf { it > 0.0 }
+    ?: json?.let { raw ->
+        runCatchingCancellable { app.pulse4.sync.Wire.json.decodeFromString(app.pulse4.domain.Activity.serializer(), raw) }.getOrNull()
+    }?.durationS?.takeIf { it > 0.0 }
+    ?: movingTimeS
 
 @Entity(tableName = "track")
 data class TrackRow(@PrimaryKey val activityId: String, val json: String)

@@ -5,6 +5,7 @@ import androidx.health.connect.client.changes.DeletionChange
 import androidx.health.connect.client.changes.UpsertionChange
 import androidx.health.connect.client.permission.HealthPermission
 import androidx.health.connect.client.records.DistanceRecord
+import androidx.health.connect.client.records.ExerciseSegment
 import androidx.health.connect.client.records.ExerciseSessionRecord
 import androidx.health.connect.client.records.HeartRateRecord
 import androidx.health.connect.client.records.HeartRateVariabilityRmssdRecord
@@ -183,6 +184,8 @@ internal class HcClientDailyReader(private val client: HealthConnectClient, priv
                 distanceM = totals?.get(DistanceRecord.DISTANCE_TOTAL)?.inMeters, caloriesKcal = calories(s, origin),
                 avgHeartRate = totals?.get(HeartRateRecord.BPM_AVG)?.toInt(), maxHeartRate = totals?.get(HeartRateRecord.BPM_MAX)?.toInt(),
                 steps = totals?.get(StepsRecord.COUNT_TOTAL)?.toInt(),
+                pausedMs = s.segments.filter { it.segmentType == ExerciseSegment.EXERCISE_SEGMENT_TYPE_PAUSE }
+                    .sumOf { it.endTime.toEpochMilli() - it.startTime.toEpochMilli() },
             )
         }
     }

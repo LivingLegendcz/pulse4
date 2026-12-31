@@ -180,6 +180,8 @@ class DailyTrainingTest {
         assertEquals(Strain.HARD, strain(Sport.HIKING, 300))
         assertEquals(Strain.HARD, strain(Sport.CYCLING, 100))
         assertNull(SessionEffort.rate(activity(Sport.RUNNING, 5), null))
+        val gym = SessionEffort.rate(activity(Sport.STRENGTH, 60) { it.copy(id = "garmin-1", movingTimeS = 240.0) }, null)
+        assertEquals(60.0, gym?.minutes, "rest between sets belongs to the workout")
     }
 
     private fun loaded(endedH: Int, zones: Double, strain: Strain = Strain.LIGHT, minutes: Double = 50.0, own: Boolean = false) =

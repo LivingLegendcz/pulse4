@@ -25,6 +25,10 @@ object WatchFit {
     private const val GARMIN = 1
     private const val CONNECT = 65_534
     private const val DAY_S = 86_400L
+    private const val POOL_CM = WorkoutValidator.POOL_M * 100
+    private const val KILOGRAM = 1
+    private const val POUND = 2
+    private const val UNKNOWN = 65_534
     private const val EPOCH_S = 631_065_600L
     private val INTENSITY = mapOf(StepType.WORK to 0, StepType.REST to 1, StepType.WARMUP to 2, StepType.COOLDOWN to 3, StepType.RECOVERY to 4)
 
@@ -38,8 +42,11 @@ object WatchFit {
         val steps = steps(w)
         val out = FitFile(bigEndian = false, protocol = 0x20, profile = 21_208)
         out.message(0, enum(0, 5), u16(1, id.manufacturer), u16(2, id.product), u32(4, seconds(createdMs)), u32z(3, id.serial))
-        out.message(26, enum(4, if (w.sport == Sport.CYCLING) 2 else 1), enum(11, 0), u32z(5, 32), u16(6, steps.size), text(8, w.name))
+        val kind = w.kind ?: WorkoutKind.OTHER
+        val pool = if (kind == WorkoutKind.SWIM) arrayOf(u16(14, POOL_CM), enum(15, 0)) else emptyArray()
+        out.message(26, enum(4, kind.fitSport), enum(11, kind.fitSubSport), u32z(5, 32), u16(6, steps.size), text(8, w.name), *pool)
         steps.forEachIndexed { i, s -> out.message(27, u16(254, i), *s) }
+        titles(w).forEachIndexed { i, (code, title) -> out.message(264, u16(254, i), u16(0, code.first), u16(1, code.second), text(2, title)) }
         return WatchWorkout(date, id, out.toByteArray())
     }
 
@@ -64,24 +71,31 @@ object WatchFit {
 
     /** Kroky v pořadí, v jakém je hodinky projdou; opakování je krok navíc, který se vrací na začátek skupiny. */
     private fun steps(w: Workout): List<Array<FitField>> = buildList {
+        val perLeg = if (w.sport == Sport.CYCLING) 1 else 2 // běžecká kadence je ve FIT v krocích jedné nohy
         for (node in w.nodes) when (node) {
-            is WorkoutNode.Step -> add(step(node, w.sport))
+            is WorkoutNode.Step -> add(step(node, perLeg))
             is WorkoutNode.Repeat -> {
                 val first = size
-                node.steps.forEach { add(step(it, w.sport)) }
+                node.steps.forEach { add(step(it, perLeg)) }
                 add(fields(intensity = 0, duration = 6 to first.toLong(), target = 2, value = node.count.toLong(), range = null))
             }
         }
     }
 
-    private fun step(s: WorkoutNode.Step, sport: Sport): Array<FitField> {
-        val duration = when (val d = s.duration) {
+    /** Názvy cviků, které hodinky ukážou u kroku; podle čísel by je pojmenovaly samy, jen ne nutně všechny. */
+    private fun titles(w: Workout): List<Pair<Pair<Int, Int>, String>> =
+        w.nodes.flatMap { if (it is WorkoutNode.Repeat) it.steps else listOf(it as WorkoutNode.Step) }
+            .mapNotNull { it.exercise }.distinctBy { it.category to it.name }.map { codes(it) to ExerciseCatalog.title(it) }
+
+    private fun codes(e: Exercise): Pair<Int, Int> = ExerciseCatalog.find(e)?.let { it.categoryCode to it.nameCode } ?: (UNKNOWN to 0)
+
+    private fun step(s: WorkoutNode.Step, perLeg: Int): Array<FitField> {
+        val duration = s.exercise?.reps?.let { 29 to it.toLong() } ?: when (val d = s.duration) {
             is DurationSpec.Time -> 0 to d.seconds * 1000L
             is DurationSpec.Distance -> 1 to d.meters * 100L
             DurationSpec.LapButton -> 5 to FitFile.EMPTY_U32
         }
-        // Běžecká kadence je ve FIT v krocích jedné nohy, tep a výkon mají posun, aby se nepletly s procenty.
-        val perLeg = if (sport == Sport.CYCLING) 1 else 2
+        // Tep a výkon mají posun, aby se nepletly s procenty.
         val (target, range) = when (val t = s.target) {
             TargetSpec.None -> 2 to null
             is TargetSpec.Pace -> 0 to (1_000_000L / t.maxSecPerKm to 1_000_000L / t.minSecPerKm)
@@ -89,13 +103,17 @@ object WatchFit {
             is TargetSpec.Cadence -> 3 to ((t.min / perLeg).toLong() to (t.max / perLeg).toLong())
             is TargetSpec.Power -> 4 to (t.minW + 1000L to t.maxW + 1000L)
         }
-        return fields(INTENSITY.getValue(s.stepType), duration, target, 0, range)
+        val exercise = s.exercise?.let { e ->
+            val (category, name) = codes(e)
+            listOfNotNull(u16(10, category), u16(11, name), e.weightG?.let { u16(12, it / 10) })
+        }.orEmpty()
+        return fields(INTENSITY.getValue(s.stepType), duration, target, 0, range, if (exercise.size > 2) KILOGRAM else POUND) + exercise
     }
 
-    private fun fields(intensity: Int, duration: Pair<Int, Long>, target: Int, value: Long, range: Pair<Long, Long>?) = arrayOf(
+    private fun fields(intensity: Int, duration: Pair<Int, Long>, target: Int, value: Long, range: Pair<Long, Long>?, weightUnit: Int = POUND) = arrayOf(
         enum(7, intensity), enum(1, duration.first), u32(2, duration.second), enum(3, target), u32(4, value),
         u32(5, range?.first ?: FitFile.EMPTY_U32), u32(6, range?.second ?: FitFile.EMPTY_U32),
-        u32(20, 0), u16(13, 2), // stejně jako v souborech z Garmin Connect; bez toho hodinky trénink v kalendáři zamlčí
+        u32(20, 0), u16(13, weightUnit), // stejně jako v souborech z Garmin Connect; bez toho hodinky trénink v kalendáři zamlčí
     )
 
     private fun crc32(text: String): Long = CRC32().apply { update(text.toByteArray()) }.value
@@ -107,6 +125,7 @@ object WatchFit {
     private fun text(num: Int, v: String): FitField {
         var cut = v
         while (cut.toByteArray().size > MAX_NAME_BYTES) cut = cut.substring(0, cut.offsetByCodePoints(cut.length, -1))
+        if (cut != v) cut = cut.substringBeforeLast(' ')
         val bytes = cut.toByteArray() + 0
         return FitField(num, 0x07, bytes.size, 0, bytes)
     }

@@ -57,7 +57,6 @@
     <string name="note_plan_propose">Vyberete den a uvidíte shrnutí. Odešle se to až po potvrzení.</string>
     <string name="note_silent">Zkusit znovu hned odešle, co příjemci chybí. Čekat dál nechá posílání zastavené a za 30 dní se zeptáme znovu.</string>
     <string name="note_plan_share">Vyberete, komu plán ukázat a jestli ho smí měnit.</string>
-    <string name="note_training_steps">Krok je jeden úsek, třeba rozklusání. Intervalový blok zopakuje práci a odpočinek, kolikrát zadáte.</string>
     <string name="note_training_save">Do plánu: trénink se zapíše na zvolený den a uvidí ho i ti, se kterými plán sdílíte. Šablona zůstane jen vám pro příště.</string>
     <string name="note_export_recheck">Nejdřív jen zkontroluje, jestli tam trénink už je, aby nevznikl dvakrát.</string>
     <string name="note_withings_profiles">Uloží výběr a hned stáhne historii měření. Profily můžete kdykoli změnit v Nastavení.</string>

@@ -2,7 +2,11 @@ package app.pulse4.ui
 
 import app.pulse4.analytics.ThresholdEstimate
 import app.pulse4.domain.Sport
+import app.pulse4.training.ExerciseCatalog
+import app.pulse4.training.ExerciseGroup
 import app.pulse4.training.TargetSpec
+import app.pulse4.training.WorkoutKind
+import app.pulse4.training.WorkoutNode
 import app.pulse4.training.WorkoutValidator
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -64,17 +68,86 @@ class WorkoutPresetsTest {
         assertEquals("4:05", PaceInput.format(245))
     }
 
+    private fun entry(key: String) = ExerciseCatalog.entries.first { it.key == key }
+
     @Test
-    fun intervalFormAcceptsClockPace() {
-        val node = assertNotNull(IntervalForm.build(Sport.RUNNING, "4", "time", "300", "60", "4:30", "4:45"))
-        assertTrue(node.toString().contains("270") && node.toString().contains("285"), node.toString())
+    fun exerciseFormBuildsWhatItReadsBack() {
+        val form = ExerciseForm.new(entry("SQUAT/GOBLET_SQUAT")).copy(weight = "12,5", sets = "4", rest = "60")
+        val node = form.build() as WorkoutNode.Repeat
+        assertEquals(10 to 12_500, node.steps[0].exercise?.let { it.reps to it.weightG })
+        assertEquals(form, ExerciseForm.of(node))
+        assertEquals("4× [ Goblet dřep · 10× · 12,5 kg → odpočinek · 1 min ]", WorkoutText.describe(node))
+        assertTrue(form.copy(sets = "1").build() is WorkoutNode.Step)
+        assertTrue(ExerciseForm.new(entry("PLANK/PLANK")).timed)
+        for (bad in listOf(form.copy(sets = "0"), form.copy(rest = "x"), form.copy(weight = "abc"), form.copy(amount = ""), form.timed(true).copy(amount = "9999"))) assertTrue(!bad.ready)
+        // Blok s více cviky, s jinou pauzou nebo bez cviků se upravuje po krocích.
+        assertNull(ExerciseForm.of(node.copy(steps = node.steps + node.steps.first())))
+        assertNull(ExerciseForm.of(WorkoutDraft.empty().addInterval().workout.nodes.single()))
+        for (p in WorkoutPreset.entries.filter { it.kind == WorkoutKind.STRENGTH }) assertTrue(p.build(known).workout.nodes.drop(1).all { ExerciseForm.of(it) != null }, p.name)
     }
 
     @Test
-    fun unreadableOrHalfTargetIsNotSilentlyDropped() {
-        assertTrue(IntervalForm.targetComplete(Sport.RUNNING, "", ""))
-        assertTrue(IntervalForm.targetComplete(Sport.RUNNING, "4:30", "285"))
-        assertTrue(!IntervalForm.targetComplete(Sport.RUNNING, "4:75", "5:00"))
-        assertTrue(!IntervalForm.targetComplete(Sport.CYCLING, "200", ""))
+    fun lastUsedExercisesComeOnceAndNewestFirst() {
+        fun workout(kg: String) = WorkoutDraft.empty(WorkoutKind.STRENGTH).add(ExerciseForm.new(entry("SQUAT/GOBLET_SQUAT")).copy(weight = kg).build()).add(ExerciseForm.new(entry("PLANK/PLANK")).build()).workout
+        assertEquals(listOf(20_000, null), recentExercises(listOf(workout("20"), workout("15"))).map { it.exercise?.weightG })
     }
+
+    /** Co člověk napíše a jaký cvik má být mezi prvními třemi. */
+    @Test
+    fun exercisesAreFoundTheWayPeopleTypeThem() {
+        val expected = mapOf(
+            "mrtvy tah" to "DEADLIFT/BARBELL_DEADLIFT", "tah mrtvý" to "DEADLIFT/BARBELL_DEADLIFT", "deadlift" to "DEADLIFT/BARBELL_DEADLIFT", "mrtvi tah" to "DEADLIFT/BARBELL_DEADLIFT",
+            "bench" to "BENCH_PRESS/BARBELL_BENCH_PRESS", "benchpress" to "BENCH_PRESS/BARBELL_BENCH_PRESS", "bemch jednorucky" to "BENCH_PRESS/DUMBBELL_BENCH_PRESS",
+            "legpress" to "SQUAT/LEG_PRESS", "tlak nohama" to "SQUAT/LEG_PRESS", "drepy" to "SQUAT/SQUAT", "drep cinka zada" to "SQUAT/BARBELL_BACK_SQUAT", "bulharsky" to "LUNGE/DUMBBELL_BULGARIAN_SPLIT_SQUAT",
+            "biceps kladka" to "CURL/CABLE_BICEPS_CURL", "kladka triceps" to "TRICEPS_EXTENSION/TRICEPS_PRESSDOWN", "shyby" to "PULL_UP/PULL_UP", "kliky" to "PUSH_UP/PUSH_UP", "angličáky" to "TOTAL_BODY/BURPEE",
+            "burpe" to "TOTAL_BODY/BURPEE", "lýtka" to "CALF_RAISE/STANDING_CALF_RAISE", "plnak" to "PLANK/PLANK", "prkno na boku" to "PLANK/SIDE_PLANK", "hip thrust" to "HIP_RAISE/BARBELL_HIP_THRUST_WITH_BENCH",
+            "rusky tvist" to "CORE/RUSSIAN_TWIST", "kettlebel swing" to "HIP_RAISE/KETTLEBELL_SWING", "face pull" to "ROW/FACE_PULL", "pull up" to "PULL_UP/PULL_UP",
+            "zercher drep" to "SQUAT/ZERCHER_SQUAT", "kladivo" to "CURL/DUMBBELL_HAMMER_CURL", "tricak" to "TRICEPS_EXTENSION/TRICEPS_PRESSDOWN",
+        )
+        val wrong = expected.mapNotNull { (q, key) -> ExerciseSearch.find(q, null).map { it.key }.let { if (key in it.take(TOP)) null else "$q: ${it.indexOf(key)} ${it.take(TOP)}" } }
+        assertEquals(emptyList(), wrong)
+        assertEquals(emptyList(), ExerciseSearch.find("xyzxyz", null))
+    }
+
+    /** Každý cvik má český název a najde se pod ním i pod anglickým; běžné pojmy dají v obou jazycích tentýž cvik. */
+    @Test
+    fun czechAndEnglishLeadToTheSameExercise() {
+        val lost = ExerciseCatalog.entries.flatMap { e -> listOf(e.czech, e.english).filter { name -> e !in ExerciseSearch.find(name, null).take(TOP) }.map { "${e.key}: $it" } }
+        assertEquals(emptyList(), lost)
+        val pairs = listOf(
+            "mrtvý tah" to "deadlift", "rumunský mrtvý tah" to "romanian deadlift", "dřep" to "squat", "výpad" to "lunge", "shyb" to "pull up", "klik" to "push up", "prkno" to "plank",
+            "boční prkno" to "side plank", "krčení ramen" to "shrug", "francouzský tlak" to "lying triceps extension", "přítahy v předklonu" to "bent over row", "angličák" to "burpee",
+            "hýžďový most" to "glute bridge", "farmářská chůze" to "farmers walk", "turecký zvedák" to "turkish get up", "výskok na bednu" to "box jump", "přemístění" to "clean", "nadhoz" to "clean and jerk",
+            "trh" to "snatch", "rozpažky" to "flye", "upažování" to "lateral raise", "předpažování" to "front raise", "zkracovačka" to "crunch", "sed leh" to "sit up", "horolezec" to "mountain climber",
+            "švihadlo" to "jump rope", "kladivový zdvih" to "hammer curl", "zakopávání" to "leg curl", "předkopávání" to "leg extension", "výpony" to "calf raise", "bojovník" to "warrior", "holub" to "pigeon",
+        )
+        val apart = pairs.mapNotNull { (cs, en) -> (ExerciseSearch.find(cs, null).first() to ExerciseSearch.find(en, null).first()).takeIf { it.first != it.second }?.let { "$cs=${it.first.key} $en=${it.second.key}" } }
+        assertEquals(emptyList(), apart)
+    }
+
+    @Test
+    fun exercisesFollowTheChosenGroup() {
+        assertEquals(setOf(ExerciseGroup.LEGS), ExerciseSearch.find("", ExerciseGroup.LEGS).map { it.group }.toSet())
+        assertEquals(emptyList(), ExerciseSearch.find("mrtvy tah", ExerciseGroup.CHEST).filter { it.group != ExerciseGroup.CHEST })
+        assertTrue(ExerciseSearch.find("prsa", null).take(TOP).all { it.group == ExerciseGroup.CHEST })
+    }
+
+    @Test
+    fun estimateCountsRepeatsPaceAndReps() {
+        val run = WorkoutEstimate.of(WorkoutPreset.THRESHOLD_RUN.build(AthleteThresholds.NONE).workout)
+        assertEquals(10, run.bars.size)
+        assertEquals("asi 52 min · 8,7 km", run.text)
+        val open = WorkoutDraft.empty().add(StepForm.new(WorkoutKind.RUN).end(StepForm.End.LAP).build()).workout
+        assertNull(WorkoutEstimate.of(open).text)
+        assertEquals("asi 2 min", WorkoutEstimate.of(WorkoutDraft.empty(WorkoutKind.STRENGTH).add(ExerciseForm.new(entry("SQUAT/SQUAT")).copy(sets = "2", rest = "30").build()).workout).text)
+    }
+
+    @Test
+    fun anotherKindStartsEmptyWithItsOwnName() {
+        val run = WorkoutPreset.THRESHOLD_RUN.build(known)
+        assertSame(run, run.kind(WorkoutKind.RUN))
+        for (k in WorkoutKind.entries - WorkoutKind.RUN) run.kind(k).workout.let { assertTrue(it.nodes.isEmpty() && it.kind == k && k.title in it.name, "$k") }
+    }
+
+    private companion object { const val TOP = 3 }
 }

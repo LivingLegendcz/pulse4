@@ -116,7 +116,7 @@ class GarminWorkoutMapperTest {
         assertEquals(4, GarminWorkoutMapper.toGarmin(ride.copy(sport = Sport.SWIMMING), "m").id("sportType", "sportTypeId"))
         assertEquals("strength_training", GarminWorkoutMapper.toGarmin(ride.copy(sport = Sport.STRENGTH), "m").key("sportType", "sportTypeKey"))
         // Garmin has no workout sport type for walking and hiking.
-        assertFalse(GarminWorkoutMapper.supports(Sport.WALKING)); assertFalse(GarminWorkoutMapper.supports(Sport.HIKING))
+        assertFalse(GarminWorkoutMapper.supports(ride.copy(sport = Sport.WALKING))); assertFalse(GarminWorkoutMapper.supports(ride.copy(sport = Sport.HIKING)))
         assertFailsWith<IllegalArgumentException> { GarminWorkoutMapper.toGarmin(ride.copy(sport = Sport.HIKING), "m") }
     }
 
@@ -187,5 +187,37 @@ class GarminWorkoutMapperTest {
         val signature = GarminWorkoutMapper.signatureOf(zoned)
         assertTrue(signature.startsWith("garmin:")); assertNotEquals(intervals.signature(), signature)
         assertEquals(signature, GarminWorkoutMapper.signatureOf(zoned), "stable, so a later comparison still works")
+    }
+
+    @Test fun `strength sets carry the exercise, reps and kilograms and read back with the same signature`() {
+        val sets = WorkoutNode.Repeat(
+            3,
+            listOf(
+                WorkoutNode.Step(StepType.WORK, DurationSpec.LapButton, exercise = Exercise("SQUAT", "GOBLET_SQUAT", 10, 12_500)),
+                WorkoutNode.Step(StepType.WORK, DurationSpec.Time(45), exercise = Exercise("PLANK", "PLANK")),
+                WorkoutNode.Step(StepType.REST, DurationSpec.Time(90)),
+            ),
+        )
+        val w = Workout("s", "Sila", Sport.STRENGTH, listOf(sets), "me")
+        assertEquals(emptyList(), WorkoutValidator.validate(w))
+        val dto = GarminWorkoutMapper.toGarmin(w, "m")
+        val (squat, plank, rest) = dto.steps()[0].jsonObject.getValue("workoutSteps").jsonArray.map { it.jsonObject }
+        assertEquals(10, squat.id("endCondition", "conditionTypeId")); assertEquals("reps", squat.key("endCondition", "conditionTypeKey"))
+        assertEquals(listOf("10.0", "SQUAT", "GOBLET_SQUAT", "12.5"), listOf("endConditionValue", "category", "exerciseName", "weightValue").map { squat.getValue(it).jsonPrimitive.content })
+        assertEquals("kilogram", squat.key("weightUnit", "unitKey"))
+        assertEquals("time", plank.key("endCondition", "conditionTypeKey")); assertFalse("weightValue" in plank); assertFalse("category" in rest)
+        assertEquals(w.signature(), GarminWorkoutMapper.signatureOf(dto)); assertEquals(w.nodes, GarminWorkoutMapper.fromGarmin(dto)!!.nodes)
+    }
+
+    @Test fun `every kind has its own Garmin sport and comes back as the same kind`() {
+        val ids = WorkoutKind.entries.map { k ->
+            val dto = GarminWorkoutMapper.toGarmin(Workout("k", "K", k.sport, listOf(WorkoutNode.Step(StepType.REST, DurationSpec.Time(20))), "me", k.style), "m")
+            assertEquals(k, GarminWorkoutMapper.fromGarmin(dto)!!.kind)
+            val end = dto.steps()[0].jsonObject.key("endCondition", "conditionTypeKey")
+            assertEquals(if (k == WorkoutKind.SWIM) "fixed.rest" else "time", end)
+            assertEquals(k == WorkoutKind.SWIM, "poolLength" in dto)
+            dto.id("sportType", "sportTypeId")
+        }
+        assertEquals(listOf(1, 2, 5, 6, 9, 4, 7, 8, 11, 3), ids)
     }
 }

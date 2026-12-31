@@ -181,7 +181,7 @@ class PlanChangesTest {
         assertTrue(before.startsWith("Klus · 20. 12. · "))
         assertTrue(after.startsWith("Klus · 20. 12. · "))
         assertTrue(before != after, "stejný název a den, jiné kroky: řádky se musí lišit")
-        assertTrue("8×" in after && "1000 m" in after, after)
+        assertTrue("8×" in after && "1 km" in after, after)
         assertEquals(PlanChanges.steps(hard.workout), after.removePrefix("Klus · 20. 12. · "))
     }
 }

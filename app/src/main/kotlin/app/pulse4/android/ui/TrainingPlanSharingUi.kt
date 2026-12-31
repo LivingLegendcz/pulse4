@@ -39,7 +39,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.pulse4.android.R
 import app.pulse4.android.data.ContactRow
 import app.pulse4.android.data.ProposalRow
-import app.pulse4.domain.Sport
 import app.pulse4.domain.runCatchingCancellable
 import app.pulse4.sharing.Group
 import app.pulse4.sharing.PlanRight
@@ -51,6 +50,7 @@ import app.pulse4.training.ScheduledWorkout
 import app.pulse4.ui.PlanChanges
 import app.pulse4.ui.PlanPeople
 import app.pulse4.ui.PlanRightActions
+import app.pulse4.ui.kindTitle
 import java.time.LocalDate
 
 /**
@@ -245,15 +245,6 @@ internal fun planPersonText(label: PlanPeople.Label): String = when (label) {
     is PlanPeople.Unknown -> stringResource(R.string.plans_incoming_unknown_author, label.id)
 }
 
-@Composable
-private fun planSportLabel(sport: Sport): String = stringResource(
-    when (sport) {
-        Sport.RUNNING -> R.string.plans_sport_running
-        Sport.CYCLING -> R.string.plans_sport_cycling
-        else -> R.string.plans_sport_other
-    },
-)
-
 /**
  * Jedna změna z návrhu se vším, co vlastník potřebuje vidět, než ji přijme (audit 37): u nového tréninku jeho kroky,
  * u úpravy trénink dosud a nově. Přesun a smazání popisuje už první řádek.
@@ -264,12 +255,12 @@ internal fun PlanChangeBlock(change: PlanChanges.Change) {
     Text("• " + planChangeText(change), style = MaterialTheme.typography.bodySmall, color = PlanText)
     val details = when (change) {
         is PlanChanges.Added -> listOf(
-            stringResource(R.string.plans_change_sport_is, planSportLabel(change.workout.workout.sport)),
+            stringResource(R.string.plans_change_sport_is, change.workout.workout.kindTitle()),
             stringResource(R.string.plans_change_steps, PlanChanges.steps(change.workout.workout)),
         )
         is PlanChanges.Edited -> listOfNotNull(
-            change.before?.takeIf { it.workout.sport != change.after.workout.sport }?.let {
-                stringResource(R.string.plans_change_sport, planSportLabel(it.workout.sport), planSportLabel(change.after.workout.sport))
+            change.before?.takeIf { it.workout.kind != change.after.workout.kind }?.let {
+                stringResource(R.string.plans_change_sport, it.workout.kindTitle(), change.after.workout.kindTitle())
             },
             change.before?.let { stringResource(R.string.plans_change_before, PlanChanges.summary(it, fmt)) },
             stringResource(R.string.plans_change_after, PlanChanges.summary(change.after, fmt)),

@@ -57,7 +57,6 @@
     <string name="note_plan_propose">You pick a day and see a summary. It is sent only after you confirm.</string>
     <string name="note_silent">Try again immediately sends what the recipient is missing. Keep waiting leaves sending paused and we ask again in 30 days.</string>
     <string name="note_plan_share">You choose who sees the plan and whether they may change it.</string>
-    <string name="note_training_steps">A step is one section, such as a warm-up. An interval block repeats work and rest as many times as you set.</string>
     <string name="note_training_save">To the plan: the workout is saved on the chosen day and people you share the plan with see it too. A template stays only with you for next time.</string>
     <string name="note_export_recheck">First only checks whether the workout is already there, so that it is not created twice.</string>
     <string name="note_withings_profiles">Saves the selection and immediately downloads the measurement history. You can change the profiles any time in Settings.</string>

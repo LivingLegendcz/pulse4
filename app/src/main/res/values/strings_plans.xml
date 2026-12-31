@@ -153,9 +153,6 @@
     <string name="plans_change_steps">Kroky: %1$s</string>
     <string name="plans_change_sport_is">Sport: %1$s</string>
     <string name="plans_change_sport">Sport: %1$s → %2$s</string>
-    <string name="plans_sport_running">běh</string>
-    <string name="plans_sport_cycling">kolo</string>
-    <string name="plans_sport_other">jiný sport</string>
     <plurals name="plans_incoming_more_changes">
         <item quantity="one">a %d další změna</item>
         <item quantity="few">a %d další změny</item>

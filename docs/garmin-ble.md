@@ -272,3 +272,4 @@ a výsledek zapsat do deníku v `docs/garmin-ble-provenance.md`.
 | 17 | Hledání telefonu i hodinek | ovládací prvek na hodinkách; „Najít hodinky“ na kartě | v záznamu chybí 5039, nebo odpověď na 5043 hlásí odmítnutí |
 | 18 | Trénink poslaný přímo se ukáže v kalendáři na dnešek, i vedle Garmin Connect | „Poslat do hodinek na dnešek“ s hodinkami u telefonu, Garmin Connect nesynchronizovat | karta hlásí důvod; nebo hodinky soubory převezmou a trénink je jen v seznamu tréninků, či nikde |
 | 19 | Pozdější synchronizace Garmin Connect trénink nezdvojí | po bodu 18 synchronizovat v Garmin Connect a podívat se do kalendáře i do seznamu tréninků | tentýž trénink dvakrát v seznamu |
+| 20 | Silový a kardio trénink s cviky projde na hodinkách celý | poslat jeden silový (série, opakování, váha, pauzy) a jeden kardio trénink, spustit je a projít kroky; totéž přes účet Garmin | hodinky trénink odmítnou, cvik má jiný název nebo chybí opakování, váha či pauza |

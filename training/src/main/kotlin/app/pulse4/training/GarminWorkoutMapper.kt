@@ -1,6 +1,5 @@
 package app.pulse4.training
 
-import app.pulse4.domain.Sport
 import app.pulse4.domain.tr
 import app.pulse4.training.GarminWorkoutCodes.Coded
 import kotlinx.serialization.json.JsonObject
@@ -25,7 +24,7 @@ object GarminWorkoutMapper {
     private const val APP = "Pulse4"
 
     /** Garmin nemá typ tréninku pro chůzi a turistiku; takový trénink se do Garmin Connect uložit nedá. */
-    fun supports(sport: Sport): Boolean = sport in GarminWorkoutCodes.SPORTS
+    fun supports(w: Workout): Boolean = w.kind != null
 
     /** Název, jak ho uživatel uvidí v Garmin Connect i v hodinkách. */
     fun nameInGarmin(w: Workout): String = w.name.trim().take(MAX_NAME_LENGTH).trimEnd().ifEmpty { APP }
@@ -35,19 +34,20 @@ object GarminWorkoutMapper {
      * (`PUT /workout-service/workout/{id}`, pak je [existingId] i v těle jako `workoutId`).
      */
     fun toGarmin(w: Workout, marker: String, existingId: String? = null): JsonObject {
-        val sport = requireNotNull(GarminWorkoutCodes.SPORTS[w.sport]) { tr(
+        val kind = requireNotNull(w.kind) { tr(
             "Garmin Connect nemá typ tréninku pro sport ${w.sport}",
             "Garmin Connect has no workout type for the sport ${w.sport}",
         ) }
+        val swim = kind == WorkoutKind.SWIM
         var order = 0
         var group = 0
         val steps = buildJsonArray {
             for (node in w.nodes) when (node) {
-                is WorkoutNode.Step -> add(step(node, ++order, childStepId = null))
+                is WorkoutNode.Step -> add(step(node, ++order, childStepId = null, swim))
                 is WorkoutNode.Repeat -> {
                     val groupOrder = ++order
                     val childId = ++group
-                    val children = node.steps.map { step(it, ++order, childId) }
+                    val children = node.steps.map { step(it, ++order, childId, swim) }
                     add(repeatGroup(node.count, groupOrder, childId, children))
                 }
             }
@@ -57,12 +57,16 @@ object GarminWorkoutMapper {
             put("workoutName", nameInGarmin(w))
             // Poznámka tréninku: podle značky ho export dohledá, když po zápisu nepřijde odpověď.
             put("description", "$APP $marker")
-            put("sportType", GarminWorkoutCodes.sportType(sport))
+            put("sportType", GarminWorkoutCodes.sportType(kind.garmin))
             put("estimatedDurationInSecs", estimatedSeconds(w))
+            if (swim) {
+                put("poolLength", WorkoutValidator.POOL_M.toDouble())
+                put("poolLengthUnit", GarminWorkoutCodes.poolUnit())
+            }
             put("workoutSegments", buildJsonArray {
                 add(buildJsonObject {
                     put("segmentOrder", 1)
-                    put("sportType", GarminWorkoutCodes.sportType(sport))
+                    put("sportType", GarminWorkoutCodes.sportType(kind.garmin))
                     put("workoutSteps", steps)
                 })
             })
@@ -92,17 +96,31 @@ object GarminWorkoutMapper {
         put("smartRepeat", false)
     }
 
-    private fun step(s: WorkoutNode.Step, order: Int, childStepId: Int?): JsonObject = buildJsonObject {
+    private fun step(s: WorkoutNode.Step, order: Int, childStepId: Int?, swim: Boolean): JsonObject = buildJsonObject {
         put("type", GarminWorkoutCodes.EXECUTABLE_STEP)
         put("stepOrder", order)
         put("stepType", GarminWorkoutCodes.stepType(GarminWorkoutCodes.STEP_TYPES.getValue(s.stepType)))
         childStepId?.let { put("childStepId", it) }
-        when (val d = s.duration) {
-            is DurationSpec.Time -> end(GarminWorkoutCodes.END_TIME, d.seconds.toDouble())
+        val reps = s.exercise?.reps
+        if (reps != null) end(GarminWorkoutCodes.END_REPS, reps.toDouble()) else when (val d = s.duration) {
+            is DurationSpec.Time ->
+                end(if (swim && s.stepType == StepType.REST) GarminWorkoutCodes.END_FIXED_REST else GarminWorkoutCodes.END_TIME, d.seconds.toDouble())
             is DurationSpec.Distance -> end(GarminWorkoutCodes.END_DISTANCE, d.meters.toDouble())
             DurationSpec.LapButton -> end(GarminWorkoutCodes.END_LAP_BUTTON, null)
         }
-        when (val t = s.target) {
+        s.exercise?.let { e ->
+            put("category", e.category)
+            put("exerciseName", e.name)
+            e.weightG?.let {
+                put("weightValue", it / Exercise.G_PER_KG)
+                put("weightUnit", GarminWorkoutCodes.weightUnit())
+            }
+        }
+        target(s.target)
+    }
+
+    private fun JsonObjectBuilder.target(t: TargetSpec) {
+        when (t) {
             TargetSpec.None -> put("targetType", GarminWorkoutCodes.targetType(GarminWorkoutCodes.TARGET_NONE))
             // Tempo se posílá jako rychlost v m/s; pomalejší tempo je dolní mez.
             is TargetSpec.Pace -> range(

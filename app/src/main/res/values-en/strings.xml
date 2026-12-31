@@ -37,17 +37,14 @@
     <string name="ui_citlive_detaily_aktivit_vychozi_je_pouze">Sensitive activity details (default is summary only):</string>
     <string name="ui_cizi">Someone else</string>
     <string name="ui_dalsi_rodic_musi_zadost_potvrdit_na">The other parent must confirm the request on their device, and the current parent must approve it as well.</string>
-    <string name="ui_datum_v_kalendari_rrrr_mm_dd">Calendar date (YYYY-MM-DD)</string>
     <string name="ui_delka_kroku">STRIDE LENGTH</string>
     <string name="ui_delka_lon">Longitude (lon)</string>
-    <string name="ui_delka_pracovniho_useku">Work segment length</string>
     <string name="ui_diagnostika_withings">Withings diagnostics</string>
     <string name="ui_dite_nezletily">Child / minor</string>
     <string name="ui_dlouhodoby_glykogenovy_strop">Energy for the whole activity</string>
     <string name="ui_dlouhy_beh_vytrvalost">Long run / Endurance</string>
     <string name="ui_dnes">Today</string>
     <string name="ui_dnesni_horizont">Today</string>
-    <string name="ui_do">To</string>
     <string name="ui_do_kg">To kg</string>
     <string name="ui_do_kruhu_muzete_vstoupit_nebo_ho">You can join or create a circle only after a parent consents. Until then, other members do not see you in the circle and nothing is shared there.</string>
     <string name="ui_dopad_body_battery">Body Battery impact</string>
@@ -80,7 +77,6 @@
     <string name="ui_heslo_k_zaloze_p4bk">Backup password</string>
     <string name="ui_heslo_withings">Withings password</string>
     <string name="ui_hledat_mesto_nebo_zonu">Search city or zone…</string>
-    <string name="ui_hodnota">Value</string>
     <string name="ui_hotovo">Done</string>
     <string name="ui_hrv_vrchol">HRV PEAK</string>
     <string name="ui_ilustrativni_nahled">Illustrative preview</string>
@@ -88,7 +84,6 @@
     <string name="ui_import_csv_z_aplikace_withings">Import CSV from the Withings app</string>
     <string name="ui_indoor_stacionarni_aktivita_bez_gps_krivky">Indoor or stationary activity, no route on the map</string>
     <string name="ui_intenzivni_minuty">Intensity minutes</string>
-    <string name="ui_intervalovy_blok">Interval block</string>
     <string name="ui_jakmile_clenove_tohoto_kruhu_nasdili_sve">Once members of this circle share their activities, they will appear here.</string>
     <string name="ui_jednotka_interpretace">Unit and meaning</string>
     <string name="ui_jednotlive_metriky_klepnutim_vyberete">INDIVIDUAL VALUES (TAP TO SELECT)</string>
@@ -117,7 +112,6 @@
     <string name="ui_kosti">Bone</string>
     <string name="ui_kotlin_kotlinx_coroutines_kotlinx_serialization_androidx">• Kotlin, kotlinx.coroutines, kotlinx.serialization, AndroidX (Compose, Room, WorkManager, Security, Health Connect), OkHttp, ZXing, Apache Commons Compress — Apache License 2.0</string>
     <string name="ui_krivky_z1z5">Curves &amp; Z1–Z5</string>
-    <string name="ui_kroky_se_kompiluji_do_nativniho_garmin">The workout is saved in a format your Garmin watch can read</string>
     <string name="ui_kroky_v_editoru">WORKOUT STEPS</string>
     <string name="ui_kruh_bude_rozpusten_a_vsechna_aktivni">The circle will be dissolved and all active sharing tied to this circle will be revoked.</string>
     <string name="ui_kruh_duvery_reticulum_p2p">MY PEOPLE · SHARED DATA</string>
@@ -167,7 +161,6 @@
     <string name="ui_nastaveni_widgetu_na_dnes">Arrange cards on Today</string>
     <string name="ui_nastavit_automaticky_podle_startu_posledni_aktivity">Set automatically from the start of the last activity</string>
     <string name="ui_nazev_kruhu_napr_bezci_rodina">Circle name (e.g. Runners, Family)</string>
-    <string name="ui_nazev_treninku_v_hodinkach_garmin">Workout name on the Garmin watch</string>
     <string name="ui_nebo_rucni_vaha_ditete_kg">Or the child\'s manual weight (kg)</string>
     <string name="ui_nebo_vlozte_text_kodu_kontaktu">Or paste the contact\'s code text</string>
     <string name="ui_nechte_pritele_naskenovat_tento_qr_kod">Let the other person scan this QR code, or send them the pairing code as text. Pairing has to work both ways: scan their code too, or confirm the pairing request that arrives from them.</string>
@@ -175,7 +168,6 @@
     <string name="ui_nelze_vygenerovat_qr_kod_nejprve_nastavte">Cannot create the QR code: first enter a valid relay server address and port.</string>
     <string name="ui_nemate_propojene_zadne_dite_dospele_kontakty">You have no linked child. Adult contacts from sharing are not shown here; add a child in the Circles → Add child tab.</string>
     <string name="ui_neni_sdileno">Not shared</string>
-    <string name="ui_neplatne_datum_pouzijte_format_rrrr_mm">Invalid date (use the YYYY-MM-DD format).</string>
     <string name="ui_norm_np">NORMALIZED</string>
     <string name="ui_nova_verze_pulse4_je_stazena_a">A new version of Pulse4 is downloaded and ready.</string>
     <string name="ui_novy">+ New</string>
@@ -185,7 +177,6 @@
     <string name="ui_obnovit_spojeni_heslem">Restore connection with password</string>
     <string name="ui_obnovit_vychozi">Restore defaults</string>
     <string name="ui_obnovit_ze_souboru">Restore from file</string>
-    <string name="ui_od">From</string>
     <string name="ui_od_kg">From kg</string>
     <string name="ui_odebrani_propojeni_uctu">Removing the account link:</string>
     <string name="ui_odebrat">Remove</string>
@@ -199,7 +190,6 @@
     <string name="ui_odeslat_znovu">Send again</string>
     <string name="ui_odhlasit">Sign out</string>
     <string name="ui_odmitnout">Decline</string>
-    <string name="ui_odpocinek_s">Rest (s)</string>
     <string name="ui_odpojit">Disconnect</string>
     <string name="ui_odpojit_withings">Disconnect Withings</string>
     <string name="ui_odvolat">Revoke</string>
@@ -228,7 +218,6 @@
     <string name="ui_pasmo">band</string>
     <string name="ui_plan_je_zatim_prazdny">The plan is empty so far</string>
     <string name="ui_po_potvrzeni_nevznikne_automaticke_sdileni_zdravotnich">Confirming does not create automatic health data sharing — permissions are set separately.</string>
-    <string name="ui_pocet_opakovani">Repetitions</string>
     <string name="ui_podle_telefonu">Follow phone</string>
     <string name="ui_pokud_ve_withings_aplikaci_vytvorite_detsky">If you create a child profile in the Withings app, Pulse4 recognizes it automatically and offers it for forwarding. Meanwhile you can use the child\'s weight band.</string>
     <string name="ui_porovnavane_rady">Compared series:</string>
@@ -265,11 +254,7 @@
     <string name="ui_pridat_dite">Add child</string>
     <string name="ui_pridat_dite_clena_rodiny">Add child / family member</string>
     <string name="ui_pridat_do_kruhu_z_vasich_kontaktu">Add to circle from your contacts:</string>
-    <string name="ui_pridat_intervalovy_blok">Add interval block</string>
-    <string name="ui_pridat_intervaly">Add intervals</string>
     <string name="ui_pridat_kontakt">Add contact</string>
-    <string name="ui_pridat_krok">Add step</string>
-    <string name="ui_pridat_krok_treninku">Add workout step</string>
     <string name="ui_pridat_novy_uzel_do_seznamu">Add another server to the list:</string>
     <string name="ui_pridat_zadane_misto">Add entered place</string>
     <string name="ui_prihlaseni_k_withings_se_udrzuje_samostatne">About every 30 minutes and when the app opens, Pulse4 briefly asks Withings whether your profile has anything new. If so, it downloads it right away without waiting for the chosen interval. With Off selected, this only keeps you signed in.</string>
@@ -318,7 +303,7 @@
     <string name="ui_sdileni_odvolano">Sharing revoked</string>
     <string name="ui_sdileni_v_kruzich_a_rodinnych_vazbach">Sharing in circles and in the family stays unchanged. The period recipients can see is kept too (last 7 days for new sharing).</string>
     <string name="ui_sdilet_pripojeni">Share connection</string>
-    <string name="ui_sestavte_strukturovany_trenink_s_intervaly_a">Build a workout with intervals and send it to your Garmin watch or to a plan shared with others.</string>
+    <string name="ui_sestavte_strukturovany_trenink_s_intervaly_a">Build a run, strength, cardio or other workout and send it to your Garmin watch or to a plan shared with others.</string>
     <string name="ui_sifrovana_relace_ulozena_v_keystore">Your sign-in is stored encrypted on the phone</string>
     <string name="ui_sifrovany_trezor_zaloha_dat_p4bk">ENCRYPTED DATA BACKUP</string>
     <string name="ui_sirka_lat">Latitude (lat)</string>
@@ -474,7 +459,6 @@
     <string name="ui_zatim_tu_nejsou_zadna_data">No data here yet</string>
     <string name="ui_zatim_zadne_aktivity_v_tomto_filtru">No activities in this filter yet</string>
     <string name="ui_zatim_zadne_historicke_hodnoty">No historical values yet.</string>
-    <string name="ui_zatim_zadne_kroky_vyberte_sablonu_vyse">No steps yet. Choose a template above or add a step below.</string>
     <string name="ui_zavrit">Close ✕</string>
     <string name="ui_zavrit_2">Close</string>
     <string name="ui_zero_cloud">NO CLOUD</string>

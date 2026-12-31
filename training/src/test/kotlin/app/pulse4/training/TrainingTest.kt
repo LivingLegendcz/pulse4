@@ -45,7 +45,7 @@ class WorkoutTest {
     @Test fun `unsupported targets sports and bad ranges are explained before export`() {
         val power = run1().copy(nodes = listOf(WorkoutNode.Step(StepType.WORK, DurationSpec.Time(60), TargetSpec.Power(200, 250))))
         assertTrue(WorkoutValidator.validate(power).any { it.path.endsWith("target") })
-        val swim = run1().copy(sport = Sport.SWIMMING)
+        val swim = run1().copy(sport = Sport.WALKING)
         assertTrue(WorkoutValidator.validate(swim).any { it.path == "sport" })
         val inverted = run1().copy(nodes = listOf(WorkoutNode.Step(StepType.WORK, DurationSpec.Time(60), TargetSpec.HeartRate(170, 150))))
         assertTrue(WorkoutValidator.validate(inverted).isNotEmpty())
@@ -474,5 +474,24 @@ class ExportTest {
         val old = """{"exportId":"abcdef123","planId":"p1","revision":2,"scheduledWorkoutId":"w1","date":"2026-11-02","garminWorkoutId":"gw1"}"""
         val r = Wire.json.decodeFromString(ExportRecord.serializer(), old)
         assertFalse(r.createAttempted); assertEquals("gw1", r.garminWorkoutId)
+    }
+
+    @Test fun `exercises are checked and older plans keep their form and signature`() {
+        fun set(e: Exercise, d: DurationSpec = DurationSpec.LapButton) = WorkoutNode.Step(StepType.WORK, d, exercise = e)
+        fun issues(vararg n: WorkoutNode, sport: Sport = Sport.STRENGTH) = WorkoutValidator.validate(Workout("w", "W", sport, n.toList(), "me")).map { it.path }
+        val ok = Exercise("SQUAT", "SQUAT", 10, 20_000)
+        assertEquals(emptyList(), issues(set(ok)))
+        assertEquals(listOf("nodes[0].exercise"), issues(set(ok), sport = Sport.RUNNING))
+        for (bad in listOf(ok.copy(reps = 0), ok.copy(weightG = 600_000), ok.copy(category = "a b"))) assertEquals(listOf("nodes[0].exercise"), issues(set(bad)))
+        assertEquals(listOf("nodes[0].exercise"), issues(set(ok, DurationSpec.Time(30))))
+        // Deset cviků po čtyřech sériích se do hodinek vejde, i když je to rozepsané 80 kroků.
+        assertEquals(emptyList(), issues(*Array(10) { WorkoutNode.Repeat(4, listOf(set(ok), WorkoutNode.Step(StepType.REST, DurationSpec.Time(60)))) }))
+        assertEquals(listOf("nodes"), issues(WorkoutNode.Step(StepType.WORK, DurationSpec.Distance(60)), sport = Sport.SWIMMING))
+
+        val json = kotlinx.serialization.json.Json { encodeDefaults = true; explicitNulls = false }
+        val raw = json.encodeToString(Workout.serializer(), run1())
+        assertTrue("exercise" !in raw && "style" !in raw, raw)
+        // Podpis tréninků, které už v účtech Garmin jsou; kdyby se změnil, export by je hlásil jako upravené jinde.
+        assertEquals("65d292b135bf65ab", run1().signature().take(16))
     }
 }

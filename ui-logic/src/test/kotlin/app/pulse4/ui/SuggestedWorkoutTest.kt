@@ -59,6 +59,10 @@ class SuggestedWorkoutTest {
     fun `nothing is prepared for rest, other sports, a finished day or a day that has a plan`() {
         assertNull(of(advice(TrainingLevel.REST)))
         assertNull(of(advice(TrainingLevel.REGULAR, Sport.SWIMMING, 40)))
+        assertNull(of(advice(TrainingLevel.LIGHT, Sport.STRENGTH, 20)))
+        fun strength(l: TrainingLevel) = of(advice(l, Sport.STRENGTH, 45))!!.also { assertTrue(it.valid) }.workout
+        assertTrue(SuggestedWorkout.isDemanding(strength(TrainingLevel.HARD)) && !SuggestedWorkout.isDemanding(strength(TrainingLevel.REGULAR)))
+        assertFalse(SuggestedWorkout.isDemanding(WorkoutPreset.PILATES_CORE.build(known).workout))
         val easy = advice(TrainingLevel.LIGHT, minutes = 40)
         assertNull(of(easy.copy(doneToday = true)))
         assertNull(of(easy.copy(planned = DailyTraining.Planned("w", "X", demanding = false))))

@@ -2,7 +2,7 @@
 
 *English version: [PRIVACY.md](PRIVACY.md)*
 
-*Stav: návrh ke zveřejnění (údaje o poskytovateli v oddílu 2 je ještě třeba doplnit). Poslední aktualizace: 30. prosince 2026. Popisuje aplikaci ve verzi 0.2.23.*
+*Stav: návrh ke zveřejnění (údaje o poskytovateli v oddílu 2 je ještě třeba doplnit). Poslední aktualizace: 31. prosince 2026. Popisuje aplikaci ve verzi 0.2.23.*
 
 Pulse4 je Android aplikace s důrazem na soukromí, která na jednom místě sbírá vaše sportovní a zdravotní údaje z Garminu, Withings a Health Connect. **Nemá vlastní server, uživatelské účty, reklamy ani vlastní analytiku.** Tyto zásady vysvětlují prostým jazykem, co aplikace s vašimi údaji dělá, a neslibují víc, než kolik skutečně dělá kód.
 
@@ -278,6 +278,14 @@ Aplikace umí vyexportovat **šifrovaný záložní soubor**, který si sami vyt
 ## 11. Uchovávání a mazání
 
 Poskytovatel o vás žádná data nedrží, s výjimkou diagnostického balíčku, který jste mu poslali (oddíl 5.8), takže uchovávání máte ve svých rukou.
+
+### Jak smazat data v Pulse4
+
+- **Data v telefonu.** Vymažte úložiště aplikace v nastavení Androidu, nebo aplikaci odinstalujte. Záložní soubory, které jste si uložili, smažte zvlášť.
+- **Data v účtech Garmin a Withings.** Smažte je přímo u těchto služeb. Platí to i pro tréninky a úpravy aktivit, které Pulse4 na váš pokyn zapsal do účtu Garmin.
+- **Diagnostický balíček, který jste nám poslali.** O smazání požádejte na **pepe.kocourek@gmail.com**, aplikaci k tomu nepotřebujete. Smažeme celý balíček včetně přiložených souborů z hodinek. Bez žádosti ho smažeme nejpozději do 30 dnů od přijetí.
+
+Co se stane při jednotlivých krocích, ukazuje tabulka. Data, která už dostali jiní lidé, popisuje oddíl 7.
 
 | Co uděláte | Co se stane |
 |---|---|

@@ -55,15 +55,33 @@ class ContactMailboxServiceTest {
     fun `found mailboxes are only offered and an announced one is remembered until one is chosen`() {
         val settings = pair().first.phone.settings
         val third = "c3".repeat(16)
-        var heard = listOf(HeardMailbox(second, 1))
+        var heard = listOf(HeardMailbox(second, 3, "Brno, sever"))
+        var answering = setOf(first)
         var applied = 0
-        fun finder() = MailboxFinder(settings, { listOf("Bob" to listOf(first, third)) }, { asked, _ -> asked.filter { it == first } }, { heard }, { applied++ })
-        assertEquals(listOf(FoundMailbox(first, "Bob"), FoundMailbox(second, null)), finder().search(0), "a contact's mailbox that does not answer is left out")
+        fun finder() = MailboxFinder(settings, { listOf("Bob" to listOf(first, third)) }, { asked, _ -> asked.filter { it in answering } }, { heard }, { setOf("home.example:4242") }, { applied++ })
+        assertEquals(listOf(FoundMailbox(first, "Bob", answered = true), FoundMailbox(second, null, "Brno, sever", 3, answered = true)), finder().search(0), "a contact's mailbox that does not answer is left out")
         assertTrue(settings.mailboxes.isEmpty() && applied == 0, "nothing is set by itself")
 
         heard = emptyList()
         val found = finder().search(0)
-        assertEquals(second, found.last().hash, "known also after a restart")
+        assertEquals(FoundMailbox(second, null, "Brno, sever", 3), found.last(), "known also after a restart, but silent now")
+
+        val near = "d4".repeat(16)
+        settings.put(MailboxFinder.KEY, "$second $near") // saved by 0.2.23
+        heard = listOf(HeardMailbox(near, 1))
+        answering = emptySet()
+        assertEquals(listOf(near to true, second to false), finder().search(0).map { it.hash to it.answered }, "the one that answered goes first")
+        heard = listOf(HeardMailbox(second, 5), HeardMailbox(near, 1))
+        assertEquals(listOf(near, second), finder().search(0).map { it.hash }, "then the nearest")
+
+        answering = setOf(first)
+        val local = HeardMailbox(third, 0, server = "home.example:4242")
+        heard = listOf(local, HeardMailbox(near, 1))
+        assertEquals(listOf(third, first, near), finder().search(0).map { it.hash }.take(3), "a mailbox on an added server beats a contact's and a near one")
+        heard = listOf(local.copy(hash = second, server = "gone.example:4242"))
+        assertEquals(null, finder().search(0).first { it.hash == second }.server, "a server that was removed is not the user's any more")
+
+        heard = emptyList()
         finder().use(found.last())
         assertEquals(listOf(second) to 1, settings.mailboxes.map { it.hash } to applied)
         assertTrue(finder().known().none { it.contactName == null })

@@ -498,6 +498,7 @@ class ServiceLocator internal constructor(
                 bridgeNetworkUsage.use { bridge.reachableMailboxes(hashes, waitMs) }
             },
             heard = { bridge.heardMailboxes.found.value },
+            servers = { settings.relayServers.filter { it.enabled }.mapTo(LinkedHashSet()) { it.key } + contactServers.agreedServers() },
             apply = ::applyConnection,
         )
     }

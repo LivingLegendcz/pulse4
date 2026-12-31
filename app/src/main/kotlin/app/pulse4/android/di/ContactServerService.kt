@@ -115,6 +115,9 @@ class ContactServerService(
 
     private fun State.serverOf(contact: String): String? = routes[contact]?.server ?: main()
 
+    /** Servery domluvené s kontakty (`host:port`), včetně hlavního. */
+    fun agreedServers(): Set<String> = load().routes.values.mapTo(HashSet()) { it.server }
+
     /** Kontakty, které zůstaly na serveru [server], protože je na něm drží domluva. */
     fun contactsOn(server: String): Set<String> = load().let { s -> s.routes.filterValues { it.server == server }.keys }
 

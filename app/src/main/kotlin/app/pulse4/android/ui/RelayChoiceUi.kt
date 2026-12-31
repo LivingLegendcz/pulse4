@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
@@ -367,40 +368,29 @@ private fun MailboxPage(sl: ServiceLocator, entry: RelayChoiceEntry, onClose: ()
     val scope = rememberCoroutineScope()
     var attempt by remember { mutableStateOf(0) }
     var understood by rememberSaveable { mutableStateOf(false) }
+    val servers by io("") { sl.mailboxFinder.servers().joinToString(", ") { it.substringBeforeLast(':') } }
     val found by produceState<List<FoundMailbox>?>(null, attempt) {
         value = null
         value = withContext(Dispatchers.IO) { runCatchingCancellable { sl.mailboxFinder.search(MailboxFinder.SEARCH_MS) }.getOrDefault(emptyList()) }
     }
     // Z upozornění na chybějící schránku ani po volbě jen pro jeden kontakt se nikam dál nepokračuje.
     val finish = { if (entry.first == RelayPage.MAILBOX || entry.first == RelayPage.DIFFERENT) onClose() else entry.done() }
+    val use = { box: FoundMailbox ->
+        scope.launch {
+            withContext(Dispatchers.IO) { runCatchingCancellable { sl.mailboxFinder.use(box) } }
+            finish()
+        }
+        Unit
+    }
     Title(stringResource(R.string.mailbox_title))
     Note(R.string.mailbox_why)
-    val boxes = found
-    when {
-        boxes == null -> Note(R.string.mailbox_searching)
-        boxes.isEmpty() -> {
-            Text(stringResource(R.string.mailbox_none), style = MaterialTheme.typography.bodySmall, color = Soft)
-            WideOutlinedButton(R.string.mailbox_search_again) { attempt++ }
-        }
-        else -> boxes.forEach { box ->
-            PanelCard {
-                Text(
-                    box.contactName?.let { stringResource(R.string.mailbox_of_contact, it) } ?: stringResource(R.string.mailbox_heard),
-                    style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = Color.White,
-                )
-                Text(box.hash.chunked(8).joinToString(" "), style = MaterialTheme.typography.labelSmall, fontFamily = JetBrainsMonoFamily, color = PairingMuted)
-                if (box.contactName == null) Note(R.string.mailbox_heard_note)
-                Button(
-                    onClick = {
-                        scope.launch {
-                            withContext(Dispatchers.IO) { runCatchingCancellable { sl.mailboxFinder.use(box) } }
-                            finish()
-                        }
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                ) { Text(stringResource(R.string.mailbox_use), fontWeight = FontWeight.Bold) }
-            }
-        }
+    found?.let { MailboxChoice(it, servers.orEmpty(), onUse = use, onSearch = { attempt++ }) } ?: Note(R.string.mailbox_searching)
+    // Z Nastavení stačí okno zavřít; při výběru serveru se bez schránky pokračuje jen s vědomím, co to znamená.
+    if (entry.first == RelayPage.MAILBOX) return
+    var without by rememberSaveable { mutableStateOf(false) }
+    if (!without) {
+        LinkButton(R.string.mailbox_continue_without) { without = true }
+        return
     }
     Row(
         Modifier.fillMaxWidth().toggleable(understood, role = Role.Checkbox, onValueChange = { understood = it }).padding(vertical = 6.dp),
@@ -410,8 +400,66 @@ private fun MailboxPage(sl: ServiceLocator, entry: RelayChoiceEntry, onClose: ()
         Text(stringResource(R.string.mailbox_understood), Modifier.padding(start = 10.dp), style = MaterialTheme.typography.bodySmall, color = Soft)
     }
     WideOutlinedButton(R.string.mailbox_continue_without, enabled = understood, onClick = finish)
+}
+
+/** Jedna doporučená schránka s tlačítkem; ostatní a všechny adresy až po rozbalení. Bez klepnutí se žádná nenastaví. */
+@Composable
+internal fun MailboxChoice(boxes: List<FoundMailbox>, servers: String, onUse: (FoundMailbox) -> Unit, onSearch: () -> Unit) {
+    var open by rememberSaveable { mutableStateOf(false) }
+    var picked by rememberSaveable { mutableStateOf<String?>(null) }
+    val best = boxes.firstOrNull()?.takeIf { it.answered }
+    val others = if (best == null) boxes else boxes.drop(1)
+    if (best == null) {
+        Text(stringResource(R.string.mailbox_none), style = MaterialTheme.typography.bodySmall, color = Soft)
+        WideOutlinedButton(R.string.mailbox_search_again, onClick = onSearch)
+    } else {
+        val own = best.server != null
+        if (!own) Text(stringResource(R.string.mailbox_not_on_yours, servers), style = MaterialTheme.typography.bodySmall, color = Soft)
+        PanelCard(if (own) PairingTeal else CardLine) {
+            Text(
+                stringResource(if (own) R.string.mailbox_recommended else R.string.mailbox_meanwhile),
+                style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = if (own) PairingTeal else PairingMuted,
+            )
+            val title = if (own) R.string.mailbox_on_yours else if (best.contactName != null) R.string.mailbox_shared else R.string.mailbox_nearest
+            Text(best.name ?: stringResource(title), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = Color.White)
+            val why = best.server?.let { stringResource(R.string.mailbox_on_yours_why, it.substringBeforeLast(':')) }
+                ?: best.contactName?.let { stringResource(R.string.mailbox_shared_why, it) }
+            Text(why ?: stringResource(R.string.mailbox_nearest_why), style = MaterialTheme.typography.bodySmall, color = Soft)
+            if (open) MailboxAddress(best.hash)
+            if (own) UseMailboxButton { onUse(best) } else WideOutlinedButton(R.string.mailbox_use) { onUse(best) }
+        }
+        if (!own) LinkButton(R.string.mailbox_search_again, onClick = onSearch)
+    }
+    if (others.isNotEmpty()) {
+        val label = if (best == null) R.string.mailbox_earlier else R.string.mailbox_others
+        LinkButton(if (open) R.string.mailbox_others_hide else label) { open = !open }
+    }
+    if (open) others.forEachIndexed { index, box ->
+        val selected = picked == box.hash
+        val state = when {
+            box.answered && box.server != null -> stringResource(R.string.mailbox_runs_on, box.server.substringBeforeLast(':'))
+            box.contactName != null -> stringResource(R.string.mailbox_of_contact, box.contactName)
+            !box.answered -> stringResource(R.string.mailbox_silent)
+            else -> box.hops?.let { stringResource(R.string.mailbox_distance, it) }
+        }
+        PickRow(box.name ?: stringResource(R.string.mailbox_numbered, index + if (best == null) 1 else 2), selected, onSelect = { picked = box.hash }) {
+            state?.let { Text(it, style = MaterialTheme.typography.labelMedium, color = PairingMuted) }
+        }
+        if (selected) {
+            MailboxAddress(box.hash)
+            UseMailboxButton { onUse(box) }
+        }
+    }
     Note(R.string.mailbox_later)
 }
+
+@Composable
+private fun MailboxAddress(hash: String) =
+    Text(hash.chunked(8).joinToString(" "), style = MaterialTheme.typography.labelSmall, fontFamily = JetBrainsMonoFamily, color = PairingMuted)
+
+@Composable
+private fun UseMailboxButton(onClick: () -> Unit) =
+    Button(onClick, Modifier.fillMaxWidth()) { Text(stringResource(R.string.mailbox_use), fontWeight = FontWeight.Bold) }
 
 @Composable
 private fun DonePage(entry: RelayChoiceEntry, actions: RelayActions) {
@@ -434,16 +482,21 @@ private fun DirectoryInBrowserButton() {
 }
 
 @Composable
-private fun RelayRow(relay: ListedRelay, selected: Boolean, enabled: Boolean, onSelect: () -> Unit) {
+private fun RelayRow(relay: ListedRelay, selected: Boolean, enabled: Boolean, onSelect: () -> Unit) = PickRow(relay.name, selected, enabled, onSelect) {
+    Text(relay.address.toString(), style = MaterialTheme.typography.labelSmall, fontFamily = JetBrainsMonoFamily, color = PairingMuted)
+}
+
+@Composable
+private fun PickRow(title: String, selected: Boolean, enabled: Boolean = true, onSelect: () -> Unit, detail: @Composable () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().selectable(selected = selected, enabled = enabled, role = Role.RadioButton, onClick = onSelect).padding(vertical = 4.dp),
+        Modifier.fillMaxWidth().heightIn(min = 48.dp).selectable(selected = selected, enabled = enabled, role = Role.RadioButton, onClick = onSelect).padding(vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         RadioButton(selected, onClick = null, colors = RadioButtonDefaults.colors(selectedColor = PairingTeal, unselectedColor = PairingMuted))
         Column(Modifier.padding(start = 10.dp)) {
-            // Jméno si píše provozovatel sám: jeden řádek, adresa vždy zvlášť pod ním.
-            Text(relay.name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(relay.address.toString(), style = MaterialTheme.typography.labelSmall, fontFamily = JetBrainsMonoFamily, color = PairingMuted)
+            // Jméno si píše provozovatel sám: jeden řádek, podrobnosti vždy zvlášť pod ním.
+            Text(title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            detail()
         }
     }
 }
@@ -471,11 +524,11 @@ private fun Title(text: String) {
 private fun Note(@StringRes text: Int) = Text(stringResource(text), style = MaterialTheme.typography.bodySmall, color = PairingMuted)
 
 @Composable
-private fun PanelCard(content: @Composable () -> Unit) {
+private fun PanelCard(line: Color = CardLine, content: @Composable () -> Unit) {
     Card(
         Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(14.dp),
-        border = BorderStroke(1.dp, CardLine),
+        border = BorderStroke(1.dp, line),
         colors = CardDefaults.cardColors(containerColor = PairingCardBackground),
     ) { Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) { content() } }
 }

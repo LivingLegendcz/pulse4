@@ -110,6 +110,8 @@ data class WithingsWebSession(
     val loginAtMs: Long? = null,
     val allProfiles: List<WithingsUserProfile> = emptyList(),
     val email: String? = null,
+    /** Co stáhl poslední úspěšný import ([lastSyncMs]). */
+    val seen: WithingsSeen = WithingsSeen(),
 ) {
     fun isConnected(): Boolean = (cookies.isNotBlank() || !sessionToken.isNullOrBlank()) && primaryUserId > 0L
 
@@ -222,18 +224,38 @@ class WithingsWebClient(
     }
 
     /**
-     * Ověří relaci nejlevnějším čtením, které používá i import (`getmeas`, jen změny od teď).
+     * Ověří relaci nejlevnějším čtením, které používá i import (`getmeas`, jen změny od posledního importu).
+     * Přibylo-li od něj něco, co import ještě nestáhl, zavolá [onNews]; u účtu s hodinkami se zeptá i na jejich data.
      *
      * Záměrně neposílá `session?action=extend`: server na něj odpovídal `ttl=300` a relace krátce nato skončila,
      * takže „prodloužení“ mohlo platnost naopak zkracovat (docs/withings.md, Udržování relace).
      */
-    fun checkSession(s: WithingsWebSession, nowMs: Long = System.currentTimeMillis()): WithingsSessionCheck = try {
-        getMeasures(s.cookies, s.primaryUserId, lastUpdateSec = nowMs / 1000L, sessionToken = s.sessionToken)
+    fun checkSession(s: WithingsWebSession, nowMs: Long = System.currentTimeMillis(), onNews: () -> Unit = {}): WithingsSessionCheck = try {
+        // Bez dokončeného importu není s čím srovnávat: první import si řídí plánovač.
+        val sinceSec = (s.lastSyncMs?.let { minOf(it - WithingsNews.CLOCK_MARGIN_MS, nowMs) } ?: nowMs) / 1000L
+        val changed = getMeasures(s.cookies, s.primaryUserId, lastUpdateSec = sinceSec, sessionToken = s.sessionToken)
+        if (s.lastSyncMs != null) {
+            val fresh = WithingsNews.measureMarks(changed, sinceSec).any { it !in s.seen.marks }
+            if (fresh || s.seen.hasWatch && recentWatchMarks(s, nowMs).any { it !in s.seen.marks }) onNews()
+        }
         WithingsSessionCheck.Alive
     } catch (_: ProviderError.Unauthorized) {
         WithingsSessionCheck.Dead
     } catch (e: ProviderError) {
         WithingsSessionCheck.Unknown((e as? ProviderError.Server)?.let { "Server${it.code}" } ?: e.errorCode)
+    }
+
+    /** Včerejší a dnešní data hodinek. Selhání není novinka ani důkaz o relaci: data stáhne import ve svém intervalu. */
+    private fun recentWatchMarks(s: WithingsWebSession, nowMs: Long): Set<String> {
+        val zone = s.primaryUserTimezone?.takeIf { tz -> runCatchingCancellable { java.time.ZoneId.of(tz) }.isSuccess }
+            ?: java.time.ZoneId.systemDefault().id
+        val fromMs = nowMs - 86_400_000L
+        val from = WithingsWatchMapper.formatYmd(fromMs, zone)
+        val to = WithingsWatchMapper.formatYmd(nowMs, zone)
+        val days = getDailyActivities(s.cookies, s.primaryUserId, from, to, s.sessionToken).getOrDefault(emptyList())
+        val (nights, workouts) = getSleepAndWorkouts(s.cookies, s.primaryUserId, from, to, s.sessionToken)
+            .getOrDefault(emptyList<WithingsSleepSummary>() to emptyList())
+        return WithingsNews.watchMarks(days, nights, workouts, from, fromMs / 1000L)
     }
 
     /**
@@ -757,6 +779,8 @@ class WithingsWebFetcher(
     private val subAreas: WithingsSubAreaStore = InMemoryWithingsSubAreaStore(),
     /** Počet vážení, položek a zahozených hodnot a kódy chyb do diagnostiky (`WEIGHT=2,SLEEP=err2554,DROPPED=0`); žádné hodnoty ani ID. */
     private val onSubAreaTrace: (String) -> Unit = {},
+    /** Značky právě staženého; platí, až když se dávka uloží. */
+    private val onSeen: (WithingsSeen) -> Unit = {},
 ) : AreaFetcher {
     override fun fetch(area: SyncArea, sinceMs: Long?): Batch {
         if (area != SyncArea.WEIGHT) return Batch(emptyList(), sinceMs ?: nowMs())
@@ -778,15 +802,15 @@ class WithingsWebFetcher(
         )
         val windowMapped = WithingsWebMapper.map(windowGroups, s.primaryUserId, zone, config)
 
-        val modifiedMapped = if (sinceMs != null) {
-            val modGroups = client.getMeasures(
+        val modGroups = if (sinceMs != null) {
+            client.getMeasures(
                 cookies = s.cookies,
                 userId = s.primaryUserId,
                 lastUpdateSec = fromSec,
                 sessionToken = s.sessionToken
             )
-            WithingsWebMapper.map(modGroups, s.primaryUserId, zone, config)
         } else null
+        val modifiedMapped = modGroups?.let { WithingsWebMapper.map(it, s.primaryUserId, zone, config) }
 
         val hrBySec = existingHeartRates() + (windowMapped.items + modifiedMapped?.items.orEmpty())
             .filter { it.type == MetricType.HEART_RATE }
@@ -829,11 +853,8 @@ class WithingsWebFetcher(
             return WithingsWatchMapper.formatYmd(maxOf(watchFloorMs, minOf(fromMs, sinceLastGood)), zone)
         }
         val endYmd = WithingsWatchMapper.formatYmd(now, zone)
-        val dailyObs = subArea(
-            WithingsSubArea.DAILY_ACTIVITY,
-            client.getDailyActivities(s.cookies, s.primaryUserId, watchStartYmd(WithingsSubArea.DAILY_ACTIVITY), endYmd, s.sessionToken)
-                .map { WithingsWatchMapper.mapDailyActivities(it, uidStr, zone) },
-        )
+        val days = client.getDailyActivities(s.cookies, s.primaryUserId, watchStartYmd(WithingsSubArea.DAILY_ACTIVITY), endYmd, s.sessionToken)
+        val dailyObs = subArea(WithingsSubArea.DAILY_ACTIVITY, days.map { WithingsWatchMapper.mapDailyActivities(it, uidStr, zone) })
         // Noci a tréninky vrací web v jednom seznamu, proto jeden dotaz od staršího z obou začátků (datum YYYY-MM-DD).
         val seriesStartYmd = minOf(watchStartYmd(WithingsSubArea.SLEEP), watchStartYmd(WithingsSubArea.WORKOUTS))
         val series = client.getSleepAndWorkouts(s.cookies, s.primaryUserId, seriesStartYmd, endYmd, s.sessionToken)
@@ -842,6 +863,17 @@ class WithingsWebFetcher(
         )
         val (workouts, workoutObs) = WithingsWatchMapper.mapWorkouts(
             subArea(WithingsSubArea.WORKOUTS, series.map { it.second }), uidStr, zone,
+        )
+        val dayList = days.getOrDefault(emptyList())
+        val (nightList, workoutList) = series.getOrDefault(emptyList<WithingsSleepSummary>() to emptyList())
+        val keepMs = now - WithingsNews.KEEP_MS
+        onSeen(
+            WithingsSeen(
+                marks = WithingsNews.measureMarks(windowGroups + modGroups.orEmpty(), keepMs / 1000L) +
+                    WithingsNews.watchMarks(dayList, nightList, workoutList, WithingsWatchMapper.formatYmd(keepMs, zone), keepMs / 1000L),
+                hasWatch = dayList.any { (it.steps ?: 0) > 0 } || nightList.isNotEmpty() || workoutList.isNotEmpty() ||
+                    s.seen.hasWatch && (days.isFailure || series.isFailure),
+            ),
         )
         val weighings = (windowMapped.items + modifiedMapped?.items.orEmpty()).filter { it.type == MetricType.WEIGHT }.distinctBy { it.id }
         val dropped = windowMapped.skipped + modifiedMapped?.skipped.orEmpty()

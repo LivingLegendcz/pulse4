@@ -275,7 +275,7 @@
     <string name="ui_pridat_krok_treninku">Add workout step</string>
     <string name="ui_pridat_novy_uzel_do_seznamu">Add another server to the list:</string>
     <string name="ui_pridat_zadane_misto">Add entered place</string>
-    <string name="ui_prihlaseni_k_withings_se_udrzuje_samostatne">The Withings sign-in is kept alive separately: about every 30 minutes, unless Android is postponing background work, and when the app opens. It does not depend on this option.</string>
+    <string name="ui_prihlaseni_k_withings_se_udrzuje_samostatne">About every 30 minutes and when the app opens, Pulse4 briefly asks Withings whether your profile has anything new. If so, it downloads it right away without waiting for the chosen interval. With Off selected, this only keeps you signed in.</string>
     <string name="ui_prihlasit_se_heslem">Sign in with password</string>
     <string name="ui_prihlasit_znovu">Sign in again</string>
     <string name="ui_prijemci_globalniho_sdileni">Who I share with:</string>

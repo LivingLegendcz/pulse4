@@ -86,14 +86,17 @@ class GarminDirectSync(
         }
     }
 
-    /** Jednorázové spojení jen kvůli zápisu [files]; kanály se hned zavřou, aby nepřekážely Garmin Connect. */
-    suspend fun upload(files: List<WatchUpload>): Unit = coroutineScope {
+    /**
+     * Jednorázové spojení jen kvůli zápisu [files]; kanály se hned zavřou, aby nepřekážely Garmin Connect.
+     * Soubory se připraví, až když hodinky odpoví: bez spojení se nic nikam nezapíše.
+     */
+    suspend fun upload(files: suspend () -> List<WatchUpload>): Unit = coroutineScope {
         val session = GfdiSession(link, config, recorder, clock)
         session.start(this)
         try {
             val connected = session.connect()
             try {
-                FileUpload(session, connected.device.maxPacketSize).send(files)
+                FileUpload(session, connected.device.maxPacketSize).send(files())
             } finally {
                 withContext(NonCancellable) { runCatchingCancellable { session.closeChannels() } }
             }

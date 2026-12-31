@@ -170,9 +170,11 @@ internal fun SettingsSwitch(title: String, body: String, checked: Boolean, enabl
 @Composable
 internal fun SettingsValueRow(label: String, value: String, valueColor: Color, error: String? = null, errorColor: Color = SettingsBad) {
     Column(Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = Color.White)
-            Text(value, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold, color = valueColor)
+        ContentWithActions(
+            Modifier.fillMaxWidth(),
+            actions = { Text(value, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold, color = valueColor) },
+        ) {
+            Text(label, style = MaterialTheme.typography.bodySmall, color = Color.White)
         }
         error?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = errorColor) }
     }

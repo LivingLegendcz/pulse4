@@ -216,12 +216,15 @@ private fun MemberRow(progress: CircleGoalProgress, member: CircleGoalProgress.M
         CircleGoalProgress.State.NOT_SHARING -> stringResource(if (isMe) R.string.goal_not_sharing_me else R.string.goal_not_sharing)
     }
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        ContentWithActions(
+            Modifier.fillMaxWidth(),
+            spacing = 12.dp,
+            actions = { Text(value, style = MaterialTheme.typography.bodySmall, color = if (member.state == CircleGoalProgress.State.COUNTED) BodyText else Muted) },
+        ) {
             Text(
                 if (isMe) stringResource(R.string.goal_me) else name,
-                Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                style = MaterialTheme.typography.bodyMedium, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
-            Text(value, style = MaterialTheme.typography.bodySmall, color = if (member.state == CircleGoalProgress.State.COUNTED) BodyText else Muted)
         }
         // Délka ukazuje příspěvek k cíli, takže se členové neporovnávají mezi sebou.
         if (member.state == CircleGoalProgress.State.COUNTED) Bar((member.value / progress.goal.target).coerceIn(0.0, 1.0).toFloat(), Sky, height = 4)

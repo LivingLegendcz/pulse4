@@ -2481,27 +2481,11 @@ fun SectionTitle(
     }
 }
 
+/** Název vlevo a hodnota vpravo; když se vedle sebe nevejdou, hodnota přejde pod název. */
 @Composable
-fun LabeledRow(label: String, value: String) = Row(
+fun LabeledRow(label: String, value: String) = ContentWithActions(
     Modifier.fillMaxWidth().padding(vertical = 3.dp),
-    horizontalArrangement = Arrangement.SpaceBetween,
-    verticalAlignment = Alignment.CenterVertically
+    actions = { Text(value, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, color = Color.White) },
 ) {
-    Text(
-        label,
-        style = MaterialTheme.typography.bodyMedium,
-        color = Color(0xFF94A3B8),
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
-        modifier = Modifier.weight(1f)
-    )
-    Text(
-        value,
-        style = MaterialTheme.typography.bodyMedium,
-        fontWeight = FontWeight.SemiBold,
-        color = Color.White,
-        maxLines = 1,
-        softWrap = false,
-        modifier = Modifier.padding(start = 8.dp)
-    )
+    Text(label, style = MaterialTheme.typography.bodyMedium, color = Color(0xFF94A3B8))
 }

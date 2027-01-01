@@ -100,6 +100,7 @@ interface ActivityDao {
 
     fun track(id: String): TrackRow? = trackStored(id)?.let { it.copy(json = TrackCodec.decode(it.json)) }
     @Query("SELECT EXISTS(SELECT 1 FROM track WHERE activityId = :id)") fun hasTrack(id: String): Boolean
+    @Query("SELECT activityId FROM track") fun trackIds(): Flow<List<String>>
     @Query("SELECT COUNT(*) FROM activity") fun count(): Int
     @Query("SELECT EXISTS(SELECT 1 FROM activity)") fun anyFlow(): Flow<Boolean>
     @Query("SELECT * FROM activity WHERE startUtcMs BETWEEN :fromMs AND :toMs") fun between(fromMs: Long, toMs: Long): List<ActivityRow>

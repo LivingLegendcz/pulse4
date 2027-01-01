@@ -83,8 +83,8 @@ internal fun BreathingLive(
     }
     FitColumns(Modifier.fillMaxWidth()) {
         BigStat(tr("Tep", "Heart rate"), snap.bpm?.toString() ?: "–", "bpm")
-        BigStat(tr("Vlna tepu", "Heart wave"), snap.live?.let { fmt.number(it.swingBpm, 0) } ?: "–", "bpm")
-        BigStat("HRV", (snap.rmssdMs ?: snap.before?.rmssdMs?.takeIf { !breathing })?.let { fmt.number(it, 0) } ?: "–", "ms")
+        if (breathing) BigStat(tr("Vlna tepu", "Heart wave"), snap.live?.let { fmt.number(it.swingBpm, 0) } ?: "–", "bpm")
+        if (breathing) BigStat("HRV", snap.rmssdMs?.let { fmt.number(it, 0) } ?: "–", "ms")
     }
     if (snap.curve.size > 2) HeartCurve(snap, now, Modifier.fillMaxWidth().height(96.dp).padding(top = 8.dp))
     if (breathing) LiveVerdict(snap)
@@ -214,6 +214,7 @@ private fun LiveVerdict(snap: BreathingSnapshot) {
         if (live == null) tr("Ještě pár dechů a uvidíte, jak srdce odpovídá", "A few more breaths and you will see your heart's response") else followText(live.follow),
         Modifier.padding(top = 6.dp), fontWeight = FontWeight.Bold, color = if (live == null) Muted else Color.White,
     )
+    if (live == null) DayNote(tr("Vlna tepu říká, o kolik se tep s každým dechem zvedne a klesne.", "The heart wave says how much your heart rate rises and falls with each breath."))
     val now = snap.rmssdMs
     val before = snap.before?.rmssdMs
     if (now != null && before != null) {

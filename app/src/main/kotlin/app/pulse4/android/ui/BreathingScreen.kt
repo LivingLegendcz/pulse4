@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -29,6 +30,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -227,7 +229,9 @@ private fun SafetyCard() = MeasurePanel {
         )
         DayDetail(tr("Je to cvičení, ne lékařské vyšetření.", "This is an exercise, not a medical test."))
     }
-    ExplanationToggle(open) { open = !open }
+    TextButton(onClick = { open = !open }, contentPadding = PaddingValues(0.dp)) {
+        Text(if (open) tr("Skrýt", "Hide") else tr("Komu se nehodí a co měření neumí", "Who it is not for and its limits"), color = DAY_CALM, fontWeight = FontWeight.SemiBold)
+    }
 }
 
 @Suppress("FunctionNaming") // Composable funkce se píší s velkým písmenem
@@ -373,7 +377,7 @@ internal fun BreathingEntry(onClick: () -> Unit) {
         colors = CardDefaults.cardColors(containerColor = Color(0xFF131722)),
     ) {
         Box {
-            ArtworkImage(metricArtwork(MetricType.BREATHING_HRV), null, Modifier.matchParentSize(), alpha = 0.55f)
+            ArtworkImage(metricArtwork(MetricType.BREATHING_HRV), null, Modifier.matchParentSize(), alpha = 0.3f)
             Row(Modifier.padding(horizontal = 14.dp, vertical = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                 Icon(PulseIcons.Respiration, contentDescription = null, tint = MetricPalette.Breathing, modifier = Modifier.size(20.dp))
                 Spacer(Modifier.width(10.dp))

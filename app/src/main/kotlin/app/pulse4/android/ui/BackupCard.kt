@@ -6,22 +6,12 @@ import android.text.format.Formatter
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.StringRes
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -34,16 +24,12 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.pulse4.android.R
 import app.pulse4.android.di.BackupController
@@ -59,8 +45,6 @@ import app.pulse4.backup.BackupCodec
 private const val BACKUP_FILE_NAME = "pulse4-zaloha.p4bk"
 private const val BACKUP_MIME = "application/octet-stream"
 
-private val BackupAccent = Color(color = 0xFFF59E0B)
-private val BackupSurface = Color(color = 0xFF0A101B)
 private val BackupBody = Color(color = 0xFFCBD5E1)
 private val BackupSuccess = Color(color = 0xFF34D399)
 private val BackupFailure = Color(color = 0xFFF87171)
@@ -101,7 +85,9 @@ internal fun BackupCard(sl: ServiceLocator) {
         if (prepared != null && !prepared.offered && !state.busy) chooseLocation(prepared)
     }
 
-    BackupCardFrame {
+    SettingsCard(stringResource(R.string.ui_sifrovany_trezor_zaloha_dat_p4bk)) {
+        CardLead(stringResource(R.string.backup_lead))
+        MoreInfo(stringResource(R.string.ui_ulozi_vsechna_vase_namerena_zdravotni_data))
         SecureWindowEffect()
         IdentityAwayBanner(sl)
         val step = state.step
@@ -118,9 +104,9 @@ internal fun BackupCard(sl: ServiceLocator) {
                     onRestore = { controller.launchPicker { open.launch(arrayOf("*/*")) } },
                     options = { IdentityExportChooser(identity, enabled = true) { identity = it } },
                 )
-                Spacer(Modifier.height(8.dp))
-                IdentityTakeoverButton(sl, pass, explain = true, modifier = Modifier.fillMaxWidth())
-                ButtonNote(stringResource(R.string.note_backup_takeover))
+                WithNote(stringResource(R.string.note_backup_takeover)) {
+                    IdentityTakeoverButton(sl, pass, explain = true, modifier = Modifier.fillMaxWidth())
+                }
             }
         }
         state.outcome?.let { BackupOutcomeText(it) }
@@ -138,48 +124,6 @@ private inline fun BackupController.launchPicker(launch: () -> Unit) {
     } catch (e: ActivityNotFoundException) {
         app.pulse4.domain.PLog.w("BackupCard") { "No document picker: ${e.javaClass.simpleName}" }
         pickerUnavailable()
-    }
-}
-
-@Composable
-private fun BackupCardFrame(content: @Composable () -> Unit) {
-    Card(
-        shape = RoundedCornerShape(22.dp),
-        border = BorderStroke(1.dp, BackupAccent.copy(alpha = 0.40f)),
-        colors = CardDefaults.cardColors(containerColor = BackupSurface),
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Box(Modifier.fillMaxWidth()) {
-            ArtworkImage(
-                res = R.drawable.img_sport_tactical_hero,
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.matchParentSize(),
-                alpha = 0.24f,
-            )
-            Column(
-                Modifier
-                    .fillMaxWidth()
-                    .background(Brush.verticalGradient(listOf(Color(color = 0xD9080E18), Color(color = 0xF20A101B))))
-                    .padding(16.dp),
-            ) {
-                Text(
-                    stringResource(R.string.ui_sifrovany_trezor_zaloha_dat_p4bk),
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.ExtraBold,
-                    color = BackupAccent,
-                    letterSpacing = 0.8.sp,
-                )
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    stringResource(R.string.ui_ulozi_vsechna_vase_namerena_zdravotni_data),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = BackupBody,
-                )
-                Spacer(Modifier.height(10.dp))
-                content()
-            }
-        }
     }
 }
 
@@ -215,15 +159,15 @@ private fun BackupForm(
         singleLine = true,
         modifier = Modifier.fillMaxWidth(),
     )
-    Spacer(Modifier.height(8.dp))
     options()
-    Spacer(Modifier.height(8.dp))
-    FitColumns(Modifier.fillMaxWidth(), spacing = 8.dp) {
+    WithNote(stringResource(R.string.note_backup_save)) {
         Button(
             enabled = app.pulse4.ui.BackupPassphraseRule.canSave(pass, passRepeat, BackupCodec.MIN_PASSPHRASE_CHARS),
             onClick = onSave,
             modifier = Modifier.fillMaxWidth(),
         ) { Text(stringResource(R.string.ui_ulozit_zalohu)) }
+    }
+    WithNote(stringResource(R.string.note_backup_restore)) {
         OutlinedButton(
             // Obnova musí jít i se starší zálohou s kratším heslem (dřívější minimum 8 znaků).
             enabled = pass.isNotEmpty(),
@@ -231,7 +175,6 @@ private fun BackupForm(
             modifier = Modifier.fillMaxWidth(),
         ) { Text(stringResource(R.string.ui_obnovit_ze_souboru)) }
     }
-    ButtonNote(stringResource(R.string.note_backup_form))
 }
 
 @Composable
@@ -243,7 +186,7 @@ private fun BackupProgress(step: BackupStep) {
         BackupStep.RESTORING -> R.string.backup_step_restoring
     }
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp, color = BackupAccent)
+        CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp, color = SettingsAccent)
         Text(stringResource(text), style = MaterialTheme.typography.bodySmall, color = BackupBody)
     }
 }
@@ -252,7 +195,6 @@ private fun BackupProgress(step: BackupStep) {
 private fun PreparedBackupActions(prepared: PreparedBackup, onChoose: () -> Unit, onDiscard: () -> Unit) {
     val size = Formatter.formatShortFileSize(LocalContext.current, prepared.bytes)
     Text(stringResource(R.string.backup_prepared, size), style = MaterialTheme.typography.bodySmall, color = BackupBody)
-    Spacer(Modifier.height(8.dp))
     FitColumns(Modifier.fillMaxWidth(), spacing = 8.dp) {
         Button(onClick = onChoose, modifier = Modifier.fillMaxWidth()) {
             Text(stringResource(R.string.backup_choose_location))
@@ -274,7 +216,6 @@ private fun BackupOutcomeText(outcome: BackupOutcome) {
             outcome.detail?.let { stringResource(R.string.backup_detail, it) },
         ).joinToString("\n")
     }
-    Spacer(Modifier.height(10.dp))
     Text(
         text,
         style = MaterialTheme.typography.bodySmall,

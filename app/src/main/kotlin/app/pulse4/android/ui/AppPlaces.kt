@@ -1,5 +1,7 @@
 package app.pulse4.android.ui
 
+import androidx.compose.ui.Modifier
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -42,7 +44,7 @@ internal fun rememberAppPlaces(sl: ServiceLocator, openSettings: (SettingsPage) 
 @Composable
 internal fun PlaceButton(label: String, leave: () -> Unit = {}, go: AppPlaces.() -> Unit) {
     val places = LocalAppPlaces.current ?: return
-    OutlinedButton(onClick = { leave(); places.go() }) { Text(label) }
+    OutlinedButton(onClick = { leave(); places.go() }, modifier = Modifier.fillMaxWidth()) { Text(label) }
 }
 
 @Composable

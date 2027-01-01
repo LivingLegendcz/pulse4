@@ -20,26 +20,22 @@ class SettingsIntegrityTest {
     }
 
     @Test
-    fun `every page but the overview is listed in one group and diagnostics only with experimental tools`() {
-        val all = SettingsGroup.entries.flatMap { SettingsPage.of(it, diagnosticsShown = true) }
+    fun `every page but the overview is listed in one group`() {
+        val all = SettingsGroup.entries.flatMap { SettingsPage.of(it) }
         assertEquals(SettingsPage.entries.toSet() - SettingsPage.OVERVIEW, all.toSet())
         assertEquals(all.size, all.toSet().size)
-        val sources = SettingsPage.of(SettingsGroup.SOURCES, diagnosticsShown = false)
+        val sources = SettingsPage.of(SettingsGroup.SOURCES)
         assertEquals(listOf(SettingsPage.GARMIN, SettingsPage.WITHINGS, SettingsPage.HEALTH_CONNECT, SettingsPage.WEIGHT), sources)
-        val plain = SettingsGroup.entries.flatMap { SettingsPage.of(it, diagnosticsShown = false) }
-        assertEquals(all - SettingsPage.DIAGNOSTICS, plain)
     }
 
     @Test
     fun `back leads to the overview only from a page opened there`() {
         val overview = SettingsPlace.opened(SettingsPage.OVERVIEW)
-        assertEquals(false, overview.backGoesToOverview(diagnosticsShown = true))
-        assertTrue(SettingsPlace(SettingsPage.GARMIN, direct = false).backGoesToOverview(diagnosticsShown = false))
+        assertEquals(false, overview.backGoesToOverview())
+        assertTrue(SettingsPlace(SettingsPage.GARMIN, direct = false).backGoesToOverview())
         // Opened from a notification: back returns to where the user came from.
-        assertEquals(false, SettingsPlace.opened(SettingsPage.FAMILY).backGoesToOverview(diagnosticsShown = false))
-        // Hidden diagnostics shows the overview, so Settings must not swallow the system "back".
-        assertEquals(false, SettingsPlace(SettingsPage.DIAGNOSTICS, direct = true).backGoesToOverview(diagnosticsShown = false))
-        assertEquals(false, SettingsPlace(SettingsPage.DIAGNOSTICS, direct = false).backGoesToOverview(diagnosticsShown = false))
+        assertEquals(false, SettingsPlace.opened(SettingsPage.FAMILY).backGoesToOverview())
+        assertEquals(false, SettingsPlace(SettingsPage.DIAGNOSTICS, direct = true).backGoesToOverview())
     }
 
     @Test

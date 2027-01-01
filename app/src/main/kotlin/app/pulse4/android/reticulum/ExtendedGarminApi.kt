@@ -2,6 +2,8 @@ package app.pulse4.android.reticulum
 
 import app.pulse4.domain.runCatchingCancellable
 import android.content.Context
+import app.pulse4.android.di.GarminWeighIn
+import app.pulse4.android.di.GarminWeightApi
 import app.pulse4.android.di.WatchCalendarApi
 import app.pulse4.android.net.readBytesBounded
 import app.pulse4.android.net.readStringBounded
@@ -19,6 +21,11 @@ import java.io.IOException
 import java.net.URI
 import java.net.URLDecoder
 import java.net.URLEncoder
+import java.time.Instant
+import java.time.ZoneId
+import java.time.ZoneOffset
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 import java.util.TreeMap
 import java.util.UUID
 import java.util.concurrent.TimeUnit
@@ -45,7 +52,9 @@ import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
+import okhttp3.MultipartBody
 import okhttp3.Request
+import okhttp3.RequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
 
@@ -178,7 +187,7 @@ class ExtendedGarminApi internal constructor(
     private val ssoBaseUrl: String = SSO_BASE_URL,
     private val diTokenUrl: String = DI_TOKEN_URL,
     private val connectApiBaseUrl: String = "https://connectapi.garmin.com",
-) : GarminWorkoutApi, GarminActivityEditApi, WatchCalendarApi {
+) : GarminWorkoutApi, GarminActivityEditApi, WatchCalendarApi, GarminWeightApi {
     constructor(context: Context, secrets: SecretStore) : this(
         secretStorage = object : GarminSecretStorage {
             override fun getString(key: String): String? = secrets.getString(key)
@@ -198,6 +207,8 @@ class ExtendedGarminApi internal constructor(
         private const val HTTP_TOO_MANY_REQUESTS = 429
         private const val HTTP_ACCEPTED = 202
         private const val HTTP_JOB_TIMEOUT = 408
+        private const val HTTP_UNPROCESSABLE = 422
+        private val WEIGH_IN_TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss.SSS", Locale.ROOT)
         private const val JOB_MIN_DELAY_MS = 100L
         private const val JOB_DELAY_MS = 2_000L
         private const val JOB_LIMIT_MS = 20_000L
@@ -1184,11 +1195,14 @@ class ExtendedGarminApi internal constructor(
     private fun sendJson(method: String, path: String, body: String): String =
         send(method, path, body) { it.body.readStringBounded(MAX_API_BODY_BYTES) }
 
-    private fun <T> send(method: String, path: String, body: String?, answer: (Response) -> T): T {
+    private fun <T> send(method: String, path: String, body: String?, answer: (Response) -> T): T =
+        sendBody(method, path, body?.toRequestBody("application/json".toMediaType()), answer)
+
+    private fun <T> sendBody(method: String, path: String, body: RequestBody?, answer: (Response) -> T): T {
         val url = "${connectApiBaseUrl.trimEnd('/')}$path"
         fun request(token: String) = Request.Builder()
             .url(url)
-            .method(method, body?.toRequestBody("application/json".toMediaType()))
+            .method(method, body)
             .header("Authorization", "Bearer $token")
             .header("User-Agent", CONNECT_MOBILE_USER_AGENT)
             .build()
@@ -1214,6 +1228,33 @@ class ExtendedGarminApi internal constructor(
      */
     override fun requestDeviceSync() {
         call(true) { sendJson("PUT", "/workout-service/schedule/sendtodevices", "") }
+    }
+
+    override fun weighIns(from: String, to: String): List<GarminWeighIn> =
+        GarminWeighIn.parse(connectApiJson("/weight-service/weight/range/${requireSafeDate(from)}/${requireSafeDate(to)}?includeAll=true"))
+
+    override fun uploadWeighIns(fit: ByteArray) = call(true) {
+        val file = MultipartBody.Builder().setType(MultipartBody.FORM)
+            .addFormDataPart("file", "weight.fit", fit.toRequestBody("application/octet-stream".toMediaType())).build()
+        val reply = sendBody("POST", "/upload-service/upload", file) { it.body.readStringBounded(MAX_API_BODY_BYTES) }
+        val result = (runCatchingCancellable { json.parseToJsonElement(reply) }.getOrNull() as? JsonObject)?.get("detailedImportResult") as? JsonObject
+        // Garmin odpoví úspěchem i na soubor, který nepřevzal; důvod je jen v těle.
+        if (!(result?.get("failures") as? JsonArray).isNullOrEmpty()) throw ProviderError.Server(HTTP_UNPROCESSABLE)
+    }
+
+    override fun addWeight(kg: Double, atMs: Long, zoneId: String) = call(true) {
+        val at = Instant.ofEpochMilli(atMs)
+        val local = at.atZone(ZoneId.of(zoneId))
+        val body = buildJsonObject {
+            put("date", local.toLocalDate().toString())
+            put("dateTimestamp", WEIGH_IN_TIME.format(local))
+            put("gmtTimestamp", WEIGH_IN_TIME.format(at.atZone(ZoneOffset.UTC)))
+            put("unitKey", "kg")
+            put("sourceType", "MANUAL")
+            put("value", Math.round(kg * 1000) / 1000.0)
+        }
+        sendJson("POST", "/weight-service/user-weight", body.toString())
+        Unit
     }
 
     private fun <T> call(mutating: Boolean, block: () -> T): T = try {

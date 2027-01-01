@@ -153,7 +153,7 @@
     <string name="ui_napr_rodina_bezecky_oddil_trener_nebo">E.g. Family, Running club, Coach or Expedition…</string>
     <string name="ui_naskenovat_qr_kod_kamerou">Scan QR code with camera</string>
     <string name="ui_nastaveni_widgetu_na_dnes">Arrange cards on Today</string>
-    <string name="ui_nastavit_automaticky_podle_startu_posledni_aktivity">Set automatically from the start of the last activity</string>
+    <string name="ui_nastavit_automaticky_podle_startu_posledni_aktivity">From the start of the last activity</string>
     <string name="ui_nazev_kruhu_napr_bezci_rodina">Circle name (e.g. Runners, Family)</string>
     <string name="ui_nebo_rucni_vaha_ditete_kg">Or the child\'s manual weight (kg)</string>
     <string name="ui_nebo_vlozte_text_kodu_kontaktu">Or paste the contact\'s code text</string>
@@ -172,7 +172,6 @@
     <string name="ui_obnovit_vychozi">Restore defaults</string>
     <string name="ui_obnovit_ze_souboru">Restore from file</string>
     <string name="ui_od_kg">From kg</string>
-    <string name="ui_odebrani_propojeni_uctu">Removing the account link:</string>
     <string name="ui_odebrat">Remove</string>
     <string name="ui_odebrat_klic">Remove key</string>
     <string name="ui_odebrat_spravcovstvi">Remove admin rights</string>
@@ -216,7 +215,6 @@
     <string name="ui_porovnavane_rady">Compared series:</string>
     <string name="ui_poslat">Send</string>
     <string name="ui_poslat_diteti">Send to child</string>
-    <string name="ui_posledni_synchronizace">Last sync:</string>
     <string name="ui_posledni_zaznamenany_spanek">LAST RECORDED SLEEP</string>
     <string name="ui_poslednich_30_dni">Last 30 days</string>
     <string name="ui_poslednich_7_dni">Last 7 days</string>
@@ -247,7 +245,7 @@
     <string name="ui_pridat_do_kruhu_z_vasich_kontaktu">Add to circle from your contacts:</string>
     <string name="ui_pridat_kontakt">Add contact</string>
     <string name="ui_pridat_zadane_misto">Add entered place</string>
-    <string name="ui_prihlaseni_k_withings_se_udrzuje_samostatne">About every 30 minutes and when the app opens, Pulse4 briefly asks Withings whether your profile has anything new. If so, it downloads it right away without waiting for the chosen interval. With Off selected, this only keeps you signed in.</string>
+    <string name="ui_prihlaseni_k_withings_se_udrzuje_samostatne">Pulse4 also asks Withings about every 30 minutes whether anything is new and downloads it right away. With Off selected, this only keeps you signed in.</string>
     <string name="ui_prihlasit_se_heslem">Sign in with password</string>
     <string name="ui_prihlasit_znovu">Sign in again</string>
     <string name="ui_prijemci_globalniho_sdileni">Who I share with:</string>
@@ -263,12 +261,11 @@
     <string name="ui_pro_tuto_metriku_zatim_nejsou_v">No data for this metric yet. Either it has not been downloaded, or your devices do not measure it. You can also try the app with the Demo data button (▶) on the Today screen.</string>
     <string name="ui_pro_tuto_oblast_zatim_nejsou_zaznamenana">No data recorded for this area yet. Check that a data source is connected.</string>
     <string name="ui_protokol_reticulum_lxmf_kompatibilni_cista_implementace">• Reticulum / LXMF protocol: compatible pure Kotlin implementation based on the public Reticulum Network Stack specification.</string>
-    <string name="ui_prubeh_poslednich_synchronizaci_prihlaseni_a_ticheho">Recent syncs, sign-ins and silent renewals (without password, cookies and email).</string>
     <string name="ui_prum_tep">Avg. HR</string>
     <string name="ui_prumerny">AVERAGE</string>
     <string name="ui_pulse4">Pulse4</string>
     <string name="ui_pulse4_apache_license_2_0">• Pulse4 — Apache License 2.0</string>
-    <string name="ui_pulse4_je_licencovan_pod_apache_license">Pulse4 is licensed under the Apache License 2.0. Show an overview of the open-source libraries, map layers and the proprietary Garmin FIT SDK license used.</string>
+    <string name="ui_pulse4_je_licencovan_pod_apache_license">Pulse4 is licensed under Apache 2.0 and uses other libraries and map layers.</string>
     <string name="ui_pulse4_sovereign_biometrics">Your health data under your control</string>
     <string name="ui_puvodni_nastaveni_profilu_zustane_zachovano">Original profile settings will be kept</string>
     <string name="ui_qr_kod_obsahuje_pouze_verejnou_adresu">The QR code contains only the public server address. It holds no passwords or private keys.</string>
@@ -293,7 +290,7 @@
     <string name="ui_sdilet_pripojeni">Share connection</string>
     <string name="ui_sestavte_strukturovany_trenink_s_intervaly_a">Build a run, strength, cardio or other workout and send it to your Garmin watch or to a plan shared with others.</string>
     <string name="ui_sifrovana_relace_ulozena_v_keystore">Your sign-in is stored encrypted on the phone</string>
-    <string name="ui_sifrovany_trezor_zaloha_dat_p4bk">ENCRYPTED DATA BACKUP</string>
+    <string name="ui_sifrovany_trezor_zaloha_dat_p4bk">Encrypted data backup</string>
     <string name="ui_sirka_lat">Latitude (lat)</string>
     <string name="ui_skore_spanku_100">Sleep score / 100</string>
     <string name="ui_skryt">Hide</string>
@@ -397,7 +394,7 @@
     <string name="ui_vybrat_e_mail_z_telefonu">Pick email from phone</string>
     <string name="ui_vycistit_vyzvednute">Clear picked up</string>
     <string name="ui_vyhrazeny_prostor_metriky">Value details</string>
-    <string name="ui_vykresli_na_krivkach_grafu_male_puntiky">Draws small dots on chart curves where a value was actually measured.</string>
+    <string name="ui_vykresli_na_krivkach_grafu_male_puntiky">A dot shows when a value was actually measured.</string>
     <string name="ui_vymazat">Clear</string>
     <string name="ui_vymazat_filtry">Clear filters ✕</string>
     <string name="ui_vyplnit_e_mail_z_uctu_v">Fill in email from phone accounts</string>
@@ -450,7 +447,7 @@
     <string name="ui_zmenit_profil">Change profile</string>
     <string name="ui_znovu_prihlasit">Sign in again</string>
     <string name="ui_zobrazeni_dnes_a_grafu">Today and charts</string>
-    <string name="ui_zobrazi_na_domovske_obrazovce_vsechny_karty">Shows all cards on Today at once. When off, only the cards of the selected area are shown (Readiness, Sleep, Activity or Body).</string>
+    <string name="ui_zobrazi_na_domovske_obrazovce_vsechny_karty">When off, only the cards of the selected area are shown.</string>
     <string name="ui_zobrazit_licence_a_upozorneni">Show licenses and notices</string>
     <string name="ui_zobrazit_vsechny_karty">Show all cards</string>
     <string name="ui_zpet">Back</string>

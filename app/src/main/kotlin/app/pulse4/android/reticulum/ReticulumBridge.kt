@@ -362,9 +362,12 @@ class ReticulumBridge internal constructor(
         if (session.hash == currentPropagationNode()) _propagationStatus.value = status
     }
 
+    /** Schránka, kterou právě zkouší [checkMailbox]; nastavená ještě být nemusí. */
+    @Volatile private var checkedMailbox: String? = null
+
     /** Je [hash] schránka, se kterou právě pracujeme (vlastní zapnutá, nebo schránka některého kontaktu)? */
     private fun isKnownMailbox(hash: String): Boolean =
-        ownMailboxes().any { it.enabled && it.hash == hash } || contactMailboxes.values.any { hash in it }
+        hash == checkedMailbox || ownMailboxes().any { it.enabled && it.hash == hash } || contactMailboxes.values.any { hash in it }
 
     /** Schránky, které uživatel odebral nebo vypnul a žádný kontakt je nepoužívá: spojení zavřít a stav zapomenout. */
     private fun dropUnusedMailboxes() {
@@ -3516,14 +3519,19 @@ class ReticulumBridge internal constructor(
     }
 
     /**
-     * Zkouška vlastní schránky [hash]: uloží do ní malou zprávu sám sobě, ověří, že ji schránka nabízí zpátky, a hned
-     * ji smaže. Blokující, i půl minuty (práce za uložení). Schránka už musí být nastavená.
+     * Zkouška schránky [hash]: uloží do ní malou zprávu sám sobě, ověří, že ji schránka nabízí zpátky, a hned
+     * ji smaže. Blokující, i půl minuty (práce za uložení). Schránka ještě nemusí být nastavená.
      */
     fun checkMailbox(hash: String): MailboxCheck {
         var result = MailboxCheck.NO_SERVER
         for (bridge in listOf(this) + sides.all()) {
             if (!bridge.isGatewayOnline) continue
-            result = bridge.checkMailboxHere(bridge.mailboxSession(hash))
+            bridge.checkedMailbox = hash
+            result = try {
+                bridge.checkMailboxHere(bridge.mailboxSession(hash))
+            } finally {
+                bridge.checkedMailbox = null
+            }
             if (result != MailboxCheck.SILENT) break
         }
         if (result == MailboxCheck.WORKS) mailboxCooldown.markOk(hash)

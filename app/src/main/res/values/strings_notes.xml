@@ -41,7 +41,6 @@
     <string name="note_hrv_delete">Smazat odebere jen toto měření, ostatní zůstanou.</string>
     <string name="note_pair_only">Tím se telefony jen spárují. Svá data začnete sdílet, až to sami zapnete.</string>
     <string name="note_pair_request">Přidáním se telefony jen spárují, data začnete sdílet, až to sami zapnete. Odmítnutím skryjete i další žádosti z tohoto telefonu.</string>
-    <string name="note_server_save">Telefon začne data předávat přes tento server místo dosavadního.</string>
     <string name="note_child_profile">Určíte, který profil v účtu Withings patří dítěti. Jeho vážení se pak posílá do telefonu dítěte.</string>
     <string name="note_child_send">Hned odešle vážení dítěte z Withings za posledních 30 dní, která jeho telefon ještě nemá.</string>
     <string name="note_sync_now">Odešle, co čeká v telefonu, a vyzvedne nové zprávy. Děje se to i samo, tohle jen nečeká.</string>
@@ -63,10 +62,6 @@
     <string name="note_circle_roles">Správce může přidávat a odebírat členy, jmenovat další správce i kruh zrušit. Bez správcovství zůstane běžným členem.</string>
     <string name="note_sharing_edit">Upravit změní, co se posílá. Odebrat posílání zastaví a data se u příjemce smažou, pokud je nedostává i jinak. Obojí ještě potvrdíte.</string>
     <string name="note_export_garmin">Export zapíše trénink na ten den do kalendáře Garmin Connect. Do hodinek se dostane při jejich synchronizaci.</string>
-    <string name="note_server_pick">Průvodce vám pomůže najít server, přes který si pošlete data i na dálku.</string>
-    <string name="note_server_share">Ukáže QR kód s adresou serveru. Kdo ho načte, může používat stejný.</string>
-    <string name="note_server_import">Převezme server z QR kódu někoho blízkého.</string>
-    <string name="note_server_test">Zkusí, jestli server odpovídá. Když ano, aplikace se k němu hned připojí.</string>
     <string name="note_weighing_verdict">Moje: započítá se vám. Poslat dítěti: odejde do jeho telefonu a z vašich grafů zmizí. Cizí: nezapočítá se nikdy, ani po dalším stažení.</string>
     <string name="note_activities_load">Načíst stáhne nové aktivity z připojených zdrojů. FIT přidá aktivitu ze souboru v telefonu.</string>
     <string name="note_hc_sync">Synchronizovat hned načte nové údaje.</string>

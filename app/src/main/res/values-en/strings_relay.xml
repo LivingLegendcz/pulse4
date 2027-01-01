@@ -23,7 +23,7 @@
     <string name="relay_sources_title">Choose a relay server</string>
     <string name="relay_sources_note">It works like the post: it passes the parcel on without opening it. It sees your IP address, the recipient\'s network address, and when and how much you send.</string>
     <string name="relay_from_close_title">From someone close</string>
-    <string name="relay_from_close_note">Someone who already uses a server shows you their pairing QR code, or the code from Settings, Share connection.</string>
+    <string name="relay_from_close_note">Someone who already uses a server shows you the QR code from Settings → Connection or their pairing code.</string>
     <string name="relay_scan_wrong_code">There is no relay server in this code.</string>
     <string name="relay_from_directory_title">From the community directory</string>
     <string name="relay_from_directory_note">Public servers run by volunteers. The list is downloaded from directory.rns.recipes, which sees your IP address.</string>
@@ -43,11 +43,11 @@
     <string name="relay_directory_more">Show more</string>
 
     <string name="relay_own_title">My own relay server</string>
-    <string name="relay_own_note">The address of a Reticulum server with a TCP interface. Whoever runs it will give it to you.</string>
+    <string name="relay_own_note">The address of a Reticulum server with a TCP interface. You get it from whoever runs it. You can also paste a code copied from someone else’s phone.</string>
     <string name="relay_own_host">Server address</string>
     <string name="relay_own_port">Port (usually 4242)</string>
     <string name="relay_own_mailbox">Mailbox address (optional)</string>
-    <string name="relay_own_mailbox_note">A mailbox keeps messages while your phone is off. If you do not know the address, leave this empty. The app notes it down with the server once the mailbox announces itself.</string>
+    <string name="relay_own_mailbox_note">If you do not know the address, leave the field empty. The app finds, tries and sets up the mailbox running on the server by itself.</string>
     <string name="relay_own_invalid">Enter the address without https:// or spaces, for example server.example.com, and a port from 1 to 65535.</string>
     <string name="relay_own_only_home">This address works only in your home network. Away from home the phone cannot reach it.</string>
 
@@ -76,7 +76,8 @@
     <string name="relay_bar_title">The relay server does not respond</string>
     <string name="relay_bar_note">Data waits in the phone. The server set is %1$s.</string>
     <string name="relay_bar_pick">Choose another server</string>
-    <string name="relay_settings_pick">Choose a server</string>
     <string name="relay_mode_auto_no_relay">Connects you on a shared Wi-Fi right away. Over the internet only after you choose a relay server.</string>
     <string name="relay_mode_auto">Connects you with people close to you on the same Wi-Fi and over the internet when you are apart.</string>
+    <string name="relay_with_mailbox">If the server also runs a mailbox, the app tries it and sets it up with the server. Messages wait for you there when your phone is off.</string>
+    <string name="relay_done_mailbox">The server and the mailbox work. Data arrives even when you are in different places, and messages wait for you even when your phone is off.</string>
 </resources>

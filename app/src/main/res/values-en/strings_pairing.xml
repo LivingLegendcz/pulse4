@@ -16,7 +16,6 @@
     <string name="pairing_scan_torch_on">Turn on the light</string>
     <string name="pairing_scan_torch_off">Turn off the light</string>
     <string name="pairing_scan_wrong_contact_code">This is not a Pulse4 pairing code. Point the camera at the code on the My QR code tab of the other phone.</string>
-    <string name="pairing_scan_wrong_node_code">This code does not contain relay server settings.</string>
 
     <!-- Two-way pairing (H2-01): pairing requests, traces of unpaired phones, wizard step 2 -->
     <string name="pairing_request_title">Pairing request</string>

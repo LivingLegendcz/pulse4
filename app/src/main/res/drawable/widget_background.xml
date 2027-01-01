@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Stejná barva jako karty „Váš den“ a „Dnešní trénink“. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <solid android:color="#0E1A28" />
+    <corners android:radius="@dimen/widget_corner" />
+    <stroke android:width="1dp" android:color="#1E3A4C" />
+</shape>

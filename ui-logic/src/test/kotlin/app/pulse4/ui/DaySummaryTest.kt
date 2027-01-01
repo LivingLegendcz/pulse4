@@ -187,4 +187,11 @@ class DaySummaryTest {
         assertNull(progress((1..5).flatMap(::day) + soFar, 17).battery?.usualNow, "pět dní na srovnání nestačí")
         assertNull(progress(soFar, 20).battery, "čtyři hodiny starý vzorek není teď")
     }
+
+    @Test
+    fun `the card changes its subject at noon, in the evening and at midnight`() {
+        val zone = ZoneId.of("Europe/Prague")
+        fun next(hour: Int) = DayProgress.nextStageMs(today.atTime(hour, 0).atZone(zone).toInstant().toEpochMilli(), zone).let { java.time.Instant.ofEpochMilli(it).atZone(zone).toLocalDateTime().toString() }
+        assertEquals(listOf("2026-12-22T12:00", "2026-12-22T21:00", "2026-12-23T00:00"), listOf(0, 12, 21).map(::next))
+    }
 }

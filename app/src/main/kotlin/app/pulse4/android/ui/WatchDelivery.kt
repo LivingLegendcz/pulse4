@@ -1,5 +1,6 @@
 package app.pulse4.android.ui
 
+import android.content.res.Resources
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -41,6 +42,7 @@ import app.pulse4.analytics.DailyTraining
 import app.pulse4.analytics.RunStyle
 import app.pulse4.analytics.TrainingOption
 import app.pulse4.android.R
+import app.pulse4.android.di.WatchWorkouts
 import app.pulse4.training.ExportLevel
 import app.pulse4.training.ExportRecord
 import app.pulse4.training.ScheduledWorkout
@@ -51,21 +53,31 @@ import app.pulse4.ui.SuggestedWorkout
 import app.pulse4.ui.TextFit
 import app.pulse4.ui.WorkoutDraft
 import app.pulse4.ui.WorkoutPreset
+import java.time.LocalDate
 
-/** Průběh a výsledek odeslání tréninku z karty „Dnešní trénink“. */
+/** Průběh a výsledek odeslání tréninku do hodinek. */
 sealed interface WatchSend {
+    /** Na který den trénink je; `workout` chybí jen u toho, který se ani neuložil do plánu. */
+    val date: String
+    val workout: ScheduledWorkout?
+
     /** Právě se posílá: rovnou do hodinek, nebo do účtu Garmin. */
-    data class Running(val toWatch: Boolean) : WatchSend
+    data class Running(override val workout: ScheduledWorkout, val toWatch: Boolean) : WatchSend {
+        override val date get() = workout.date
+    }
 
     /** Povedlo se; kam se trénink dostal, říká záznam exportu. [accountProblem] = hodinky ho mají, účet Garmin ne. */
-    data class Done(val accountProblem: String?) : WatchSend
+    data class Done(override val workout: ScheduledWorkout, val accountProblem: String?) : WatchSend {
+        override val date get() = workout.date
+    }
 
     /**
      * Nepovedlo se. [toWatch] = cesta rovnou do hodinek, [inAccount] = v účtu Garmin trénink přesto je,
      * [canUseAccount] = jde ho tam poslat a [ask] = na to se teď zeptat.
      */
     data class Failed(
-        val workout: ScheduledWorkout?,
+        override val date: String,
+        override val workout: ScheduledWorkout?,
         val reason: String,
         val toWatch: Boolean = true,
         val inAccount: Boolean = false,
@@ -74,47 +86,57 @@ sealed interface WatchSend {
     ) : WatchSend
 }
 
-/** Odeslání dnešního tréninku do hodinek: přímo ([direct], telefon hodinky zná) a přes připojený účet Garmin ([account]). */
+/** Kudy jde trénink do hodinek poslat: přímo ([direct], telefon hodinky zná) a přes připojený účet Garmin ([account]). */
+internal class WatchLink(val account: Boolean, val direct: Boolean) {
+    val any get() = account || direct
+
+    /** Přímo se vejdou jen nejbližší dny, na později je potřeba kalendář v účtu. */
+    fun reaches(day: LocalDate, today: LocalDate) = account && day >= today || direct && WatchWorkouts.fits(day, today)
+
+    /** Co se po klepnutí na šipku stane s tréninkem na [day]; [planned] = v plánu už je. */
+    @Composable
+    fun note(day: LocalDate, today: LocalDate, planned: Boolean): String = when {
+        !direct || !WatchWorkouts.fits(day, today) -> stringResource(if (planned) R.string.daily_send_planned_note else R.string.daily_send_note)
+        else -> stringResource(if (planned) R.string.daily_direct_planned_note else R.string.daily_direct_note) + " " +
+            stringResource(if (account) R.string.daily_direct_account else R.string.daily_direct_no_account)
+    }
+
+    /** Jedna věta nad naplánovanými tréninky, aby se neopakovala u každého. */
+    @Composable
+    fun planNote(): String = stringResource(if (!direct) R.string.note_plan_send_account else if (account) R.string.note_plan_send else R.string.note_plan_send_direct)
+}
+
+/** Odeslání jednoho tréninku do hodinek a jak dopadlo. */
 internal class WatchDelivery(
-    val account: Boolean,
-    val direct: Boolean,
+    val link: WatchLink,
     val busy: Boolean,
     val state: WatchSend?,
-    /** Dnešní trénink z vlastního plánu a záznam, jak daleko se dostal. */
+    /** Trénink z vlastního plánu (na kartě „Dnešní trénink“ ten dnešní) a záznam, jak daleko se dostal. */
     val planned: ScheduledWorkout?,
     val record: ExportRecord?,
     val onSend: (Workout) -> Unit,
     val onSendPlanned: (ScheduledWorkout) -> Unit,
     val onAccount: (ScheduledWorkout) -> Unit,
-    val onDecline: () -> Unit,
 ) {
-    val offered get() = account || direct
     val level get() = record?.level ?: ExportLevel.LOCAL_ONLY
     val sent get() = level >= ExportLevel.SCHEDULED
 
-    /** Neúspěch, který se týká dnešního tréninku; včerejší už nikoho nezajímá. */
-    val failed get() = (state as? WatchSend.Failed)?.takeIf { it.workout == null || planned == null || it.workout.date == planned.date }
-
-    @Composable
-    fun note(): String = when {
-        !direct -> stringResource(if (planned == null) R.string.daily_send_note else R.string.daily_send_planned_note)
-        else -> stringResource(if (planned == null) R.string.daily_direct_note else R.string.daily_direct_planned_note) + " " +
-            stringResource(if (account) R.string.daily_direct_account else R.string.daily_direct_no_account)
-    }
+    /** Neúspěch, který se týká tohoto tréninku. */
+    val failed get() = (state as? WatchSend.Failed)?.takeIf { it.workout == null || planned == null || it.workout.id == planned.id }
 }
 
 /** Trénink neprošel přes Bluetooth: zeptá se, jestli ho poslat přes účet Garmin. */
 @Suppress("FunctionNaming")
 @Composable
-internal fun AskForAccount(watch: WatchDelivery) {
-    val failed = watch.failed?.takeIf { it.ask } ?: return
+internal fun AskForAccount(state: WatchSend?, onAccount: (ScheduledWorkout) -> Unit, onDecline: () -> Unit) {
+    val failed = (state as? WatchSend.Failed)?.takeIf { it.ask } ?: return
     val workout = failed.workout ?: return
     AlertDialog(
-        onDismissRequest = watch.onDecline,
+        onDismissRequest = onDecline,
         title = { Text(stringResource(R.string.daily_ask_title), fontWeight = FontWeight.Bold) },
         text = { DialogText(failed.reason + "\n\n" + stringResource(R.string.daily_ask_text)) },
-        confirmButton = { Button(onClick = { watch.onAccount(workout) }) { Text(stringResource(R.string.daily_ask_yes)) } },
-        dismissButton = { TextButton(onClick = watch.onDecline) { Text(stringResource(R.string.daily_ask_no)) } },
+        confirmButton = { Button(onClick = { onAccount(workout) }) { Text(stringResource(R.string.daily_ask_yes)) } },
+        dismissButton = { TextButton(onClick = onDecline) { Text(stringResource(R.string.daily_ask_no)) } },
     )
 }
 
@@ -173,42 +195,56 @@ private fun ResultBox(
 
 private val BOX = RoundedCornerShape(14.dp)
 
-/** Odeslání dnešního tréninku z plánu, jinak návrhu; `null`, když není co nebo kam poslat. */
+/** Odeslání tréninku z plánu, jinak návrhu; `null`, když není co nebo kam poslat. */
 private fun sendAction(advice: DailyTraining.Result.Advice, draft: WorkoutDraft?, watch: WatchDelivery): (() -> Unit)? {
     val planned = watch.planned?.takeUnless { advice.doneToday }
     return when {
-        !watch.offered -> null
+        !watch.link.any -> null
         planned != null -> ({ watch.onSendPlanned(planned) })
         else -> draft?.let { { watch.onSend(it.workout) } }
     }
 }
 
-@Suppress("FunctionNaming")
-@Composable
-private fun SendButton(watch: WatchDelivery, send: () -> Unit) {
-    // Po úspěchu už tlačítko nemá přebíjet výsledek nad ním.
-    if (watch.sent) OutlinedButton(enabled = !watch.busy, onClick = send) { Text(stringResource(R.string.daily_send_again)) }
-    else Button(enabled = !watch.busy, onClick = send) { Text(stringResource(R.string.daily_send)) }
-}
-
 /**
- * Malé tlačítko se šipkou do hodinek vedle návrhu na sbalené kartě; popis má jen pro čtečku obrazovky. Plán náročnější než dnešní návrh se odsud neposílá, nejdřív má být
- * vidět proč.
+ * Šipka do hodinek: jediná podoba odeslání tréninku v celé aplikaci. Plná znamená, že se ještě neposlal, obrys že už
+ * v hodinkách nebo v kalendáři Garminu je a klepnutí ho pošle znovu. Slovy ji popisuje čtečka obrazovky.
  */
 @Suppress("FunctionNaming")
 @Composable
-internal fun BriefSend(advice: DailyTraining.Result.Advice, option: TrainingOption, thresholds: AthleteThresholds, watch: WatchDelivery) {
-    val send = sendAction(advice, SuggestedWorkout.of(advice, option, thresholds), watch)?.takeUnless { advice.planTooHard } ?: return
-    val what = stringResource(if (watch.sent) R.string.daily_send_again else R.string.daily_send)
-    val color = if (watch.sent) Color.Transparent else MaterialTheme.colorScheme.primary
+internal fun SendToWatchButton(sent: Boolean, enabled: Boolean, onSend: () -> Unit) {
+    val what = stringResource(if (sent) R.string.daily_send_again else R.string.daily_send)
     Button(
-        enabled = !watch.busy, onClick = send, modifier = Modifier.semantics { contentDescription = what }, contentPadding = PaddingValues(horizontal = 14.dp),
-        colors = ButtonDefaults.buttonColors(containerColor = color, contentColor = if (watch.sent) DAY_CALM else MaterialTheme.colorScheme.onPrimary),
-        border = if (watch.sent) BorderStroke(1.dp, DAY_CALM) else null,
+        enabled = enabled, onClick = onSend, modifier = Modifier.semantics { contentDescription = what }, contentPadding = PaddingValues(horizontal = 14.dp),
+        colors = ButtonDefaults.buttonColors(containerColor = if (sent) Color.Transparent else MaterialTheme.colorScheme.primary, contentColor = if (sent) DAY_CALM else MaterialTheme.colorScheme.onPrimary),
+        border = if (sent) BorderStroke(1.dp, DAY_CALM) else null,
     ) {
         Icon(Icons.AutoMirrored.Outlined.ArrowForward, contentDescription = null, Modifier.size(18.dp))
         Icon(Icons.Outlined.Watch, contentDescription = null, Modifier.size(24.dp))
     }
+}
+
+/** Kde je na odeslání víc místa: slovy, co šipka udělá, a ona sama vpravo jako všude jinde. */
+@Suppress("FunctionNaming")
+@Composable
+internal fun SendToWatchRow(note: String, sent: Boolean, enabled: Boolean, onSend: () -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(
+                stringResource(if (sent) R.string.daily_send_again else R.string.daily_send), Modifier.weight(1f),
+                style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = Color.White,
+            )
+            SendToWatchButton(sent, enabled, onSend)
+        }
+        ButtonNote(note)
+    }
+}
+
+/** Odeslání na sbalené kartě. Plán náročnější než dnešní návrh se odsud neposílá, nejdřív má být vidět proč. */
+@Suppress("FunctionNaming")
+@Composable
+internal fun BriefSend(advice: DailyTraining.Result.Advice, option: TrainingOption, thresholds: AthleteThresholds, watch: WatchDelivery) {
+    val send = sendAction(advice, SuggestedWorkout.of(advice, option, thresholds), watch)?.takeUnless { advice.planTooHard } ?: return
+    SendToWatchButton(watch.sent, !watch.busy, send)
 }
 
 /** Pod návrhem na sbalené kartě: jak odeslání dopadlo a předem jen to, že přepíše kalendář v hodinkách. */
@@ -216,17 +252,17 @@ internal fun BriefSend(advice: DailyTraining.Result.Advice, option: TrainingOpti
 @Composable
 internal fun BriefResult(watch: WatchDelivery, offered: Boolean) {
     WatchResult(watch, brief = true)
-    if (offered && watch.direct && !watch.account && !watch.sent) ButtonNote(stringResource(R.string.daily_direct_no_account))
+    if (offered && watch.link.direct && !watch.link.account && !watch.sent) ButtonNote(stringResource(R.string.daily_direct_no_account))
 }
 
-/** Co jde s návrhem udělat: poslat do hodinek, nebo si ho nejdřív upravit v editoru. */
+/** Co jde s návrhem udělat: poslat do hodinek, nebo si ho nejdřív otevřít a upravit. */
 @Suppress("FunctionNaming")
 @Composable
 internal fun DailyTrainingActions(advice: DailyTraining.Result.Advice, option: TrainingOption, thresholds: AthleteThresholds, watch: WatchDelivery, onPrepare: (WorkoutDraft) -> Unit) {
     val draft = SuggestedWorkout.of(advice, option, thresholds)
     sendAction(advice, draft, watch)?.let { send ->
         WatchResult(watch)
-        WithNote(watch.note()) { SendButton(watch, send) }
+        SendToWatchRow(LocalDate.now().let { watch.link.note(it, it, watch.planned != null) }, watch.sent, !watch.busy, send)
     }
     if (draft != null) {
         WithNote(stringResource(R.string.daily_prepare_note)) {
@@ -241,10 +277,9 @@ private fun from(p: TargetSpec.Pace) = fmt.pace(p.minSecPerKm.toDouble()).substr
 private fun to(p: TargetSpec.Pace) = TextFit.unbroken(fmt.pace(p.maxSecPerKm.toDouble()))
 
 /** Z čeho se běh v tempu skládá, jednou větou. */
-@Composable
-internal fun tempoText(minutes: Int, thresholds: AthleteThresholds): String {
-    val target = paceTarget(WorkoutPreset.TEMPO_RUN, thresholds) ?: return stringResource(R.string.daily_tempo_feel, minutes)
-    return stringResource(R.string.daily_tempo, minutes, from(target), to(target))
+internal fun tempoText(res: Resources, minutes: Int, thresholds: AthleteThresholds): String {
+    val target = paceTarget(WorkoutPreset.TEMPO_RUN, thresholds) ?: return res.getString(R.string.daily_tempo_feel, minutes)
+    return res.getString(R.string.daily_tempo, minutes, from(target), to(target))
 }
 
 /** Čísla k běhu v tempu a odkud je cílové tempo. */

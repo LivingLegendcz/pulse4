@@ -41,10 +41,10 @@
     <string name="plans_workout_moved">The workout was moved.</string>
     <string name="plans_workout_deleted">The workout was deleted from the plan.</string>
     <string name="plans_workout_delete_garmin">The copy in Garmin Connect stays; if you do not want it, delete it there by hand.</string>
-    <string name="plans_garmin_moved">In the Garmin Connect calendar the workout is still on %1$s. Export it again to move it there too.</string>
+    <string name="plans_garmin_moved">In the Garmin Connect calendar the workout is still on %1$s. Send it again to move it there too.</string>
     <plurals name="plans_garmin_left_on_old_days">
-        <item quantity="one">The workout also stayed in the Garmin Connect calendar on its old day (%1$s). Delete it there by hand; the next export checks it.</item>
-        <item quantity="other">The workout also stayed in the Garmin Connect calendar on its old days (%1$s). Delete it there by hand; the next export checks it.</item>
+        <item quantity="one">The workout also stayed in the Garmin Connect calendar on its old day (%1$s). Delete it there by hand; the next sending checks it.</item>
+        <item quantity="other">The workout also stayed in the Garmin Connect calendar on its old days (%1$s). Delete it there by hand; the next sending checks it.</item>
     </plurals>
     <string name="plans_change_failed">The change was not saved: %1$s</string>
 
@@ -69,7 +69,7 @@
     <string name="plans_shared_copy">Copy to my plan</string>
     <string name="plans_shared_propose_move">Propose move</string>
     <string name="plans_shared_propose_delete">Propose deletion</string>
-    <string name="plans_shared_propose_new">Propose the workout from the editor: %1$s</string>
+    <string name="plans_shared_propose_new">Propose a new workout</string>
     <plurals name="plans_past_workouts">
         <item quantity="one">%d past workout</item>
         <item quantity="other">%d past workouts</item>
@@ -107,11 +107,11 @@
     <string name="plans_workout_saved">The workout is saved in the plan.</string>
     <string name="plans_workout_not_saved">The workout was not saved: %1$s</string>
     <string name="plans_change_waiting">The change is waiting for approval.</string>
-    <string name="plans_export_finished">Export to Garmin Connect finished.</string>
-    <string name="plans_export_needs_check">The result of the export is uncertain. Check the workout in Garmin Connect and run the export again.</string>
+    <string name="plans_export_finished">The workout is in the Garmin Connect calendar.</string>
+    <string name="plans_export_needs_check">It is not certain that the workout reached Garmin Connect. Tap “Check the state in Garmin Connect and continue” at the planned workout.</string>
     <string name="plans_export_external_change">The workout was changed in Garmin Connect outside the app. Nothing was overwritten.</string>
-    <string name="plans_export_failed">Export failed: %1$s</string>
-    <string name="plans_export_failed_unknown">Export failed.</string>
+    <string name="plans_export_failed">Sending failed: %1$s</string>
+    <string name="plans_export_failed_unknown">Sending failed.</string>
 
     <!-- Reasons why a plan change did not go through (the part of the sentence after the colon) -->
     <string name="plans_reason_unknown_plan">the plan was not found</string>
@@ -173,4 +173,5 @@
 
     <!-- Global share profile: plan rights a new recipient would get -->
     <string name="plans_global_right_gained">%1$s will newly get a right to your training plan: %2$s</string>
+    <string name="plans_page_propose">Propose for the plan of: %1$s</string>
 </resources>

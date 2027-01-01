@@ -1,32 +1,22 @@
 package app.pulse4.ui
 
-/**
- * When the Google Play flexible-update dialog may be put over the app (review G-V05).
- *
- * The dialog is offered only on a fresh start of the screen, never when the activity is merely re-created
- * (rotation, dark-mode switch), and a version the user did not accept is not offered again for a few days.
- */
+/** When the bar about a new version in Google Play is shown, and how the version is named in it. */
 object InAppUpdatePolicy {
-    /** A version that was offered and not accepted is left alone for this long. */
-    const val DECLINED_SNOOZE_MS: Long = 7L * 24L * 3_600_000L
+    /** The bar for a version the user put off comes back after this long. */
+    const val DECLINED_SNOOZE_MS: Long = 24L * 3_600_000L
 
     /**
-     * @param freshStart `true` only when the activity was created without saved state.
      * @param availableVersionCode the version Google Play offers now.
-     * @param declinedVersionCode the version offered last time and not accepted, `null` when there is none.
-     * @param declinedAtMs when that offer was made.
+     * @param declinedVersionCode the version the user put off last time, `null` when there is none.
+     * @param declinedAtMs when they did so.
      */
-    fun shouldOffer(
-        freshStart: Boolean,
-        availableVersionCode: Int,
-        declinedVersionCode: Int?,
-        declinedAtMs: Long?,
-        nowMs: Long,
-    ): Boolean {
-        if (!freshStart) return false
-        val sameVersion = declinedVersionCode != null && declinedVersionCode == availableVersionCode
-        // A time in the future (the clock was moved back) is not trusted: better one extra offer than none for long.
-        val snoozed = sameVersion && declinedAtMs != null && nowMs - declinedAtMs in 0L until DECLINED_SNOOZE_MS
-        return !snoozed
-    }
+    fun isSnoozed(availableVersionCode: Int, declinedVersionCode: Int?, declinedAtMs: Long?, nowMs: Long): Boolean =
+        // A time in the future (the clock was moved back) is not trusted: better one extra bar than none for long.
+        declinedVersionCode == availableVersionCode && declinedAtMs != null && nowMs - declinedAtMs in 0L until DECLINED_SNOOZE_MS
+
+    /** "0.2.27" for 2027: Google Play gives only the code, which the app builds as major * 1 000 000 + minor * 1 000 + patch. */
+    fun versionName(versionCode: Int): String = "${versionCode / MAJOR}.${versionCode / MINOR % MINOR}.${versionCode % MINOR}"
+
+    private const val MAJOR = 1_000_000
+    private const val MINOR = 1_000
 }

@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="update_available">Je tu nová verze %1$s</string>
+    <string name="update_failed">Verzi %1$s se nepovedlo stáhnout</string>
+    <string name="update_downloading">Stahuje se nová verze…</string>
+    <string name="update_downloading_percent">Stahuje se nová verze… %1$d %%</string>
+    <string name="update_none">Máte nejnovější verzi</string>
+    <string name="update_unknown">Zatím nevíme, jestli je nová verze</string>
+    <string name="update_get">Aktualizovat</string>
+    <string name="update_retry">Zkusit znovu</string>
+    <string name="update_later">Připomenout zítra</string>
+    <string name="update_get_note">Otevře se okno Google Play. Nová verze se stáhne na pozadí a vaše data zůstanou.</string>
+    <string name="update_downloading_note">Aplikaci můžete dál používat. Až bude verze připravená, nabídne se restart.</string>
+    <string name="update_restart_note">Pulse4 se zavře a otevře v nové verzi. Vaše data zůstanou.</string>
+    <string name="update_check">Zkontrolovat aktualizace</string>
+    <string name="update_checking">Zjišťuji…</string>
+    <string name="update_check_note">Pulse4 se Google Play ptá samo při každém otevření. Právě vydaná verze se tam může objevit se zpožděním.</string>
+</resources>

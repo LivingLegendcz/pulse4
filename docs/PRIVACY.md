@@ -175,7 +175,7 @@ You can run the app in **local-only** mode (no gateway connection) or in **own n
 
 The app is distributed through Google Play. Google processes information about the installation, updates and (if you opted in on your device) usage and diagnostics under its own policies; the Pulse4 provider receives only the aggregate statistics that Google Play Console provides to developers. The app uses one Google component, and it sends technical data to Google:
 
-- **Google Play in-app update** to check for and install new versions of the app. According to Google, it sends device metadata and the app version to Google Play. The check runs when the app is started.
+- **Google Play in-app update** to check for and install new versions of the app. According to Google, it sends device metadata and the app version to Google Play. The check runs each time you open the app or return to it, and when you tap Check for updates.
 
 **QR codes are not read by a Google component.** To scan a pairing code or a Reticulum node configuration, the app uses the phone's camera through Android's CameraX library and decodes the code itself with the open-source ZXing library. Camera frames are processed only in the phone's memory and discarded straight away; nothing is stored or sent to anyone, and the scanner contains no analytics. The camera permission is requested only when you tap the scanner (section 13); without it you can paste the code as text. The scanner works the same way for adults and children.
 

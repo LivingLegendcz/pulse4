@@ -98,7 +98,7 @@
     <string name="settings_background_find">Battery saving|Quiet mode|Battery use|Pausing of an unused app|Allow notifications|When Garmin and Withings are downloaded</string>
     <string name="settings_about_title">About the app</string>
     <string name="settings_about_body">Version, privacy and licences</string>
-    <string name="settings_about_find">App version|Privacy policy|Licences|Experimental features</string>
+    <string name="settings_about_find">App version|New version|Updates|Privacy policy|Licences|Experimental features</string>
     <string name="settings_diagnostics_title">Diagnostics</string>
     <string name="settings_diagnostics_body">Everything for reporting and finding faults</string>
     <string name="settings_diagnostics_find">Report a problem|Status report for the developer|Copy version details|Record of Bluetooth traffic with the watch|App log|Package for the developer|Raw watch data|Withings diagnostics</string>

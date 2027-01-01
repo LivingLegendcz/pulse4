@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="update_available">New version %1$s is available</string>
+    <string name="update_failed">Version %1$s could not be downloaded</string>
+    <string name="update_downloading">Downloading the new version…</string>
+    <string name="update_downloading_percent">Downloading the new version… %1$d%%</string>
+    <string name="update_none">You have the latest version</string>
+    <string name="update_unknown">We don\'t know yet if there is a new version</string>
+    <string name="update_get">Update</string>
+    <string name="update_retry">Try again</string>
+    <string name="update_later">Remind me tomorrow</string>
+    <string name="update_get_note">A Google Play window opens. The new version downloads in the background and your data stay.</string>
+    <string name="update_downloading_note">You can keep using the app. When the version is ready, you will be offered a restart.</string>
+    <string name="update_restart_note">Pulse4 closes and opens in the new version. Your data stay.</string>
+    <string name="update_check">Check for updates</string>
+    <string name="update_checking">Checking…</string>
+    <string name="update_check_note">Pulse4 asks Google Play by itself each time you open it. A version released just now may show up there with a delay.</string>
+</resources>

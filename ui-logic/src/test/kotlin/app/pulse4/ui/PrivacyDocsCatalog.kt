@@ -200,7 +200,7 @@ internal object PrivacyDocsCatalog {
             name = "Google Play in-app update",
             destination = "Google Play",
             leaves = "device metadata, app version",
-            trigger = "app start",
+            trigger = "every time the app is opened or returned to",
             policySection = "5.6",
             playClass = PlayClass.DECIDE,
             declared = listOf(Declared(DIAGNOSTICS, collected = true, shared = NOT_SHARED, optional = false, purpose = FUNCTIONALITY)),

@@ -11,13 +11,9 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.ReportDrawnWhen
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
-import com.google.android.play.core.appupdate.AppUpdateManager
 import com.google.android.play.core.appupdate.AppUpdateManagerFactory
 import com.google.android.play.core.appupdate.AppUpdateOptions
-import com.google.android.play.core.install.InstallStateUpdatedListener
 import com.google.android.play.core.install.model.AppUpdateType
-import com.google.android.play.core.install.model.InstallStatus
-import com.google.android.play.core.install.model.UpdateAvailability
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -50,6 +46,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
@@ -102,25 +99,19 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 internal val navRequestFlow = MutableStateFlow<String?>(null)
-private val playUpdateDownloadedFlow = MutableStateFlow(false)
 
 class MainActivity : ComponentActivity() {
-    private val appUpdateManager: AppUpdateManager by lazy {
-        AppUpdateManagerFactory.create(applicationContext)
+    private val updateLauncher = registerForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
+        if (result.resultCode == com.google.android.play.core.install.model.ActivityResult.RESULT_IN_APP_UPDATE_FAILED) appUpdates.check(failed = true)
     }
-    private val updateLauncher = registerForActivityResult(
-        ActivityResultContracts.StartIntentSenderForResult(),
-    ) { result ->
-        // Nepřijatou verzi si aplikace pamatuje už od nabídky (G-V05). Po přijetí nebo chybě záznam maže,
-        // aby se po neúspěšném stažení nabídla znovu.
-        if (result.resultCode != RESULT_CANCELED) {
-            runCatchingCancellable { PlayUpdatePrompt.clear((application as Pulse4App).services.settings) }
-        }
-    }
-    private val installStateListener = InstallStateUpdatedListener { state ->
-        if (state.installStatus() == InstallStatus.DOWNLOADED) {
-            playUpdateDownloadedFlow.value = true
-        }
+    private val appUpdates: AppUpdates by lazy {
+        AppUpdates(
+            createManager = { AppUpdateManagerFactory.create(applicationContext) },
+            scope = lifecycleScope,
+            settings = { (application as Pulse4App).services.let { sl -> if (sl.awaitStartupReady()) sl.settings else null } },
+            startFlow = { manager, info -> manager.startUpdateFlowForResult(info, updateLauncher, AppUpdateOptions.newBuilder(AppUpdateType.FLEXIBLE).build()) },
+            openStore = { openExternalLink("https://play.google.com/store/apps/details?id=$packageName") },
+        )
     }
 
     private var zoneWatcher: PhoneZoneWatcher? = null
@@ -139,22 +130,13 @@ class MainActivity : ComponentActivity() {
             runActivityStartup(sl)
         }
         setContent {
-            Pulse4Theme {
-                Root(
-                    sl = sl,
-                    onCompletePlayUpdate = {
-                        runCatchingCancellable { appUpdateManager.completeUpdate() }
-                    },
-                )
+            CompositionLocalProvider(LocalAppUpdates provides appUpdates) {
+                Pulse4Theme { Root(sl) }
             }
         }
         zoneWatcher = PhoneZoneWatcher.register(this) { refreshActiveFmt(sl) }
         // H2-03: cíl z oznámení jen při novém spuštění; po otočení obrazovky se už nenaviguje znovu.
         if (savedInstanceState == null) handleCallback(intent)
-        // Kontrola aktualizace přes Google Play (IPC do Play Store) až po prvním snímku,
-        // aby nebrzdila studený start. Dialog se nabízí jen při novém spuštění, ne po otočení obrazovky (G-V05).
-        val freshStart = savedInstanceState == null
-        window.decorView.post { if (!isDestroyed) checkPlayInAppUpdate(freshStart) }
     }
 
     override fun onStart() {
@@ -171,66 +153,15 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         // Dohnání importů se řídí odtud: aplikace je jistě v popředí.
         (application as? app.pulse4.android.Pulse4App)?.onAppForeground()
-        runCatchingCancellable {
-            appUpdateManager.appUpdateInfo.addOnSuccessListener { info ->
-                if (info.installStatus() == InstallStatus.DOWNLOADED) {
-                    playUpdateDownloadedFlow.value = true
-                }
-            }
-        }
+        // Dotaz na novou verzi (IPC do Google Play) až po prvním snímku, aby nebrzdil studený start.
+        window.decorView.post { if (!isDestroyed) appUpdates.check() }
     }
 
     override fun onDestroy() {
         zoneWatcher?.unregister(this)
         zoneWatcher = null
-        runCatchingCancellable { appUpdateManager.unregisterListener(installStateListener) }
+        appUpdates.close()
         super.onDestroy()
-    }
-
-    private fun checkPlayInAppUpdate(freshStart: Boolean) {
-        runCatchingCancellable {
-            appUpdateManager.registerListener(installStateListener)
-            // Po otočení obrazovky stačí posluchač; stažená aktualizace se zjišťuje i v onResume.
-            if (!freshStart) return
-            appUpdateManager.appUpdateInfo.addOnSuccessListener { info ->
-                if (info.installStatus() == InstallStatus.DOWNLOADED) {
-                    playUpdateDownloadedFlow.value = true
-                    return@addOnSuccessListener
-                }
-                if (
-                    info.updateAvailability() == UpdateAvailability.UPDATE_AVAILABLE &&
-                    info.isUpdateTypeAllowed(AppUpdateType.FLEXIBLE)
-                ) {
-                    offerPlayUpdate(info)
-                }
-            }
-        }
-    }
-
-    /** Nabídne aktualizaci, pokud tutéž verzi uživatel v posledních dnech nenechal být. */
-    private fun offerPlayUpdate(info: com.google.android.play.core.appupdate.AppUpdateInfo) {
-        val sl = (application as Pulse4App).services
-        val version = info.availableVersionCode()
-        lifecycleScope.launch {
-            val offer = withContext(Dispatchers.IO) {
-                // Bez připraveného úložiště (obnova klíče) se nabídne bez paměti: aktualizace může být právě oprava.
-                if (!sl.awaitStartupReady()) return@withContext true
-                runCatchingCancellable {
-                    val now = System.currentTimeMillis()
-                    PlayUpdatePrompt.shouldOffer(sl.settings, freshStart = true, availableVersionCode = version, nowMs = now)
-                        .also { if (it) PlayUpdatePrompt.markOffered(sl.settings, version, now) }
-                }.getOrDefault(false)
-            }
-            if (offer && !isDestroyed) {
-                runCatchingCancellable {
-                    appUpdateManager.startUpdateFlowForResult(
-                        info,
-                        updateLauncher,
-                        AppUpdateOptions.newBuilder(AppUpdateType.FLEXIBLE).build(),
-                    )
-                }
-            }
-        }
     }
 
     override fun onNewIntent(intent: android.content.Intent) {
@@ -388,7 +319,7 @@ private data class Dest(val route: String, val label: String, val icon: androidx
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun Root(sl: app.pulse4.android.di.ServiceLocator, onCompletePlayUpdate: () -> Unit = {}) {
+private fun Root(sl: app.pulse4.android.di.ServiceLocator) {
     val recoveryIssue by sl.recoveryIssue.collectAsStateWithLifecycle()
     val migrationsCompleted by sl.migrationsCompleted.collectAsStateWithLifecycle()
     val issue = recoveryIssue
@@ -403,7 +334,7 @@ private fun Root(sl: app.pulse4.android.di.ServiceLocator, onCompletePlayUpdate:
     }
     if (issue != null) {
         // G-V01: akce obnovy běží v rozsahu aplikace (sl.recovery), ne v korutině této obrazovky.
-        SecretRecoveryOverlay(issue = issue, sl = sl)
+        WithAppUpdateBar { SecretRecoveryOverlay(issue = issue, sl = sl) }
         return
     }
     // Review G-01: převzetí identity čekající na restart, nepovedené převzetí a telefon, jehož identita je jinde.
@@ -421,14 +352,14 @@ private fun Root(sl: app.pulse4.android.di.ServiceLocator, onCompletePlayUpdate:
     var opened by remember { mutableStateOf(false) }
     ReportDrawnWhen { opened || onboardingRead?.unreadable == true }
     // Stav věku zatím nejde přečíst: ani úvodní volba věku, ani aplikace; čtení se opakuje samo.
-    if (onboarding == null && onboardingRead?.unreadable == true) { AgeStateUnreadableScreen(); return }
+    if (onboarding == null && onboardingRead?.unreadable == true) { WithAppUpdateBar { AgeStateUnreadableScreen() }; return }
     if (onboarding == null || intro.holdsScreen) { StartupSplash(intro); return }
     val inApp = onboarding == app.pulse4.android.di.OnboardingState.ADULT || onboarding == app.pulse4.android.di.OnboardingState.MINOR_READY
     if (!inApp) androidx.compose.runtime.SideEffect { opened = true }
     when (onboarding) {
         app.pulse4.android.di.OnboardingState.UNKNOWN -> { FirstRunAgeScreen(sl); return }
         app.pulse4.android.di.OnboardingState.MINOR_WAITING_FOR_GUARDIAN -> {
-            ChildGateScreen(sl)
+            WithAppUpdateBar { ChildGateScreen(sl) }
             // H2-03: dítě čeká na rodiče a rodičovu žádost o propojení nebo spárování potvrzuje samo: i tady oznámení.
             StartupPermissionPrompts(sl.settings, sl.settings.networkMode, requestsPossible = true)
             return
@@ -455,13 +386,13 @@ private fun Root(sl: app.pulse4.android.di.ServiceLocator, onCompletePlayUpdate:
         skipWait = remember { ScreenMemoryCache.todayDashboard != null || (navRequestFlow.value ?: "today") != "today" },
         alreadyOpen = opened,
         open = { opened = true },
-    ) { MainScreens(sl, onCompletePlayUpdate) }
+    ) { MainScreens(sl) }
 }
 
 /** Hlavní obrazovky se spodní lištou; skládají se až po věkové bráně a uvítání. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun MainScreens(sl: app.pulse4.android.di.ServiceLocator, onCompletePlayUpdate: () -> Unit) {
+private fun MainScreens(sl: app.pulse4.android.di.ServiceLocator) {
     val nav = rememberNavController()
     val drafts = remember { UnsavedDrafts() }
     ConfirmActionHost(drafts.confirm)
@@ -499,7 +430,7 @@ private fun MainScreens(sl: app.pulse4.android.di.ServiceLocator, onCompletePlay
     val snackbarHostState = remember { androidx.compose.material3.SnackbarHostState() }
     val places = rememberAppPlaces(sl) { page -> drafts.leave { nav.openOver(page.route) } }
     // Společný Snackbar pro celé UI (bod 38); odsazení obsahu ponecháno kvůli menším konfliktům.
-    androidx.compose.runtime.CompositionLocalProvider(LocalPulseSnackbar provides snackbarHostState, LocalUnsavedDrafts provides drafts, LocalAppPlaces provides places) {
+    CompositionLocalProvider(LocalPulseSnackbar provides snackbarHostState, LocalUnsavedDrafts provides drafts, LocalAppPlaces provides places) {
     Scaffold(
         snackbarHost = { androidx.compose.material3.SnackbarHost(snackbarHostState) },
         bottomBar = {
@@ -584,34 +515,8 @@ private fun MainScreens(sl: app.pulse4.android.di.ServiceLocator, onCompletePlay
         @Suppress("UNUSED_VARIABLE")
         val observedFmt = currentFmt
 
-        val playUpdateDownloaded by playUpdateDownloadedFlow.collectAsStateWithLifecycle()
-
         Column(Modifier.padding(pad).fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-            if (playUpdateDownloaded) {
-                Surface(
-                    color = Color(0xFF0F2942),
-                    contentColor = Color(0xFFE0F2FE),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Text(stringResource(R.string.ui_nova_verze_pulse4_je_stazena_a),
-                            modifier = Modifier.weight(1f),
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = Color(0xFFE0F2FE)
-                        )
-                        TextButton(onClick = onCompletePlayUpdate) {
-                            Text(stringResource(R.string.ui_restartovat), color = Color(0xFF38BDF8), fontWeight = FontWeight.Bold)
-                        }
-                    }
-                }
-            }
+            AppUpdateBar()
             WaitingRequestsBanner(sl) {
                 nav.navigate("guardian_requests") { launchSingleTop = true }
             }

@@ -299,6 +299,7 @@ internal fun AboutSettings(sl: ServiceLocator) {
             CardLead(stringResource(R.string.ui_pulse4_sovereign_biometrics))
             AboutLegalNotes()
         }
+        AppUpdateCard()
         SettingsCard { ExperimentalToolsSwitch(sl) }
         SettingsCard(stringResource(R.string.ui_open_source_licence_treti_strany)) {
             CardLead(stringResource(R.string.ui_pulse4_je_licencovan_pod_apache_license))

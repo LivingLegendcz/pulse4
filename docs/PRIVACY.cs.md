@@ -175,7 +175,7 @@ Aplikaci můžete provozovat v režimu **jen místní síť** (bez připojení k
 
 Aplikace se distribuuje přes Google Play. Google zpracovává informace o instalaci, aktualizacích a (pokud jste to na zařízení povolili) o používání a diagnostice podle vlastních zásad; poskytovatel Pulse4 dostává jen souhrnné statistiky, které Google Play Console poskytuje vývojářům. Aplikace používá jednu komponentu Googlu a ta posílá Googlu technické údaje:
 
-- **Aktualizace v aplikaci Google Play** ke kontrole a instalaci nových verzí. Podle Googlu posílá do Google Play metadata zařízení a verzi aplikace. Kontrola proběhne při spuštění aplikace.
+- **Aktualizace v aplikaci Google Play** ke kontrole a instalaci nových verzí. Podle Googlu posílá do Google Play metadata zařízení a verzi aplikace. Kontrola proběhne při každém otevření aplikace nebo návratu do ní a po klepnutí na „Zkontrolovat aktualizace“.
 
 **QR kódy nečte žádná komponenta Googlu.** Ke skenování párovacího kódu nebo konfigurace uzlu Reticulum používá aplikace fotoaparát telefonu přes knihovnu Androidu CameraX a kód přečte sama open-source knihovnou ZXing. Snímky z fotoaparátu se zpracují jen v paměti telefonu a hned se zahodí; nic se neukládá ani nikomu neposílá a čtečka neobsahuje žádnou analytiku. O oprávnění k fotoaparátu aplikace požádá až ve chvíli, kdy na čtečku klepnete (oddíl 13); bez něj můžete kód vložit jako text. Čtečka funguje stejně pro dospělé i pro děti.
 

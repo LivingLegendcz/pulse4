@@ -259,6 +259,7 @@ private fun pageStatuses(sl: ServiceLocator): Map<SettingsPage, PageStatus> {
     val activeGrants = remember(grants) {
         grants?.count { row -> runCatchingCancellable { Wire.json.decodeFromString(ShareGrant.serializer(), row.json).active }.getOrDefault(false) }
     }
+    val update = LocalAppUpdates.current?.state?.collectAsStateWithLifecycle()?.value
     return buildMap {
         facts?.let { f ->
             sources.forEach { source ->
@@ -278,7 +279,8 @@ private fun pageStatuses(sl: ServiceLocator): Map<SettingsPage, PageStatus> {
         familyStatus(requests, age)?.let { put(SettingsPage.FAMILY, it) }
         put(SettingsPage.DISPLAY, PageStatus(displayLine(units, map)))
         facts?.let { put(SettingsPage.BACKGROUND, PageStatus(stringResource(backgroundLine(BackgroundMode.of(it.watchQuiet))))) }
-        put(SettingsPage.ABOUT, PageStatus(stringResource(R.string.settings_version, BuildConfig.VERSION_NAME)))
+        val version = PageStatus(stringResource(R.string.settings_version, BuildConfig.VERSION_NAME))
+        put(SettingsPage.ABOUT, if (update is AppUpdateState.Available) PageStatus("${version.text}\n${updateText(update)}", SettingsAccent) else version)
     }
 }
 

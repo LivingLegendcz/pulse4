@@ -98,7 +98,7 @@
     <string name="settings_background_find">Úsporný režim|Tichý režim|Spotřeba baterie|Uspávání nepoužívané aplikace|Povolit oznámení|Kdy se stahuje z Garminu a Withings</string>
     <string name="settings_about_title">O aplikaci</string>
     <string name="settings_about_body">Verze, soukromí a licence</string>
-    <string name="settings_about_find">Verze aplikace|Zásady ochrany soukromí|Licence|Experimentální funkce</string>
+    <string name="settings_about_find">Verze aplikace|Nová verze|Aktualizace|Zásady ochrany soukromí|Licence|Experimentální funkce</string>
     <string name="settings_diagnostics_title">Diagnostika</string>
     <string name="settings_diagnostics_body">Vše pro nahlášení a hledání chyb</string>
     <string name="settings_diagnostics_find">Nahlásit problém|Zpráva o stavu pro vývojáře|Zkopírovat údaje o verzi|Záznam Bluetooth provozu s hodinkami|Log aplikace|Balíček pro vývojáře|Surová data z hodinek|Diagnostika Withings</string>

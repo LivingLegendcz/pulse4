@@ -86,7 +86,7 @@ internal fun DailyTrainingCard(
     val accent = when {
         result is Result.Ill -> DAY_BELOW
         advice == null -> DAY_QUIET
-        advice.doneToday || advice.level >= TrainingLevel.REGULAR -> DAY_CALM
+        advice.doneToday || advice.level >= TrainingLevel.REGULAR || advice.reasons.all { it is Reason.ByPlan } -> DAY_CALM
         else -> DAY_BELOW
     }
     var open by rememberSaveable { mutableStateOf(false) }
@@ -209,7 +209,7 @@ private fun BriefSuggestion(advice: Result.Advice, option: TrainingOption, thres
     when {
         planned != null -> DayDetail(stringResource(R.string.daily_planned, planned.name))
         facts.isEmpty() || option.choice == TrainingChoice.CARDIO -> SuggestionText(option, thresholds)
-        else -> DayDetail((listOf(stringResource(option.planned?.let { runName(it.kind) } ?: sportName(option.sport))) + facts).joinToString(" · "))
+        else -> DayDetail((listOf(stringResource(option.planned?.let { runName(it) } ?: sportName(option.sport))) + facts).joinToString(" · "))
     }
 }
 
@@ -335,7 +335,7 @@ private fun uncertain(advice: Result.Advice, deciding: RatedSession?): List<Stri
 @Suppress("FunctionNaming")
 @Composable
 private fun StaleAndPlanned(advice: Result.Advice, onlyTooHard: Boolean) {
-    advice.eased?.takeUnless { advice.doneToday }?.let { DayDetail(stringResource(R.string.run_plan_eased, runText(it))) }
+    advice.eased?.takeUnless { advice.doneToday }?.let { DayDetail(stringResource(R.string.run_plan_eased, runText(it).replaceFirstChar(Char::lowercaseChar))) }
     advice.staleSinceMs?.let { DayDetail(stringResource(R.string.daily_stale, fmt.dateOf(it))) }
     advice.planned?.takeUnless { advice.doneToday || (onlyTooHard && !advice.planTooHard) }?.let {
         DayDetail(stringResource(if (advice.planTooHard) R.string.daily_planned_hard else R.string.daily_planned, it.name))

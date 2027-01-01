@@ -170,7 +170,7 @@ object RunPlan {
         val best = recent.maxOf { it.longest }
         if (phase == WeekPhase.RACE) {
             // Den před cílem volno; poslední běhy jen krátce.
-            val easy = rounded(minOf(LAST_EASY_M, maxOf(START_M, best / 2)))
+            val easy = halves(minOf(LAST_EASY_M, maxOf(START_M, best / 2)))
             return days.filter { it < goal.date.minusDays(1) && it >= goal.from }.map { PlannedRun(it, RunKind.EASY, easy) } + PlannedRun(goal.date, RunKind.RACE, goal.distanceM)
         }
         val long = long(best, phase, paused, aim(goal.distanceM).peakM)
@@ -178,7 +178,7 @@ object RunPlan {
         val others = days.size - 1 - if (fast) 1 else 0
         val budget = recent.sumOf { it.meters } / HISTORY_WEEKS * VOLUME.getValue(phase) - long - if (fast) FAST_M else 0.0
         val floor = minOf(START_M, long)
-        val easy = rounded(if (others == 0) 0.0 else (budget / others).coerceIn(floor, maxOf(floor, minOf(long * EASY_SHARE, MAX_EASY_M))))
+        val easy = halves(if (others == 0) 0.0 else (budget / others).coerceIn(floor, maxOf(floor, minOf(long * EASY_SHARE, MAX_EASY_M))))
         return days.mapIndexed { i, day ->
             when {
                 i == days.lastIndex -> PlannedRun(day, RunKind.LONG, rounded(long))
@@ -202,6 +202,8 @@ object RunPlan {
 
     /** Dolů, aby zaokrouhlení nepřekročilo povolený růst: po 100 m do pěti kilometrů, dál po půl kilometru. */
     private fun rounded(m: Double): Int = (if (m < K5) STEP_SHORT else STEP).let { (m + ROUNDING_SLACK).toInt() / it * it }
+
+    private fun halves(m: Double): Int = (m + ROUNDING_SLACK).toInt() / STEP * STEP
 
     private const val STEP_SHORT = 100
     private const val STEP = 500

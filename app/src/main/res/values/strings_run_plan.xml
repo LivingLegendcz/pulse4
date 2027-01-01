@@ -7,12 +7,12 @@
     <string name="run_plan_over">Cíl máte za sebou</string>
     <string name="run_plan_over_detail">Teď dejte tělu odpočinek. Nový cíl zadáte, až budete chtít.</string>
     <string name="run_plan_set_new">Zadat nový cíl</string>
-    <string name="run_plan_remove">Zrušit cíl</string>
+    <string name="run_plan_remove">Smazat cíl</string>
     <string name="run_plan_edit">Upravit cíl</string>
     <string name="run_plan_today">Je to dnes. Hodně štěstí!</string>
     <string name="run_plan_estimate">Dnes byste ho zaběhli asi za %1$s.</string>
     <string name="run_plan_short">Na bezpečnou přípravu je málo času. Zvažte kratší trať.</string>
-    <string name="run_plan_short_until">Na bezpečnou přípravu je málo času. Stačil by termín od %1$s.</string>
+    <string name="run_plan_short_until">Na bezpečnou přípravu je málo času. Stačilo by, kdyby závod byl %1$s nebo později.</string>
     <string name="run_plan_this_week">Tento týden</string>
     <string name="run_plan_week_empty">Tento týden už žádný běh v plánu není.</string>
     <string name="run_plan_next">Další týdny</string>
@@ -22,10 +22,9 @@
     <string name="run_plan_waiting">v plánu</string>
     <string name="run_plan_easy">Volný běh</string>
     <string name="run_plan_long">Dlouhý běh</string>
-    <string name="run_plan_fast">Svižný běh</string>
     <string name="run_plan_race">Cíl</string>
-    <string name="run_plan_intervals">intervaly</string>
-    <string name="run_plan_tempo">v tempu</string>
+    <string name="run_plan_intervals">Intervaly</string>
+    <string name="run_plan_tempo">Běh v tempu</string>
     <string name="run_plan_head_easy">Dnes volný běh</string>
     <string name="run_plan_head_long">Dnes dlouhý běh</string>
     <string name="run_plan_head_fast">Dnes svižný běh</string>
@@ -38,7 +37,7 @@
     <string name="run_plan_note_taper">Před cílem ubíráme, ať jste odpočatí.</string>
     <string name="run_plan_why">Takový běh máte dnes v plánu k cíli.</string>
     <string name="run_plan_why_off">Podle plánu k cíli je dnes den bez běhu.</string>
-    <string name="run_plan_eased">V plánu k cíli máte dnes: %1$s. Dnes raději uberte, běh nedohánějte.</string>
+    <string name="run_plan_eased">Podle plánu by dnes byl %1$s. Raději uberte a běh nedohánějte.</string>
     <string name="run_plan_how">Jak plán funguje</string>
     <string name="run_plan_rule_growth">Dlouhý běh roste nejvýš o desetinu proti nejdelšímu běhu za poslední čtyři týdny.</string>
     <string name="run_plan_rule_lighter">Každý čtvrtý týden je lehčí a před cílem ubíráme.</string>

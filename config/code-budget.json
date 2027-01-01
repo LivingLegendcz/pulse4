@@ -8,7 +8,7 @@
     "backup:test": 378,
     "baselineprofile:main": 127,
     "connector-garmin-personal:main": 420,
-    "connector-garmin-personal:test": 849,
+    "connector-garmin-personal:test": 872,
     "connector-withings:main": 2017,
     "connector-withings:test": 1564,
     "domain:main": 1097,
@@ -94,8 +94,7 @@
   "last_raise": {
     "reason": "osobní rekordy v běhu a odhad závodního času",
     "limits": [
-      "lines analytics:main",
-      "lines analytics:test"
+      "lines connector-garmin-personal:test"
     ]
   }
 }

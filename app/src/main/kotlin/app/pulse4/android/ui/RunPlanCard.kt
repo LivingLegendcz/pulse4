@@ -160,12 +160,12 @@ private fun NextWeeks(weeks: List<PlanWeek>) {
     if (!all && weeks.size > WEEKS_SHOWN) DayLink(R.string.run_plan_all) { all = true }
 }
 
-/** Stejné běhy v týdnu jen jednou: „2× volný běh 5 km, dlouhý běh 9 km“. */
+/** Stejné běhy v týdnu jen jednou: „2× volný běh 5 km · dlouhý běh 9 km“. */
 @Composable
 private fun weekText(runs: List<PlannedRun>): String = runs.groupBy { it.copy(date = runs.first().date) }.map { (run, same) ->
     val text = runText(run).replaceFirstChar(Char::lowercaseChar)
     if (same.size > 1) "${same.size}× $text" else text
-}.joinToString(", ").replaceFirstChar(Char::uppercaseChar)
+}.joinToString(" · ").replaceFirstChar(Char::uppercaseChar)
 
 @StringRes
 private fun phaseName(p: WeekPhase): Int? = when (p) {
@@ -183,10 +183,10 @@ private fun phaseNote(p: WeekPhase): Int? = when (p) {
 }
 
 @StringRes
-internal fun runName(kind: RunKind): Int = when (kind) {
+internal fun runName(run: PlannedRun): Int = when (run.kind) {
     RunKind.EASY -> R.string.run_plan_easy
     RunKind.LONG -> R.string.run_plan_long
-    RunKind.FAST -> R.string.run_plan_fast
+    RunKind.FAST -> if (run.style == RunStyle.INTERVALS) R.string.run_plan_intervals else R.string.run_plan_tempo
     RunKind.RACE -> R.string.run_plan_race
 }
 
@@ -198,13 +198,9 @@ internal fun runHeadline(kind: RunKind): Int = when (kind) {
     RunKind.RACE -> R.string.run_plan_head_race
 }
 
-/** Běh z plánu jednou částí věty: „Dlouhý běh 12 km“, „Svižný běh: intervaly“. */
+/** Běh z plánu krátce: „Dlouhý běh 12 km“, „Intervaly“. */
 @Composable
-internal fun runText(run: PlannedRun): String {
-    val name = stringResource(runName(run.kind))
-    val style = run.style ?: return "$name ${planDistance(run.meters ?: 0)}"
-    return "$name: ${stringResource(if (style == RunStyle.INTERVALS) R.string.run_plan_intervals else R.string.run_plan_tempo)}"
-}
+internal fun runText(run: PlannedRun): String = listOfNotNull(stringResource(runName(run)), run.meters?.let(::planDistance)).joinToString(" ")
 
 internal fun planDistance(meters: Int): String = fmt.convertDistanceKm(meters.toDouble()).let { "${fmt.number(it, if (it % 1.0 == 0.0) 0 else 1)} ${fmt.distanceUnit()}" }
 

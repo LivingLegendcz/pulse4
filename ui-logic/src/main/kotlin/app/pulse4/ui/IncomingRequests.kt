@@ -124,7 +124,7 @@ object IncomingRequestPlanner {
      * Kolik ukázaných značek si telefon pamatuje; starší vypadnou. Musí pojmout [MAX_ANNOUNCED_PER_KIND] žádostí
      * každého druhu (hlídá to test), proto roste s počtem druhů.
      */
-    const val MAX_SHOWN = 504
+    const val MAX_SHOWN = 528
 
     /**
      * Kolik čekajících žádostí jednoho druhu smí být ohlášeno najednou. Další se ohlásí, až se některá z ohlášených

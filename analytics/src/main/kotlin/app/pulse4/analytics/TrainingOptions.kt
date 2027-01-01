@@ -2,6 +2,7 @@ package app.pulse4.analytics
 
 import app.pulse4.analytics.DailyTraining.Reason
 import app.pulse4.domain.Sport
+import kotlin.math.roundToInt
 
 /** Mezi čím si jde na kartě „Dnešní trénink“ vybrat; pořadí je pořadí nabídky. [REST] je pauza, žádný pohyb. */
 enum class TrainingChoice { RUN, RIDE, STRENGTH, CARDIO, SWIM, WALK, MOBILITY, REST }
@@ -31,6 +32,8 @@ data class TrainingOption(
     val why: Why? = null,
     /** Jen u náročnějšího běhu: které podoby dnes připadají v úvahu, první je hlavní. */
     val styles: List<RunStyle> = emptyList(),
+    /** Běh z plánu k cíli, který tahle možnost celý splní. */
+    val planned: PlannedRun? = null,
 ) {
     val available: Boolean get() = choice != TrainingChoice.STRENGTH || focus != null
 
@@ -70,7 +73,13 @@ internal class TrainingOptions(private val input: DailyTraining.Input, private v
     /** První dny po nemoci jen krátce. */
     private val short = rules.returning?.step == Illness.Step.SHORT
 
-    private val main = TrainingTarget.of(sessions, level, now).sport
+    /** Běh z plánu k cíli, na který má dnešek dost sil. */
+    private val planned = input.plan?.run?.takeIf { !short && level >= NEEDS.getValue(it.kind) }
+    private val main = when {
+        level == TrainingLevel.REST || input.plan == null -> TrainingTarget.of(sessions, level, now).sport
+        input.plan.run != null -> Sport.RUNNING
+        else -> TrainingTarget.of(sessions, level, now, without = Sport.RUNNING).sport
+    }
     private val first = choiceOf(main)
 
     fun all(): List<TrainingOption> {
@@ -104,13 +113,28 @@ internal class TrainingOptions(private val input: DailyTraining.Input, private v
     }
 
     private fun moving(choice: TrainingChoice, sport: Sport): TrainingOption {
+        planned?.takeIf { choice == TrainingChoice.RUN && it.kind != RunKind.FAST }?.let { return fromPlan(it) }
         val new = choice != first && times(sport) < FAMILIAR
         val own = if (new) TrainingLevel.LIGHT else level
         val target = target(own, sport)
         return TrainingOption(
             choice, own, sport, target.minutes ?: TrainingTarget.MIN_SUGGESTED.takeIf { new }, target.maxRunM,
             SessionGuide.of(input, sessions, own, target), why = TrainingOption.Why.NewToYou.takeIf { new },
-            styles = if (choice != TrainingChoice.RUN || own != TrainingLevel.HARD) emptyList() else RunStyle.entries.filter { it != RunStyle.SPRINTS || times(sport) >= FAMILIAR },
+            styles = if (choice != TrainingChoice.RUN || own != TrainingLevel.HARD) emptyList() else RunStyle.entries.filter { it != RunStyle.SPRINTS || times(sport) >= FAMILIAR }.sortedByDescending { it == planned?.style },
+            planned = planned.takeIf { choice == TrainingChoice.RUN },
+        )
+    }
+
+    /** Volný nebo dlouhý běh přesně podle plánu: vzdálenost z plánu, tempo a z něj minuty z vlastních běhů. */
+    private fun fromPlan(run: PlannedRun): TrainingOption {
+        val meters = checkNotNull(run.meters).toDouble()
+        val guide = SessionGuide.of(input, sessions, TrainingLevel.LIGHT, TrainingTarget(Sport.RUNNING, null, null))
+        val fast = guide?.paceFast
+        val slow = guide?.paceSlow
+        val perKm = if (fast != null && slow != null) (fast + slow) / 2.0 else UNKNOWN_PACE_S
+        return TrainingOption(
+            TrainingChoice.RUN, level, Sport.RUNNING, (meters / M_PER_KM * perKm / S_PER_MIN).roundToInt().takeIf { run.kind != RunKind.RACE },
+            guide = (guide ?: SessionGuide()).copy(distanceM = meters).takeIf { run.kind != RunKind.RACE }, planned = run,
         )
     }
 
@@ -154,6 +178,17 @@ internal class TrainingOptions(private val input: DailyTraining.Input, private v
         /** Kolikrát za [DailyTraining.HISTORY_DAYS] dní stačí, aby pohyb nebyl nový. */
         const val FAMILIAR = 3
         const val WALK_MIN = 30
+        const val M_PER_KM = 1000.0
+        const val S_PER_MIN = 60
+
+        /** Opatrné volné tempo, dokud ho neznáme z vlastních běhů (7:00 na kilometr). */
+        const val UNKNOWN_PACE_S = 420.0
+
+        /** Kolik dnešek musí snést, aby běh z plánu prošel celý. */
+        val NEEDS = mapOf(
+            RunKind.EASY to TrainingLevel.LIGHT, RunKind.LONG to TrainingLevel.REGULAR,
+            RunKind.FAST to TrainingLevel.HARD, RunKind.RACE to TrainingLevel.REGULAR,
+        )
         val OTHER_HALF = mapOf(BodyPart.LEGS to StrengthFocus.UPPER, BodyPart.UPPER to StrengthFocus.LEGS)
         val LEG_SPORTS = setOf(Sport.RUNNING, Sport.CYCLING, Sport.WALKING, Sport.HIKING)
         val SPORTS = mapOf(

@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="run_plan_title">Running plan</string>
+    <string name="run_plan_none">Training for a race?</string>
+    <string name="run_plan_none_detail">Enter the distance and date. The plan spreads your runs over the weeks, based on what you run now.</string>
+    <string name="run_plan_set">Set a goal</string>
+    <string name="run_plan_over">Your goal is behind you</string>
+    <string name="run_plan_over_detail">Give your body a rest now. Set a new goal whenever you like.</string>
+    <string name="run_plan_set_new">Set a new goal</string>
+    <string name="run_plan_remove">Remove the goal</string>
+    <string name="run_plan_edit">Edit the goal</string>
+    <string name="run_plan_today">It is today. Good luck!</string>
+    <string name="run_plan_estimate">Today you would finish in about %1$s.</string>
+    <string name="run_plan_short">There is too little time to prepare safely. Consider a shorter distance.</string>
+    <string name="run_plan_short_until">There is too little time to prepare safely. A date from %1$s would work.</string>
+    <string name="run_plan_this_week">This week</string>
+    <string name="run_plan_week_empty">No more runs are planned this week.</string>
+    <string name="run_plan_next">Next weeks</string>
+    <string name="run_plan_all">Show the whole plan</string>
+    <string name="run_plan_done">done</string>
+    <string name="run_plan_missed">missed, do not make up for it</string>
+    <string name="run_plan_waiting">planned</string>
+    <string name="run_plan_easy">Easy run</string>
+    <string name="run_plan_long">Long run</string>
+    <string name="run_plan_fast">Faster run</string>
+    <string name="run_plan_race">Goal</string>
+    <string name="run_plan_intervals">intervals</string>
+    <string name="run_plan_tempo">tempo</string>
+    <string name="run_plan_head_easy">Easy run today</string>
+    <string name="run_plan_head_long">Long run today</string>
+    <string name="run_plan_head_fast">Faster run today</string>
+    <string name="run_plan_head_race">Today is your day</string>
+    <string name="run_plan_race_tip">You have %1$s ahead. Start slower than you feel like.</string>
+    <string name="run_plan_phase_light">lighter week</string>
+    <string name="run_plan_phase_taper">easing off before the goal</string>
+    <string name="run_plan_phase_race">goal week</string>
+    <string name="run_plan_note_light">A lighter week so your body can rest.</string>
+    <string name="run_plan_note_taper">We ease off before the goal so you are rested.</string>
+    <string name="run_plan_why">This is the run your plan has for today.</string>
+    <string name="run_plan_why_off">Your plan has no run today.</string>
+    <string name="run_plan_eased">Your plan has for today: %1$s. Take it easier today and do not make up for the run.</string>
+    <string name="run_plan_how">How the plan works</string>
+    <string name="run_plan_rule_growth">The long run grows by at most a tenth over your longest run of the last four weeks.</string>
+    <string name="run_plan_rule_lighter">Every fourth week is lighter and we ease off before the goal.</string>
+    <string name="run_plan_rule_missed">Every Monday the plan is recalculated from what you really ran. After a break it slows down by itself.</string>
+    <string name="run_plan_rule_today">After a bad night, a hard day or when you are ill, “Today’s training” comes first.</string>
+    <string name="run_plan_sources">Run growth: 5,205 runners, Frandsen et al., 2025. Easing off: Bosquet et al., 2007. Marathon: 92 plans, Knopp et al., 2024. The lighter weeks and the return after a break are our own choice.</string>
+    <string name="run_plan_goal">Running goal</string>
+    <string name="run_plan_distance">Distance</string>
+    <string name="run_plan_date">Date</string>
+    <string name="run_plan_runs">Runs per week</string>
+    <string name="run_plan_preview">There is enough time. The longest run will be %1$s.</string>
+    <string name="run_plan_bad_date">Pick a date between two weeks and one year from now.</string>
+    <string name="run_plan_save">Save the goal</string>
+    <string name="run_plan_half">Half marathon</string>
+    <string name="run_plan_marathon">Marathon</string>
+    <plurals name="run_plan_days_left">
+        <item quantity="one">%1$d day left.</item>
+        <item quantity="other">%1$d days left.</item>
+    </plurals>
+    <plurals name="run_plan_weeks_left">
+        <item quantity="one">%1$d week left.</item>
+        <item quantity="other">%1$d weeks left.</item>
+    </plurals>
+</resources>

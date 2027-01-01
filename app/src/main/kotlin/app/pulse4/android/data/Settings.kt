@@ -1,6 +1,7 @@
 package app.pulse4.android.data
 
 import app.pulse4.analytics.Illness
+import app.pulse4.analytics.RunGoal
 import app.pulse4.domain.runCatchingCancellable
 import app.pulse4.domain.tr
 import app.pulse4.sharing.AgeState
@@ -234,6 +235,17 @@ class Settings(private val dbProvider: () -> AppDatabase) {
         set(v) {
             put(KEY_ILLNESS, v?.toString().orEmpty())
             _illnessFlow.value = v
+        }
+
+    private val _runGoalFlow = MutableStateFlow<RunGoal?>(null)
+    val runGoalFlow: StateFlow<RunGoal?> get() = _runGoalFlow
+
+    /** Běžecký cíl; plán k němu se neukládá, počítá se z aktivit ([app.pulse4.analytics.RunPlan]). */
+    var runGoal: RunGoal?
+        get() = RunGoal.parse(getRaw(KEY_RUN_GOAL)).also { _runGoalFlow.value = it }
+        set(v) {
+            put(KEY_RUN_GOAL, v?.toString().orEmpty())
+            _runGoalFlow.value = v
         }
 
     var unitSystem: UnitSystem
@@ -569,6 +581,7 @@ class Settings(private val dbProvider: () -> AppDatabase) {
         internal const val KEY_FTP = "training.ftpW"
         internal const val KEY_CHOICE_ORDER = "training.choiceOrder"
         internal const val KEY_ILLNESS = "training.illness"
+        internal const val KEY_RUN_GOAL = "training.runGoal"
 
         const val KEY_RELAY_SERVERS = "connection.relayServers"
         const val KEY_MAILBOXES = "connection.mailboxes"

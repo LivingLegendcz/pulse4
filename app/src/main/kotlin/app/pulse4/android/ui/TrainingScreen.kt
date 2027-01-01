@@ -171,10 +171,10 @@ fun TrainingScreen(sl: ServiceLocator, onOpenActivity: (String) -> Unit) {
         appliedThresholds = thresholds
     }
 
-    val dailyTraining by vm.dailyTraining.collectAsStateWithLifecycle()
+    val trainingDay by vm.trainingDay.collectAsStateWithLifecycle()
     val sending by vm.sending.collectAsStateWithLifecycle()
-    val garminConnected by produceState(false, dailyTraining) { value = withContext(Dispatchers.IO) { sl.garminExt.connected } }
-    val watchNearby by produceState(false, dailyTraining) { value = withContext(Dispatchers.IO) { sl.garminDirect.canUpload } }
+    val garminConnected by produceState(false, trainingDay) { value = withContext(Dispatchers.IO) { sl.garminExt.connected } }
+    val watchNearby by produceState(false, trainingDay) { value = withContext(Dispatchers.IO) { sl.garminDirect.canUpload } }
     val editorPosition = remember { BringIntoViewRequester() }
 
     val look = draft.workout.look()
@@ -370,7 +370,8 @@ fun TrainingScreen(sl: ServiceLocator, onOpenActivity: (String) -> Unit) {
         Spacer(Modifier.height(14.dp))
 
         // „Dnešní trénink“: návrh podle poslední aktivity, času od ní a stavu po noci
-        dailyTraining?.let { training ->
+        trainingDay?.let { day ->
+            val training = day.training
             val planned = scheduledList.firstOrNull { it.id == (training as? DailyTraining.Result.Advice)?.planned?.id }
             val watch = WatchDelivery(
                 account = garminConnected && planId != null, direct = watchNearby && planId != null, busy = busy, state = sending, planned = planned,
@@ -383,6 +384,8 @@ fun TrainingScreen(sl: ServiceLocator, onOpenActivity: (String) -> Unit) {
                 dayText = today.toString()
                 scope.launch { editorPosition.bringIntoView() }
             }
+            Spacer(Modifier.height(14.dp))
+            RunPlanCard(day, thresholds, vm::setRunGoal)
             Spacer(Modifier.height(14.dp))
         }
 

@@ -41,6 +41,7 @@ import app.pulse4.analytics.DailyTraining.Reason
 import app.pulse4.analytics.DailyTraining.Result
 import app.pulse4.analytics.PersonalLoad
 import app.pulse4.analytics.RatedSession
+import app.pulse4.analytics.RunKind
 import app.pulse4.analytics.RunStyle
 import app.pulse4.analytics.Strain
 import app.pulse4.analytics.TrainingChoice
@@ -208,7 +209,7 @@ private fun BriefSuggestion(advice: Result.Advice, option: TrainingOption, thres
     when {
         planned != null -> DayDetail(stringResource(R.string.daily_planned, planned.name))
         facts.isEmpty() || option.choice == TrainingChoice.CARDIO -> SuggestionText(option, thresholds)
-        else -> DayDetail((listOf(stringResource(sportName(option.sport))) + facts).joinToString(" · "))
+        else -> DayDetail((listOf(stringResource(option.planned?.let { runName(it.kind) } ?: sportName(option.sport))) + facts).joinToString(" · "))
     }
 }
 
@@ -244,7 +245,7 @@ private fun whenText(@StringRes text: Int, ms: Long, zone: ZoneId, today: LocalD
 @StringRes
 private fun headline(advice: Result.Advice): Int = when {
     advice.doneToday -> R.string.daily_done
-    else -> when (advice.level) {
+    else -> advice.options.firstNotNullOfOrNull { it.planned }?.let { runHeadline(it.kind) } ?: when (advice.level) {
         TrainingLevel.REST -> R.string.daily_rest
         TrainingLevel.LIGHT -> R.string.daily_light
         TrainingLevel.REGULAR -> R.string.daily_regular
@@ -298,6 +299,7 @@ private fun SuggestionText(o: TrainingOption, thresholds: AthleteThresholds) {
     DayDetail(
         when (o.choice) {
             TrainingChoice.RUN, TrainingChoice.RIDE, TrainingChoice.WALK -> when {
+                o.planned?.kind == RunKind.RACE -> stringResource(R.string.run_plan_race_tip, planDistance(o.planned?.meters ?: 0))
                 o.styles.isNotEmpty() -> workoutLine(o, thresholds).orEmpty()
                 o.level == TrainingLevel.HARD -> stringResource(R.string.daily_do_hard, sport)
                 minutes == null || o.guide != null -> stringResource(if (light) R.string.daily_do_light else R.string.daily_do_regular, sport)
@@ -333,6 +335,7 @@ private fun uncertain(advice: Result.Advice, deciding: RatedSession?): List<Stri
 @Suppress("FunctionNaming")
 @Composable
 private fun StaleAndPlanned(advice: Result.Advice, onlyTooHard: Boolean) {
+    advice.eased?.takeUnless { advice.doneToday }?.let { DayDetail(stringResource(R.string.run_plan_eased, runText(it))) }
     advice.staleSinceMs?.let { DayDetail(stringResource(R.string.daily_stale, fmt.dateOf(it))) }
     advice.planned?.takeUnless { advice.doneToday || (onlyTooHard && !advice.planTooHard) }?.let {
         DayDetail(stringResource(if (advice.planTooHard) R.string.daily_planned_hard else R.string.daily_planned, it.name))
@@ -384,6 +387,7 @@ private fun reasonText(reason: Reason, level: TrainingLevel): String = when (rea
     is Reason.LongPause -> stringResource(R.string.daily_why_pause)
     is Reason.BusyWeek -> stringResource(R.string.daily_why_busy, reason.percentMore)
     is Reason.EnoughHard -> pluralStringResource(R.plurals.daily_why_enough, reason.count, reason.count)
+    is Reason.ByPlan -> stringResource(if (reason.run == null) R.string.run_plan_why_off else R.string.run_plan_why)
     Reason.Rested -> stringResource(R.string.daily_why_rested)
 }
 

@@ -357,4 +357,39 @@ class DailyTrainingTest {
         fun tooHard(gentle: Boolean) = regularPlus { it.copy(readiness = Readiness.Verdict.FAR_BELOW, planned = DailyTraining.Planned("w", "X", demanding = false, gentle = gentle)) }.planTooHard
         assertEquals(listOf(false, true), listOf(true, false).map(::tooHard))
     }
+
+    @Test
+    fun `a run from the goal plan leads the day unless the body needs less`() {
+        val today = Instant.ofEpochMilli(now).atZone(zone).toLocalDate()
+        fun run(kind: RunKind, meters: Int? = 9_000, style: RunStyle? = null) = PlannedRun(today, kind, meters, style)
+        fun day(run: PlannedRun?, vararg s: RatedSession, change: (DailyTraining.Input) -> DailyTraining.Input = { it }) =
+            regularPlus(*s) { change(it.copy(plan = DailyTraining.PlanDay(run))) }
+        val bad = { i: DailyTraining.Input -> i.copy(nightBelow = true) }
+
+        val off = day(null)
+        assertEquals(TrainingLevel.LIGHT to listOf<Reason>(Reason.ByPlan(null)), off.level to off.reasons)
+        assertEquals(TrainingChoice.WALK, off.options.first().choice)
+
+        val long = run(RunKind.LONG)
+        val first = day(long).options.first()
+        assertEquals(Triple(TrainingChoice.RUN, long, 9_000.0), Triple(first.choice, first.planned, first.guide?.distanceM))
+        assertEquals(60, first.minutes) // volné tempo podle vlastních běhů, kolem 6:40 na kilometr
+        assertNull(day(long).eased)
+        // Špatná noc dlouhý běh odloží, volný běh snese.
+        val tired = day(long, change = bad)
+        assertEquals(Triple(TrainingLevel.LIGHT, long, null), Triple(tired.level, tired.eased, tired.options.first().planned))
+        assertNull(day(run(RunKind.EASY, 5_000), change = bad).eased)
+
+        val fast = run(RunKind.FAST, null, RunStyle.INTERVALS)
+        assertEquals(RunStyle.INTERVALS to fast, day(fast).options.first().let { it.styles.first() to it.planned })
+        assertEquals(fast, day(fast, session(30)).eased)
+
+        // Den cíle jedna horší noc nesebere, nemoc ano.
+        val race = run(RunKind.RACE, 10_000)
+        val start = day(race, session(20, Strain.HARD), change = bad)
+        assertEquals(Triple(TrainingLevel.REGULAR, race, null), Triple(start.level, start.options.first().planned, start.options.first().minutes))
+        val ill = day(race) { it.copy(illness = Illness(today.minusDays(5), today)) }
+        assertEquals(race, ill.eased)
+        assertNull(day(run(RunKind.EASY, 5_000)) { it.copy(illness = Illness(today.minusDays(5), today)) }.options.first { it.choice == TrainingChoice.RUN }.planned)
+    }
 }

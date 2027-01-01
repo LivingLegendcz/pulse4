@@ -32,6 +32,9 @@ enum class TrainingLevel { REST, LIGHT, REGULAR, HARD }
  * - **Neobvykle náročný týden** jen ubere náročný trénink. Poměr zátěží není předpověď zranění: u 5 205 běžců
  *   s ním riziko nerostlo (Frandsen et al. 2025, Br J Sports Med). Rostlo po jednom běhu o víc než 10 % delším než
  *   nejdelší za 30 dní, proto [TrainingOption.maxRunM].
+ * - **Plán k běžeckému cíli** ([RunPlan]) určí druh a délku běhu na dnešek a dny bez běhu; ostatní stropy platí dál, takže
+ *   po špatné noci nebo náročném dni se běh z plánu zkrátí nebo vynechá. V den cíle rozhoduje jen nemoc a hodnoty daleko
+ *   pod normálem.
  * - **Na výběr je víc druhů pohybu** se stejnými stropy, posilování má navíc vlastní pravidla ([TrainingOptions]).
  * - Dlouhá pauza a zastaralá data mají vlastní strop (naše pravidla, ne výsledek studie).
  */
@@ -57,6 +60,9 @@ object DailyTraining {
         val gentle: Boolean = false,
     )
 
+    /** Co je dnes v plánu k běžeckému cíli; [run] `null` = den bez běhu. */
+    data class PlanDay(val run: PlannedRun?)
+
     data class Input(
         val nowMs: Long,
         val zone: ZoneId,
@@ -76,6 +82,8 @@ object DailyTraining {
         val adult: Boolean = true,
         val planned: Planned? = null,
         val illness: Illness? = null,
+        /** Dnešek podle plánu k běžeckému cíli; `null` = člověk žádný plán nemá. */
+        val plan: PlanDay? = null,
     ) {
         internal fun day(ms: Long): LocalDate = Instant.ofEpochMilli(ms).atZone(zone).toLocalDate()
     }
@@ -96,6 +104,8 @@ object DailyTraining {
         data class LongPause(val days: Long) : Reason
         data class BusyWeek(val percentMore: Int) : Reason
         data class EnoughHard(val count: Int) : Reason
+        /** Dnešek drží plán k běžeckému cíli, ne únava. */
+        data class ByPlan(val run: PlannedRun?) : Reason
         data object Rested : Reason
     }
 
@@ -121,6 +131,8 @@ object DailyTraining {
             val nightKnown: Boolean,
             val planned: Planned?,
             val recovery: List<RecoveryReading> = emptyList(),
+            /** Dnešní běh z plánu k cíli, pokud ho dnešní stav nedovolí celý. */
+            val eased: PlannedRun? = null,
         ) : Result {
             val planTooHard: Boolean
                 get() = planned != null && !doneToday && (level == TrainingLevel.REST && !planned.gentle || planned.demanding && level < TrainingLevel.HARD)
@@ -144,18 +156,20 @@ object DailyTraining {
         val allowed = if (input.adult && staleSinceMs == null && rules.trainsRegularly) TrainingLevel.HARD else TrainingLevel.REGULAR
         val level = minOf(allowed, rules.caps.minOfOrNull { it.level } ?: TrainingLevel.HARD)
         val today = input.day(input.nowMs)
+        val options = TrainingOptions(input, sessions, rules, level).all()
         return Result.Advice(
             level = level,
             doneToday = sessions.any { it.strain != Strain.LIGHT && input.day(it.startMs) == today },
             last = sessions.last(),
             // Vysvětlují jen stropy, které návrh opravdu drží; ostatní by jen odváděly pozornost.
             reasons = rules.caps.filter { it.level == level }.map { it.reason }.ifEmpty { listOf(Reason.Rested) },
-            options = TrainingOptions(input, sessions, rules, level).all(),
+            options = options,
             regularFromMs = rules.regularFromMs.takeIf { level < TrainingLevel.REGULAR },
             staleSinceMs = staleSinceMs,
             nightKnown = input.readiness != null || input.nightBelow != null || input.recovery.any { it.kind.lastNight },
             planned = input.planned,
             recovery = input.recovery,
+            eased = input.plan?.run?.takeIf { options.none { o -> o.planned == it } },
         )
     }
 

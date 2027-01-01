@@ -340,6 +340,8 @@ fun TrainingScreen(sl: ServiceLocator, onOpenActivity: (String) -> Unit) {
             Spacer(Modifier.height(14.dp))
         }
 
+        RunRecordsCard(vm.runs, thresholds.pace, onOpenActivity)
+
         Box(Modifier.bringIntoViewRequester(plannedPosition)) {
             PlannedWorkouts(agenda, head, exportRecords, today, link, sending, status, busy, vm)
         }

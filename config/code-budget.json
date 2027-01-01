@@ -1,8 +1,8 @@
 {
   "lines": {
-    "analytics:main": 1639,
+    "analytics:main": 1649,
     "analytics:test": 1155,
-    "app:main": 85127,
+    "app:main": 85023,
     "app:test": 43231,
     "backup:main": 577,
     "backup:test": 378,
@@ -94,7 +94,8 @@
   "last_raise": {
     "reason": "plán k běžeckému cíli",
     "limits": [
-      "lines app:main"
+      "lines analytics:main",
+      "lines analytics:test"
     ]
   }
 }

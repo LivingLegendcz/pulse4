@@ -81,12 +81,11 @@ internal fun SharedPlansSection(
     today: LocalDate,
     busy: Boolean,
     nameOf: (String) -> String,
-    draft: Workout?,
+    onNew: () -> Unit,
     onPropose: (SharedPlan, List<PlanOp>, String?) -> Unit,
     onCopy: (SharedPlan, ScheduledWorkout, LocalDate) -> Unit,
 ) {
     if (plans.isEmpty()) return
-    val context = LocalContext.current
     var pendingRaw by rememberSaveable { mutableStateOf<String?>(null) }
     val pending = remember(pendingRaw) { PendingProposal.decode(pendingRaw) }
     Spacer(Modifier.height(16.dp))
@@ -115,27 +114,42 @@ internal fun SharedPlansSection(
                     style = MaterialTheme.typography.labelSmall, color = PlanMuted,
                 )
             }
-            if (draft != null && PlanRightActions.canPropose(right)) {
+            if (PlanRightActions.canPropose(right)) {
                 Spacer(Modifier.height(6.dp))
-                OutlinedButton(enabled = !busy, shape = RoundedCornerShape(12.dp), onClick = {
-                    pickPlanDate(context, today) { date ->
-                        val id = java.util.UUID.randomUUID().toString()
-                        val unit = ScheduledWorkout(id, draft.copy(id = id, ownerId = shared.ownerId), shared.ownerId, date.toString())
-                        pendingRaw = PendingProposal.of(shared, listOf(PlanOp.Add(unit))).encode()
-                    }
-                }) { Text(stringResource(R.string.plans_shared_propose_new, draft.name), color = PlanAccent) }
+                OutlinedButton(enabled = !busy, shape = RoundedCornerShape(12.dp), onClick = onNew) { Text(stringResource(R.string.plans_shared_propose_new), color = PlanAccent) }
                 ButtonNote(stringResource(R.string.note_plan_propose))
             }
         }
     }
+    PendingDialog(pending, plans, nameOf, onPropose) { pendingRaw = null }
+}
+
+/** Trénink z jeho stránky jako návrh do cizích plánů, kam smíme navrhovat; odejde až po potvrzení. */
+@Suppress("FunctionNaming", "LongParameterList")
+@Composable
+internal fun ProposeToPlans(plans: List<SharedPlan>, workout: Workout?, day: LocalDate, busy: Boolean, nameOf: (String) -> String, onPropose: (SharedPlan, List<PlanOp>, String?) -> Unit) {
+    var pendingRaw by rememberSaveable { mutableStateOf<String?>(null) }
+    plans.filter { PlanRightActions.canPropose(it.right) }.forEach { shared ->
+        OutlinedButton(enabled = !busy && workout != null, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp), onClick = {
+            val id = java.util.UUID.randomUUID().toString()
+            val unit = ScheduledWorkout(id, checkNotNull(workout).copy(id = id, ownerId = shared.ownerId), shared.ownerId, day.toString())
+            pendingRaw = PendingProposal.of(shared, listOf(PlanOp.Add(unit))).encode()
+        }) { Text(stringResource(R.string.plans_page_propose, nameOf(shared.ownerId)), color = PlanAccent) }
+    }
+    PendingDialog(remember(pendingRaw) { PendingProposal.decode(pendingRaw) }, plans, nameOf, onPropose) { pendingRaw = null }
+}
+
+@Suppress("FunctionNaming")
+@Composable
+private fun PendingDialog(pending: PendingProposal?, plans: List<SharedPlan>, nameOf: (String) -> String, onPropose: (SharedPlan, List<PlanOp>, String?) -> Unit, onClose: () -> Unit) {
     pending?.let { p ->
         // Plán, do kterého návrh míří, už s námi vlastník sdílet nemusí: pak není komu návrh poslat.
         val plan = plans.firstOrNull { it.ownerId == p.ownerId && it.plan.planId == p.planId }
         if (plan == null) {
-            LaunchedEffect(p) { pendingRaw = null }
+            LaunchedEffect(p) { onClose() }
         } else {
-            ProposeDialog(plan, p.ops, nameOf, onDismiss = { pendingRaw = null }) { note ->
-                pendingRaw = null
+            ProposeDialog(plan, p.ops, nameOf, onDismiss = onClose) { note ->
+                onClose()
                 onPropose(plan, p.ops, note)
             }
         }

@@ -41,12 +41,12 @@
     <string name="plans_workout_moved">Trénink je přesunutý.</string>
     <string name="plans_workout_deleted">Trénink je smazaný z plánu.</string>
     <string name="plans_workout_delete_garmin">Kopie v Garmin Connect zůstane; pokud ji nechcete, smažte ji tam ručně.</string>
-    <string name="plans_garmin_moved">V kalendáři Garmin Connect je trénink pořád na %1$s. Exportujte ho znovu, aby se přesunul i tam.</string>
+    <string name="plans_garmin_moved">V kalendáři Garmin Connect je trénink pořád na %1$s. Pošlete ho znovu, aby se přesunul i tam.</string>
     <plurals name="plans_garmin_left_on_old_days">
-        <item quantity="one">V kalendáři Garmin Connect zůstal trénink i na původním dni (%1$s). Smažte ho tam ručně, další export to ověří.</item>
-        <item quantity="few">V kalendáři Garmin Connect zůstal trénink i na původních dnech (%1$s). Smažte ho tam ručně, další export to ověří.</item>
-        <item quantity="many">V kalendáři Garmin Connect zůstal trénink i na původních dnech (%1$s). Smažte ho tam ručně, další export to ověří.</item>
-        <item quantity="other">V kalendáři Garmin Connect zůstal trénink i na původních dnech (%1$s). Smažte ho tam ručně, další export to ověří.</item>
+        <item quantity="one">V kalendáři Garmin Connect zůstal trénink i na původním dni (%1$s). Smažte ho tam ručně, další odeslání to ověří.</item>
+        <item quantity="few">V kalendáři Garmin Connect zůstal trénink i na původních dnech (%1$s). Smažte ho tam ručně, další odeslání to ověří.</item>
+        <item quantity="many">V kalendáři Garmin Connect zůstal trénink i na původních dnech (%1$s). Smažte ho tam ručně, další odeslání to ověří.</item>
+        <item quantity="other">V kalendáři Garmin Connect zůstal trénink i na původních dnech (%1$s). Smažte ho tam ručně, další odeslání to ověří.</item>
     </plurals>
     <string name="plans_change_failed">Změna se neuložila: %1$s</string>
 
@@ -71,7 +71,7 @@
     <string name="plans_shared_copy">Kopírovat k sobě</string>
     <string name="plans_shared_propose_move">Navrhnout přesun</string>
     <string name="plans_shared_propose_delete">Navrhnout smazání</string>
-    <string name="plans_shared_propose_new">Navrhnout trénink z editoru: %1$s</string>
+    <string name="plans_shared_propose_new">Navrhnout nový trénink</string>
     <plurals name="plans_past_workouts">
         <item quantity="one">%d proběhlý trénink</item>
         <item quantity="few">%d proběhlé tréninky</item>
@@ -111,11 +111,11 @@
     <string name="plans_workout_saved">Trénink je uložený v plánu.</string>
     <string name="plans_workout_not_saved">Trénink se neuložil: %1$s</string>
     <string name="plans_change_waiting">Změna čeká na schválení.</string>
-    <string name="plans_export_finished">Export do Garmin Connect je dokončený.</string>
-    <string name="plans_export_needs_check">Výsledek exportu je nejistý. Ověřte trénink v Garmin Connect a spusťte export znovu.</string>
+    <string name="plans_export_finished">Trénink je v kalendáři Garmin Connect.</string>
+    <string name="plans_export_needs_check">Není jisté, jestli se trénink do Garmin Connect zapsal. U naplánovaného tréninku klepněte na „Ověřit stav v Garmin Connect a pokračovat“.</string>
     <string name="plans_export_external_change">Trénink byl v Garmin Connect změněn mimo aplikaci. Nic se nepřepsalo.</string>
-    <string name="plans_export_failed">Export selhal: %1$s</string>
-    <string name="plans_export_failed_unknown">Export selhal.</string>
+    <string name="plans_export_failed">Odeslání selhalo: %1$s</string>
+    <string name="plans_export_failed_unknown">Odeslání selhalo.</string>
 
     <!-- Důvody, proč změna plánu neprošla (část věty za dvojtečkou) -->
     <string name="plans_reason_unknown_plan">plán nebyl nalezen</string>
@@ -179,4 +179,5 @@
 
     <!-- Globální profil sdílení: práva k plánu, která by získal nový příjemce -->
     <string name="plans_global_right_gained">%1$s nově získá právo k vašemu tréninkovému plánu: %2$s</string>
+    <string name="plans_page_propose">Navrhnout do plánu: %1$s</string>
 </resources>

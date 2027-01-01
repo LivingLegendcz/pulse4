@@ -458,6 +458,7 @@ class FakeGarminWatch(
     }
 
     /** Odpověď telefonu: `číslo původní zprávy u16 | stav u8 | data podle zprávy`. */
+    @Suppress("CyclomaticComplexMethod") // jedna větev na druh potvrzené zprávy
     private fun onResponse(payload: ByteArray) {
         if (payload.size < RESPONSE_HEADER_BYTES) {
             violation("RESPONSE: ${payload.size} B je méně než hlavička")

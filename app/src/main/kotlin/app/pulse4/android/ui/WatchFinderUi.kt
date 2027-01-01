@@ -57,8 +57,8 @@ import app.pulse4.ui.SignalZone
 
 internal object WatchFinderTexts {
     val NOTE get() = tr(
-        "Signál Bluetooth prozradí jen to, jestli jste blíž, ne směr. Zdi a lidé ho oslabují.",
-        "The Bluetooth signal only tells whether you are closer, not the direction. Walls and people weaken it.",
+        "Čím menší kruh, tím jste blíž. Směr z Bluetooth poznat nejde a zdi signál oslabují.",
+        "The smaller the circle, the closer you are. Bluetooth cannot tell the direction, and walls weaken the signal.",
     )
 
     fun headline(s: WatchFindState): String = when (s.signal?.zone) {

@@ -1,6 +1,7 @@
 package app.pulse4.ui
 
 /** Jak blízko zařízení nejspíš je. Síla signálu neříká metry ani směr, proto jen čtyři stupně. */
+@Suppress("MagicNumber") // meze v dBm jsou odhad, dokud je nezkusí skutečné hodinky
 enum class SignalZone(internal val fromDbm: Double) { AT_HAND(-52.0), NEAR(-64.0), AROUND(-77.0), FAR(Double.NEGATIVE_INFINITY) }
 
 enum class SignalTrend { CLOSER, AWAY, STEADY }

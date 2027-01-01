@@ -72,7 +72,6 @@
     "garmin-ble/src/main/kotlin/app/pulse4/garmin/ble/Gfdi.kt:MUSIC_CONTROL_CAPABILITIES",
     "garmin-ble/src/main/kotlin/app/pulse4/garmin/ble/Gfdi.kt:MUSIC_CONTROL_ENTITY_UPDATE",
     "garmin-ble/src/main/kotlin/app/pulse4/garmin/ble/Gfdi.kt:WEATHER_REQUEST",
-    "garmin-ble/src/main/kotlin/app/pulse4/garmin/ble/GfdiSession.kt:watchConfiguration",
     "garmin-ble/src/main/kotlin/app/pulse4/garmin/ble/MultiLink.kt:RX_NOTIFY_V2_ALT1",
     "garmin-ble/src/main/kotlin/app/pulse4/garmin/ble/MultiLink.kt:RX_NOTIFY_V2_ALT2",
     "garmin-ble/src/main/kotlin/app/pulse4/garmin/ble/MultiLink.kt:TX_WRITE_V2_ALT1",

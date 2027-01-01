@@ -62,13 +62,15 @@ object BreathingRecord {
     ).joinToString(";")
 
     /** Toleruje cizí nebo poškozený `origin`; bez tempa záznam nic neříká. */
+    @Suppress("ReturnCount")
     fun parse(row: MetricObservation): BreathingDetails? {
         val origin = row.origin?.takeIf { row.type == MetricType.BREATHING_HRV && it.startsWith(PREFIX) } ?: return null
         val parts = origin.removePrefix(PREFIX).split(';').associate { it.substringBefore('=') to it.substringAfter('=', "") }
         fun number(key: String) = parts[key]?.toDoubleOrNull()?.takeIf { it.isFinite() }
+        val rate = number("rate") ?: return null
         return BreathingDetails(
             findsRate = parts["mode"] == "find",
-            rate = number("rate") ?: return null,
+            rate = rate,
             swingBpm = row.value,
             follow = number("follow")?.div(PERCENT),
             rmssdMs = number("rmssd"),

@@ -93,8 +93,8 @@ object BreathAnalyzer {
 
     fun stats(beats: List<Beat>, fromMs: Double, toMs: Double): BeatStats? {
         val part = window(beats, fromMs, toMs)?.beats ?: return null
-        val m = HrvCalculator.compute(part.map { it.rrMs }, filter, breaks(part), part.sumOf { it.lostBefore }) ?: return null
-        return BeatStats(m.meanHrBpm, m.rmssdMs, m.artifactRatio)
+        return HrvCalculator.compute(part.map { it.rrMs }, filter, breaks(part), part.sumOf { it.lostBefore })
+            ?.let { BeatStats(it.meanHrBpm, it.rmssdMs, it.artifactRatio) }
     }
 
     /** Platné údery úseku jako body křivky tepu. */
@@ -142,7 +142,8 @@ object BreathAnalyzer {
             val e = points[i].second - x.indices.sumOf { x[it] * c[it] }
             residual += e * e
         }
-        return Fit(if (rate == null) 0.0 else sqrt(c[2] * c[2] + c[3] * c[3]), residual)
+        val (sine, cosine) = if (rate == null) listOf(0.0, 0.0) else c.takeLast(2)
+        return Fit(sqrt(sine * sine + cosine * cosine), residual)
     }
 
     /** Normální rovnice, Gaussova eliminace s výběrem hlavního prvku. */

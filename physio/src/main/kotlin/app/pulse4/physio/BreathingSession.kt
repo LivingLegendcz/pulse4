@@ -3,12 +3,13 @@ package app.pulse4.physio
 /** Co se bude dýchat. Před cvičením se [restMs] dýchá normálně, aby bylo s čím srovnat. */
 data class BreathingConfig(val stages: List<BreathStage>, val findsRate: Boolean, val restMs: Long = REST_MS) {
     init {
-        require(stages.isNotEmpty() && stages.all { it.durationMs > 0 && it.rate > 0 }) { "Cvičení nemá co dýchat" }
+        require(stages.isNotEmpty() && stages.all { it.durationMs > 0 && it.rate > 0 }) { "no breathing stages" }
     }
 
     companion object {
         private const val REST_MS = 60_000L
         internal const val FIND_STAGE_MS = 120_000L
+        private val FIND_RATES = listOf(6.5, 6.0, 5.5, 5.0, 4.5)
 
         /** Délky cvičení nabízené v UI. */
         val DURATION_OPTIONS_MS: List<Long> = listOf(180_000L, 300_000L, 600_000L, 900_000L)
@@ -20,7 +21,7 @@ data class BreathingConfig(val stages: List<BreathStage>, val findsRate: Boolean
          * Hledání vlastního tempa: 6,5 až 4,5 dechu po půl dechu, každé dvě minuty, od nejrychlejšího (Lehrer 2000,
          * Shaffer a Meehan 2020). Bez přestávek mezi tempy, jak to měřili Capdevila a kol. (2021).
          */
-        fun find() = BreathingConfig(listOf(6.5, 6.0, 5.5, 5.0, 4.5).map { BreathStage(it, FIND_STAGE_MS) }, findsRate = true)
+        fun find() = BreathingConfig(FIND_RATES.map { BreathStage(it, FIND_STAGE_MS) }, findsRate = true)
     }
 }
 
@@ -82,6 +83,7 @@ data class BreathingSnapshot(
  * s daným tempem: člověk dýchá dál a výsledek se spočítá z toho, co přišlo. Hledání tempa bez úderů smysl nemá,
  * proto skončí a vyhodnotí tempa, která už jsou hotová.
  */
+@Suppress("TooManyFunctions") // jeden stavový automat: každá událost měření má svou funkci
 class BreathingSession(val config: BreathingConfig) : HrSession<BreathingSnapshot> {
     override val signal = SignalWatch(MorningHrvConfig())
     private val timeline = BeatTimeline()
@@ -117,7 +119,11 @@ class BreathingSession(val config: BreathingConfig) : HrSession<BreathingSnapsho
     override fun tick(nowMs: Long) {
         if (phase == BreathingPhase.REST && nowMs - phaseStartMs >= config.restMs) beginBreathing(phaseStartMs + config.restMs)
         if (phase == BreathingPhase.BREATHING && nowMs - phaseStartMs >= totalMs()) {
-            if (config.findsRate && addEdgeStage()) return
+            val next = if (config.findsRate) evaluation().edgeStage(phaseStartMs + totalMs()) else null
+            if (next != null) {
+                stages += next
+                return
+            }
             finish(phaseStartMs + totalMs(), null)
         }
         if (finished) return
@@ -170,6 +176,8 @@ class BreathingSession(val config: BreathingConfig) : HrSession<BreathingSnapsho
         outcome = outcome,
     )
 
+    private fun evaluation() = BreathEvaluation(timeline.beats, stages, phaseStartMs)
+
     private fun totalMs() = stages.sumOf { it.durationMs }
 
     private fun enter(next: BreathingPhase, atMs: Long) {
@@ -215,35 +223,6 @@ class BreathingSession(val config: BreathingConfig) : HrSession<BreathingSnapsho
         }
     }
 
-    /** První dva dechy v novém tempu srdce teprve přechází, do hodnocení nepatří. */
-    private fun evaluateStage(index: Int, endMs: Double): StageResult {
-        val rate = stages[index].rate
-        val from = phaseStartMs + stages.take(index).sumOf { it.durationMs } + SKIP_BREATHS * BreathPace.periodMs(rate)
-        return StageResult(rate, BreathAnalyzer.response(timeline.beats, from, endMs, rate))
-    }
-
-    private fun completedStages(endMs: Long): List<StageResult> {
-        var at = phaseStartMs
-        return stages.indices.mapNotNull { i ->
-            at += stages[i].durationMs
-            evaluateStage(i, at.toDouble()).takeIf { at <= endMs }
-        }
-    }
-
-    /** Nejlepší bylo krajní tempo: lepší může ležet až za ním, proto se zkusí ještě jedno. */
-    private fun addEdgeStage(): Boolean {
-        val results = completedStages(phaseStartMs + totalMs())
-        val best = BreathRateChoice.of(results)?.rate ?: return false
-        val next = when (best) {
-            stages.minOf { it.rate } -> best - BreathPace.STEP
-            stages.maxOf { it.rate } -> best + BreathPace.STEP
-            else -> return false
-        }
-        if (next !in BreathPace.MIN_RATE..BreathPace.MAX_RATE) return false
-        stages += BreathStage(next, BreathingConfig.FIND_STAGE_MS)
-        return true
-    }
-
     private fun finish(endMs: Long, lost: BreathingFailure?) {
         if (phase != BreathingPhase.BREATHING) return fail(lost ?: BreathingFailure.CANCELLED, endMs)
         val from = phaseStartMs
@@ -251,9 +230,9 @@ class BreathingSession(val config: BreathingConfig) : HrSession<BreathingSnapsho
         val lastBeat = timeline.beats.lastOrNull()?.atMs ?: 0.0
         val dataEnd = minOf(endMs.toDouble(), lastBeat)
         val during = BreathAnalyzer.stats(timeline.beats, from.toDouble(), dataEnd)
-        val found = if (config.findsRate) foundRate(endMs) else trained(dataEnd)
+        val found = if (config.findsRate) evaluation().foundRate(endMs) else evaluation().trained(dataEnd)
         outcome = if (during == null || found == null || dataEnd - from < MIN_BREATHING_MS) {
-            val unclear = config.findsRate && during != null && completedStages(endMs).count { it.response != null } >= BreathRateChoice.MIN_STAGES
+            val unclear = config.findsRate && during != null && evaluation().completed(endMs).count { it.response != null } >= BreathRateChoice.MIN_STAGES
             BreathingOutcome.Failed(lost ?: if (unclear) BreathingFailure.NOT_FOLLOWED else BreathingFailure.TOO_FEW_BEATS)
         } else {
             BreathingOutcome.Done(
@@ -263,26 +242,6 @@ class BreathingSession(val config: BreathingConfig) : HrSession<BreathingSnapsho
         enter(BreathingPhase.FINISHED, endMs)
     }
 
-    private class Found(val rate: Double, val response: BreathResponse, val stages: List<StageResult>, val close: List<Double> = emptyList())
-
-    private fun foundRate(endMs: Long): Found? {
-        val results = completedStages(endMs)
-        val choice = BreathRateChoice.of(results) ?: return null
-        return results.first { it.rate == choice.rate }.response?.let { Found(choice.rate, it, results, choice.close) }
-    }
-
-    /** Průměr po minutách: jedna vlna přes čtvrt hodiny by zeslábla s každým malým zaváháním v dechu. */
-    private fun trained(dataEndMs: Double): Found? {
-        val rate = stages.first().rate
-        val from = phaseStartMs + SKIP_BREATHS * BreathPace.periodMs(rate)
-        val count = ((dataEndMs - from) / MINUTE_MS).toInt()
-        val parts = (0 until count).mapNotNull { BreathAnalyzer.response(timeline.beats, from + it * MINUTE_MS, from + (it + 1) * MINUTE_MS, rate) }
-            .ifEmpty { listOfNotNull(BreathAnalyzer.response(timeline.beats, from, dataEndMs, rate)) }
-        if (parts.isEmpty()) return null
-        val mean = BreathResponse(parts.map { it.swingBpm }.average(), parts.map { it.follow }.average(), rate)
-        return Found(rate, mean, parts.map { StageResult(rate, it) })
-    }
-
     private companion object {
         const val MIN_REST_MS = 40_000L
         const val REST_SETTLE_MS = 10_000.0
@@ -290,9 +249,7 @@ class BreathingSession(val config: BreathingConfig) : HrSession<BreathingSnapsho
         const val CURVE_MS = 40_000.0
         const val RMSSD_MS = 60_000.0
         const val RMSSD_MIN_MS = 30_000L
-        const val MINUTE_MS = 60_000.0
         const val LIVE_BREATHS = 3
-        const val SKIP_BREATHS = 2
     }
 }
 
@@ -314,5 +271,60 @@ internal class BreathRateChoice(val rate: Double, val close: List<Double>) {
             val best = near.maxBy { it.response!!.follow }
             return BreathRateChoice(best.rate, (near - best).map { it.rate }.sortedDescending())
         }
+    }
+}
+
+/** Vyhodnocení toho, co se od [startMs] nadýchalo. */
+internal class BreathEvaluation(private val beats: List<Beat>, private val stages: List<BreathStage>, private val startMs: Long) {
+    /** První dva dechy v novém tempu srdce teprve přechází, do hodnocení nepatří. */
+    private fun evaluateStage(index: Int, endMs: Double): StageResult {
+        val rate = stages[index].rate
+        val from = startMs + stages.take(index).sumOf { it.durationMs } + SKIP_BREATHS * BreathPace.periodMs(rate)
+        return StageResult(rate, BreathAnalyzer.response(beats, from, endMs, rate))
+    }
+
+    fun completed(endMs: Long): List<StageResult> {
+        var at = startMs
+        return stages.indices.mapNotNull { i ->
+            at += stages[i].durationMs
+            evaluateStage(i, at.toDouble()).takeIf { at <= endMs }
+        }
+    }
+
+    /** Nejlepší bylo krajní tempo: lepší může ležet až za ním, proto se zkusí ještě jedno. */
+    fun edgeStage(endMs: Long): BreathStage? {
+        val best = BreathRateChoice.of(completed(endMs))?.rate
+        val next = when (best) {
+            null -> null
+            stages.minOf { it.rate } -> best - BreathPace.STEP
+            stages.maxOf { it.rate } -> best + BreathPace.STEP
+            else -> null
+        }
+        return next?.takeIf { it in BreathPace.MIN_RATE..BreathPace.MAX_RATE }?.let { BreathStage(it, BreathingConfig.FIND_STAGE_MS) }
+    }
+
+    class Found(val rate: Double, val response: BreathResponse, val stages: List<StageResult>, val close: List<Double> = emptyList())
+
+    fun foundRate(endMs: Long): Found? {
+        val results = completed(endMs)
+        val choice = BreathRateChoice.of(results) ?: return null
+        return results.first { it.rate == choice.rate }.response?.let { Found(choice.rate, it, results, choice.close) }
+    }
+
+    /** Průměr po minutách: jedna vlna přes čtvrt hodiny by zeslábla s každým malým zaváháním v dechu. */
+    fun trained(dataEndMs: Double): Found? {
+        val rate = stages.first().rate
+        val from = startMs + SKIP_BREATHS * BreathPace.periodMs(rate)
+        val count = ((dataEndMs - from) / MINUTE_MS).toInt()
+        val parts = (0 until count).mapNotNull { BreathAnalyzer.response(beats, from + it * MINUTE_MS, from + (it + 1) * MINUTE_MS, rate) }
+            .ifEmpty { listOfNotNull(BreathAnalyzer.response(beats, from, dataEndMs, rate)) }
+        if (parts.isEmpty()) return null
+        val mean = BreathResponse(parts.map { it.swingBpm }.average(), parts.map { it.follow }.average(), rate)
+        return Found(rate, mean, parts.map { StageResult(rate, it) })
+    }
+
+    private companion object {
+        const val MINUTE_MS = 60_000.0
+        const val SKIP_BREATHS = 2
     }
 }

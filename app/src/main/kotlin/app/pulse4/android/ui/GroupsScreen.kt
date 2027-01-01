@@ -105,6 +105,8 @@ import app.pulse4.android.data.effectiveDurationS
 import app.pulse4.android.data.toDomain
 import app.pulse4.android.di.ConsentUiState
 import app.pulse4.android.di.ServiceLocator
+import app.pulse4.android.di.UNCHECKED_CONTACT
+import app.pulse4.android.di.unchecked
 import app.pulse4.domain.Activity
 import app.pulse4.domain.MetricType
 import app.pulse4.domain.Sport
@@ -316,6 +318,7 @@ private fun GroupsTreeRootView(
     onOpenContactSharing: (String) -> Unit,
     onOpenAddFamily: () -> Unit,
 ) {
+    val receivedForGoal = remember(receivedActs, receivedDaily) { ReceivedForGoal(receivedActs, receivedDaily) }
     val activeCatsTotal = remember(activeGrants) {
         activeGrants.flatMap { it.fields }.map { it.category }.distinct().size
     }
@@ -454,7 +457,7 @@ private fun GroupsTreeRootView(
                         listOf(
                             Triple(tr("KRUHY", "CIRCLES"), "${decodedGroups.size + 1}", Color(0xFF38BDF8)),
                             Triple(tr("KONTAKTY", "CONTACTS"), "${contacts.size}", Color(0xFF2DD4BF)),
-                            Triple(tr("SDÍLENÁ DATA", "SHARED DATA"), "$activeCatsTotal/6", Color(0xFFA855F7))
+                            Triple(tr("SDÍLENÁ DATA", "SHARED DATA"), "$activeCatsTotal/${Category.entries.size}", Color(0xFFA855F7))
                         ).forEach { (lbl, valueStr, col) ->
                             Card(
                                 shape = RoundedCornerShape(14.dp),
@@ -546,6 +549,7 @@ private fun GroupsTreeRootView(
         // H2-01: žádosti o spárování a stopy nespárovaných telefonů
         PairingRequestsSection(sl, Modifier.padding(top = 12.dp))
         ContactServerOffers(sl, contacts, Modifier.padding(top = 12.dp))
+        IntroductionCards(sl, contacts, Modifier.padding(top = 12.dp))
 
         // Bez propojovacího serveru: jak se teď posílá a kde to změnit
         RelayStatusSection(sl, contacts.isNotEmpty(), refreshKey = pairingOpen, Modifier.padding(top = 12.dp))
@@ -636,7 +640,7 @@ private fun GroupsTreeRootView(
                 bgImageRes = bgRes,
                 onClick = { onOpenGroup(g.id) }
             )
-            CircleGoalLine(sl, g, meId, receivedActs)
+            CircleGoalLine(sl, g, meId, receivedForGoal)
         }
 
         // Atmosférická karta pro rychlé vytvoření nové skupiny
@@ -710,7 +714,7 @@ private fun GroupsTreeRootView(
                 Icon(Icons.Outlined.People, contentDescription = null, tint = Color(0xFF2DD4BF), modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(6.dp))
                 Text(
-                    tr("OVĚŘENÉ KONTAKTY (${contacts.size})", "VERIFIED CONTACTS (${contacts.size})"),
+                    if (contacts.any { it.unchecked }) tr("KONTAKTY (${contacts.size})", "CONTACTS (${contacts.size})") else tr("OVĚŘENÉ KONTAKTY (${contacts.size})", "VERIFIED CONTACTS (${contacts.size})"),
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.ExtraBold,
                     color = Color(0xFFCBD5E1),
@@ -748,6 +752,10 @@ private fun GroupsTreeRootView(
             // Jen sdílení, která opravdu posílají (u dítěte schválená rodičem), stejně jako je bere plánovač.
             val sending by io(activeGrants) { sl.shareService.effectiveGrants() }
             val groupsById = remember(decodedGroups) { decodedGroups.associateBy { it.id } }
+            val people by io(contacts) { sl.introductions.introducible(contacts) }
+            val introducible = people.orEmpty()
+            var introducing by rememberSaveable { mutableStateOf<String?>(null) }
+            introducible.firstOrNull { it.identity == introducing }?.let { IntroducePickDialog(sl, it, introducible - it) { introducing = null } }
             contacts.forEach { c ->
                 val nodeAccent = Color(0xFF38BDF8)
                 Card(
@@ -814,6 +822,8 @@ private fun GroupsTreeRootView(
                         activities = actsByAuthor[c.identity] ?: 0,
                     ) { onOpenContactSharing(c.identity) }
                     ContactServerLine(sl, c)
+                    UncheckedContactNotice(sl, c, Modifier.padding(10.dp))
+                    if (introducible.size > 1 && c in introducible) IntroduceLine { introducing = c.identity }
                 }
             }
         }
@@ -1211,7 +1221,7 @@ private fun GroupDetailBranchView(
         // Review B-13: a claim to take over the circle, or the prompt to name a co-admin.
         if (currentGroup != null) CircleSuccessionSection(sl, currentGroup, meId, circleContacts)
         if (currentGroup != null) CircleSharingSection(sl, currentGroup, meId, circleContacts)
-        if (currentGroup != null) CircleGoalSection(sl, currentGroup, meId, circleContacts, receivedActs)
+        if (currentGroup != null) CircleGoalSection(sl, currentGroup, meId, circleContacts, remember(receivedActs, receivedDaily) { ReceivedForGoal(receivedActs, receivedDaily) })
 
         when (activeTab) {
             0 -> GroupMetricsComparisonSection(
@@ -1288,6 +1298,7 @@ private fun GroupMetricsComparisonSection(
         Field.HRV_DAILY -> "ms"
         Field.BB_LAST -> "b."
         Field.HR_DAILY -> "bpm"
+        Field.STEPS_DAILY -> app.pulse4.ui.ComparisonScale.STEPS_UNIT
         else -> ""
     }
 
@@ -1374,6 +1385,7 @@ private fun GroupMetricsComparisonSection(
         Field.BB_LAST -> R.drawable.img_motif_body_battery
         Field.HR_DAILY -> R.drawable.img_motif_heart_pulse
         Field.WEIGHT -> R.drawable.img_motif_body_silhouette
+        Field.STEPS_DAILY -> R.drawable.img_motif_steps_trail
         else -> R.drawable.img_nordic_wellness_hero
     }
 
@@ -1389,6 +1401,7 @@ private fun GroupMetricsComparisonSection(
                 Triple(Field.SLEEP_DURATION, tr("Spánek", "Sleep"), PulseIcons.Sleep),
                 Triple(Field.BB_LAST, "Body Battery", PulseIcons.BodyBattery),
                 Triple(Field.HR_DAILY, tr("Klidový tep", "Resting heart rate"), PulseIcons.HeartRate),
+                Triple(Field.STEPS_DAILY, tr("Kroky", "Steps"), Category.STEPS.unifiedIcon()),
                 Triple(Field.WEIGHT, tr("Váha", "Weight"), PulseIcons.Weight)
             ).forEach { (f, label, icon) ->
                 FilterChip(
@@ -1567,8 +1580,9 @@ private fun GroupMetricsComparisonSection(
                             }
                             if (avgVal != null && entry.count >= 2) {
                                 val rangeDecimals = if (activeField == Field.WEIGHT || activeField == Field.SLEEP_DURATION) 1 else 0
+                                fun range(v: Double) = if (activeField == Field.STEPS_DAILY) fmt.grouped(v.toLong()) else fmt.number(v, rangeDecimals)
                                 Text(
-                                    "Ø ${formatGroupFieldValue(activeField, avgVal)} · ${fmt.number(entry.min ?: avgVal, rangeDecimals)}–${fmt.number(entry.max ?: avgVal, rangeDecimals)}",
+                                    "Ø ${formatGroupFieldValue(activeField, avgVal)} · ${range(entry.min ?: avgVal)}–${range(entry.max ?: avgVal)}",
                                     style = MaterialTheme.typography.labelSmall,
                                     fontFamily = JetBrainsMonoFamily,
                                     color = Color(0xFFCBD5E1),
@@ -1607,6 +1621,7 @@ private fun formatGroupFieldValue(field: Field, value: Double): String = when (f
     Field.HRV_DAILY -> "${fmt.number(value, 0)} ms"
     Field.HR_DAILY -> "${fmt.number(value, 0)} bpm"
     Field.BB_LAST -> "${fmt.number(value, 0)} b."
+    Field.STEPS_DAILY -> fmt.grouped(value.toLong())
     else -> fmt.number(value, 0)
 }
 
@@ -2784,7 +2799,7 @@ private fun AddFamilyLinkModalDialog(
                                 confirmationMessage = resources.getString(familyRequestSentText(again))
                             }.onFailure { e ->
                                 app.pulse4.domain.PLog.w("GroupsScreen", e) { "Sending a family link request failed" }
-                                errorMsg = resources.getString(R.string.family_request_failed)
+                                errorMsg = if (contact.unchecked) UNCHECKED_CONTACT else resources.getString(R.string.family_request_failed)
                             }
                         }
                     }

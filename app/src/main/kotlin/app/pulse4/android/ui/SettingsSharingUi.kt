@@ -152,7 +152,8 @@ internal fun GlobalSharingSection(
         Category.HEART_RATE to tr("Tep", "Heart rate"),
         Category.HRV to tr("Variabilita tepu (HRV)", "Heart rate variability (HRV)"),
         Category.ACTIVITY to tr("Aktivity & Trasy", "Activities & Routes"),
-        Category.BODY_COMPOSITION to tr("Tělesné složení & Váha", "Body composition & Weight")
+        Category.BODY_COMPOSITION to tr("Tělesné složení & Váha", "Body composition & Weight"),
+        Category.STEPS to tr("Kroky", "Steps"),
     )
 
     Column(Modifier.fillMaxSize()) {
@@ -167,7 +168,7 @@ internal fun GlobalSharingSection(
             if (contacts.isEmpty()) Text(stringResource(R.string.sharing_now_no_contact), style = MaterialTheme.typography.bodySmall, color = Color(0xFFCBD5E1))
             contacts.forEach { c -> ContactSendingRow(c.displayName, sending?.let { app.pulse4.ui.ContactSharing.grantsTo(it, groupsById, c.identity) }) { onOpenContactSharing(c.identity) } }
         }
-        SettingsCard(stringResource(R.string.ui_globalni_nastaveni_sdileni_po_sekcich), "${enabledCategories.size}/6") {
+        SettingsCard(stringResource(R.string.ui_globalni_nastaveni_sdileni_po_sekcich), "${enabledCategories.size}/${Category.entries.size}") {
             Text(stringResource(R.string.ui_zapnete_biometricke_domeny_ktere_chcete_automaticky),
                 style = MaterialTheme.typography.bodySmall,
                 color = Color(0xFFCBD5E1)
@@ -288,6 +289,7 @@ internal fun GlobalSharingSection(
                             if (Category.ACTIVITY in enabledCategories && (diff.activityFieldsChanged || diff.addedByRecipient.values.any { Category.ACTIVITY in it })) {
                                 ActivityDetailsLine(extraActivityFields)
                             }
+                            UncheckedRecipientsWarning(contacts, diff.addedByRecipient.keys)
                             diff.revealedHistory.forEach { history ->
                                 Text(revealedHistoryText(contactName(history.recipient), history), style = MaterialTheme.typography.bodySmall, color = Color(0xFFF59E0B))
                             }

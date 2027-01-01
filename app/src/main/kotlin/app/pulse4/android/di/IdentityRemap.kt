@@ -158,6 +158,7 @@ internal class RemapSigners(val old: (ByteArray) -> ByteArray, val new: (ByteArr
  *   otherwise they are forgotten; the own list is sent to the new identity again ([ContactMailboxService.remap]).
  * - `connection.contactServers`: the relay server agreed with the old identity stays agreed with the new one, an open
  *   offer ends ([ContactServerService.remap]).
+ * - `connection.introductions`: an open introduction of the old identity ends, the rest follows ([IntroductionService.remap]).
  * - `circles.goals`, `circles.sharing`: the admin who set a circle's goal or what it asks for follows its new id and
  *   the new identity gets it again ([CircleNoteType.remap]).
  * - `circles.charters` (sixth audit, 2): signed, never rewritten. With the own identity the old key signs the role
@@ -235,7 +236,7 @@ internal class IdentityRemap(private val db: AppDatabase) {
         /** Settings a step of its own rewrites (not through the generic JSON walk of [JSON_SETTING_KEYS]). */
         val STRUCTURED_SETTING_KEYS = listOf(
             CircleMemberKeys.KEY, PeerCapabilityExchange.KEY, CircleCharterStore.KEY, ContactMailboxService.KEY, ContactServerService.KEY,
-            CircleGoalService.KEY, CircleSharingService.KEY,
+            CircleGoalService.KEY, CircleSharingService.KEY, IntroductionService.KEY,
         )
 
         /**
@@ -285,6 +286,7 @@ internal class IdentityRemap(private val db: AppDatabase) {
             "circle_charter" to Step(::charters),
             "contact_mailbox" to Step(::contactMailboxes),
             "contact_server" to Step(::contactServers),
+            "introduction" to Step(::introductions),
             "circle_goal" to Step { noteOf(it, CircleGoalService.TYPE) },
             "circle_sharing" to Step { noteOf(it, CircleSharingService.TYPE) },
         )
@@ -670,6 +672,14 @@ internal class IdentityRemap(private val db: AppDatabase) {
             val raw = c.db.settings().get(ContactServerService.KEY)
             val next = ContactServerService.remap(raw, c.change.oldId, c.change.newId, own = c.scope.ownIdentity) ?: return 0
             c.writeSetting(ContactServerService.KEY, next)
+            return 1
+        }
+
+        /** `connection.introductions`: see [IntroductionService.remap]. */
+        private fun introductions(c: Ctx): Int {
+            val raw = c.db.settings().get(IntroductionService.KEY)
+            val next = IntroductionService.remap(raw, c.change.oldId, c.change.newId, own = c.scope.ownIdentity) ?: return 0
+            c.writeSetting(IntroductionService.KEY, next)
             return 1
         }
 

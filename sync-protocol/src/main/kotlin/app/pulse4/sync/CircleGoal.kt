@@ -1,6 +1,7 @@
 package app.pulse4.sync
 
 import app.pulse4.domain.Sport
+import app.pulse4.sharing.Category
 import app.pulse4.domain.runCatchingCancellable
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
@@ -10,10 +11,14 @@ private const val MAX_METRES = 100_000_000L
 private const val MIN_SECONDS = 3_600L
 private const val MAX_SECONDS = 36_000_000L
 private const val MAX_COUNT = 10_000L
+private const val MIN_ASCENT_M = 100L
+private const val MAX_ASCENT_M = 10_000_000L
+private const val MIN_STEPS = 1_000L
+private const val MAX_STEPS = 100_000_000L
 
 /** Co se ve společném cíli sčítá a jak velký cíl smí být. */
 @Serializable
-enum class CircleGoalMetric(val range: LongRange) {
+enum class CircleGoalMetric(val range: LongRange, /** Druh dat, ze kterého se cíl počítá. */ val source: Category = Category.ACTIVITY) {
     /** Metry. */
     DISTANCE(MIN_METRES..MAX_METRES),
 
@@ -22,6 +27,16 @@ enum class CircleGoalMetric(val range: LongRange) {
 
     /** Počet aktivit. */
     COUNT(1L..MAX_COUNT),
+
+    /** Nastoupané metry z aktivit. */
+    ASCENT(MIN_ASCENT_M..MAX_ASCENT_M),
+
+    /** Kroky za celý den, nejen z aktivit. */
+    STEPS(MIN_STEPS..MAX_STEPS, Category.STEPS),
+    ;
+
+    /** Dá se cíl omezit na jeden sport? */
+    val bySport: Boolean get() = source == Category.ACTIVITY
 }
 
 /** Které sporty se do cíle počítají. */

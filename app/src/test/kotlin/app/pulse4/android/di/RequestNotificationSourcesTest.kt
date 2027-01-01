@@ -45,7 +45,7 @@ class RequestNotificationSourcesTest : ConsentWorld() {
         )
         val servers = ContactServerService({ party.db }, party.settings, party.outbox, { party.id }, {}, { _, _, _, _ -> false })
         val notifier = IncomingRequestNotifier(party.settings, poster)
-            .withBuiltInSources(pairing, servers, party.db, party.share, selfId = { party.id }, nowMs = { clock })
+            .withBuiltInSources(pairing, servers, null, party.db, party.share, selfId = { party.id }, nowMs = { clock })
             .withPlanProposals(party.db, party.settings)
 
         fun sync(at: Long = clock): Notes = apply {

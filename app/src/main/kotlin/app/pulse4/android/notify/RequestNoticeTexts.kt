@@ -29,6 +29,9 @@ internal object RequestNoticeTexts {
         return when (r.kind) {
             RequestKind.PAIRING -> RequestNoticeText(R.string.notify_pairing_title, R.string.notify_pairing_text, listOf(from))
             RequestKind.CONTACT_SERVER -> RequestNoticeText(R.string.notify_contact_server_title, R.string.notify_contact_server_text, listOf(from))
+            RequestKind.CONTACT_INTRODUCTION ->
+                RequestNoticeText(R.string.notify_introduction_title, R.string.notify_introduction_text, listOf(from, subject))
+            RequestKind.CONTACT_INTRODUCED -> RequestNoticeText(R.string.notify_introduced_title, R.string.notify_introduced_text, listOf(from))
             RequestKind.FAMILY_LINK -> RequestNoticeText(R.string.notify_family_link_title, R.string.notify_family_link_text, listOf(from))
             RequestKind.GUARDIAN_CONSENT ->
                 RequestNoticeText(R.string.notify_guardian_consent_title, R.string.notify_guardian_consent_text, listOf(from))

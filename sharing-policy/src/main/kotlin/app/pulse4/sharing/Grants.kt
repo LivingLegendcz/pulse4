@@ -5,7 +5,7 @@ import java.time.LocalDate
 import kotlinx.serialization.Serializable
 
 @Serializable
-enum class Category { SLEEP, BODY_BATTERY, HEART_RATE, HRV, ACTIVITY, BODY_COMPOSITION }
+enum class Category { SLEEP, BODY_BATTERY, HEART_RATE, HRV, ACTIVITY, BODY_COMPOSITION, STEPS }
 
 /**
  * Pozitivní výčet sdílitelných polí. Výchozí stav je nesdílet nic a nová hodnota přidaná
@@ -31,6 +31,7 @@ enum class Field(val category: Category) {
     ACT_EXACT_TIME(Category.ACTIVITY),
     WEIGHT(Category.BODY_COMPOSITION),
     BODY_FAT(Category.BODY_COMPOSITION),
+    STEPS_DAILY(Category.STEPS),
 }
 
 /**

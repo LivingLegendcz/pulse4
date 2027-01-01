@@ -67,6 +67,8 @@ Dva telefony (A a B), ideálně jeden s Androidem 14 nebo novějším. Stačí i
 - [ ] Nová sdílená aktivita se započítá na obou telefonech. Nesdílená se nezapočítá ani na telefonu, kde vznikla, a je u ní vysvětlení.
 - [ ] Ukončený cíl zmizí na obou telefonech a po další synchronizaci se nevrátí.
 - [ ] Telefon se starší verzí aplikace cíl neukáže, ostatní sdílení funguje dál; po aktualizaci cíl dorazí.
+- [ ] Cíl na kroky: druhý člen dostane žádost o sdílení kroků, před potvrzením je u něj „neposílá kroky“, po potvrzení se jeho kroky přičtou. Bez potvrzení nic neodejde. Součet souhlasí s kroky na Dnes u obou.
+- [ ] Cíl na převýšení se počítá i z aktivit od člena se starší verzí aplikace, který aktivity do kruhu posílá.
 
 ### Žádost o sdílení v kruhu (dva telefony v jednom kruhu)
 

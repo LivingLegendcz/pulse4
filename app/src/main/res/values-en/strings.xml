@@ -3,7 +3,6 @@
 <resources>
     <!-- Kód podle ní pozná, který jazyk Android vybral (app.pulse4.domain.tr). -->
     <string name="app_language">en</string>
-    <string name="ui_adresa_ip_uzlu">Server address</string>
     <string name="ui_aktivita">ACTIVITY</string>
     <string name="ui_aktivity_trasy">Activities &amp; Routes</string>
     <string name="ui_aktivni">ACTIVE</string>
@@ -132,7 +131,6 @@
     <string name="ui_moje">Mine</string>
     <string name="ui_moje_adresa_pro_prijem_dat">My address for receiving data:</string>
     <string name="ui_moje_jmeno_zobrazi_se_v_qr">My name (shown in the QR code and circle)</string>
-    <string name="ui_moje_sitova_identita">My address</string>
     <string name="ui_moje_zadosti_rodicum">My requests to parents</string>
     <string name="ui_moji_rodice">My parents</string>
     <string name="ui_momentalne_nejsou_aktivni_zadna_opravneni_ke">No sharing permissions are active right now.</string>
@@ -143,8 +141,6 @@
     <string name="ui_na_uctu_withings_neni_zadny_detsky">There is no child profile on the Withings account. Connect Withings and a child profile first.</string>
     <string name="ui_na_withings_uctu_zatim_neni_zadny">There is no child profile on the Withings account yet.</string>
     <string name="ui_nabidka_prevzeti_spravy_kruhu">Offer to take over circle management</string>
-    <string name="ui_nacist_qr_kod">Scan QR code</string>
-    <string name="ui_nacist_qr_kod_uzlu">Scan server QR code</string>
     <string name="ui_nacitam_profily_z_uctu_withings">Loading profiles from the Withings account…</string>
     <string name="ui_nacitani_biometrickych_dat">Loading measurements…</string>
     <string name="ui_nacitani_detailu_aktivity">Loading activity detail…</string>
@@ -152,7 +148,6 @@
     <string name="ui_nacitani_porovnani_aktivit">Loading activity comparison…</string>
     <string name="ui_nacitani_poslednich_hodnot">Loading latest values…</string>
     <string name="ui_nacitani_starsich_zaznamu">Loading older records…</string>
-    <string name="ui_nahled_konfigurace_uzlu">Server settings from the QR code</string>
     <string name="ui_naplanovane_jednotky_v_kalendari">SCHEDULED WORKOUTS</string>
     <string name="ui_napr_jmeno_gmail_com">e.g. name@gmail.com</string>
     <string name="ui_napr_rodina_bezecky_oddil_trener_nebo">E.g. Family, Running club, Coach or Expedition…</string>
@@ -206,7 +201,6 @@
     <string name="ui_otevrit_prehled_sdileni_a_opravneni">Open Sharing and permissions overview</string>
     <string name="ui_otevrit_sdileni_a_opravneni">Open Sharing and permissions</string>
     <string name="ui_otisk_souhlasi_s_protistranou">The check code is the same on both phones</string>
-    <string name="ui_overit_konfiguraci">Verify configuration</string>
     <string name="ui_overit_vlozeny_kod">Verify pasted code</string>
     <string name="ui_overovaci_kod_overovaci_aplikace_totp_e">Verification code (authenticator app (TOTP) / email / SMS)</string>
     <string name="ui_oznacit_usek_tazenim">Select a segment by dragging</string>
@@ -220,7 +214,6 @@
     <string name="ui_podle_telefonu">Follow phone</string>
     <string name="ui_pokud_ve_withings_aplikaci_vytvorite_detsky">If you create a child profile in the Withings app, Pulse4 recognizes it automatically and offers it for forwarding. Meanwhile you can use the child\'s weight band.</string>
     <string name="ui_porovnavane_rady">Compared series:</string>
-    <string name="ui_port">Port</string>
     <string name="ui_poslat">Send</string>
     <string name="ui_poslat_diteti">Send to child</string>
     <string name="ui_posledni_synchronizace">Last sync:</string>
@@ -230,7 +223,6 @@
     <string name="ui_potencialni_vydrz_celkova">Overall stamina</string>
     <string name="ui_potencialni_vydrz_strop">Overall stamina (maximum)</string>
     <string name="ui_potvrdit">Confirm</string>
-    <string name="ui_potvrdit_a_ulozit">Confirm and save</string>
     <string name="ui_potvrdit_kod_a_obnovit">Confirm code and restore</string>
     <string name="ui_potvrdit_overovaci_kod">Confirm verification code</string>
     <string name="ui_potvrzuji_rozsireni_casoveho_rozsahu_nebo_prav">I agree that after merging, recipients will see a longer period or have more rights to the training plan.</string>
@@ -254,7 +246,6 @@
     <string name="ui_pridat_dite_clena_rodiny">Add child / family member</string>
     <string name="ui_pridat_do_kruhu_z_vasich_kontaktu">Add to circle from your contacts:</string>
     <string name="ui_pridat_kontakt">Add contact</string>
-    <string name="ui_pridat_novy_uzel_do_seznamu">Add another server to the list:</string>
     <string name="ui_pridat_zadane_misto">Add entered place</string>
     <string name="ui_prihlaseni_k_withings_se_udrzuje_samostatne">About every 30 minutes and when the app opens, Pulse4 briefly asks Withings whether your profile has anything new. If so, it downloads it right away without waiting for the chosen interval. With Off selected, this only keeps you signed in.</string>
     <string name="ui_prihlasit_se_heslem">Sign in with password</string>
@@ -264,7 +255,6 @@
     <string name="ui_prijmout">Accept</string>
     <string name="ui_prime_spojeni_na_pozadi_keystore_sifrovani">Sign-in renews itself and is stored encrypted</string>
     <string name="ui_pripojit_zdroj">Connect source</string>
-    <string name="ui_pripojovaci_uzel">Relay server</string>
     <string name="ui_pripojte_garmin_withings_nebo_health_connect">Connect the data source you use, such as Garmin, Withings or Health Connect. Pulse4 then shows what your devices measure.</string>
     <string name="ui_pripravuji_data">Preparing data…</string>
     <string name="ui_priradit_vahu">Assign weight</string>
@@ -276,7 +266,6 @@
     <string name="ui_prubeh_poslednich_synchronizaci_prihlaseni_a_ticheho">Recent syncs, sign-ins and silent renewals (without password, cookies and email).</string>
     <string name="ui_prum_tep">Avg. HR</string>
     <string name="ui_prumerny">AVERAGE</string>
-    <string name="ui_pruvodce">Guide</string>
     <string name="ui_pulse4">Pulse4</string>
     <string name="ui_pulse4_apache_license_2_0">• Pulse4 — Apache License 2.0</string>
     <string name="ui_pulse4_je_licencovan_pod_apache_license">Pulse4 is licensed under the Apache License 2.0. Show an overview of the open-source libraries, map layers and the proprietary Garmin FIT SDK license used.</string>
@@ -398,13 +387,11 @@
     <string name="ui_vertikalni_oscilace">UP AND DOWN MOVEMENT</string>
     <string name="ui_veskera_fyziologicka_telemetrie_srdecni_tep_vykon">You will find heart rate, power, cadence, calories and training effect in the cards below and in the Charts and zones tab.</string>
     <string name="ui_vlastni_url_stylu_mapy_style_json">Style address (style.json) or tile template</string>
-    <string name="ui_vlozit_text_konfigurace">Paste configuration text</string>
     <string name="ui_vsechna_prima_globalni_opravneni_budou_odvolana">All direct sharing ends. Data is deleted at the recipients unless they also receive it through other sharing.</string>
     <string name="ui_vsechny_biometricke_karty_na_dnes">All cards on Today</string>
     <string name="ui_vsechny_casti_v_grafu">All parts in the chart</string>
     <string name="ui_vsichni_pratele_je_souhrnny_pohled_na">\"All friends\" shows all paired contacts together. Edit individual sharing in the Sharing and permissions overview and the common setting in Settings → What I share.</string>
     <string name="ui_vyberte_cleny_kruhu">Choose circle members:</string>
-    <string name="ui_vyberte_jak_si_vas_uzel_vymenuje">Choose how your phone exchanges encrypted data with your people:</string>
     <string name="ui_vyberte_profil_ditete_na_vaze">Choose the child\'s profile on the scale.</string>
     <string name="ui_vyberte_sparovany_kontakt">Choose a paired contact:</string>
     <string name="ui_vybrat_e_mail_z_telefonu">Pick email from phone</string>
@@ -422,7 +409,6 @@
     <string name="ui_vytvorit_novou_identitu_ztrata_parovani">Start with a new address (contacts must be paired again)</string>
     <string name="ui_vytvorit_novy_kruh">Create a new circle</string>
     <string name="ui_vyvazenost_kontaktu_se_zemi_l_p">Ground contact balance L / R</string>
-    <string name="ui_vyzvednuto_a_potvrzeno_prijemcem">Picked up and confirmed by the recipient</string>
     <string name="ui_vzdal">DIST.</string>
     <string name="ui_vzdalenost">DISTANCE</string>
     <string name="ui_vzdalenost_2">Distance</string>
@@ -433,7 +419,6 @@
     <string name="ui_zadne_aktivity_v_tomto_filtru">No activities in this filter</string>
     <string name="ui_zadne_cekajici_zadosti">No pending requests.</string>
     <string name="ui_zadne_zmeny_oproti_schvalenemu_sdileni">No changes compared to the approved sharing.</string>
-    <string name="ui_zadne_zpravy_necekaji_na_odeslani_ani">No messages are waiting to be sent or picked up.</string>
     <string name="ui_zadny_nepreposilat">None (do not forward)</string>
     <string name="ui_zadosti_deti">Children\'s requests</string>
     <string name="ui_zalozit_novy_kruh_duvery">Create a new circle</string>

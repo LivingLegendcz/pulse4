@@ -211,7 +211,7 @@ private class FakeGarmin : GarminWorkoutApi {
         upserts++
         if (timeoutBeforeUpsert) { timeoutBeforeUpsert = false; throw ProviderError.Timeout() }
         val id = existingId ?: "gw${++seq}"
-        workouts[id] = (if (dropsNotes) "" else "Pulse4 $marker") to w
+        workouts[id] = (if (dropsNotes) "" else "Pulse4 $marker") to w.copy(name = GarminWorkoutMapper.nameInGarmin(w))
         if (timeoutAfterUpsert) { timeoutAfterUpsert = false; throw ProviderError.Timeout() }
         return id
     }
@@ -393,8 +393,8 @@ class ExportTest {
         }
         // Verze 0.2.23 psala značku do názvu; po dalším zápisu z něj zmizí.
         val (old, oldId) = resumed { workouts["old"] = "" to run1().copy(name = "${run1().name} ${rec.marker}") }
-        assertEquals("old", oldId); assertEquals(run1().name, old.workouts.values.single().second.name)
-        // Stejnojmenný trénink z jiného dne nese cizí značku, náš se pozná podle poznámky v detailu.
+        assertEquals("old", oldId); assertEquals("P4: ${run1().name}", old.workouts.values.single().second.name)
+        // Verze 0.2.24 až 0.2.26: název bez „P4: “. Trénink z jiného dne nese cizí značku, náš se pozná podle poznámky v detailu.
         assertEquals("ours", resumed { workouts["other"] = "Pulse4 [p4-999999]" to run1(); workouts["ours"] = "Pulse4 ${rec.marker}" to run1() }.second)
         assertEquals(2, resumed { workouts["other"] = "Pulse4 [p4-999999]" to run1() }.first.workouts.size)
         // Kdyby Garmin poznámku zahodil, druhý stejný trénink přesto nevznikne.

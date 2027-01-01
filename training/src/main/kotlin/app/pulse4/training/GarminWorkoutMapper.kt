@@ -22,12 +22,19 @@ import kotlinx.serialization.json.put
 object GarminWorkoutMapper {
     const val MAX_NAME_LENGTH = 80
     private const val APP = "Pulse4"
+    private const val PREFIX = "P4: "
 
     /** Garmin nemá typ tréninku pro chůzi a turistiku; takový trénink se do Garmin Connect uložit nedá. */
     fun supports(w: Workout): Boolean = w.kind != null
 
-    /** Název, jak ho uživatel uvidí v Garmin Connect i v hodinkách. */
-    fun nameInGarmin(w: Workout): String = w.name.trim().take(MAX_NAME_LENGTH).trimEnd().ifEmpty { APP }
+    /**
+     * Název, jak ho uživatel uvidí v Garmin Connect i v hodinkách. Že je trénink z Pulse4, říká hned začátek: konec
+     * dlouhého názvu hodinky uříznou.
+     */
+    fun nameInGarmin(w: Workout): String {
+        val name = w.name.trim()
+        return (if (name.startsWith(PREFIX)) name else PREFIX + name).take(MAX_NAME_LENGTH).trim().takeIf { name.isNotEmpty() } ?: APP
+    }
 
     /**
      * Tělo požadavku na vytvoření (`POST /workout-service/workout`) nebo nahrazení

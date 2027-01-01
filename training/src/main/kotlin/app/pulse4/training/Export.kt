@@ -231,7 +231,9 @@ class ExportRunner(
         val all = api.listWorkouts()
         val named = all.filter { marker in it.name || marker in it.note }
         if (named.isNotEmpty()) return named
-        val alike = all.filter { it.name == GarminWorkoutMapper.nameInGarmin(w) }.mapNotNull { api.getWorkout(it.id) }
+        // Verze 0.2.24 až 0.2.26 psaly název bez začátku „P4: “.
+        val names = setOf(GarminWorkoutMapper.nameInGarmin(w), w.name.trim().take(GarminWorkoutMapper.MAX_NAME_LENGTH).trimEnd())
+        val alike = all.filter { it.name in names }.mapNotNull { api.getWorkout(it.id) }
         return alike.filter { marker in it.note }.ifEmpty { alike.filter { it.note.isBlank() && it.signature == w.signature() }.take(1) }
     }
 

@@ -44,7 +44,7 @@ class GarminWorkoutMapperTest {
 
     @Test fun `workout is sent as Garmin's DTO with the marker in the note, not in the name`() {
         val dto = GarminWorkoutMapper.toGarmin(intervals, "[p4-abc123]")
-        assertEquals("Intervaly 5x1 km", dto.getValue("workoutName").jsonPrimitive.content)
+        assertEquals("P4: Intervaly 5x1 km", dto.getValue("workoutName").jsonPrimitive.content)
         assertEquals("Pulse4 [p4-abc123]", dto.getValue("description").jsonPrimitive.content)
         assertEquals(1, dto.id("sportType", "sportTypeId")); assertEquals("running", dto.key("sportType", "sportTypeKey"))
         assertFalse("workoutId" in dto, "a new workout has no id in the body")
@@ -129,6 +129,7 @@ class GarminWorkoutMapperTest {
         val full = GarminWorkoutMapper.nameInGarmin(intervals.copy(name = "Dlouhý název tréninku ".repeat(6)))
         assertTrue(full.length <= GarminWorkoutMapper.MAX_NAME_LENGTH, "length ${full.length}")
         assertEquals("Pulse4", GarminWorkoutMapper.nameInGarmin(intervals.copy(name = " ")))
+        assertEquals("P4: Klus", GarminWorkoutMapper.nameInGarmin(intervals.copy(name = "P4: Klus")), "začátek se nezdvojí")
     }
 
     @Test fun `signature of the stored workout equals the signature of what was sent`() {
@@ -136,7 +137,7 @@ class GarminWorkoutMapperTest {
         assertEquals(intervals.signature(), GarminWorkoutMapper.signatureOf(sent))
         val back = GarminWorkoutMapper.fromGarmin(sent)!!
         assertEquals(intervals.nodes, back.nodes); assertEquals(Sport.RUNNING, back.sport)
-        assertEquals("Intervaly 5x1 km", back.name)
+        assertEquals("P4: Intervaly 5x1 km", back.name)
     }
 
     @Test fun `signature survives what the server does to a stored workout`() {

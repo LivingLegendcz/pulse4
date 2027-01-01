@@ -1,46 +1,39 @@
 package app.pulse4.ui
 
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class InAppUpdatePolicyTest {
     private val now = 1_800_000_000_000L
-    private val day = 24L * 3_600_000L
+    private val hour = 3_600_000L
 
-    private fun offer(fresh: Boolean = true, available: Int = 21, declined: Int? = null, declinedAt: Long? = null) =
-        InAppUpdatePolicy.shouldOffer(fresh, available, declined, declinedAt, now)
+    private fun snoozed(available: Int = 21, declined: Int? = 21, declinedAt: Long? = now - hour) =
+        InAppUpdatePolicy.isSnoozed(available, declined, declinedAt, now)
 
     @Test
-    fun `an update is offered on a fresh start`() {
-        assertTrue(offer())
+    fun `a version put off comes back the next day`() {
+        assertTrue(snoozed())
+        assertTrue(snoozed(declinedAt = now - 23 * hour))
+        assertFalse(snoozed(declinedAt = now - 24 * hour))
     }
 
     @Test
-    fun `rotation or another re-creation of the screen never brings the dialog back`() {
-        assertFalse(offer(fresh = false))
-        assertFalse(offer(fresh = false, declined = 20, declinedAt = now - 30 * day))
+    fun `a version nobody put off and a newer one are shown right away`() {
+        assertFalse(snoozed(declined = null, declinedAt = null))
+        assertFalse(snoozed(available = 22))
     }
 
     @Test
-    fun `a version the user did not accept is not offered again for a week`() {
-        assertFalse(offer(declined = 21, declinedAt = now - 1_000L))
-        assertFalse(offer(declined = 21, declinedAt = now - 6 * day))
-        assertTrue(offer(declined = 21, declinedAt = now - InAppUpdatePolicy.DECLINED_SNOOZE_MS))
+    fun `a missing or future time does not hide the bar`() {
+        assertFalse(snoozed(declinedAt = null))
+        assertFalse(snoozed(declinedAt = now + hour))
     }
 
     @Test
-    fun `a newer version is offered even right after the previous one was declined`() {
-        assertTrue(offer(available = 22, declined = 21, declinedAt = now - 1_000L))
-    }
-
-    @Test
-    fun `a decline time from the future is not trusted`() {
-        assertTrue(offer(declined = 21, declinedAt = now + day))
-    }
-
-    @Test
-    fun `a stored version without a time does not block the offer`() {
-        assertTrue(offer(declined = 21, declinedAt = null))
+    fun `the version code reads as the version name`() {
+        assertEquals("0.2.27", InAppUpdatePolicy.versionName(2027))
+        assertEquals("1.10.3", InAppUpdatePolicy.versionName(1_010_003))
     }
 }

@@ -12,7 +12,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -117,7 +116,3 @@ internal fun WaitingRequestsBanner(sl: ServiceLocator, onOpen: () -> Unit) {
         }
     }
 }
-
-private val BannerBackground = Color(0xFF0F2942)
-private val BannerText = Color(0xFFE0F2FE)
-private val BannerAction = Color(0xFF38BDF8)

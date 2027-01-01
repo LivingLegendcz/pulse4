@@ -13,8 +13,8 @@ import kotlin.math.roundToInt
 
 /** Prahové hodnoty člověka, ze kterých se počítají cíle předvoleb. Bez hodnoty je předvolba bez cíle (podle pocitu). */
 data class AthleteThresholds(val pace: Value? = null, val ftp: Value? = null) {
-    /** [sessions] je počet záznamů u odhadu; `null` = hodnotu zadal uživatel. [rough] viz [ThresholdEstimate.Estimate.rough]. */
-    data class Value(val amount: Int, val sessions: Int?, val rough: Boolean = false) {
+    /** [sessions] je počet záznamů u odhadu; `null` = hodnotu zadal uživatel. [rough] a [best] viz [ThresholdEstimate.Estimate]. */
+    data class Value(val amount: Int, val sessions: Int?, val rough: Boolean = false, val best: Int = amount) {
         val manual: Boolean get() = sessions == null
     }
 
@@ -24,7 +24,7 @@ data class AthleteThresholds(val pace: Value? = null, val ftp: Value? = null) {
         /** Ruční hodnota má přednost před odhadem. */
         fun of(manualPaceSPerKm: Int?, manualFtpW: Int?, sessions: List<ThresholdEstimate.Session>, nowMs: Long) = AthleteThresholds(
             pace = manualPaceSPerKm?.let { Value(it, null) }
-                ?: ThresholdEstimate.thresholdPaceSPerKm(sessions, nowMs)?.let { Value(it.value.roundToInt(), it.sessions, it.rough) },
+                ?: ThresholdEstimate.thresholdPaceSPerKm(sessions, nowMs)?.let { Value(it.value.roundToInt(), it.sessions, it.rough, it.best.roundToInt()) },
             ftp = manualFtpW?.let { Value(it, null) }
                 ?: ThresholdEstimate.ftpW(sessions, nowMs)?.let { Value(it.value.roundToInt(), it.sessions) },
         )

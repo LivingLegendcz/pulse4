@@ -13,6 +13,7 @@ import app.pulse4.android.data.WidgetDetail
 import app.pulse4.android.data.toDomain
 import app.pulse4.android.ui.DAY_QUIET
 import app.pulse4.android.ui.DailyTrainingLoader
+import app.pulse4.android.ui.RunRecordsLoader
 import app.pulse4.android.ui.briefReasons
 import app.pulse4.android.ui.briefSuggestion
 import app.pulse4.android.ui.choiceName
@@ -63,13 +64,14 @@ internal class WidgetState(
             val today = Instant.ofEpochMilli(nowMs).atZone(zone).toLocalDate()
             val rows = (DaySummaries.TYPES + MetricType.STRESS)
                 .flatMap { db.observations().forTypeInRange(it.name, DaySummaries.firstDay(today).toString(), today.toString()) }.map { it.toDomain() }
+            val efforts = RunRecordsLoader.remembered(settings)
             return WidgetState(
                 today = today,
                 summary = DaySummaries.of(rows, today),
                 progress = DayProgress.of(rows, DailyTrainingLoader.activitiesOf(db, today, zone), nowMs, zone, stepsSyncedMs(db)).takeIf { it.stage != DayStage.MORNING },
                 readinessLowered = Readiness.evaluate(loadReadinessInputs(db, today)).lowered,
                 training = DailyTrainingLoader.load(db, settings, zone, nowMs),
-                thresholds = AthleteThresholds.of(settings.trainingThresholdPaceS, settings.trainingFtpW, db.activities().allSummariesNow().map { it.toThresholdSession() }, nowMs),
+                thresholds = AthleteThresholds.of(settings.trainingThresholdPaceS, settings.trainingFtpW, db.activities().allSummariesNow().map { it.toThresholdSession(efforts[it.id].orEmpty()) }, nowMs),
             )
         }
     }

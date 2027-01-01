@@ -36,7 +36,7 @@ internal fun ChoiceOrderCard(settings: Settings) {
     io(Unit) { settings.trainingChoiceOrder } // naplní tok uloženou hodnotou
     val saved by settings.trainingChoiceOrderFlow.collectAsStateWithLifecycle()
     val own = ChoiceOrder.parse(saved)
-    val order = own ?: TrainingChoice.entries
+    val order = own ?: ChoiceOrder.ALL
     fun move(i: Int, by: Int): Boolean {
         val next = ChoiceOrder.move(order, i, by)
         if (next != order) settings.trainingChoiceOrder = ChoiceOrder.format(next)

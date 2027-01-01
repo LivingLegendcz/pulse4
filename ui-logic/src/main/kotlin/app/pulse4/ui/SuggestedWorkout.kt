@@ -53,6 +53,7 @@ object SuggestedWorkout {
     fun of(o: TrainingOption, t: AthleteThresholds): WorkoutDraft? {
         val preset = PRESETS[o.choice to o.level]
         return when {
+            o.choice == TrainingChoice.REST -> null
             o.choice == TrainingChoice.STRENGTH -> strength(o, t)
             o.choice == TrainingChoice.MOBILITY -> WorkoutPreset.MOBILITY_SHORT.build(t)
             preset != null -> preset.build(t)

@@ -23,6 +23,9 @@ enum class TrainingLevel { REST, LIGHT, REGULAR, HARD }
  *   al. 2007; přehled Granero-Gallegos et al. 2020). Vychází z [Readiness] a karty „Váš den“, nic se nehodnotí podruhé.
  *   Jedna zřetelně horší hodnota (spánek, tři poslední noci, HRV, klidový tep, Body Battery, dech, včerejší stres) jen
  *   ubere náročný trénink ([RecoveryReading]).
+ * - **Pauza** vychází ze spánku a předchozích tréninků dohromady: horší noc (celkově, nebo jen kratší spánek) po včerejší
+ *   zátěži, dva náročné dny po sobě, šest dní zátěže v řadě, nebo tři dny v neobvykle náročném týdnu (naše pravidla).
+ * - **Nemoc** si člověk označí sám: dokud trvá, nenavrhuje se nic, potom se zátěž vrací postupně ([Illness]).
  * - **Nejvýš [MAX_HARD_PER_WEEK] náročné tréninky za 7 dní** a jen u člověka, který trénuje pravidelně (zvyklost
  *   vytrvalostního tréninku, Seiler 2010, Int J Sports Physiol Perform 5:276). Kdo trénuje zhruba jednou týdně, má
  *   nejvýš jeden (naše pravidlo).
@@ -30,7 +33,7 @@ enum class TrainingLevel { REST, LIGHT, REGULAR, HARD }
  *   s ním riziko nerostlo (Frandsen et al. 2025, Br J Sports Med). Rostlo po jednom běhu o víc než 10 % delším než
  *   nejdelší za 30 dní, proto [TrainingOption.maxRunM].
  * - **Na výběr je víc druhů pohybu** se stejnými stropy, posilování má navíc vlastní pravidla ([TrainingOptions]).
- * - Šest dní zátěže v řadě, dlouhá pauza a zastaralá data mají vlastní strop (naše pravidla, ne výsledek studie).
+ * - Dlouhá pauza a zastaralá data mají vlastní strop (naše pravidla, ne výsledek studie).
  */
 object DailyTraining {
     const val HISTORY_DAYS = 60
@@ -72,6 +75,7 @@ object DailyTraining {
         /** Náročný trénink se nenavrhuje dětem ani tomu, u koho věk neznáme: zdroje pravidel jsou o dospělých. */
         val adult: Boolean = true,
         val planned: Planned? = null,
+        val illness: Illness? = null,
     ) {
         internal fun day(ms: Long): LocalDate = Instant.ofEpochMilli(ms).atZone(zone).toLocalDate()
     }
@@ -82,6 +86,10 @@ object DailyTraining {
         /** Den pod normálem: podle Připravenosti, nebo jen podle hodnot z noci. */
         data class BelowUsual(val byReadiness: Boolean) : Reason
         data object FarBelowUsual : Reason
+        /** Horší spánek po předchozí zátěži; [lastNight] = dnešní noc, jinak průměr posledních tří. */
+        data class PoorSleep(val lastNight: Boolean) : Reason
+        data object HardDaysInRow : Reason
+        data class AfterIllness(val progress: Illness.Return) : Reason
         /** Den jako celek pod normálem není, ale některá hodnota regenerace je zřetelně horší. */
         data object WorseReadings : Reason
         data class NoRestDay(val days: Int) : Reason
@@ -96,6 +104,8 @@ object DailyTraining {
         data object NoActivities : Result
         /** Data se přestala stahovat; doporučení by stálo na staré aktivitě. */
         data class OldData(val lastDataMs: Long) : Result
+        /** Označená nemoc trvá: žádný trénink, ať jsou data jakákoli. */
+        data class Ill(val illness: Illness, val day: Int, val planned: Planned?) : Result
         data class Advice(
             val level: TrainingLevel,
             /** Dnes už proběhla střední nebo náročná aktivita: další se nenavrhuje. */
@@ -120,7 +130,9 @@ object DailyTraining {
     fun evaluate(input: Input): Result {
         val sessions = PersonalLoad.rate(distinct(input.sessions.filter { it.startMs in input.nowMs - HISTORY_DAYS * DAY_MS..input.nowMs }), distinct(input.older)).sortedBy { it.endMs }
         val dataAgeMs = input.lastDataMs?.let { input.nowMs - maxOf(it, sessions.lastOrNull()?.endMs ?: it) } ?: 0L
+        val today = input.day(input.nowMs)
         return when {
+            input.illness != null && input.illness.wellFrom == null -> Result.Ill(input.illness, input.illness.dayOfIllness(today), input.planned)
             input.lastDataMs != null && dataAgeMs > UNUSABLE_DAYS * DAY_MS -> Result.OldData(input.lastDataMs)
             sessions.isEmpty() -> Result.NoActivities
             else -> advise(input, sessions, input.lastDataMs?.takeIf { dataAgeMs > STALE_H * HOUR_MS })

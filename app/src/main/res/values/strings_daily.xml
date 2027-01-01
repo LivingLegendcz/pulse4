@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="daily_title">Dnešní trénink</string>
-    <string name="daily_rest">Dnes raději volno</string>
+    <string name="daily_rest">Dnes raději pauza</string>
     <string name="daily_light">Dnes jen zlehka</string>
     <string name="daily_regular">Dnes běžný trénink</string>
     <string name="daily_hard">Dnes klidně i náročnější trénink</string>
@@ -128,7 +128,7 @@
     <string name="daily_how_rest_title">Odpočinek</string>
     <string name="daily_how_rest">Po vysoké zátěži 48 hodin jen lehký pohyb, po střední 24 hodin.</string>
     <string name="daily_how_less_title">Kdy ubereme</string>
-    <string name="daily_how_less">Po horší noci, po náročném týdnu nebo po šesti dnech zátěže v řadě.</string>
+    <string name="daily_how_less">Po horší noci a po náročném týdnu.</string>
     <string name="daily_how_hard_title">Náročnější trénink</string>
     <string name="daily_how_hard">Nejvýš dvakrát za 7 dní a jen dospělým, kteří trénují aspoň jednou týdně.</string>
     <string name="daily_how_not_medical">Je to obecné vodítko, ne lékařská rada. Při bolesti, nemoci nebo pokynech lékaře mají přednost ony.</string>
@@ -178,4 +178,24 @@
     <string name="daily_sprints_care">První dva neběžte naplno. Když zpomalujete nebo vás něco zatáhne, skončete.</string>
     <string name="daily_how_sprints_title">Sprinty</string>
     <string name="daily_how_sprints">Nabídneme je po třech bězích za 60 dní a dva dny po větší zátěži. Ve studii běhali trénovaní běžci 30 s naplno, my volíme kratších 20 s.</string>
+    <string name="daily_pause">Pauza</string>
+    <string name="daily_rest_after">Poslední větší zátěž byla %1$s.</string>
+    <string name="daily_why_sleep">V noci jste spali hůř než obvykle.</string>
+    <string name="daily_why_sleep_three">Poslední tři noci spíte hůř než obvykle.</string>
+    <string name="daily_why_hard_row">Dva dny po sobě jste měli vysokou zátěž.</string>
+    <string name="daily_why_illness">Postupný návrat po nemoci, den %1$d z %2$d.</string>
+    <string name="daily_strength_after_illness">Po nemoci začněte lehkým pohybem, s posilováním ještě počkejte.</string>
+    <string name="daily_ill">Máte nemoc, dnes odpočívejte</string>
+    <string name="daily_ill_since">Označeno od %1$s, dnes je den %2$d. Trénink počká, až příznaky odezní.</string>
+    <string name="daily_ill_planned">V plánu máte dnes „%1$s“. Nechte ho na jindy.</string>
+    <string name="daily_ill_well">Už je mi dobře</string>
+    <string name="daily_ill_well_note">Klepněte, až budete bez příznaků. Návrhy začnou krátkým lehkým pohybem a budou přidávat postupně.</string>
+    <string name="daily_ill_earlier">Začalo to o den dřív</string>
+    <string name="daily_ill_mistake">Zrušit, označeno omylem</string>
+    <string name="daily_ill_mark">Označit nemoc</string>
+    <string name="daily_ill_doctor">Při dušnosti, bolesti na hrudi, bušení srdce nebo závratích necvičte a poraďte se s lékařem.</string>
+    <string name="daily_how_pause_title">Pauza</string>
+    <string name="daily_how_pause">Když po včerejší zátěži hůř spíte, po dvou náročných dnech za sebou nebo po šesti dnech zátěže v řadě. V náročném týdnu už po třech.</string>
+    <string name="daily_how_illness_title">Po nemoci</string>
+    <string name="daily_how_illness">Návrat trvá stejně dlouho jako nemoc, 3 až 14 dní: nejdřív krátce a zlehka, potom lehké dny, nakonec běžné. Postupný návrat radí Mezinárodní olympijský výbor (2022), počet dní jsme zvolili sami.</string>
 </resources>

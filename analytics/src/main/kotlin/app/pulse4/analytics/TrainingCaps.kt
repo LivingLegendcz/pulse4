@@ -16,7 +16,12 @@ internal class TrainingCaps(private val input: DailyTraining.Input, private val 
     private val recovery: Cap? = recovery()
     private val monthly = sessions.count { it.isTraining && it.startMs >= now - MONTH_DAYS * DAY_MS }
 
-    val caps: List<Cap> = listOfNotNull(recovery) + night() + listOfNotNull(streak(), pause()) + week()
+    private val busy: Reason.BusyWeek? = busyWeek()
+
+    /** Návrat po označené nemoci. */
+    val returning: Illness.Return? = input.illness?.returning(input.day(now))
+
+    val caps: List<Cap> = listOfNotNull(afterIllness(), recovery) + night() + streak() + listOfNotNull(pause(), enoughHard(), busy?.let { Cap(TrainingLevel.REGULAR, it) })
 
     val trainsRegularly: Boolean = monthly >= WEEKLY_SESSIONS
 
@@ -44,24 +49,40 @@ internal class TrainingCaps(private val input: DailyTraining.Input, private val 
         ?.let { Cap(allowedAfter(it), Reason.Recovering(it, ((now - it.endMs) / HOUR_MS).coerceAtLeast(0))) }
 
     private fun night(): List<Cap> {
-        val fresh = recovery?.reason
-            ?.takeIf { it is Reason.Recovering && it.session.strain == Strain.HARD && it.hours < DailyTraining.MODERATE_RECOVERY_H }
+        val yesterday = input.day(now).minusDays(1)
+        val loaded = recovery?.takeIf { it.level == TrainingLevel.LIGHT || (it.reason as? Reason.Recovering)?.session?.let { s -> input.day(s.startMs) } == yesterday }?.reason
+        val slept = input.recovery.filter { it.worse && it.kind in SLEEP }.minByOrNull { it.kind }?.let { Reason.PoorSleep(it.kind.lastNight) }
         val byReadiness = input.readiness == Readiness.Verdict.BELOW
         val below = byReadiness || input.nightBelow == true
         return when {
             input.readiness == Readiness.Verdict.FAR_BELOW -> listOf(Cap(TrainingLevel.REST, Reason.FarBelowUsual))
-            // Horší noc hned po náročném tréninku: volno, a vysvětlují ho oba důvody.
-            below && fresh != null -> listOf(Cap(TrainingLevel.REST, fresh), Cap(TrainingLevel.REST, Reason.BelowUsual(byReadiness)))
+            // Horší noc po včerejší zátěži, nebo než odezní ta předchozí: pauza, a vysvětlují ji všechny důvody.
+            loaded != null && (below || slept != null) ->
+                listOfNotNull(loaded, slept, Reason.BelowUsual(byReadiness).takeIf { below }).map { Cap(TrainingLevel.REST, it) }
             below -> listOf(Cap(TrainingLevel.LIGHT, Reason.BelowUsual(byReadiness)))
             input.recovery.any { it.worse } -> listOf(Cap(TrainingLevel.REGULAR, Reason.WorseReadings))
             else -> emptyList()
         }
     }
 
-    private fun streak(): Cap? {
-        val days = sessions.filter { it.strain != Strain.LIGHT }.map { input.day(it.startMs) }.toSet()
-        val length = generateSequence(input.day(now).minusDays(1)) { it.minusDays(1) }.takeWhile { it in days }.count()
-        return if (length >= STREAK_DAYS) Cap(TrainingLevel.REST, Reason.NoRestDay(length)) else null
+    private fun afterIllness(): Cap? = returning?.let {
+        Cap(if (it.step == Illness.Step.REGULAR) TrainingLevel.REGULAR else TrainingLevel.LIGHT, Reason.AfterIllness(it))
+    }
+
+    /** Kolik posledních dní do včerejška v řadě mělo zátěž aspoň [from]. */
+    private fun daysInRow(from: Strain): Int {
+        val days = sessions.filter { it.strain >= from }.map { input.day(it.startMs) }.toSet()
+        return generateSequence(input.day(now).minusDays(1)) { it.minusDays(1) }.takeWhile { it in days }.count()
+    }
+
+    private fun streak(): List<Cap> {
+        val length = daysInRow(Strain.MODERATE)
+        return when {
+            length >= STREAK_DAYS -> listOf(Reason.NoRestDay(length))
+            daysInRow(Strain.HARD) >= HARD_STREAK_DAYS -> listOf(Reason.HardDaysInRow)
+            length >= BUSY_STREAK_DAYS && busy != null -> listOf(Reason.NoRestDay(length), busy)
+            else -> emptyList()
+        }.map { Cap(TrainingLevel.REST, it) }
     }
 
     private fun pause(): Cap? {
@@ -69,18 +90,19 @@ internal class TrainingCaps(private val input: DailyTraining.Input, private val 
         return if (days >= PAUSE_DAYS) Cap(TrainingLevel.LIGHT, Reason.LongPause(days)) else null
     }
 
-    private fun week(): List<Cap> {
+    private fun enoughHard(): Cap? {
+        val hard = sessions.count { it.strain == Strain.HARD && it.startMs >= now - WEEK_DAYS * DAY_MS }
+        return Cap(TrainingLevel.REGULAR, Reason.EnoughHard(hard)).takeIf { hard >= if (monthly >= REGULAR_SESSIONS) DailyTraining.MAX_HARD_PER_WEEK else 1 }
+    }
+
+    private fun busyWeek(): Reason.BusyWeek? {
         val weekStart = now - WEEK_DAYS * DAY_MS
         val week = sessions.filter { it.startMs >= weekStart }
         val earlier = sessions.filter { it.startMs < weekStart && it.startMs >= now - MONTH_DAYS * DAY_MS }
-        val hard = week.count { it.strain == Strain.HARD }
         val unit = LoadUnit.entries.firstOrNull { u -> u != LoadUnit.TIME && (week + earlier).all { u in it.loads } }
         fun total(all: List<RatedSession>) = all.sumOf { s -> unit?.let { s.loads[it] } ?: s.load }
         val ratio = if (earlier.size >= EARLIER_SESSIONS) total(week) / (total(earlier) / EARLIER_WEEKS) else 0.0
-        return listOfNotNull(
-            Cap(TrainingLevel.REGULAR, Reason.EnoughHard(hard)).takeIf { hard >= if (monthly >= REGULAR_SESSIONS) DailyTraining.MAX_HARD_PER_WEEK else 1 },
-            Cap(TrainingLevel.REGULAR, Reason.BusyWeek(((ratio - 1) * PERCENT).roundToInt())).takeIf { ratio >= BUSY_RATIO },
-        )
+        return Reason.BusyWeek(((ratio - 1) * PERCENT).roundToInt()).takeIf { ratio >= BUSY_RATIO }
     }
 
     private companion object {
@@ -91,12 +113,15 @@ internal class TrainingCaps(private val input: DailyTraining.Input, private val 
         const val BUSY_RATIO = 1.5
         const val PERCENT = 100
         const val STREAK_DAYS = 6
+        const val HARD_STREAK_DAYS = 2
+        const val BUSY_STREAK_DAYS = 3
+        val SLEEP = setOf(RecoveryKind.SLEEP, RecoveryKind.SLEEP_THREE_NIGHTS)
         const val PAUSE_DAYS = 14
     }
 }
 
 /** Co konkrétně navrhnout: sport a délka podle toho, co člověk sám dělá. */
-internal class TrainingTarget(val sport: Sport, val minutes: Int?, val maxRunM: Double?) {
+internal data class TrainingTarget(val sport: Sport, val minutes: Int?, val maxRunM: Double?) {
     companion object {
         private const val LONGEST_RUN_DAYS = 30
         private const val RUN_GROWTH = 1.1

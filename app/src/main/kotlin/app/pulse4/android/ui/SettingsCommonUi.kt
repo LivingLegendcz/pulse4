@@ -137,12 +137,12 @@ internal fun CardLead(text: String, color: Color = SettingsSoft) = Text(text, st
 internal fun StateHeading(text: String, color: Color) =
     Text(text, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.ExtraBold, color = color)
 
-/** Delší vysvětlení, které se ukáže až po klepnutí na „Podrobnosti“. */
+/** Delší vysvětlení, které se ukáže až po klepnutí na „Podrobnosti“, nebo na vlastní [label]. */
 @Composable
-internal fun MoreInfo(text: String) {
+internal fun MoreInfo(text: String, label: String? = null) {
     var open by rememberSaveable { mutableStateOf(false) }
     Text(
-        stringResource(if (open) R.string.settings_details_hide else R.string.settings_details),
+        label ?: stringResource(if (open) R.string.settings_details_hide else R.string.settings_details),
         Modifier.clickable(role = Role.Button) { open = !open }.padding(vertical = 6.dp),
         style = MaterialTheme.typography.labelMedium,
         color = SettingsAccent,

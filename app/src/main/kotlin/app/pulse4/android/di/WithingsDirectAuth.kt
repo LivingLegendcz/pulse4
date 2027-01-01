@@ -693,8 +693,8 @@ class WithingsDirectAuth(
             if (knownRejection || (finalUrl.contains("password_check", ignoreCase = true) && hasVisibleAlert(bodyText))) {
                 return WithingsLoginResult.Error(
                     tr(
-                        "Withings přihlášení heslem nepřijal. Zkontrolujte heslo; pokud k účtu žádné nemáte (přihlášení přes Google / Apple), založte si ho na account.withings.com přes „Zapomenuté heslo“.",
-                        "Withings did not accept the password. Check it; if your account has none (you sign in with Google / Apple), create one at account.withings.com using “Forgot password”.",
+                        "Withings přihlášení heslem nepřijal. Zkontrolujte e-mail a heslo k Withings. Jestli se tam přihlašujete přes Google nebo Apple, nejdřív si heslo vytvořte na account.withings.com přes „Zapomenuté heslo“.",
+                        "Withings did not accept the password. Check your Withings email and password. If you sign in there with Google or Apple, first create a password at account.withings.com with “Forgot password”.",
                     ),
                     WithingsAuthFailureKind.INVALID_CREDENTIALS,
                     // Neznámá hláška na stránce s heslem: člověk se má podívat, ale uložené heslo se kvůli ní nemaže.

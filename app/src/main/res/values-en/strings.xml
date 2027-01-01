@@ -49,7 +49,7 @@
     <string name="ui_dospely_clen">Adult member</string>
     <string name="ui_dynamika_data">Form and data</string>
     <string name="ui_e_mail">Email</string>
-    <string name="ui_e_mail_uctu_withings">Withings account email</string>
+    <string name="ui_e_mail_uctu_withings">Withings email</string>
     <string name="ui_elasticita_odrazu">Push-off springiness</string>
     <string name="ui_energeticky_vydej_metabolismus_hydratace">ENERGY, CALORIES AND FLUIDS</string>
     <string name="ui_energie">ENERGY</string>
@@ -85,7 +85,6 @@
     <string name="ui_jednotlive_metriky_klepnutim_vyberete">INDIVIDUAL VALUES (TAP TO SELECT)</string>
     <string name="ui_jiny_ucet">Another account</string>
     <string name="ui_jmenovat_spravcem">Make admin</string>
-    <string name="ui_k_uctu_withings_je_nutne_mit">A password is required for the Withings account</string>
     <string name="ui_kadence">CADENCE</string>
     <string name="ui_kadence_krok_gct_symetrie_l_p">Cadence, stride, ground contact, balance, watts and calories</string>
     <string name="ui_kalorie">Calories</string>
@@ -146,7 +145,7 @@
     <string name="ui_nacitani_poslednich_hodnot">Loading latest values…</string>
     <string name="ui_nacitani_starsich_zaznamu">Loading older records…</string>
     <string name="ui_naplanovane_jednotky_v_kalendari">SCHEDULED WORKOUTS</string>
-    <string name="ui_napr_jmeno_gmail_com">e.g. name@gmail.com</string>
+    <string name="ui_napr_jmeno_e_mail">e.g. name@example.com</string>
     <string name="ui_napr_rodina_bezecky_oddil_trener_nebo">E.g. Family, Running club, Coach or Expedition…</string>
     <string name="ui_naskenovat_qr_kod_kamerou">Scan QR code with camera</string>
     <string name="ui_nastaveni_widgetu_na_dnes">Arrange cards on Today</string>

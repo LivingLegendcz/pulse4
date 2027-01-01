@@ -2,6 +2,7 @@ package app.pulse4.ui
 
 import app.pulse4.analytics.BodyPart
 import app.pulse4.analytics.DailyTraining
+import app.pulse4.analytics.RunKind
 import app.pulse4.analytics.StrengthFocus
 import app.pulse4.analytics.TrainingChoice
 import app.pulse4.analytics.TrainingLevel
@@ -26,6 +27,7 @@ object SuggestedWorkout {
     private val LIGHT_SWIM = Tr("Volné plavání 4×50 m", "Easy swim 4×50 m")
     internal val WALK = Tr("Chůze volným tempem", "Easy walk")
     private val EASY_CARDIO = Tr("Klidné kardio", "Easy cardio")
+    private val LONG_RUN = Tr("Dlouhý běh", "Long run")
 
     /** Kdy stačí hotová předvolba. */
     private val PRESETS = mapOf(
@@ -53,7 +55,8 @@ object SuggestedWorkout {
     fun of(o: TrainingOption, t: AthleteThresholds): WorkoutDraft? {
         val preset = PRESETS[o.choice to o.level]
         return when {
-            o.choice == TrainingChoice.REST -> null
+            o.choice == TrainingChoice.REST || o.planned?.kind == RunKind.RACE -> null
+            o.planned?.meters != null -> fromPlan(o)
             o.choice == TrainingChoice.STRENGTH -> strength(o, t)
             o.choice == TrainingChoice.MOBILITY -> WorkoutPreset.MOBILITY_SHORT.build(t)
             preset != null -> preset.build(t)
@@ -71,6 +74,12 @@ object SuggestedWorkout {
         return parts.fold(WorkoutDraft.empty(kind).rename(name())) { d, (type, seconds) ->
             d.add(WorkoutNode.Step(type, DurationSpec.Time(seconds), if (type == StepType.WORK) easyTarget(o) else TargetSpec.None))
         }
+    }
+
+    /** Běh z plánu k cíli má přesnou vzdálenost; celý se běží stejně volně, rozklusání zvlášť nepotřebuje. */
+    private fun fromPlan(o: TrainingOption): WorkoutDraft? = o.planned?.let { run ->
+        val name = if (run.kind == RunKind.LONG) LONG_RUN else STEADY.getValue(TrainingChoice.RUN).second
+        WorkoutDraft.empty(WorkoutKind.RUN).rename(name()).add(WorkoutNode.Step(StepType.WORK, DurationSpec.Distance(run.meters ?: return null), easyTarget(o)))
     }
 
     /** V náročnější den tři série od cviku, jindy dvě. */

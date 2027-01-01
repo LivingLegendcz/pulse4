@@ -7,7 +7,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import app.pulse4.android.R
 import app.pulse4.android.di.ServiceLocator
@@ -23,7 +23,7 @@ private class WeightToGarminView(val canWrite: Boolean, val on: Boolean, val sta
 /** Volba, zda se vážení z Withings zapisují i do účtu Garmin, a jak dopadlo poslední odeslání. */
 @Composable
 internal fun WeightToGarminCard(sl: ServiceLocator, refreshKey: Int, onNotice: (String) -> Unit) {
-    val ctx = LocalContext.current
+    val resources = LocalResources.current
     val scope = rememberCoroutineScope()
     var tick by remember { mutableStateOf(0) }
     val loaded by io(tick to refreshKey) { WeightToGarminView(sl.importService.canWriteToGarmin, sl.weightToGarmin.enabled(), sl.weightToGarmin.state()) }
@@ -46,7 +46,7 @@ internal fun WeightToGarminCard(sl: ServiceLocator, refreshKey: Int, onNotice: (
                 }
                 val failed = withContext(Dispatchers.IO) { sl.weightToGarmin.state().error != null }
                 if (sent != null && !failed) {
-                    onNotice(if (sent > 0) ctx.getString(R.string.garmin_weight_sent, sent) else ctx.getString(R.string.garmin_weight_nothing))
+                    onNotice(if (sent > 0) resources.getString(R.string.garmin_weight_sent, sent) else resources.getString(R.string.garmin_weight_nothing))
                 }
                 tick++
             }

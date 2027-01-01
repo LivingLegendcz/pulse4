@@ -1,0 +1,97 @@
+package app.pulse4.figure
+
+import app.pulse4.training.ExerciseCatalog
+import app.pulse4.training.ExerciseGroup
+import app.pulse4.ui.MuscleSearch
+import kotlin.math.abs
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+
+class FigureTest {
+    private fun demo(id: String) = Movements.all.getValue(id).let { Demo(it, it.load, Demo.Seat.NONE) }
+
+    @Test
+    fun everyExerciseHasADemonstrationWithMusclesAndAdvice() {
+        val silent = ExerciseCatalog.entries.filter { e -> Movements.of(e)?.muscles.isNullOrEmpty() }.map { it.demo }
+        assertEquals(listOf("CORPSE"), silent, "jen poloha k odpočinku žádný sval nezapojí")
+        val used = ExerciseCatalog.entries.map { Movements.of(it)!!.movement.id }.toSet()
+        assertEquals(emptySet(), Movements.all.keys - used)
+        assertEquals(emptyList(), Movements.all.values.filter { listOf(it.title, it.howTo, it.watchOut).any(String::isBlank) }.map { it.id })
+        // Na silovém cviku musí být vidět, co posiluje.
+        val strength = setOf(ExerciseGroup.CHEST, ExerciseGroup.BACK, ExerciseGroup.ARMS)
+        val idle = ExerciseCatalog.entries.filter { it.group in strength && it.common && Effect.STRENGTHENS !in Movements.of(it)!!.muscles.values }.map { it.key }
+        assertEquals(emptyList(), idle)
+    }
+
+    @Test
+    fun squatAlsoSteadiesTheCoreAndAWheelchairLeavesTheLegsOut() {
+        val squat = demo("SQUAT")
+        assertEquals(Effect.STRENGTHENS, squat.muscles[Muscle.QUADS])
+        assertEquals(Effect.STEADIES, squat.muscles[Muscle.ABS])
+        assertEquals(Effect.STRENGTHENS, squat.byEffect.first().first)
+        assertTrue(Muscle.QUADS !in squat.copy(seat = Demo.Seat.WHEELCHAIR).muscles)
+    }
+
+    /** Žádná končetina se mezi polohami neutrhne a celé tělo zůstane v záběru ze všech stran. */
+    @Test
+    fun movementsAreContinuousAndStayInViewAllTheWayRound() {
+        val torn = Movements.all.values.mapNotNull { m ->
+            val scene = FigureScene(demo(m.id))
+            val count = STEPS * (m.poses.size - 1).coerceAtLeast(1)
+            val steps = (0..count).map { scene.at(scene.seconds / 2 * it / count).joints }
+            val jump = steps.zipWithNext { a, b -> a.indices.maxOf { (a[it] - b[it]).length } }.max()
+            "${m.id} %.2f".format(jump).takeIf { jump > JUMP }
+        }
+        assertEquals(emptyList(), torn)
+        val outside = Movements.all.values.flatMap { m ->
+            val scene = FigureScene(demo(m.id))
+            val joints = m.poses.indices.flatMap { scene.pose(it).joints }
+            (0 until 360 step 45).filter { yaw -> scene.camera(yaw.toDouble(), ASPECT).matrix(ASPECT).let { view -> joints.any { !inside(view, it) } } }.map { "${m.id} $it" }
+        }
+        assertEquals(emptyList(), outside)
+    }
+
+    private fun inside(m: FloatArray, p: V3): Boolean {
+        fun row(i: Int) = m[i] * p.x + m[i + 4] * p.y + m[i + 8] * p.z + m[i + 12]
+        return row(3) > 0 && abs(row(0)) < row(3) && abs(row(1)) < row(3)
+    }
+
+    @Test
+    fun repetitionReturnsToItsStart() {
+        val scene = FigureScene(demo("SQUAT"))
+        val start = scene.at(0.0).bones
+        assertTrue(start.zip(scene.at(scene.seconds).bones.toList()).all { (a, b) -> abs(a - b) < 1e-4 })
+        assertTrue(start.zip(scene.at(scene.seconds / 2).bones.toList()).any { (a, b) -> abs(a - b) > 0.1 })
+    }
+
+    /** Klepnutí na figurínu zepředu a zezadu najde sval, na který člověk míří. */
+    @Test
+    fun tappingTheFigurePicksTheMuscleUnderTheFinger() {
+        val scene = FigureScene(Demo(Movements.standing, "", Demo.Seat.NONE))
+        val bones = scene.at(0.0).bones
+        fun at(yaw: Double, height: Double, side: Double): Muscle? {
+            val camera = scene.camera(yaw, 1.0)
+            return BodyMesh.body.muscleAt(camera.eye, (V3(0.0, height, 0.0) + camera.right * side - camera.eye).unit, bones)
+        }
+        assertEquals(listOf(Muscle.CHEST, Muscle.ABS, Muscle.QUADS), listOf(at(FRONT, 1.30, 0.08), at(FRONT, 1.08, 0.03), at(FRONT, 0.68, 0.10)))
+        assertEquals(listOf(Muscle.GLUTES, Muscle.HAMSTRINGS, Muscle.CALVES), listOf(at(-FRONT, 0.92, 0.08), at(-FRONT, 0.66, 0.10), at(-FRONT, 0.36, 0.13)))
+        assertEquals(null, at(FRONT, 1.2, 0.9))
+    }
+
+    @Test
+    fun searchByMuscleStartsWithWhatStrengthensIt() {
+        val glutes = MuscleSearch.find("", Muscle.GLUTES)
+        assertEquals(Effect.entries.toList(), glutes.map { it.first })
+        assertTrue(glutes.first().second.first().common)
+        val squats = MuscleSearch.find("dřep", Muscle.QUADS).flatMap { it.second }
+        assertTrue(squats.any { it.key == "SQUAT/SQUAT" } && squats.all { Muscle.QUADS in Movements.of(it)!!.muscles })
+    }
+
+    private companion object {
+        const val ASPECT = 1.0
+        const val STEPS = 40
+        const val JUMP = 0.18
+        const val FRONT = -90.0
+    }
+}

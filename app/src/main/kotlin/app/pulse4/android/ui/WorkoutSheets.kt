@@ -22,6 +22,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Remove
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.Button
@@ -29,6 +30,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedIconButton
@@ -50,6 +52,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import app.pulse4.domain.tr
+import app.pulse4.training.Exercise
 import app.pulse4.training.ExerciseCatalog
 import app.pulse4.training.ExerciseGroup
 import app.pulse4.training.StepType
@@ -73,7 +76,7 @@ private val SheetGood = Color(0xFF2DD4BF)
 /** Panel vysouvaný zdola: nadpis, obsah a tlačítka, která zůstávají vidět i při rolování a s klávesnicí. */
 @Suppress("FunctionNaming")
 @Composable
-private fun EditorSheet(title: String, onDismiss: () -> Unit, tall: Boolean = false, actions: (@Composable () -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
+internal fun EditorSheet(title: String, onDismiss: () -> Unit, tall: Boolean = false, actions: (@Composable () -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
     ModalBottomSheet(onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Color(0xFF0A101B), contentColor = SheetText) {
         Column((if (tall) Modifier.fillMaxHeight(TALL) else Modifier).fillMaxWidth().imePadding().navigationBarsPadding().padding(horizontal = 18.dp)) {
             Text(title, Modifier.padding(bottom = 10.dp), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold, color = Color.White)
@@ -235,6 +238,9 @@ internal fun ExerciseSheet(initial: ExerciseForm?, kind: WorkoutKind?, inBlock: 
         return
     }
     val new = initial == null
+    val entry = remember(current.category, current.name) { ExerciseCatalog.find(Exercise(current.category, current.name)) }
+    var showing by remember { mutableStateOf(false) }
+    if (showing) entry?.let { ExerciseDetailSheet(it, { showing = false }) }
     EditorSheet(current.title, onDismiss, actions = {
         FitColumns(minColumnWidth = 140.dp) {
             if (new) TextButton({ onOk(current.build(), true); form = null; picking = true }, Modifier.fillMaxWidth(), enabled = current.ready) { Text(tr("Přidat a vybrat další", "Add and pick another"), color = SheetGood) }
@@ -245,6 +251,7 @@ internal fun ExerciseSheet(initial: ExerciseForm?, kind: WorkoutKind?, inBlock: 
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), itemVerticalAlignment = Alignment.CenterVertically) {
                 Choices(listOf(false to tr("Na opakování", "By reps"), true to tr("Na čas", "By time")), current.timed) { form = current.timed(it) }
                 TextButton({ picking = true }) { Text(tr("Změnit cvik", "Change exercise"), color = SheetGood) }
+                entry?.let { TextButton({ showing = true }) { Text(tr("Svaly a provedení", "Muscles and technique"), color = SheetGood) } }
             }
             if (!inBlock) Stepper(tr("Série", "Sets"), current.sets, current.setsOk, 1.0) { form = current.copy(sets = it) }
             if (current.timed) Stepper(tr("Délka (s)", "Length (s)"), current.amount, current.amountOk, 5.0) { form = current.copy(amount = it) }
@@ -276,6 +283,7 @@ private fun Stepper(label: String, value: String, ok: Boolean, step: Double, onC
 private fun ExercisePicker(start: ExerciseGroup?, recent: List<WorkoutNode.Step>, onDismiss: () -> Unit, onPick: (ExerciseForm) -> Unit) {
     var text by remember { mutableStateOf("") }
     var group by remember { mutableStateOf(start) }
+    var shown by remember { mutableStateOf<ExerciseCatalog.Entry?>(null) }
     LaunchedEffect(Unit) { withContext(Dispatchers.Default) { ExerciseSearch.warmUp() } }
     val found by produceState<List<ExerciseCatalog.Entry>?>(null, text, group) { value = withContext(Dispatchers.Default) { ExerciseSearch.find(text, group) } }
     EditorSheet(tr("Vyberte cvik", "Pick an exercise"), onDismiss, tall = true) {
@@ -294,18 +302,22 @@ private fun ExercisePicker(start: ExerciseGroup?, recent: List<WorkoutNode.Step>
             }
             if (found?.isEmpty() == true) item { Text(tr("Žádný cvik neodpovídá. Zkuste jiné slovo nebo jinou partii.", "No exercise matches. Try another word or another muscle group."), Modifier.padding(vertical = 12.dp)) }
             items(found.orEmpty(), key = { it.key }) { e ->
-                ExerciseRow(e.title, listOfNotNull(e.group.title, e.english.takeIf { it != e.title }).joinToString(" · ")) { onPick(ExerciseForm.new(e)) }
+                ExerciseRow(e.title, e.note, onInfo = { shown = e }) { onPick(ExerciseForm.new(e)) }
             }
         }
     }
+    shown?.let { e -> ExerciseDetailSheet(e, { shown = null }) { onPick(ExerciseForm.new(e)) } }
 }
 
 @Suppress("FunctionNaming")
 @Composable
-private fun ExerciseRow(title: String, note: String, onClick: () -> Unit) {
-    Column(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 9.dp)) {
-        Text(title, style = MaterialTheme.typography.bodyLarge, color = Color.White, textAlign = TextAlign.Start)
-        Text(note, style = MaterialTheme.typography.labelSmall, color = SheetMuted)
+internal fun ExerciseRow(title: String, note: String, onInfo: (() -> Unit)? = null, onClick: () -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f).clickable(onClick = onClick).padding(vertical = 9.dp)) {
+            Text(title, style = MaterialTheme.typography.bodyLarge, color = Color.White, textAlign = TextAlign.Start)
+            Text(note, style = MaterialTheme.typography.labelSmall, color = SheetMuted)
+        }
+        onInfo?.let { IconButton(it) { Icon(Icons.Outlined.Info, tr("Svaly a provedení: $title", "Muscles and technique: $title"), tint = SheetGood) } }
     }
     HorizontalDivider(color = Color.White.copy(alpha = 0.06f))
 }

@@ -29,8 +29,8 @@
     "sync-protocol:test": 5515,
     "training:main": 1638,
     "training:test": 1714,
-    "ui-logic:main": 5940,
-    "ui-logic:test": 5822
+    "ui-logic:main": 6957,
+    "ui-logic:test": 5906
   },
   "duplicated": {
     "main": 607,
@@ -89,13 +89,13 @@
     "rns-core/src/main/kotlin/app/pulse4/android/reticulum/RnsStamps.kt:DESTINATION_COST",
     "sharing-policy/src/main/kotlin/app/pulse4/sharing/CircleMerge.kt:circleVersion",
     "sync-protocol/src/main/kotlin/app/pulse4/sync/Envelope.kt:summaryTargetBytes",
-    "training/src/main/kotlin/app/pulse4/training/Plan.kt:headRevision"
+    "training/src/main/kotlin/app/pulse4/training/Plan.kt:headRevision",
+    "ui-logic/src/main/kotlin/app/pulse4/figure/Space.kt:unaryMinus"
   ],
   "last_raise": {
-    "reason": "pochvala za aktivitu v kruhu",
+    "reason": "Seznam cviků s figurínou: kostra, pohyby a kreslení těla se svaly jsou nová funkce",
     "limits": [
-      "lines app:test",
-      "lines sync-protocol:test",
+      "lines ui-logic:main",
       "lines ui-logic:test"
     ]
   }

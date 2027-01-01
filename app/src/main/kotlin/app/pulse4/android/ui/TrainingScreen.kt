@@ -126,6 +126,7 @@ private fun HeroNumber(value: String, label: String, color: Color) = Column {
 fun TrainingScreen(sl: ServiceLocator, onOpenActivity: (String) -> Unit) {
     // Otevřený trénink; na Trénincích samotných platí jediný výběr, ten na kartě „Dnešní trénink“.
     var opened by rememberSaveable(stateSaver = OpenedWorkoutSaver) { mutableStateOf<OpenedWorkout?>(null) }
+    var browsing by rememberSaveable { mutableStateOf(false) }
     var editingThresholds by rememberSaveable { mutableStateOf(false) }
     // „Dnes“ podle pásma z Nastavení, které se samo přepne o půlnoci; pásmo telefonu se může lišit.
     val today by rememberCurrentDate(remember(sl.settings.zoneId) { java.time.ZoneId.of(sl.settings.zoneId) })
@@ -182,6 +183,7 @@ fun TrainingScreen(sl: ServiceLocator, onOpenActivity: (String) -> Unit) {
             onSave = { w, day -> vm.saveToPlan(w, day.toString(), ::saved) }, onSend = { w, day -> vm.send(w, day, ::saved) },
         )
     }
+    if (browsing) return ExerciseListScreen { browsing = false }
     LaunchedEffect(showPlanned) {
         if (showPlanned) {
             withFrameNanos { }
@@ -381,6 +383,9 @@ fun TrainingScreen(sl: ServiceLocator, onOpenActivity: (String) -> Unit) {
         OutlinedButton(onClick = { open(WorkoutDraft.empty()) }, Modifier.fillMaxWidth().padding(top = 10.dp), shape = RoundedCornerShape(12.dp)) {
             Text(tr("Sestavit vlastní trénink", "Build your own workout"), fontWeight = FontWeight.Bold)
         }
+
+        Spacer(Modifier.height(18.dp))
+        ExerciseListRow { browsing = true }
 
         TrainingCollaboration(collab, head, proposals, busy, today, onNew = { open(WorkoutDraft.empty()) }, onDecide = vm::decide)
     }

@@ -47,6 +47,10 @@ class SupportReportTest {
         assertTrue("žádné v evidenci systému" in report)
         val areas = listOf(AreaSyncStatus("A", null, null, "Network"), AreaSyncStatus("B", now, now, null), AreaSyncStatus("C", null, null, " "))
         assertEquals(listOf("A"), SupportReport.failing(areas).map { it.area })
+        assertEquals(
+            listOf("váha (Garmin)", "váha (Withings)", "spánek (Withings)", "EKG (Withings)", "kroky a stres (Health Connect)", "nova.VEC"),
+            listOf("WEIGHT", "withings.WEIGHT", "withings.sub.SLEEP", "withings.sub.ECG", "hc.STEPS_STRESS", "nova.VEC").map(SupportReport::areaLabel),
+        )
         assertFalse("Údržba dat" in report, "no maintenance section without maintenance tasks")
     }
 
@@ -69,10 +73,10 @@ class SupportReportTest {
     fun `contacts on an older version and messages waiting for their update are counted without identities`() {
         val report = SupportReport.build(
             "0.2.16", 21, 36, now, emptyList(), emptyList(),
-            protocol = ProtocolStatus(contacts = 4, announced = 2, legacy = 1, waitingForUpgrade = 3),
+            protocol = ProtocolStatus(contacts = 4, announced = 2, legacy = 1, waitingForUpgrade = mapOf("circle.sharing" to 2, "circle.goal" to 1)),
         )
-        assertTrue("- kontaktů 4: schopnosti oznámilo 2, starší verze 1, bez odpovědi 1" in report, report)
-        assertTrue("- zpráv čekajících na aktualizaci aplikace příjemce: 3" in report, report)
+        assertTrue("- kontaktů 4: co jejich aplikace umí, oznámilo 2, na to má příliš starou verzi 1, bez odpovědi 1" in report, report)
+        assertTrue("odejdou po její aktualizaci: 3 (circle.goal 1×, circle.sharing 2×)" in report, report)
     }
 
     @Test

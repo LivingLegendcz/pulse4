@@ -47,9 +47,8 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
-import app.pulse4.android.di.GarminDirectStatus
-import app.pulse4.android.di.ServiceLocator
 import app.pulse4.android.di.WatchFindState
+import app.pulse4.android.di.WatchFinder
 import app.pulse4.domain.tr
 import app.pulse4.ui.SignalReading
 import app.pulse4.ui.SignalTrend
@@ -82,8 +81,7 @@ internal object WatchFinderTexts {
 
 /** Hledání hodinek přes celou obrazovku. Měří a zvoní, jen dokud je vidět. */
 @Composable
-internal fun WatchFinderDialog(sl: ServiceLocator, watch: GarminDirectStatus, onDismiss: () -> Unit) {
-    val finder = sl.garminDirect.finder
+internal fun WatchFinderDialog(finder: WatchFinder, lastHeardMs: Long?, onDismiss: () -> Unit) {
     val state by finder.state.collectAsStateWithLifecycle()
     val owner = LocalLifecycleOwner.current
     val haptic = LocalHapticFeedback.current
@@ -95,7 +93,7 @@ internal fun WatchFinderDialog(sl: ServiceLocator, watch: GarminDirectStatus, on
         if (felt?.let { zone < it } == true) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
         felt = zone
     }
-    val lastHeard = remember(watch) { listOfNotNull(watch.listen.lastHeardMs, watch.lastSyncMs).maxOrNull()?.let(activeFmt::time) }
+    val lastHeard = remember(lastHeardMs) { lastHeardMs?.let(activeFmt::time) }
     FullScreenDialog(tr("Najít hodinky", "Find the watch"), nested = false, onBack = onDismiss) {
         WatchFinderContent(state, lastHeard, finder::ring)
     }

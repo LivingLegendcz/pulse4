@@ -9,6 +9,7 @@ import app.pulse4.provider.HttpResponse
 import app.pulse4.withings.watch.WatchSample
 import app.pulse4.withings.watch.WatchSeries
 import app.pulse4.withings.watch.WithingsWatchAdvert
+import app.pulse4.withings.watch.WithingsWatchControl
 import app.pulse4.withings.watch.WithingsWatchDirectMapper
 import app.pulse4.withings.watch.WithingsWatchKey
 import app.pulse4.withings.watch.WithingsWatchReader
@@ -18,6 +19,7 @@ import app.pulse4.withings.watch.WppException
 import app.pulse4.withings.watch.WppFrame
 import app.pulse4.withings.watch.WppItem
 import app.pulse4.withings.watch.WppLink
+import app.pulse4.withings.watch.WppRejectedException
 import app.pulse4.withings.watch.WppSession
 import app.pulse4.withings.watch.WppWrongKeyException
 import java.nio.ByteBuffer
@@ -43,6 +45,8 @@ private class FakeWithingsWatch(private val secret: String = KEY, private val re
     val asked = ArrayList<Triple<Int, Int?, Long>>()
     val commands = ArrayList<Int>()
     var syncAnswers = 0
+    var notifications = byteArrayOf(1)
+    val vibrations = ArrayList<ByteArray>()
     private val mac = byteArrayOf(1, 2, 3, 4, 5, 6)
     private val challenge = ByteArray(16) { (it * 7).toByte() }
 
@@ -65,6 +69,10 @@ private class FakeWithingsWatch(private val secret: String = KEY, private val re
                 if (f.item(291)!!.data.drop(1) != want.toList()) refuse(296, -1)
                 else answer(WppFrame(257, listOf(WppItem(257, ByteArray(4) + sized("ScanWatch Nova".toByteArray())))))
             }
+            in refused -> refuse(f.cmd, -3)
+            2353 -> answer(WppFrame(2353, listOf(WppItem(2346, notifications), WppItem(2471, byteArrayOf(1)))))
+            2345 -> { notifications = f.item(2346)!!.data; answer(WppFrame(2345, listOf(WppItem(256, ByteArray(0))))) }
+            2490 -> { vibrations += f.item(2511)!!.data; answer(WppFrame(2490)) }
             1286, 2344, 2424 -> {
                 val type = f.item(1301)?.data?.let { ByteBuffer.wrap(it).int }
                 val since = ByteBuffer.wrap(f.item(1286)!!.data).int.toLong()
@@ -92,6 +100,21 @@ class WithingsWatchDirectTest {
         WithingsWatchSamples(WithingsWatchDirectMapper.startFor(LocalDate.parse("2027-01-02"), zone), series.toMap())
     private fun map(s: WithingsWatchSamples, now: String) = WithingsWatchDirectMapper.map(s, "42", zone, "ScanWatch Nova", sec(now) * 1000)
     private fun List<MetricObservation>.value(t: MetricType, day: String = "2027-01-02") = singleOrNull { it.type == t && it.localDate == day }?.value
+
+    @Test fun `vibration and notifications are switched and a watch without them says so`() = runTest {
+        val watch = FakeWithingsWatch()
+        val session = WppSession(watch).also { assertEquals("ScanWatch Nova", it.authenticate(FakeWithingsWatch.KEY)) }
+        assertEquals(true, WithingsWatchControl.notifications(session))
+        WithingsWatchControl.setNotifications(session, on = false)
+        assertEquals(0, watch.notifications.single())
+        assertEquals(false, WithingsWatchControl.notifications(session))
+        WithingsWatchControl.vibrate(session)
+        assertEquals(WithingsWatchControl.VIBRATION_MS, ByteBuffer.wrap(watch.vibrations.single()).run { (short + short) * get().toLong() })
+
+        val older = WppSession(FakeWithingsWatch(refused = setOf(2490, 2353))).also { it.authenticate(FakeWithingsWatch.KEY) }
+        assertEquals(-3, assertFailsWith<WppRejectedException> { WithingsWatchControl.vibrate(older) }.code)
+        assertFailsWith<WppRejectedException> { WithingsWatchControl.notifications(older) }
+    }
 
     @Test fun `login, split frames and reading of every series`() = runTest {
         val t = sec("2027-01-02T08:00:00")

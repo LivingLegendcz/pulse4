@@ -19,13 +19,17 @@ import app.pulse4.domain.PLog
 import app.pulse4.domain.Provider
 import app.pulse4.domain.TimeRules
 import app.pulse4.domain.runCatchingCancellable
+import app.pulse4.domain.tr
+import app.pulse4.garmin.ble.WatchDeclinedException
 import app.pulse4.sync.Wire
 import app.pulse4.withings.HcKind
+import app.pulse4.withings.watch.WithingsWatchControl
 import app.pulse4.withings.watch.WithingsWatchDirectMapper
 import app.pulse4.withings.watch.WithingsWatchKey
 import app.pulse4.withings.watch.WithingsWatchReader
 import app.pulse4.withings.watch.WithingsWatchSamples
 import app.pulse4.withings.watch.WppException
+import app.pulse4.withings.watch.WppRejectedException
 import app.pulse4.withings.watch.WppSession
 import app.pulse4.withings.watch.WppWrongKeyException
 import java.io.File
@@ -34,10 +38,14 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 
 /** Uložené hodinky. [account] = profil Withings, ke kterému data patří. */
@@ -71,6 +79,11 @@ class WithingsWatchService internal constructor(private val context: Context, pr
     val running: StateFlow<Boolean> get() = _running
     private val file get() = File(context.noBackupFilesDir, "$DIR/samples.enc")
 
+    /** Nerušit podle telefonu: hodinky po tu dobu neukazují upozornění z telefonu. */
+    val phoneMode: PhoneModeToWatch by lazy { PhoneModeToWatch(context, sl, "withingsWatch.phoneMode", { state().key != null }, emptyFlow(), ::passPhoneMode) }
+
+    val finder by lazy { WatchFinder({ ready() }, ::find) }
+
     internal fun state(): WithingsWatchState = sl.secrets.getString(KEY)
         ?.let { runCatchingCancellable { Wire.json.decodeFromString(WithingsWatchState.serializer(), it) }.getOrNull() } ?: WithingsWatchState()
 
@@ -78,9 +91,92 @@ class WithingsWatchService internal constructor(private val context: Context, pr
 
     /** Zapomene hodinky i surové záznamy; načtené hodnoty zůstanou. */
     fun forget() {
+        phoneMode.forget()
         sl.secrets.delete(KEY)
         file.delete()
         WithingsWatchSyncWorker.schedule(context, enabled = false)
+    }
+
+    /** Odebrání uživatelem: upozornění, která telefon na hodinkách vypnul, se nejdřív zkusí vrátit. */
+    suspend fun remove() {
+        phoneMode.enable(false)
+        if (phoneMode.state.value?.byPhone == true) runCatchingCancellable { passPhoneMode() }.onFailure { PLog.w(TAG, it) { "notifications not restored" } }
+        forget()
+    }
+
+    /** Přepne volbu a hned ji s hodinkami vyřídí. */
+    fun followPhoneMode(on: Boolean) = scope.launch {
+        phoneMode.enable(on)
+        if (phoneMode.due) runCatchingCancellable { passPhoneMode() }.onFailure { PLog.i(TAG) { "phone mode waits for the watch: ${it.message}" } }
+    }
+
+    private fun ready(): WithingsWatchKey {
+        val key = state().key ?: throw BleException(tr("Nejdřív hodinky přidejte", "Add the watch first"))
+        if (!mayRead()) throw BleException(tr("Chybí oprávnění Bluetooth nebo souhlas zákonného zástupce", "The Bluetooth permission or a guardian's approval is missing"))
+        return key
+    }
+
+    /** Hledání ztracených hodinek. Když je drží aplikace Withings a neohlašují se, změří se aspoň signál jejího spojení. */
+    private suspend fun find(onSignal: (Int) -> Unit, ring: suspend (Ringer?) -> Unit): Unit = withContext(Dispatchers.IO) {
+        val key = ready()
+        mutex.withLock {
+            val linked = WithingsWatchScanner.linked(context).singleOrNull()
+            val device = WithingsWatchScanner.find(context, listOf(key), fast = true, if (linked == null) SEEK_MS else SEEK_LINKED_MS).device
+            when {
+                device != null -> opened(device, key) { session, client, _ ->
+                    launch { measureSignal(client, onSignal) }
+                    ring(ringer(session))
+                }
+                linked != null -> {
+                    val client = BleGattClient(context, linked)
+                    try {
+                        client.connect()
+                        launch { measureSignal(client, onSignal) }
+                        ring(null)
+                    } finally {
+                        client.close()
+                    }
+                }
+                else -> throw BleException(tr("Hodinky jsou mimo dosah", "The watch is out of range"))
+            }
+        }
+    }
+
+    private fun ringer(session: WppSession) = Ringer { onRinging ->
+        repeat(RING_TIMES) {
+            declining { WithingsWatchControl.vibrate(session) }
+            onRinging()
+            delay(WithingsWatchControl.VIBRATION_MS)
+        }
+    }
+
+    private suspend fun passPhoneMode(): Unit = withContext(Dispatchers.IO) {
+        val key = ready()
+        mutex.withLock {
+            _running.value = true
+            try {
+                val device = WithingsWatchScanner.find(context, listOf(key), fast = true, SEEK_MS).device ?: throw BleException(tr("Hodinky jsou mimo dosah", "The watch is out of range"))
+                opened(device, key) { session, _, _ -> applyPhoneMode(session) }
+            } finally {
+                _running.value = false
+            }
+        }
+    }
+
+    private suspend fun applyPhoneMode(session: WppSession) {
+        val shown = try {
+            WithingsWatchControl.notifications(session)
+        } catch (e: WppRejectedException) {
+            PLog.i(TAG) { "notifications: ${e.message}" }
+            null
+        }
+        phoneMode.apply(shown?.not()) { quiet -> declining { WithingsWatchControl.setNotifications(session, !quiet) } }
+    }
+
+    private suspend fun declining(block: suspend () -> Unit) = try {
+        block()
+    } catch (e: WppRejectedException) {
+        throw WatchDeclinedException(e.message.orEmpty())
     }
 
     /** Najde hodinky v okolí a poprvé je přečte. Běží i po odchodu z obrazovky. [typed] = klíč opsaný uživatelem. */
@@ -121,13 +217,15 @@ class WithingsWatchService internal constructor(private val context: Context, pr
         if (!mutex.tryLock()) return
         _running.value = true
         try {
-            // Nezletilý čekající na souhlas zákonného zástupce nic nestahuje, stejně jako u ostatních zdrojů.
-            if (HeartRateScanner.canScan(context) && !runCatchingCancellable { sl.shareService.isAppGatedForGuardian() }.getOrDefault(true)) block()
+            if (mayRead()) block()
         } finally {
             _running.value = false
             mutex.unlock()
         }
     }
+
+    /** Nezletilý čekající na souhlas zákonného zástupce nic nestahuje, stejně jako u ostatních zdrojů. */
+    private fun mayRead() = HeartRateScanner.canScan(context) && !runCatchingCancellable { sl.shareService.isAppGatedForGuardian() }.getOrDefault(true)
 
     private suspend fun read(keys: List<WithingsWatchKey>, fast: Boolean) {
         val nowMs = System.currentTimeMillis()
@@ -144,32 +242,39 @@ class WithingsWatchService internal constructor(private val context: Context, pr
     }
 
     @SuppressLint("MissingPermission") // ověřuje exclusively()
-    private suspend fun connect(keys: List<WithingsWatchKey>, fast: Boolean, nowMs: Long): WithingsWatchProblem? = coroutineScope {
+    private suspend fun opened(device: BluetoothDevice, key: WithingsWatchKey, block: suspend CoroutineScope.(WppSession, BleGattClient, name: String) -> Unit): Unit = coroutineScope {
+        val client = BleGattClient(context, device)
+        try {
+            val session = WppSession(WithingsWatchLink.open(client, device.bondState == BluetoothDevice.BOND_BONDED, this))
+            block(session, client, session.authenticate(key.secret))
+        } finally {
+            client.close()
+            coroutineContext.cancelChildren()
+        }
+    }
+
+    @SuppressLint("MissingPermission") // ověřuje exclusively()
+    private suspend fun connect(keys: List<WithingsWatchKey>, fast: Boolean, nowMs: Long): WithingsWatchProblem? {
         val added = state().key
         val found = WithingsWatchScanner.find(context, keys, fast)
         val device = found.device
         val key = found.key
         if (device == null || key == null) {
-            if (fast) sl.withings.markWatch("scan none,others=${found.others},linked=${WithingsWatchScanner.linked(context)}")
-            return@coroutineScope if (found.others > 0) WithingsWatchProblem.OTHER_WATCH else WithingsWatchProblem.NOT_FOUND
+            if (fast) sl.withings.markWatch("scan none,others=${found.others},linked=${WithingsWatchScanner.linked(context).size}")
+            return if (found.others > 0) WithingsWatchProblem.OTHER_WATCH else WithingsWatchProblem.NOT_FOUND
         }
-        val client = BleGattClient(context, device)
-        try {
-            val session = WppSession(WithingsWatchLink.open(client, device.bondState == BluetoothDevice.BOND_BONDED, this))
-            val name = session.authenticate(key.secret)
+        opened(device, key) { session, _, name ->
+            if (added != null && phoneMode.due) applyPhoneMode(session)
             val account = state().account.ifEmpty { sl.withings.loadWebSession()?.primaryUserId?.toString().orEmpty() }
             val read = WithingsWatchReader.read(session, loadSamples(nowMs), nowMs)
             runCatchingCancellable { session.finish() } // data už jsou v telefonu
-            if (state().key != added) return@coroutineScope null
+            if (state().key != added) return@opened
             store(read.samples, account, name, nowMs)
             save(WithingsWatchState(key, account, name, lastReadMs = nowMs, lastTryMs = nowMs))
             if (added == null) WithingsWatchSyncWorker.schedule(context, enabled = true)
             if (fast) sl.withings.markWatch("read ok(${read.samples.series.entries.joinToString(",") { "${it.key}=${it.value.size}" }},refused=${read.failed.size})")
-            null
-        } finally {
-            client.close()
-            coroutineContext.cancelChildren()
         }
+        return null
     }
 
     private fun loadSamples(nowMs: Long): WithingsWatchSamples =
@@ -189,6 +294,9 @@ class WithingsWatchService internal constructor(private val context: Context, pr
         const val DIR = "withings-watch"
         private const val KEY = "withings.watch"
         private const val TAG = "WithingsWatch"
+        private const val SEEK_MS = 30_000L
+        private const val SEEK_LINKED_MS = 8_000L
+        private const val RING_TIMES = 10
         private const val OPEN_SPACING_MS = 5 * 60_000L
 
         /** Hodinky drží asi týden dat; surová se v telefonu nechávají jen kvůli dopočítání posledních dnů. */

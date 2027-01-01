@@ -40,10 +40,11 @@ enum class ExerciseGroup(private val label: Tr) {
 /**
  * Všechny cviky, které Garmin Connect u tréninku uloží beze změny (neznámý název tiše zahodí), s čísly z veřejného
  * profilu FIT. Český název mají všechny; anglický mají vlastní jen běžné ([Entry.common]), ostatním se složí z klíče.
+ * [Entry.demo] je ukázka, kterou předvádí figurína v seznamu cviků.
  * Data jsou v `exercises.txt`; čtou se až při prvním použití.
  */
 object ExerciseCatalog {
-    class Entry(val group: ExerciseGroup, val category: String, val categoryCode: Int, val name: String, val nameCode: Int, val czech: String, val english: String, val common: Boolean) {
+    class Entry(val group: ExerciseGroup, val category: String, val categoryCode: Int, val name: String, val nameCode: Int, val czech: String, val english: String, val common: Boolean, val demo: String) {
         val title: String get() = tr(czech, english)
         val key: String get() = "$category/$name"
     }
@@ -57,9 +58,9 @@ object ExerciseCatalog {
         val codes = lines.filter { it.startsWith("@") }.associate { l -> l.drop(1).split(' ').let { it[0] to it[1].toInt() } }
         lines.filter { it[0].isLetter() }.map { line ->
             val texts = line.split('|')
-            val (group, key, code) = texts[0].split(' ')
+            val (group, key, code, demo) = texts[0].split(' ')
             val (category, name) = key.split('/')
-            Entry(ExerciseGroup.valueOf(group), category, codes.getValue(category), name, code.toInt(), texts[1], texts.getOrNull(2) ?: readable(category, name), common = texts.size > 2)
+            Entry(ExerciseGroup.valueOf(group), category, codes.getValue(category), name, code.toInt(), texts[1], texts.getOrNull(2) ?: readable(category, name), common = texts.size > 2, demo)
         }
     }
 

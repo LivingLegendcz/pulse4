@@ -1,0 +1,103 @@
+package app.pulse4.figure
+
+import app.pulse4.domain.Tr
+import app.pulse4.training.ExerciseCatalog
+
+/** Svaly, které figurína umí zvýraznit. Pořadí odpovídá číslům v `body.bin`. */
+enum class Muscle(private val label: Tr) {
+    CHEST(Tr("Prsní svaly", "Chest")),
+    SHOULDERS(Tr("Ramena", "Shoulders")),
+    BICEPS(Tr("Biceps", "Biceps")),
+    TRICEPS(Tr("Triceps", "Triceps")),
+    FOREARMS(Tr("Předloktí", "Forearms")),
+    TRAPS(Tr("Trapézy", "Traps")),
+    UPPER_BACK(Tr("Horní záda", "Upper back")),
+    LATS(Tr("Široký sval zad", "Lats")),
+    LOWER_BACK(Tr("Spodní záda", "Lower back")),
+    ABS(Tr("Břicho", "Abs")),
+    OBLIQUES(Tr("Šikmé břišní svaly", "Obliques")),
+    GLUTES(Tr("Hýždě", "Glutes")),
+    QUADS(Tr("Přední stehna", "Quads")),
+    HAMSTRINGS(Tr("Zadní stehna", "Hamstrings")),
+    ADDUCTORS(Tr("Vnitřní stehna", "Inner thighs")),
+    HIP_FLEXORS(Tr("Ohybače kyčle", "Hip flexors")),
+    CALVES(Tr("Lýtka", "Calves")),
+    SHINS(Tr("Holeně", "Shins")),
+    NECK(Tr("Krk", "Neck")),
+    ;
+
+    val title: String get() = label()
+}
+
+/** Co cvik se svalem dělá, od nejsilnějšího účinku. */
+enum class Effect(private val label: Tr) {
+    STRENGTHENS(Tr("Posiluje", "Strengthens")),
+    HELPS(Tr("Pomáhá", "Helps")),
+    STEADIES(Tr("Zpevňuje", "Steadies")),
+    STRETCHES(Tr("Protahuje", "Stretches")),
+    ;
+
+    val title: String get() = label()
+}
+
+/** Jak ruka drží: dlaní k tělu, od těla (nadhmat), nebo k sobě (podhmat). */
+enum class Hold { NEUTRAL, OVER, UNDER }
+
+/** Jeden pohyb, který figurína předvede; víc podobných cviků katalogu sdílí jeden. */
+class Movement(
+    val id: String, private val name: Tr, private val how: Tr, private val warning: Tr, val yaw: Double,
+    val load: String, val hold: Hold?, val place: Map<String, List<Double>>, val muscles: Map<Muscle, Effect>, val poses: List<Pose>,
+) {
+    val title: String get() = name()
+    val howTo: String get() = how()
+    val watchOut: String get() = warning()
+}
+
+/** Ukázka jednoho cviku: pohyb, čím se cvičí a jestli vsedě nebo na vozíku. */
+data class Demo(val movement: Movement, val load: String, val seat: Seat) {
+    enum class Seat { NONE, BENCH, WHEELCHAIR }
+
+    /** Na vozíku nohy nepracují, i když je stejný pohyb ve stoji zapojí. */
+    val muscles: Map<Muscle, Effect> get() = if (seat == Seat.WHEELCHAIR) movement.muscles.filterKeys { it !in LEGS } else movement.muscles
+
+    /** Svaly seskupené podle účinku, nejsilnější napřed. */
+    val byEffect: List<Pair<Effect, List<Muscle>>> get() = muscles.entries.groupBy({ it.value }, { it.key }).toSortedMap().toList()
+
+    companion object {
+        private val LEGS = setOf(Muscle.GLUTES, Muscle.QUADS, Muscle.HAMSTRINGS, Muscle.ADDUCTORS, Muscle.HIP_FLEXORS, Muscle.CALVES, Muscle.SHINS)
+    }
+}
+
+object Movements {
+    val all: Map<String, Movement> by lazy {
+        val lines = Movements::class.java.getResourceAsStream("/app/pulse4/figure/moves.txt")!!.bufferedReader().use { it.readLines() }.filter { !it.startsWith("#") }
+        val starts = lines.indices.filter { lines[it].startsWith("=") } + lines.size
+        starts.zipWithNext { from, to -> read(lines.subList(from, to)) }.associateBy { it.id }
+    }
+
+    /** Postava bez cviku, na které se vybírá sval. */
+    val standing: Movement by lazy { Movement("", Tr(""), Tr(""), Tr(""), -75.0, "", null, emptyMap(), emptyMap(), listOf(Pose.EMPTY.then("c=0,.935 f=0,.08,.16 o=14 k=1,0,.3 a=4,24,14,12"))) }
+
+    /** Ukázka cviku z katalogu; zápis je `POHYB[:náčiní][:seat|wheel]`. */
+    fun of(entry: ExerciseCatalog.Entry): Demo? {
+        val parts = entry.demo.split(':')
+        val movement = all[parts[0]] ?: return null
+        return Demo(
+            movement, parts.getOrElse(1) { "" }.ifEmpty { movement.load },
+            when (parts.getOrNull(2)) { "seat" -> Demo.Seat.BENCH; "wheel" -> Demo.Seat.WHEELCHAIR; else -> Demo.Seat.NONE },
+        )
+    }
+
+    private fun read(lines: List<String>): Movement {
+        val head = lines[0].drop(1).split('|')
+        val text = lines[1].drop(1).split('|')
+        val load = head[4].split('+')
+        val poses = lines.drop(2).runningFold(Pose.EMPTY) { before, line -> before.then(line) }.drop(1)
+        val place = head[5].split(' ').filter { it.isNotEmpty() }.associate { t -> t.substringBefore('=') to t.substringAfter('=', "").split(',').filter { it.isNotEmpty() }.map { it.toDouble() } }
+        val muscles = head[6].split(';').flatMapIndexed { i, names -> names.split(',').filter { it.isNotEmpty() }.map { Muscle.valueOf(it) to Effect.entries[i] } }
+        return Movement(
+            head[0], Tr(head[1], head[2]), Tr(text[0], text[1]), Tr(text[2], text[3]), head[3].toDouble(),
+            load[0], load.getOrNull(1)?.let { h -> Hold.entries.first { it.name.startsWith(h) } }, place, muscles.toMap(), poses,
+        )
+    }
+}

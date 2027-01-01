@@ -101,6 +101,8 @@ Pokud spárujete hodinky přímo (experimentální funkce „Garmin přímo z ho
 
 Když hodinky používáte bez Garmin Connect, můžete si zapnout **předávání upozornění z telefonu na hodinky**. Je ve výchozím stavu vypnuté. Přístup k upozorněním povolujete sami v nastavení telefonu a vybíráte aplikace, kterých se to týká. Text upozornění je jen v paměti telefonu, jde přes šifrované Bluetooth do hodinek a aplikace ho neukládá, nezapisuje do diagnostiky ani neposílá na internet.
 
+Můžete si také zapnout **Nerušit na hodinkách podle telefonu**. Je ve výchozím stavu vypnuté. Aplikace pak od Androidu zjišťuje jen to, jestli telefon právě omezuje upozornění, ne který režim je zapnutý, a přes šifrované Bluetooth přepne Nerušit na hodinkách. Na internet se nic neposílá.
+
 ### 5.2 Withings
 
 Pokud připojíte Withings, aplikace kontaktuje servery Withings přímo (`account.withings.com`, `scalews.withings.com`, `app.withings.com`) a stahuje měření včetně složení těla, tepu a EKG a seznam profilů na vašem účtu.

@@ -158,6 +158,22 @@ ale až ve chvíli, kdy hodinky odpoví.
 **Ověřeno na fenixu 7** (31. 12. 2026 a 1. 1. 2027, vedle Garmin Connect): hodinky trénink převzaly, po spuštění běhu ho samy nabídly
 a po synchronizaci s Garmin Connect ho mají jednou.
 
+## Nerušit podle telefonu
+
+Volba na stránce Nastavení hodinek (`PhoneModeToWatch`, `PhoneModeMirror`, `WatchQuiet`), ve výchozím stavu vypnutá. Když telefon
+začne omezovat upozornění, zapne se Nerušit i na hodinkách, a po skončení režimu se vypne.
+
+- **Co se pozná:** jen to, že telefon upozornění omezuje (`getCurrentInterruptionFilter`, bez oprávnění). Který režim to
+  způsobil (Spánek, Řízení…), Android jiným aplikacím neřekne. Režim, který Nerušit nezapíná, se proto nepřenese.
+- **Kudy:** nastavení, které popisují samy hodinky (protobuf 42). Místo volby se hledá podle názvu v anglické nabídce a pamatuje se.
+  Nastavení režimu spánku se vynechává, protože Nerušit v něm je jen předvolba na noc.
+- **Co zapnul uživatel na hodinkách, zůstane.** Telefon vypíná jen to, co sám zapnul, a ruční vypnutí nevrací.
+- **Mimo dosah:** změna se vyřídí po návratu hodinek podle toho, co platí v tu chvíli.
+- **Podmínka:** zapnuté čtení hodinek. Změnu režimu Android hlásí jen běžící aplikaci.
+
+**Neověřeno na hodinkách:** jestli fenix 7 volbu Nerušit do telefonu nabízí a jak se v nabídce jmenuje, a jestli režim Spánek
+telefonů Samsung omezení upozornění zapíná.
+
 ## Omezení, která je potřeba vědět
 
 - Samostatné párování nových hodinek: hodinky drží jen jedno spojení s telefonem. Když už v telefonu spárované jsou, odebírat se nemusí
@@ -275,3 +291,4 @@ a výsledek zapsat do deníku v `docs/garmin-ble-provenance.md`.
 | 16 | Upozornění jde na hodinkách smazat a zmizí i po zavření v telefonu | vybrat aplikaci, poslat si zprávu | v záznamu chybí 5034 s příkazem 128 nebo odpověď na 5033 s druhem 2 |
 | 17 | Hledání telefonu i hodinek | ovládací prvek na hodinkách; „Najít hodinky“ na kartě | v záznamu chybí 5039, nebo odpověď na 5043 hlásí odmítnutí |
 | 20 | Silový a kardio trénink s cviky projde na hodinkách celý | poslat jeden silový (série, opakování, váha, pauzy) a jeden kardio trénink, spustit je a projít kroky; totéž přes účet Garmin | hodinky trénink odmítnou, cvik má jiný název nebo chybí opakování, váha či pauza |
+| 21 | Nerušit na hodinkách podle telefonu | Nastavení hodinek → zapnout „Nerušit podle telefonu“, v telefonu zapnout a vypnout Spánek a Nerušit | text, že hodinky přepnutí neumožňují; složení obrazovek je v záznamu provozu („Nastavení hodinek“) |

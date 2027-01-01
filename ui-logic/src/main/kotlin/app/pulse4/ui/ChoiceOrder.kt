@@ -5,10 +5,13 @@ import app.pulse4.analytics.TrainingOption
 
 /** Vlastní pořadí druhů pohybu na kartě „Dnešní trénink“, uložené jako jména oddělená čárkou. */
 object ChoiceOrder {
+    /** Pauza se neřadí: její místo určuje, jak je člověk odpočatý. */
+    val ALL: List<TrainingChoice> = TrainingChoice.entries - TrainingChoice.REST
+
     /** `null`, když si ho uživatel nenastavil. Neznámá jména se vynechají a chybějící druhy přijdou na konec. */
     fun parse(saved: String?): List<TrainingChoice>? {
-        val known = saved.orEmpty().split(',').mapNotNull { name -> TrainingChoice.entries.firstOrNull { it.name == name.trim() } }
-        return if (known.isEmpty()) null else (known + TrainingChoice.entries).distinct()
+        val known = saved.orEmpty().split(',').mapNotNull { name -> ALL.firstOrNull { it.name == name.trim() } }
+        return if (known.isEmpty()) null else (known + ALL).distinct()
     }
 
     fun format(order: List<TrainingChoice>): String = order.joinToString(",") { it.name }
@@ -19,5 +22,9 @@ object ChoiceOrder {
 
     /** Dnešní nabídka ve vlastním pořadí; bez něj zůstane, jak je. */
     fun sort(options: List<TrainingOption>, saved: String?): List<TrainingOption> =
-        parse(saved)?.let { order -> options.sortedBy { order.indexOf(it.choice) } } ?: options
+        parse(saved)?.let { order ->
+            val rest = options.indexOfFirst { it.choice == TrainingChoice.REST }
+            val moves = options.filter { it.choice in order }.sortedBy { order.indexOf(it.choice) }
+            if (rest < 0) moves else moves.take(rest) + options[rest] + moves.drop(rest)
+        } ?: options
 }

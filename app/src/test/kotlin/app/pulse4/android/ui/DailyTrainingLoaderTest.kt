@@ -1,6 +1,7 @@
 package app.pulse4.android.ui
 
 import app.pulse4.analytics.DailyTraining
+import app.pulse4.analytics.Illness
 import app.pulse4.analytics.RecoveryKind
 import app.pulse4.analytics.Strain
 import app.pulse4.analytics.TrainingChoice
@@ -27,6 +28,7 @@ import app.pulse4.training.ScheduledWorkout
 import app.pulse4.ui.AthleteThresholds
 import app.pulse4.ui.WorkoutPreset
 import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneId
 import kotlin.math.roundToInt
 import kotlin.test.Test
@@ -60,8 +62,13 @@ class DailyTrainingLoaderTest {
 
         assertEquals(TrainingChoice.RUN, assertIs<DailyTraining.Result.Advice>(db.load(settings)).options.first().choice)
         settings.trainingChoiceOrder = "MOBILITY"
-        assertEquals(TrainingChoice.MOBILITY to TrainingChoice.RUN, assertIs<DailyTraining.Result.Advice>(db.load(settings)).options.let { it[0].choice to it[1].choice })
+        assertEquals(TrainingChoice.MOBILITY to TrainingChoice.RUN, assertIs<DailyTraining.Result.Advice>(db.load(settings)).options.let { it[0].choice to it[2].choice })
         settings.trainingChoiceOrder = null
+
+        settings.illness = Illness(LocalDate.parse("2026-12-28"))
+        assertEquals(2, assertIs<DailyTraining.Result.Ill>(db.load(settings)).day)
+        settings.illness = null
+        assertNull(Settings(db).illness)
 
         db.save("tempo", 20) { it.copy(aerobicTrainingEffect = 4.2) }
         db.save("tempo-s1", 19, tags = setOf("multisport-leg", "parent:tempo"))

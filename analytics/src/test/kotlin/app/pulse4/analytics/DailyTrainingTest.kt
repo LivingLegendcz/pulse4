@@ -260,13 +260,60 @@ class DailyTrainingTest {
         assertEquals(lowered, level(RecoveryKind.STRESS_YESTERDAY, 60.0, -2.1))
     }
 
+    @Test
+    fun `worse sleep after training or too many demanding days mean a rest day`() {
+        fun slept(kind: RecoveryKind, sd: Double = -1.6) = { i: DailyTraining.Input -> i.copy(recovery = listOf(RecoveryReading(kind, 5.5 * 3600, 7.5 * 3600, sd))) }
+        val badNight = slept(RecoveryKind.SLEEP)
+        val tired = regularPlus(session(26), change = badNight) // včera ráno
+        assertEquals(TrainingLevel.REST to TrainingChoice.REST, tired.level to tired.options.first().choice)
+        assertTrue(tired.reasons.any { it is Reason.Recovering } && Reason.PoorSleep(lastNight = true) in tired.reasons)
+        assertEquals(TrainingLevel.REST, regularPlus(session(40, Strain.HARD), change = badNight).level)
+        assertTrue(Reason.PoorSleep(lastNight = false) in regularPlus(session(20), change = slept(RecoveryKind.SLEEP_THREE_NIGHTS)).reasons)
+        assertEquals(TrainingLevel.REST, regularPlus(session(20)) { it.copy(nightBelow = true) }.level)
+        // Bez včerejší zátěže, po lehkém pohybu nebo s dobrým spánkem pauza nevyjde.
+        assertEquals(TrainingLevel.REGULAR, regularPlus(change = badNight).level)
+        assertEquals(TrainingLevel.REGULAR, regularPlus(session(26, Strain.LIGHT), change = badNight).level)
+        assertEquals(TrainingLevel.LIGHT, regularPlus(session(20), change = slept(RecoveryKind.SLEEP, 0.5)).level)
+        assertEquals(TrainingLevel.LIGHT, regularPlus(session(20), change = slept(RecoveryKind.HRV, -2.5)).level)
+
+        val hardTwice = regularPlus(session(20, Strain.HARD), session(44, Strain.HARD))
+        assertEquals(TrainingLevel.REST to listOf<Reason>(Reason.HardDaysInRow), hardTwice.level to hardTwice.reasons)
+        val busyRow = regularPlus(*(0..2).map { session(20 + it * 24, minutes = 120.0) }.toTypedArray())
+        assertEquals(TrainingLevel.REST, busyRow.level)
+        assertEquals(Reason.NoRestDay(3), busyRow.reasons.first())
+        assertEquals(TrainingLevel.LIGHT, regularPlus(*(0..2).map { session(20 + it * 24, minutes = 20.0) }.toTypedArray()).level)
+    }
+
+    @Test
+    fun `a marked illness stops training and the return is gradual`() {
+        val today = java.time.LocalDate.parse("2026-12-29")
+        fun ill(from: Long, well: Long?) = { i: DailyTraining.Input -> i.copy(illness = Illness(today.minusDays(from), well?.let(today::minusDays))) }
+        assertEquals(4, assertIs<Result.Ill>(result(change = ill(3, null))).day) // i bez aktivit
+        assertEquals(4, assertIs<Result.Ill>(result(*regular.toTypedArray(), change = ill(3, null))).day)
+        // Šest dní nemoci = šest dní návratu: dva krátké, dva lehké, dva běžné.
+        fun back(day: Long) = regularPlus(change = ill(6 + day - 1, day - 1))
+        assertEquals(listOf(TrainingLevel.LIGHT, TrainingLevel.LIGHT, TrainingLevel.LIGHT, TrainingLevel.LIGHT, TrainingLevel.REGULAR, TrainingLevel.REGULAR, TrainingLevel.HARD), (1L..7L).map { back(it).level })
+        assertEquals(listOf<Reason>(Reason.AfterIllness(Illness.Return(2, 6))), back(2).reasons)
+        assertEquals(20 to 35, back(1).options.first().minutes to back(3).options.first().minutes)
+        assertEquals(TrainingOption.Why.AfterIllness, back(1).option(TrainingChoice.STRENGTH).why)
+        assertEquals(StrengthFocus.BODYWEIGHT, back(3).option(TrainingChoice.STRENGTH).focus)
+        // Nejméně 3 a nejvýš 14 dní.
+        assertEquals(listOf(3, 14), listOf(0L, 40L).map { Illness(today.minusDays(it), today).returning(today)!!.of })
+
+        val cold = Illness(today.minusDays(4), today.minusDays(1))
+        assertEquals(cold, Illness.parse(cold.toString()))
+        assertEquals(listOf(null, null, Illness(today)), listOf(null, "", "$today/").map(Illness::parse))
+        assertEquals(Illness(cold.from), Illness.marked(cold, today)) // vrátila se
+        assertEquals(Illness(today), Illness.marked(Illness(today.minusDays(60), today.minusDays(50)), today))
+    }
+
     private fun Result.Advice.option(c: TrainingChoice) = options.single { it.choice == c }
     private fun lift(endedH: Int, trained: Set<BodyPart>? = null, strain: Strain = Strain.MODERATE) = session(endedH, strain, Sport.STRENGTH, km = null).copy(trained = trained)
 
     @Test
     fun `other kinds of training are offered under the same limit and new ones start easy`() {
         val rested = regularPlus(session(72, Strain.LIGHT, Sport.CYCLING), session(100, Strain.LIGHT, Sport.SWIMMING))
-        assertEquals(listOf(TrainingChoice.RUN, TrainingChoice.RIDE, TrainingChoice.STRENGTH, TrainingChoice.CARDIO, TrainingChoice.SWIM, TrainingChoice.WALK, TrainingChoice.MOBILITY), rested.options.map { it.choice })
+        assertEquals(listOf(TrainingChoice.RUN, TrainingChoice.REST, TrainingChoice.RIDE, TrainingChoice.STRENGTH, TrainingChoice.CARDIO, TrainingChoice.SWIM, TrainingChoice.WALK, TrainingChoice.MOBILITY), rested.options.map { it.choice })
         assertEquals(TrainingLevel.HARD to TrainingLevel.HARD, rested.options.first().level to rested.option(TrainingChoice.CARDIO).level)
         assertEquals(RunStyle.entries.toList(), rested.options.first().styles)
         assertEquals(emptyList(), rested.option(TrainingChoice.RIDE).styles)
@@ -276,7 +323,7 @@ class DailyTrainingTest {
         assertTrue(tired.options.none { it.level > TrainingLevel.LIGHT || it.choice == TrainingChoice.SWIM })
         assertEquals(20, tired.option(TrainingChoice.CARDIO).minutes)
         val rest = regularPlus(change = { it.copy(readiness = Readiness.Verdict.FAR_BELOW) })
-        assertEquals(listOf(TrainingChoice.WALK, TrainingChoice.MOBILITY), rest.options.map { it.choice })
+        assertEquals(listOf(TrainingChoice.REST, TrainingChoice.WALK, TrainingChoice.MOBILITY), rest.options.map { it.choice })
         val rider = (3..27 step 2).map { session(it * 24, Strain.LIGHT, Sport.CYCLING) }
         assertEquals(TrainingChoice.RIDE, advice(*rider.toTypedArray()).options.first().choice)
     }

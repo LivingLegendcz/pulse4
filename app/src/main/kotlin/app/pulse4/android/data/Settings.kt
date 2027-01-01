@@ -1,5 +1,6 @@
 package app.pulse4.android.data
 
+import app.pulse4.analytics.Illness
 import app.pulse4.domain.runCatchingCancellable
 import app.pulse4.domain.tr
 import app.pulse4.sharing.AgeState
@@ -222,6 +223,17 @@ class Settings(private val dbProvider: () -> AppDatabase) {
         set(v) {
             put(KEY_CHOICE_ORDER, v.orEmpty())
             _trainingChoiceOrderFlow.value = v
+        }
+
+    private val _illnessFlow = MutableStateFlow<Illness?>(null)
+    val illnessFlow: StateFlow<Illness?> get() = _illnessFlow
+
+    /** Nemoc označená na kartě „Dnešní trénink“. Zůstává v telefonu a v záloze, s nikým se nesdílí. */
+    var illness: Illness?
+        get() = Illness.parse(getRaw(KEY_ILLNESS)).also { _illnessFlow.value = it }
+        set(v) {
+            put(KEY_ILLNESS, v?.toString().orEmpty())
+            _illnessFlow.value = v
         }
 
     var unitSystem: UnitSystem
@@ -557,6 +569,7 @@ class Settings(private val dbProvider: () -> AppDatabase) {
         internal const val KEY_THRESHOLD_PACE = "training.thresholdPaceSPerKm"
         internal const val KEY_FTP = "training.ftpW"
         internal const val KEY_CHOICE_ORDER = "training.choiceOrder"
+        internal const val KEY_ILLNESS = "training.illness"
 
         const val KEY_RELAY_SERVERS = "connection.relayServers"
         const val KEY_MAILBOXES = "connection.mailboxes"

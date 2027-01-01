@@ -82,19 +82,22 @@ class SuggestedWorkoutTest {
     fun `own order of kinds survives unknown and missing names and sorts the offer`() {
         assertNull(ChoiceOrder.parse(null) ?: ChoiceOrder.parse(" ,NONSENSE"))
         val order = ChoiceOrder.parse("STRENGTH,NONSENSE,WALK,STRENGTH")!!
-        assertEquals(TrainingChoice.entries.toSet() to listOf(TrainingChoice.STRENGTH, TrainingChoice.WALK, TrainingChoice.RUN), order.toSet() to order.take(3))
-        assertEquals(TrainingChoice.entries.size, order.size)
+        assertEquals(ChoiceOrder.ALL.toSet() to listOf(TrainingChoice.STRENGTH, TrainingChoice.WALK, TrainingChoice.RUN), order.toSet() to order.take(3))
+        assertEquals(ChoiceOrder.ALL.size, order.size)
         assertEquals(order, ChoiceOrder.parse(ChoiceOrder.format(order)))
         assertEquals(listOf(TrainingChoice.WALK, TrainingChoice.STRENGTH), ChoiceOrder.move(order, 0, 1).take(2))
         assertEquals(order to order, ChoiceOrder.move(order, 0, -1) to ChoiceOrder.move(order, order.lastIndex, 1))
         val offer = listOf(TrainingChoice.RUN, TrainingChoice.STRENGTH, TrainingChoice.WALK).map { option(TrainingLevel.LIGHT, it) }
         assertEquals(listOf(TrainingChoice.STRENGTH, TrainingChoice.WALK, TrainingChoice.RUN), ChoiceOrder.sort(offer, "STRENGTH,WALK").map { it.choice })
+        val rest = option(TrainingLevel.REST, TrainingChoice.REST)
+        assertEquals(listOf(TrainingChoice.REST, TrainingChoice.STRENGTH), ChoiceOrder.sort(listOf(rest) + offer, "STRENGTH,WALK").map { it.choice }.take(2))
+        assertNull(of(rest))
         assertEquals(offer, ChoiceOrder.sort(offer, null))
     }
 
     @Test
     fun `every kind has a valid workout that matches the day`() {
-        for (level in listOf(TrainingLevel.LIGHT, TrainingLevel.REGULAR, TrainingLevel.HARD)) for (choice in TrainingChoice.entries) {
+        for (level in listOf(TrainingLevel.LIGHT, TrainingLevel.REGULAR, TrainingLevel.HARD)) for (choice in ChoiceOrder.ALL) {
             val w = of(option(level, choice, minutes = 20, maxRunM = 9_000.0, focus = StrengthFocus.FULL), known)!!.also { assertTrue(it.valid, "$level $choice ${it.issues}") }.workout
             if (level < TrainingLevel.HARD) assertFalse(WorkoutTraits.isDemanding(w), "$level $choice")
             assertEquals(choice in listOf(TrainingChoice.WALK, TrainingChoice.MOBILITY), WorkoutTraits.isGentle(w))

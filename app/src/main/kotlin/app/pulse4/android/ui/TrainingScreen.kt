@@ -378,7 +378,7 @@ fun TrainingScreen(sl: ServiceLocator, onOpenActivity: (String) -> Unit) {
                 onSend = { vm.sendToday(it, today) }, onSendPlanned = vm::sendPlanned, onAccount = vm::sendViaAccount, onDecline = vm::declineAccount,
             )
             AskForAccount(watch)
-            DailyTrainingCard(training, java.time.ZoneId.of(sl.settings.zoneId), today, thresholds, watch, onOpenActivity) { suggested ->
+            DailyTrainingCard(training, java.time.ZoneId.of(sl.settings.zoneId), today, thresholds, watch, onOpenActivity, { change -> sl.settings.illness = change(sl.settings.illness) }) { suggested ->
                 draft = suggested
                 dayText = today.toString()
                 scope.launch { editorPosition.bringIntoView() }

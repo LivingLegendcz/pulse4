@@ -135,6 +135,20 @@ internal const val EXTRA_NAVIGATE_TO = "navigate_to"
  */
 internal const val REQUEST_NOTIFICATION_ENTRY = "app.pulse4.android.ui.RequestNotificationEntry"
 
+/**
+ * Klepnutí na oznámení nebo widget otevře obrazovku [route] přes neexportovaný vstup [REQUEST_NOTIFICATION_ENTRY].
+ * Stejný cíl sdílí jeden `PendingIntent` (liší se jen cílem, proto je číslo požadavku odvozené z něj).
+ */
+internal fun openScreenIntent(context: Context, route: String): PendingIntent = PendingIntent.getActivity(
+    context,
+    route.hashCode(),
+    Intent()
+        .setComponent(ComponentName(context, REQUEST_NOTIFICATION_ENTRY))
+        .putExtra(EXTRA_NAVIGATE_TO, route)
+        .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+)
+
 /** Oznámení v Androidu: tři kanály, soukromá verze s jménem a veřejná bez něj, klepnutí otevře žádost. */
 internal class AndroidPoster(private val context: Context) : IncomingRequestNotifier.Poster {
     private val channelsReady = AtomicBoolean(false)
@@ -183,23 +197,9 @@ internal class AndroidPoster(private val context: Context) : IncomingRequestNoti
             .setAutoCancel(true)
             .setOnlyAlertOnce(true)
             .setSilent(quiet)
-            .setContentIntent(openIntent(request))
+            .setContentIntent(openScreenIntent(context, request.kind.route))
             .build()
     }
-
-    /**
-     * Klepnutí otevře obrazovku žádosti přes neexportovaný vstup [REQUEST_NOTIFICATION_ENTRY]. Oznámení se stejným
-     * cílem sdílejí jeden `PendingIntent` (liší se jen cílem, proto je číslo požadavku odvozené z něj).
-     */
-    private fun openIntent(r: IncomingRequest): PendingIntent = PendingIntent.getActivity(
-        context,
-        r.kind.route.hashCode(),
-        Intent()
-            .setComponent(ComponentName(context, REQUEST_NOTIFICATION_ENTRY))
-            .putExtra(EXTRA_NAVIGATE_TO, r.kind.route)
-            .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP),
-        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-    )
 
     private fun ensureChannels(nm: NotificationManager) {
         if (!channelsReady.compareAndSet(false, true)) return

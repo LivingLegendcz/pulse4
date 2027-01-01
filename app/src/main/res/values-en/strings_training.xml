@@ -17,4 +17,24 @@
     <string name="training_thresholds_pace_error">Enter a pace from 2:00 to 15:00, for example 4:35.</string>
     <string name="training_thresholds_ftp_error">Enter 40 to 600 W.</string>
     <string name="training_thresholds_save">Save</string>
+    <string name="records_title">Personal running records</string>
+    <string name="records_best">Record</string>
+    <string name="records_now">Right now, roughly</string>
+    <string name="records_about">about %1$s</string>
+    <string name="records_gain">%1$s better than before</string>
+    <string name="records_never">You have not covered this distance in one run yet.</string>
+    <string name="records_open">Open the record run</string>
+    <string name="records_tap">Tap a distance to open the record run.</string>
+    <string name="records_average">“About” next to a record means the average of the whole run. Open the run and the time gets more exact if its route can be downloaded.</string>
+    <string name="records_basis">The estimate comes from your fastest runs in the last 90 days.</string>
+    <string name="records_basis_wide">The range is wide because one run was much faster than the others.</string>
+    <string name="records_basis_rough">Only a rough, cautious estimate from your latest runs so far. More runs, especially faster ones, will improve it.</string>
+    <string name="records_basis_manual">The estimate comes from the threshold pace you entered.</string>
+    <string name="records_basis_none">There are not enough recent runs for an estimate yet.</string>
+    <string name="records_how_best_title">Record</string>
+    <string name="records_how_best">The fastest stretch of that length in all your runs, even in the middle of a longer one. The clock keeps running when you stop.</string>
+    <string name="records_how_now_title">What you can run now</string>
+    <string name="records_how_now">It uses the same threshold pace as your workout targets. The first time matches your best run, the second is cautious.</string>
+    <string name="records_how_skip_title">What does not count</string>
+    <string name="records_how_skip">Treadmill and indoor runs, because their distance is only an estimate. Nor stretches distorted by a GPS error.</string>
 </resources>

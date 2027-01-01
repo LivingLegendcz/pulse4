@@ -11,6 +11,9 @@ import kotlin.math.pow
  * American Scientist 69:285). Kolo: průměrný výkon se přepočte mocninným vztahem s exponentem 0,07. Bere se medián tří
  * nejlepších záznamů za [WINDOW_DAYS] dní: jeden závod s chybou GPS ani jediný rychlý den odhad neurčí.
  *
+ * Z každého běhu se počítá to nejlepší, co v něm je: celý běh, nebo jeho nejrychlejší úsek ([Session.efforts]). Rychlých
+ * 5 km uvnitř tréninku s rozklusáním tak neztratí váhu.
+ *
  * Kdo v okně neběžel (nejel) naplno, dostane odhad pomalejší než skutečnost, nikdy rychlejší. Není to měření prahu.
  *
  * Kdo tolik běhů nemá, dostane hrubý odhad ([Estimate.rough]) z posledních nejvýš tří běhů za rok, i kratších: u dvou
@@ -20,7 +23,7 @@ object ThresholdEstimate {
     const val WINDOW_DAYS = 90
     const val MIN_SESSIONS = 3
 
-    private const val HOUR_S = 3600.0
+    internal const val HOUR_S = 3600.0
     private const val MIN_DURATION_S = 1200.0
     private const val MAX_DURATION_S = 7200.0
     private const val MIN_RUN_M = 3000.0
@@ -28,7 +31,8 @@ object ThresholdEstimate {
     private const val ROUGH_MIN_DURATION_S = 600.0
     private const val ROUGH_MAX_DURATION_S = 14_400.0
     private const val ROUGH_MIN_RUN_M = 1500.0
-    private const val RUN_EXPONENT = 0.06 / 1.06
+    internal const val RIEGEL = 1.06
+    private const val RUN_EXPONENT = (RIEGEL - 1) / RIEGEL
     private const val RIDE_EXPONENT = 0.07
     private const val DAY_MS = 86_400_000L
     private const val M_PER_KM = 1000.0
@@ -41,24 +45,32 @@ object ThresholdEstimate {
         val distanceM: Double?,
         val movingTimeS: Double?,
         val avgPowerW: Double?,
+        val efforts: List<RunEffort> = emptyList(),
     )
 
-    /** [value] je tempo v s/km (běh), nebo výkon ve W (kolo); [sessions] počet záznamů, ze kterých se vybíralo; [rough] je odhad z mála, starších nebo krátkých běhů. */
-    data class Estimate(val value: Double, val sessions: Int, val rough: Boolean = false)
+    /** [value] je tempo v s/km (běh), nebo výkon ve W (kolo); [sessions] počet záznamů, ze kterých se vybíralo; [rough] je odhad z mála, starších nebo krátkých běhů. [best] je totéž z jediného nejlepšího běhu, tedy nejvýš stejně velké tempo. */
+    data class Estimate(val value: Double, val sessions: Int, val rough: Boolean = false, val best: Double = value)
 
     fun thresholdPaceSPerKm(sessions: List<Session>, nowMs: Long): Estimate? {
-        val speeds = usable(sessions, Sport.RUNNING, nowMs).mapNotNull { hourSpeed(it, MIN_RUN_M) }
-        best(speeds)?.let { return Estimate(M_PER_KM / it, speeds.size) }
-        val latest = usable(sessions, Sport.RUNNING, nowMs, ROUGH_WINDOW_DAYS, ROUGH_MIN_DURATION_S..ROUGH_MAX_DURATION_S)
-            .sortedByDescending { it.startUtcMs }.mapNotNull { hourSpeed(it, ROUGH_MIN_RUN_M) }.take(MIN_SESSIONS).sortedDescending()
-        return latest.getOrNull(latest.size / 2)?.let { Estimate(M_PER_KM / it, latest.size, rough = true) }
+        val speeds = usable(sessions, Sport.RUNNING, nowMs).mapNotNull { bestHourSpeed(it, MIN_RUN_M) }
+        return best(speeds)?.let { Estimate(M_PER_KM / it, speeds.size, best = M_PER_KM / speeds.max()) } ?: roughPace(sessions, nowMs)
     }
 
-    /** Rychlost běhu přepočtená na hodinové úsilí; `null` u krátkého běhu, chůze a chyby měření. */
-    private fun hourSpeed(s: Session, minM: Double): Double? {
-        val time = s.movingTimeS ?: return null
-        return s.distanceM?.takeIf { it >= minM }?.div(time)?.takeIf { it in RUN_SPEED_MPS }?.let { it * (time / HOUR_S).pow(RUN_EXPONENT) }
+    private fun roughPace(sessions: List<Session>, nowMs: Long): Estimate? {
+        val latest = usable(sessions, Sport.RUNNING, nowMs, ROUGH_WINDOW_DAYS, ROUGH_MIN_DURATION_S..ROUGH_MAX_DURATION_S)
+            .sortedByDescending { it.startUtcMs }.filter { hourSpeed(it.distanceM, it.movingTimeS, ROUGH_MIN_RUN_M) != null }.take(MIN_SESSIONS)
+        // Hrubý odhad stojí na obvyklém tempu celých běhů; rychlý úsek ukáže jen [Estimate.best].
+        val usual = latest.mapNotNull { hourSpeed(it.distanceM, it.movingTimeS, ROUGH_MIN_RUN_M) }.sortedDescending()
+        val fastest = latest.mapNotNull { bestHourSpeed(it, ROUGH_MIN_RUN_M) }.maxOrNull() ?: return null
+        return Estimate(M_PER_KM / usual[usual.size / 2], usual.size, rough = true, best = M_PER_KM / fastest)
     }
+
+    private fun bestHourSpeed(s: Session, minM: Double): Double? =
+        (s.efforts.map { hourSpeed(it.distanceM, it.timeS, MIN_RUN_M) } + hourSpeed(s.distanceM, s.movingTimeS, minM)).filterNotNull().maxOrNull()
+
+    /** Rychlost běhu přepočtená na hodinové úsilí; `null` u krátkého běhu, chůze a chyby měření. */
+    private fun hourSpeed(distanceM: Double?, timeS: Double?, minM: Double): Double? =
+        if (timeS == null) null else distanceM?.takeIf { it >= minM }?.div(timeS)?.takeIf { it in RUN_SPEED_MPS }?.let { it * (timeS / HOUR_S).pow(RUN_EXPONENT) }
 
     fun ftpW(sessions: List<Session>, nowMs: Long): Estimate? {
         val powers = usable(sessions, Sport.CYCLING, nowMs).mapNotNull { s ->

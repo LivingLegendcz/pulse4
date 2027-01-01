@@ -86,7 +86,7 @@ private sealed interface Panel {
  */
 @Suppress("FunctionNaming")
 @Composable
-internal fun WorkoutEditor(draft: WorkoutDraft, thresholds: AthleteThresholds, recent: List<WorkoutNode.Step>, onChange: (WorkoutDraft) -> Unit) {
+internal fun WorkoutEditor(draft: WorkoutDraft, thresholds: AthleteThresholds, recent: List<WorkoutNode.Step>, pickKind: Boolean = true, onChange: (WorkoutDraft) -> Unit) {
     val scope = rememberCoroutineScope()
     val snackbar = LocalPulseSnackbar.current
     var panel by remember { mutableStateOf<Panel?>(null) }
@@ -95,7 +95,7 @@ internal fun WorkoutEditor(draft: WorkoutDraft, thresholds: AthleteThresholds, r
         onChange(next)
         if (draft.workout.nodes.isNotEmpty() && next != draft) scope.launch { if (snackbar.offerUndo(message)) onChange(draft) }
     }
-    WorkoutKindPicker(kind) { undoable(draft.kind(it), tr("Kroky předchozího tréninku smazány", "Steps of the previous workout deleted")) }
+    if (pickKind) WorkoutKindPicker(kind) { undoable(draft.kind(it), tr("Kroky předchozího tréninku smazány", "Steps of the previous workout deleted")) }
     OutlinedTextField(
         draft.workout.name, { onChange(draft.rename(it)) }, Modifier.fillMaxWidth().padding(vertical = 12.dp),
         label = { Text(tr("Název tréninku", "Workout name")) }, singleLine = true,
@@ -104,8 +104,8 @@ internal fun WorkoutEditor(draft: WorkoutDraft, thresholds: AthleteThresholds, r
     WorkoutOverview(estimate)
     if (draft.workout.nodes.isEmpty()) {
         Text(
-            if (kind?.hasExercises == true) tr("Začněte cvikem, nebo si vezměte hotový trénink výše.", "Start with an exercise, or take a ready-made workout above.")
-            else tr("Začněte rozcvičením, nebo si vezměte hotový trénink výše.", "Start with a warm-up, or take a ready-made workout above."),
+            if (kind?.hasExercises == true) tr("Začněte cvikem, nebo se vraťte a otevřete hotový trénink.", "Start with an exercise, or go back and open a ready-made workout.")
+            else tr("Začněte rozcvičením, nebo se vraťte a otevřete hotový trénink.", "Start with a warm-up, or go back and open a ready-made workout."),
             Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Color(0xFF060B13)).padding(18.dp),
             style = MaterialTheme.typography.bodySmall, color = EditorMuted,
         )

@@ -22,6 +22,7 @@ import app.pulse4.training.WorkoutNode
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
+import java.time.LocalDate
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
@@ -211,7 +212,7 @@ class ExportServiceTest {
             { files ->
                 if (outOfRange) throw GarminProtocolException("no link")
                 files().let { if (refuse) throw GarminProtocolException("no answer") else sent += it }
-            }, { 1_797_100_000_000 },
+            }, { java.time.ZoneOffset.UTC }, { NOON_DEC_20 },
         )
         fun names() = sent.last().drop(1).map { file -> listOf("Přímo", "Jen v plánu", "Klus", "Cizí").first { it in String(file.bytes) } }
         fun level() = exports.records("plan").single { it.scheduledWorkoutId == "sw1" }.level
@@ -233,14 +234,22 @@ class ExportServiceTest {
         assertContentEquals(garmin.downloadWorkoutFit("gw1"), sent.last()[1].bytes, "trénink z účtu jde v souboru od Garminu")
         assertEquals(ExportLevel.DEVICE_VERIFIED, level())
 
-        assertEquals(1_797_100_000_000, exports.records("plan").single { it.scheduledWorkoutId == "sw1" }.deliveredAtMs)
+        assertEquals(NOON_DEC_20, exports.records("plan").single { it.scheduledWorkoutId == "sw1" }.deliveredAtMs)
         outOfRange = true
         assertFailsWith<GarminProtocolException> { runBlocking { watch.send("plan", today) { error("bez spojení se do účtu nic nezapisuje") } } }
         assertEquals(ExportLevel.DEVICE_VERIFIED, level(), "nepovedené opakování nic nemění na tom, co už hodinky mají")
 
         outOfRange = false
+        runBlocking { watch.send("plan", direct) }
+        assertTrue("Klus" in names() && "Přímo" in names(), "trénink na pozítří nevymaže z hodinek ten dnešní")
+        assertEquals(listOf(true, true, false, false), listOf("2026-12-20", "2026-12-26", "2026-12-27", "2026-12-19").map { WatchWorkouts.fits(LocalDate.parse(it), LocalDate.parse("2026-12-20")) })
+
         refuse = true
         assertFailsWith<GarminProtocolException> { runBlocking { watch.send("plan", today) { exports.export() } } }
         assertEquals(ExportLevel.SCHEDULED, level(), "když to přímo nevyjde, platí, že je trénink v účtu")
+    }
+
+    private companion object {
+        const val NOON_DEC_20 = 1_797_768_000_000
     }
 }

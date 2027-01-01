@@ -51,12 +51,10 @@
     <string name="ui_dynamika_data">Technika a data</string>
     <string name="ui_e_mail">E-mail</string>
     <string name="ui_e_mail_uctu_withings">E-mail účtu Withings</string>
-    <string name="ui_editor_struktury_jednotky">ÚPRAVA TRÉNINKU</string>
     <string name="ui_elasticita_odrazu">Pružnost odrazu</string>
     <string name="ui_energeticky_vydej_metabolismus_hydratace">ENERGIE, KALORIE A TEKUTINY</string>
     <string name="ui_energie">ENERGIE</string>
     <string name="ui_energie_pro_tempo_a_sprinty">Energie pro tempo a sprinty</string>
-    <string name="ui_exportovat_do_garmin_connect_experimentalni">Exportovat do Garmin Connect (experimentální)</string>
     <string name="ui_faze_spanku_a_probuzeni_garmin">FÁZE SPÁNKU A PROBUZENÍ (GARMIN)</string>
     <string name="ui_fit">FIT</string>
     <string name="ui_gap_tempo_ekvivalent_roviny">Tempo přepočtené na rovinu</string>
@@ -111,7 +109,6 @@
     <string name="ui_kosti">Kosti</string>
     <string name="ui_kotlin_kotlinx_coroutines_kotlinx_serialization_androidx">• Kotlin, kotlinx.coroutines, kotlinx.serialization, AndroidX (Compose, Room, WorkManager, Security, Health Connect), OkHttp, ZXing, Apache Commons Compress — Apache License 2.0</string>
     <string name="ui_krivky_z1z5">Křivky &amp; Z1–Z5</string>
-    <string name="ui_kroky_v_editoru">KROKY TRÉNINKU</string>
     <string name="ui_kruh_bude_rozpusten_a_vsechna_aktivni">Kruh bude rozpuštěn a všechna aktivní sdílení vázaná na tento kruh budou odvolána.</string>
     <string name="ui_kruh_duvery_reticulum_p2p">MOJI BLÍZCÍ · SDÍLENÁ DATA</string>
     <string name="ui_kruh_se_zalozi_az_po_souhlasu">Kruh se založí až po souhlasu rodiče. Dokud ho rodič neschválí, nikdo další o kruhu nedostane zprávu.</string>
@@ -292,7 +289,7 @@
     <string name="ui_sdileni_odvolano">Sdílení odvoláno</string>
     <string name="ui_sdileni_v_kruzich_a_rodinnych_vazbach">Sdílení v kruzích a v rodině zůstane beze změny. Zachová se i období, které příjemci vidí (u nového sdílení posledních 7 dní).</string>
     <string name="ui_sdilet_pripojeni">Sdílet připojení</string>
-    <string name="ui_sestavte_strukturovany_trenink_s_intervaly_a">Sestavte běh, sílu, kardio nebo jiný trénink a odešlete ho do hodinek Garmin nebo do plánu sdíleného s ostatními.</string>
+    <string name="ui_sestavte_strukturovany_trenink_s_intervaly_a">Návrh na dnešek je hned pod tím. Jiný trénink otevřete klepnutím, upravíte a uložíte na den, který chcete.</string>
     <string name="ui_sifrovana_relace_ulozena_v_keystore">Přihlášení je v telefonu uložené šifrovaně</string>
     <string name="ui_sifrovany_trezor_zaloha_dat_p4bk">ŠIFROVANÁ ZÁLOHA DAT</string>
     <string name="ui_sirka_lat">Šířka (lat)</string>
@@ -375,7 +372,7 @@
     <string name="ui_ulozit_profily_a_synchronizovat_data">Uložit profily a synchronizovat data</string>
     <string name="ui_ulozit_vlastni_url_mapy">Uložit vlastní URL mapy</string>
     <string name="ui_ulozit_zalohu">Uložit zálohu</string>
-    <string name="ui_ulozte_pripravenou_sablonu_vyse_do_kalendare">Uložte připravenou šablonu výše do kalendáře. Přímý export do Garmin Connect je experimentální.</string>
+    <string name="ui_ulozte_pripravenou_sablonu_vyse_do_kalendare">Otevřete níže hotový trénink a uložte ho na den, který chcete.</string>
     <string name="ui_upravit">Upravit</string>
     <string name="ui_uvolnit_na_dospeleho">Uvolnit na dospělého</string>
     <string name="ui_v_kalendari">V KALENDÁŘI</string>

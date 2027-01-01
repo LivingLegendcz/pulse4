@@ -76,6 +76,13 @@ Dva telefony (A a B), ideálně jeden s Androidem 14 nebo novějším. Stačí i
 - [ ] „Zapnout vše“ a potvrzení: potvrzení jmenuje trasu, přesný čas a délku historie, data pak dorazí na první telefon. „Vypnout vše“ sdílení ukončí.
 - [ ] Co člen z žádosti vynechá, na to se kruh znovu neptá.
 
+### Pochvala v kruhu (dva telefony v jednom kruhu)
+
+- [ ] A sdílí do kruhu aktivitu, B u ní klepne na „Pochválit“. Na A přijde jedno oznámení a v detailu aktivity je „Chválí vás: B“. Další člen kruhu pochvalu nevidí.
+- [ ] B klepne znovu: pochvala na A zmizí. Třetí klepnutí ji vrátí, ale oznámení podruhé nepřijde.
+- [ ] A má starší verzi: B vidí, že pochvala dorazí po aktualizaci, a po aktualizaci A opravdu dorazí.
+- [ ] Telefon dítěte: v kruhu schváleném rodičem pochválit jde, u kontaktu mimo schválený kruh se tlačítko neukáže.
+
 ### Sdílení, okruhy, děti
 
 - [ ] Spárování A a B, vytvoření sdílení, hodnota dorazí. Odvolání sdílení zastaví další odesílání.

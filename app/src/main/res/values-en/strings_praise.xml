@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="praise_give">Praise</string>
+    <string name="praise_given">Praised</string>
+    <string name="praise_note">One tap, nothing to write. Only %1$s will see it.</string>
+    <string name="praise_given_note">Only %1$s will see the praise. Tap again to take it back.</string>
+    <string name="praise_waits">%1$s has an older version of the app. The praise will arrive after an update.</string>
+    <string name="praise_received">Praised by: %1$s</string>
+    <string name="notify_praise_title">You got praise</string>
+    <string name="notify_praise_text">%1$s praises you for an activity.</string>
+</resources>

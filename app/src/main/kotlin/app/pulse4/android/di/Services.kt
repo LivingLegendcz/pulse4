@@ -17,6 +17,7 @@ import app.pulse4.android.notify.withBuiltInSources
 import app.pulse4.android.notify.withCircleSharing
 import app.pulse4.android.notify.withFamilyNotices
 import app.pulse4.android.notify.withPlanProposals
+import app.pulse4.android.notify.withPraises
 import app.pulse4.android.reticulum.BridgeInfo
 import app.pulse4.android.reticulum.BridgeNetworkUsage
 import app.pulse4.android.reticulum.MailboxCheck
@@ -585,6 +586,9 @@ class ServiceLocator internal constructor(
         CircleSharingService({ db }, settings, outbox, { bridge.ensureStarted().deliveryHash }, { shareService }, onQueued = ::shareQueued)
     }
 
+    /** Pochvaly za aktivity, které uživateli poslali ostatní, a pochvaly za jeho vlastní. */
+    val praises by lazy { PraiseService({ db }, settings, outbox, { shareService.consent }, onQueued = ::shareQueued) }
+
     private fun shareQueued() {
         if (settings.networkMode != app.pulse4.android.data.NetworkMode.MANUAL) app.pulse4.android.work.Scheduler.shareNow(context)
     }
@@ -604,6 +608,7 @@ class ServiceLocator internal constructor(
                 runCatchingCancellable { mailboxFinder.known() }
                 runCatchingCancellable { circleGoals.maintain() }
                 runCatchingCancellable { circleSharing.maintain() }
+                runCatchingCancellable { praises.maintain(bridge.ensureStarted().deliveryHash) }
             },
             afterConnect = { contactServers.sendTests() },
             onNotAContact = { source, content -> contactPairing.onRefusedHello(source, content) },
@@ -620,7 +625,7 @@ class ServiceLocator internal constructor(
             suspended = { IdentityTransfer.suspended(settings::getRaw) },
         ) {
             (
-            planHandlers.handlers() + contactMailboxes.handlers() + contactServers.handlers() + introductions.handlers() + circleGoals.handlers() + circleSharing.handlers() + buildGuardianConsentHandlers(shareService) + buildIdentityHandlers({ identity }, { familyContinuity }) + buildFamilyAndWeightHandlers(
+            planHandlers.handlers() + contactMailboxes.handlers() + contactServers.handlers() + introductions.handlers() + circleGoals.handlers() + circleSharing.handlers() + praises.handlers() + buildGuardianConsentHandlers(shareService) + buildIdentityHandlers({ identity }, { familyContinuity }) + buildFamilyAndWeightHandlers(
                 data = RoomPulseDataAccess(db),
                 settings = RealShareSettingsAccess(settings),
                 onSnapshotRequest = { childId, nowMs ->
@@ -683,6 +688,7 @@ class ServiceLocator internal constructor(
         IncomingRequestNotifier(context, settings)
             .withBuiltInSources(contactPairing, contactServers, introductions, db, shareService, selfId)
             .withCircleSharing(db, circleSharing, selfId)
+            .withPraises(db, praises)
             .withPlanProposals(db, settings)
             .withFamilyNotices({ familyContinuity }, { identity }, db, selfId, ageState = { shareService.ageState() })
     }
@@ -883,6 +889,9 @@ internal interface ActivityImportStore {
     fun deleted(): List<ActivityEditRow> = emptyList()
     fun waitingEditIds(): List<String> = emptyList()
     fun trimmedStartingBetween(fromMs: Long, toMs: Long): List<String> = emptyList()
+
+    /** Aktivita [from] pokračuje pod číslem [to]; co k ní přišlo od ostatních, jde s ní ([PraiseService.follow]). */
+    fun renamed(from: String, to: String) {}
 }
 
 class ImportService(private val context: Context, private val sl: ServiceLocator) {

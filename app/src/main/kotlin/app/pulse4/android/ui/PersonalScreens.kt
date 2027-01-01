@@ -6425,6 +6425,7 @@ fun ActivitiesScreen(
 
     val sharedRows by remember(sl) { sl.db.inbox().objects("activity") }.collectAsStateWithLifecycle(initialValue = emptyList())
     val contacts by remember(sl) { sl.db.contacts().all() }.collectAsStateWithLifecycle(initialValue = emptyList())
+    val praises = rememberPraises(sl)
 
     var sportsFilter by rememberSaveable(
         stateSaver = androidx.compose.runtime.saveable.Saver(
@@ -7335,6 +7336,7 @@ fun ActivitiesScreen(
                             selectedForCompare - a.key
                         }
                     },
+                    praises = praises,
                     onClick = { onOpen(a.key) }
                 )
             }
@@ -7363,6 +7365,7 @@ internal fun ActivityCardItem(
     a: UnifiedActivityItem,
     isChecked: Boolean,
     onToggleCompare: (Boolean) -> Unit,
+    praises: PraiseBoard?,
     onClick: () -> Unit
 ) {
     val atmo = a.sport.atmosphere(a.title, a.garminType)
@@ -7708,6 +7711,7 @@ internal fun ActivityCardItem(
                         }
                     }
                 }
+                PraiseLine(praises, a.key, modifier = Modifier.padding(top = 6.dp))
             }
         }
     }
@@ -8336,6 +8340,8 @@ fun ActivityDetailScreen(sl: ServiceLocator, id: String, onBack: () -> Unit = {}
                 }
             }
         }
+
+        PraiseLine(rememberPraises(sl), id, explained = true, modifier = Modifier.padding(top = 10.dp))
 
         if (dom != null) {
             Spacer(Modifier.height(10.dp))

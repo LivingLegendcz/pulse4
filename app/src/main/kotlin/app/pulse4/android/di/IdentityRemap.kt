@@ -161,6 +161,8 @@ internal class RemapSigners(val old: (ByteArray) -> ByteArray, val new: (ByteArr
  * - `connection.introductions`: an open introduction of the old identity ends, the rest follows ([IntroductionService.remap]).
  * - `circles.goals`, `circles.sharing`: the admin who set a circle's goal or what it asks for follows its new id and
  *   the new identity gets it again ([CircleNoteType.remap]).
+ * - `circles.praises`: praise given to the old identity stays given to the new one; what is still on its way follows
+ *   through the outbox ([PraiseService.remap]).
  * - `circles.charters` (sixth audit, 2): signed, never rewritten. With the own identity the old key signs the role
  *   over to the new identity ([CircleCharterHandover]); it is the last thing only that key can do.
  * - `guardian_consent`: never rewritten; the caller records an [app.pulse4.sharing.IdentityAlias] with the old key.
@@ -236,7 +238,7 @@ internal class IdentityRemap(private val db: AppDatabase) {
         /** Settings a step of its own rewrites (not through the generic JSON walk of [JSON_SETTING_KEYS]). */
         val STRUCTURED_SETTING_KEYS = listOf(
             CircleMemberKeys.KEY, PeerCapabilityExchange.KEY, CircleCharterStore.KEY, ContactMailboxService.KEY, ContactServerService.KEY,
-            CircleGoalService.KEY, CircleSharingService.KEY, IntroductionService.KEY,
+            CircleGoalService.KEY, CircleSharingService.KEY, IntroductionService.KEY, PraiseService.KEY,
         )
 
         /**
@@ -289,6 +291,7 @@ internal class IdentityRemap(private val db: AppDatabase) {
             "introduction" to Step(::introductions),
             "circle_goal" to Step { noteOf(it, CircleGoalService.TYPE) },
             "circle_sharing" to Step { noteOf(it, CircleSharingService.TYPE) },
+            "praise" to Step(::praises),
         )
 
         private fun contacts(c: Ctx): Int {
@@ -680,6 +683,13 @@ internal class IdentityRemap(private val db: AppDatabase) {
             val raw = c.db.settings().get(IntroductionService.KEY)
             val next = IntroductionService.remap(raw, c.change.oldId, c.change.newId, own = c.scope.ownIdentity) ?: return 0
             c.writeSetting(IntroductionService.KEY, next)
+            return 1
+        }
+
+        /** `circles.praises`: see [PraiseService.remap]. */
+        private fun praises(c: Ctx): Int {
+            val next = PraiseService.remap(c.db.settings().get(PraiseService.KEY), c.change.oldId, c.change.newId) ?: return 0
+            c.writeSetting(PraiseService.KEY, next)
             return 1
         }
 

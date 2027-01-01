@@ -3,7 +3,7 @@
     "analytics:main": 1382,
     "analytics:test": 956,
     "app:main": 84453,
-    "app:test": 42739,
+    "app:test": 43233,
     "backup:main": 577,
     "backup:test": 378,
     "baselineprofile:main": 127,
@@ -26,7 +26,7 @@
     "sharing-policy:main": 3450,
     "sharing-policy:test": 4687,
     "sync-protocol:main": 2857,
-    "sync-protocol:test": 5456,
+    "sync-protocol:test": 5515,
     "training:main": 1601,
     "training:test": 1714,
     "ui-logic:main": 5877,
@@ -92,9 +92,10 @@
     "training/src/main/kotlin/app/pulse4/training/Plan.kt:headRevision"
   ],
   "last_raise": {
-    "reason": "test, že prázdná váha z Garminu není chyba a nečitelná ano",
+    "reason": "pochvala za aktivitu v kruhu",
     "limits": [
-      "lines connector-garmin-personal:test"
+      "lines app:test",
+      "lines sync-protocol:test"
     ]
   }
 }

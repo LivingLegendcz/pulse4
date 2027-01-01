@@ -506,7 +506,7 @@ class IdentityRemapBatch2Test {
 
     @Test
     fun `every setting the areas of batch 2 added has a decided place in the remap`() {
-        val rewritten = setOf("circles.memberKeys", "peer.capabilities", "circles.charters", "connection.contactMailboxes", "connection.contactServers", "circles.goals", "circles.sharing", "connection.introductions")
+        val rewritten = setOf("circles.memberKeys", "peer.capabilities", "circles.charters", "connection.contactMailboxes", "connection.contactServers", "circles.goals", "circles.sharing", "connection.introductions", "circles.praises")
         val leftAlone = setOf(
             "circles.ownTakeovers", "circles.keysSent", "circles.coAdminPromptDismissed", "consent.pendingRecipientChecks",
             "consent.pendingNarrowings", "consent.pendingNarrowingsContent", "consent.coGuardianEvidence",

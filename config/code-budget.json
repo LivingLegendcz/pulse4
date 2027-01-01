@@ -15,8 +15,8 @@
     "domain:test": 665,
     "fit-import:main": 1162,
     "fit-import:test": 644,
-    "garmin-ble:main": 4504,
-    "garmin-ble:test": 2419,
+    "garmin-ble:main": 4814,
+    "garmin-ble:test": 2564,
     "physio:main": 780,
     "physio:test": 942,
     "provider-router:main": 195,
@@ -93,9 +93,10 @@
     "ui-logic/src/main/kotlin/app/pulse4/figure/Space.kt:unaryMinus"
   ],
   "last_raise": {
-    "reason": "pruh o nové verzi a karta v O aplikaci; seznam cviků v main vyčerpal rezervu",
+    "reason": "ovládání hodinek z telefonu: hledání, baterie a nastavení po Bluetooth (protokol a testy proti simulátoru)",
     "limits": [
-      "lines app:main"
+      "lines garmin-ble:main",
+      "lines garmin-ble:test"
     ]
   }
 }

@@ -1,0 +1,129 @@
+package app.pulse4.android.di
+
+import android.os.SystemClock
+import app.pulse4.android.ble.BleException
+import app.pulse4.android.ble.BleGattClient
+import app.pulse4.domain.PLog
+import app.pulse4.domain.tr
+import app.pulse4.garmin.ble.GarminChannelBusyException
+import app.pulse4.garmin.ble.GarminProtocolException
+import app.pulse4.garmin.ble.WatchControl
+import app.pulse4.garmin.ble.WatchDeclinedException
+import app.pulse4.ui.SignalRadar
+import app.pulse4.ui.SignalReading
+import java.util.UUID
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.withContext
+
+/**
+ * Rozezvoní hodinky jejich vlastním hledáním. Když ho odmítnou, zkusí standardní profil Bluetooth „Find Me“ (služba
+ * 0x1802), pokud ho zařízení nabízí.
+ */
+class WatchRinger(private val control: WatchControl?, private val client: BleGattClient) {
+    val standard: Boolean get() = client.hasCharacteristic(ALERT_SERVICE, ALERT_LEVEL)
+
+    suspend fun ring(onRinging: () -> Unit) {
+        PLog.i(TAG) { "ring: own=${control != null}, Find Me 0x1802=$standard" }
+        try {
+            (control ?: throw WatchDeclinedException("")).ring(onRinging)
+        } catch (e: WatchDeclinedException) {
+            if (!standard) throw e
+            try {
+                client.write(ALERT_SERVICE, ALERT_LEVEL, byteArrayOf(HIGH_ALERT))
+                onRinging()
+                delay(WatchControl.RING_S * MS_PER_S)
+            } finally {
+                withContext(NonCancellable) { if (client.isConnected) client.write(ALERT_SERVICE, ALERT_LEVEL, byteArrayOf(0)) }
+            }
+        }
+    }
+
+    private companion object {
+        const val TAG = "WatchFinder"
+        const val HIGH_ALERT: Byte = 2
+        const val MS_PER_S = 1_000L
+        val ALERT_SERVICE: UUID = UUID.fromString("00001802-0000-1000-8000-00805f9b34fb")
+        val ALERT_LEVEL: UUID = UUID.fromString("00002a06-0000-1000-8000-00805f9b34fb")
+    }
+}
+
+/** @param signal `null` = hodinky teď nejsou slyšet */
+data class WatchFindState(
+    val searching: Boolean = true,
+    val signal: SignalReading? = null,
+    val ringing: Boolean = false,
+    val problem: String? = null,
+)
+
+/** Hledání hodinek: síla signálu a zvonění. Běží, dokud je otevřená obrazovka hledání; ztracené spojení zkouší znovu. */
+class WatchFinder(private val garmin: GarminDirectService) {
+    private val _state = MutableStateFlow(WatchFindState())
+    val state: StateFlow<WatchFindState> get() = _state
+
+    private val wanted = MutableStateFlow(false)
+
+    fun ring(on: Boolean) {
+        _state.update { it.copy(problem = null, ringing = it.ringing && on) }
+        wanted.value = on
+    }
+
+    /** Volat z obrazovky; zrušení hodinky utiší a spojení zavře. */
+    suspend fun run() {
+        val radar = SignalRadar()
+        _state.value = WatchFindState()
+        wanted.value = true
+        try {
+            withContext(Dispatchers.IO) { garmin.readyAddress() }
+        } catch (e: BleException) {
+            // Chybí hodinky, oprávnění nebo souhlas rodiče: další pokusy by na tom nic nezměnily.
+            _state.value = WatchFindState(searching = false, problem = e.message)
+            return
+        }
+        while (true) {
+            try {
+                garmin.find(
+                    onSignal = { dbm -> radar.add(dbm, SystemClock.elapsedRealtime())?.let { r -> _state.update { it.copy(searching = false, signal = r) } } },
+                    ring = ::serve,
+                )
+            } catch (e: TimeoutCancellationException) {
+                PLog.i(TAG) { "find: ${e.message}" }
+            } catch (e: BleException) {
+                PLog.i(TAG) { "find: ${e.message}" }
+            } catch (e: GarminProtocolException) {
+                PLog.i(TAG) { "find: ${e.message}" }
+                if (e is GarminChannelBusyException) _state.update { it.copy(problem = GarminSyncFailures.uploadMessage(e)) }
+            }
+            radar.reset()
+            _state.update { it.copy(searching = false, signal = null, ringing = false) }
+            delay(RETRY_MS)
+        }
+    }
+
+    private suspend fun serve(ringer: WatchRinger?): Unit = wanted.collectLatest { on ->
+        if (!on) return@collectLatest
+        try {
+            (ringer ?: throw WatchDeclinedException("")).ring { _state.update { it.copy(ringing = true) } }
+        } catch (e: GarminProtocolException) {
+            PLog.i(TAG) { "ring: ${e.message}" }
+            _state.update { it.copy(problem = NOT_RINGING) }
+        }
+        _state.update { it.copy(ringing = false) }
+        wanted.value = false
+    }
+
+    private companion object {
+        const val TAG = "WatchFinder"
+        const val RETRY_MS = 2_000L
+        val NOT_RINGING get() = tr(
+            "Hodinky se rozezvonit nepodařilo. Hledejte je podle signálu.",
+            "The watch could not be made to ring. Look for it by the signal.",
+        )
+    }
+}

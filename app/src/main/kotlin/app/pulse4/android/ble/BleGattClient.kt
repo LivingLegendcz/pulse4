@@ -22,6 +22,7 @@ import java.util.UUID
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** Chyba Bluetooth spojení (odpojení, odmítnutá operace, vypršení času). */
 class BleException(message: String) : RuntimeException(message)
@@ -84,6 +85,8 @@ class BleGattClient(private val context: Context, private val device: BluetoothD
         private set
     @Volatile private var closed: Boolean = false
 
+    @Volatile private var signal: CompletableDeferred<Int?>? = null
+
     private val callback = object : BluetoothGattCallback() {
         override fun onConnectionStateChange(g: BluetoothGatt, status: Int, newState: Int) {
             if (newState == BluetoothProfile.STATE_CONNECTED && status == BluetoothGatt.GATT_SUCCESS) {
@@ -97,6 +100,10 @@ class BleGattClient(private val context: Context, private val device: BluetoothD
 
         override fun onServicesDiscovered(g: BluetoothGatt, status: Int) {
             pending.complete(GattOpKind.DISCOVER_SERVICES, null, status)
+        }
+
+        override fun onReadRemoteRssi(g: BluetoothGatt, rssi: Int, status: Int) {
+            signal?.complete(rssi.takeIf { status == BluetoothGatt.GATT_SUCCESS })
         }
 
         override fun onMtuChanged(g: BluetoothGatt, newMtu: Int, status: Int) {
@@ -183,6 +190,15 @@ class BleGattClient(private val context: Context, private val device: BluetoothD
             close()
             throw BleException(tr("Hodinky/senzor nejsou v dosahu (${timeoutMs / MS_PER_S} s)", "The watch/sensor is out of range (${timeoutMs / MS_PER_S} s)"))
         }
+    }
+
+    /**
+     * Síla signálu zařízení v dBm; `null` = telefon ji teď nezměřil. Měří telefon sám, zařízení o tom neví, a na rozdíl od
+     * ostatních operací nemusí čekat ve frontě.
+     */
+    suspend fun signal(): Int? {
+        val answer = CompletableDeferred<Int?>().also { signal = it }
+        return if (requireGatt().readRemoteRssi()) withTimeoutOrNull(SIGNAL_TIMEOUT_MS) { answer.await() } else null
     }
 
     suspend fun discoverServices(): List<UUID> {
@@ -283,7 +299,7 @@ class BleGattClient(private val context: Context, private val device: BluetoothD
             // Stav se mohl změnit mezi první kontrolou a registrací přijímače.
             if (device.bondState == BluetoothDevice.BOND_BONDED) return
             if (device.bondState != BluetoothDevice.BOND_BONDING && !device.createBond()) throw BleException(tr("Systém odmítl zahájit párování", "The system refused to start pairing"))
-            val state = kotlinx.coroutines.withTimeoutOrNull(timeoutMs) { result.await() }
+            val state = withTimeoutOrNull(timeoutMs) { result.await() }
                 ?: throw BleException(tr("Párování nebylo dokončeno do ${timeoutMs / MS_PER_S} s", "Pairing was not finished within ${timeoutMs / MS_PER_S} s"))
             BondPolicy.require(state)
         } finally {
@@ -337,6 +353,7 @@ class BleGattClient(private val context: Context, private val device: BluetoothD
         const val DEFAULT_MTU = 23
         const val CONNECT_TIMEOUT_MS = 20_000L
         const val OP_TIMEOUT_MS = 10_000L
+        private const val SIGNAL_TIMEOUT_MS = 2_000L
         const val BOND_TIMEOUT_MS = 90_000L
         /** Při MTU 247 je to přes 0,5 MB nezpracovaných dat; běžná synchronizace čeká na potvrzení každé části. */
         const val MAX_PENDING_NOTIFICATIONS = 2048

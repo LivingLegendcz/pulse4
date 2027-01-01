@@ -2,6 +2,7 @@ package app.pulse4.android.ui
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,21 +14,28 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
+import androidx.compose.material.icons.outlined.Radar
+import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.outlined.Watch
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import app.pulse4.android.di.GarminDirectStatus
+import app.pulse4.android.di.WatchBattery
 import app.pulse4.android.di.WatchLinkPhase
 import app.pulse4.android.di.WatchListenPhase
 import app.pulse4.domain.tr
@@ -95,7 +103,7 @@ internal data class WatchState(val label: String, val color: Color, val detail: 
 
 /** První karta hodinek: které to jsou a jestli zrovna komunikují. Volby a vysvětlení patří do karet pod ní. */
 @Composable
-internal fun WatchStatusCard(s: GarminDirectStatus, state: WatchState, onFix: () -> Unit, actions: @Composable ColumnScope.() -> Unit) {
+internal fun WatchStatusCard(s: GarminDirectStatus, state: WatchState, onFix: () -> Unit, onFind: () -> Unit, onSettings: () -> Unit, actions: @Composable ColumnScope.() -> Unit) {
     Card(
         shape = RoundedCornerShape(22.dp),
         border = BorderStroke(1.5.dp, state.color.copy(alpha = 0.7f)),
@@ -103,19 +111,17 @@ internal fun WatchStatusCard(s: GarminDirectStatus, state: WatchState, onFix: ()
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Row(
-                Modifier.fillMaxWidth().semantics(mergeDescendants = true) {},
-                horizontalArrangement = Arrangement.spacedBy(14.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(52.dp).background(state.color.copy(alpha = 0.18f), CircleShape), contentAlignment = Alignment.Center) {
                     Icon(Icons.Outlined.Watch, contentDescription = null, tint = state.color, modifier = Modifier.size(28.dp))
                 }
-                Column(Modifier.weight(1f)) {
+                Column(Modifier.weight(1f).semantics(mergeDescendants = true) {}) {
                     Text(tr("Vaše hodinky", "Your watch"), style = MaterialTheme.typography.labelSmall, color = SettingsMuted)
                     Text(s.name ?: s.address.orEmpty(), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold, color = Color.White)
                     Text(state.label, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = state.color)
+                    s.battery?.let { Text(batteryLine(it, System.currentTimeMillis()), style = MaterialTheme.typography.bodySmall, color = if (it.percent <= LOW_BATTERY) SettingsWarn else SettingsSoft) }
                 }
+                FindButton(onFind)
             }
             val lines = listOfNotNull(state.detail) + if (s.coexistenceMode) {
                 listOfNotNull(GarminDirectTexts.lastHeard(s.listen, activeFmt::time), GarminDirectTexts.listenFiles(s.listen, activeFmt::time))
@@ -127,6 +133,40 @@ internal fun WatchStatusCard(s: GarminDirectStatus, state: WatchState, onFix: ()
             }
             state.fix?.let { OutlinedButton(onClick = onFix, modifier = Modifier.fillMaxWidth()) { Text(it) } }
             actions()
+            HorizontalDivider(color = state.color.copy(alpha = 0.25f))
+            Row(
+                Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onSettings).padding(vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(Icons.Outlined.Tune, contentDescription = null, tint = SettingsAccent)
+                Column(Modifier.weight(1f)) {
+                    Text(tr("Nastavení hodinek", "Watch settings"), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, color = Color.White)
+                    Text(tr("Budíky, displej, zvuky a další", "Alarms, display, sounds and more"), style = MaterialTheme.typography.bodySmall, color = SettingsMuted)
+                }
+                Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, contentDescription = null, tint = SettingsMuted)
+            }
         }
+    }
+}
+
+private const val LOW_BATTERY = 15
+private const val BATTERY_FRESH_MS = 3 * 3_600_000L
+
+/** Starší údaj má u sebe čas, aby nevypadal jako současný. */
+internal fun batteryLine(b: WatchBattery, nowMs: Long): String =
+    tr("Baterie ${b.percent} %", "Battery ${b.percent}%") + if (nowMs - b.atMs > BATTERY_FRESH_MS) " (${activeFmt.time(b.atMs)})" else ""
+
+/** Malé tlačítko přímo u jména hodinek. */
+@Composable
+private fun FindButton(onFind: () -> Unit) {
+    Column(
+        Modifier.clip(RoundedCornerShape(14.dp)).clickable(role = Role.Button, onClickLabel = tr("Najít hodinky", "Find the watch"), onClick = onFind).padding(4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box(Modifier.size(44.dp).background(SettingsAccent.copy(alpha = 0.18f), CircleShape), contentAlignment = Alignment.Center) {
+            Icon(Icons.Outlined.Radar, contentDescription = null, tint = SettingsAccent)
+        }
+        Text(tr("Najít", "Find"), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = SettingsAccent)
     }
 }

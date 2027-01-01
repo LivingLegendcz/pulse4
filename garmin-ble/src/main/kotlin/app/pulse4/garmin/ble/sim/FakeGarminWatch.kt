@@ -74,6 +74,8 @@ class FakeGarminWatch(
     private var ignoredCreates: Int = 0,
     /** Číslo přijaté části (od 0), kterou hodinky jednou odmítnou a chtějí znovu. */
     private var resendUploadChunk: Int? = null,
+    /** Odpověď hodinek na dotaz telefonu (obsah protobufu); `null` = dotaz odmítnou. */
+    private val protobuf: (ByteArray) -> ByteArray? = { null },
 ) : GattLink {
     /**
      * Chování skutečných hodinek při pokračování zatím nikdo neověřil (Gadgetbridge pokračování nepoužívá), proto
@@ -159,6 +161,8 @@ class FakeGarminWatch(
     val uploadsClosed = ArrayList<Int>()
     private var upload: Upload? = null
     private var uploadChunks = 0
+
+    private val answers = HashMap<Int, ByteArray>()
 
     private class Upload(val subType: Int, val size: Int) {
         var data = ByteArray(0)
@@ -287,6 +291,7 @@ class FakeGarminWatch(
             GfdiId.FILE_TRANSFER_DATA -> onUploadData(LeReader(msg.payload), msg.payload.size)
             GfdiId.NOTIFICATION_UPDATE -> if (exactly("NOTIFICATION_UPDATE", msg.payload, NOTIFICATION_UPDATE_BYTES)) onNotification(msg.payload)
             GfdiId.NOTIFICATION_DATA -> onNotificationData(LeReader(msg.payload))
+            GfdiId.PROTOBUF_REQUEST -> onProtobuf(LeReader(msg.payload))
             else -> send(GfdiResponse.status(msg.id, GfdiStatus.UNSUPPORTED).toMessage())
         }
     }
@@ -342,6 +347,26 @@ class FakeGarminWatch(
         if (GarminCrc.of(notificationContent) != crc) violation("NOTIFICATION_DATA: CRC nesouhlasí")
         if (notificationContent.size > total) violation("NOTIFICATION_DATA: víc dat, než bylo ohlášeno")
         send(GfdiResponse.ack(GfdiId.NOTIFICATION_DATA, ByteArray(1)).toMessage())
+    }
+
+    /** Dotaz telefonu: `číslo u16 | posun u32 | celkem u32 | délka části u32 | data`. Odpověď jde po částech, další až po potvrzení. */
+    private fun onProtobuf(r: LeReader) {
+        val id = r.u16()
+        val sizes = List(3) { r.u32() }
+        val body = r.rest()
+        if (sizes != listOf(0L, body.size.toLong(), body.size.toLong())) violation("PROTOBUF_REQUEST: posun a délky $sizes nesedí na ${body.size} B")
+        val reply = protobuf(body)
+        val status = LeWriter().u16(id).u32(0).u8(if (reply == null) 1 else 0).u8(if (reply == null) PROTOBUF_UNKNOWN else 0)
+        send(GfdiResponse.ack(GfdiId.PROTOBUF_REQUEST, status.toByteArray()).toMessage())
+        answers += id to (reply ?: return)
+        sendProtobufPart(id, 0)
+    }
+
+    private fun sendProtobufPart(id: Int, from: Int) {
+        val whole = answers[id] ?: return violation("potvrzená odpověď $id, kterou hodinky neposlaly")
+        if (from >= whole.size) return
+        val part = whole.copyOfRange(from, minOf(whole.size, from + PROTOBUF_PART))
+        send(GfdiMessage(GfdiId.PROTOBUF_RESPONSE, LeWriter().u16(id).u32(from.toLong()).u32(whole.size.toLong()).u32(part.size.toLong()).bytes(part).toByteArray()))
     }
 
     /** CONFIGURATION telefonu: `délka u8 | maska` a nic dalšího. */
@@ -448,6 +473,11 @@ class FakeGarminWatch(
             GfdiId.CURRENT_TIME_REQUEST -> timeAnswerValid(extra)
             // Fenix 7 odběr nejdřív ohlásí vypnutý a zapne ho hned po první odpovědi telefonu.
             GfdiId.NOTIFICATION_SUBSCRIPTION -> if (extra.getOrNull(1)?.toInt() == 0) send(GfdiMessage(GfdiId.NOTIFICATION_SUBSCRIPTION, byteArrayOf(1, 0)))
+            GfdiId.PROTOBUF_RESPONSE -> LeReader(extra).let { a ->
+                val id = a.u16()
+                val from = a.u32().toInt()
+                if (a.u16() == 0) sendProtobufPart(id, from + PROTOBUF_PART) else violation("telefon odmítl odpověď $id")
+            }
             GfdiId.FILE_TRANSFER_DATA -> if (exactly("odpověď na FILE_TRANSFER_DATA", extra, TRANSFER_ACK_BYTES)) onTransferAck(extra)
             UNKNOWN_MESSAGE_ID -> hostRejectedUnknownMessage = payload[2].toInt() == GfdiStatus.UNSUPPORTED.code && extra.isEmpty()
             else -> Unit
@@ -547,6 +577,8 @@ class FakeGarminWatch(
         /** Číslo zprávy, které žádná strana nezná. */
         const val UNKNOWN_MESSAGE_ID = 5999
         const val TIME_REFERENCE = 42L
+        private const val PROTOBUF_PART = 120
+        private const val PROTOBUF_UNKNOWN = 100
         private const val MGMT_REQUEST_BYTES = 13
         private const val MGMT_REGISTER = 0
         private const val MGMT_CLOSE_HANDLE = 2

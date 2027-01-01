@@ -102,7 +102,7 @@ internal fun SupportReportRow(sl: ServiceLocator, onFeedback: (String) -> Unit) 
     Column(Modifier.fillMaxWidth()) {
         if (failing.isNotEmpty()) {
             Text(
-                stringResource(R.string.play_support_report_failing, failing.joinToString(", ") { it.area }),
+                stringResource(R.string.play_support_report_failing, failing.joinToString(", ") { SupportReport.areaLabel(it.area) }),
                 style = MaterialTheme.typography.labelSmall,
                 color = LegalWarn,
             )

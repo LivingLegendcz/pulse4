@@ -121,6 +121,17 @@ class WeighingsTest {
         assertEquals(listOf(20.0), c.effective(MetricType.BODY_FAT).map { it.value })
     }
 
+    @Test fun `a weight retyped into Garmin later that day is not a second weighing`() {
+        fun garmin(kg: Double, atMs: Long) = other("g-$kg", Provider.GARMIN_PERSONAL, "me", MetricType.WEIGHT, kg, atMs)
+        val own = mineAndAmbiguous()
+        fun shown(rows: List<MetricObservation>) = Weighings.classify(rows, view()).effective(MetricType.WEIGHT).map { it.value }
+
+        assertEquals(listOf(80.0), shown(own + garmin(80.1, t0 + 5 * hour) + garmin(79.99, t0 + 60_000)))
+        assertEquals(listOf(80.0, 81.0), shown(own + garmin(81.0, t0 + 5 * hour)))
+        // Vážení vyřazené jako cizí neschová to, co si uživatel zapsal sám.
+        assertEquals(listOf(80.1), shown(own.map { it.copy(deleted = true) } + garmin(80.1, t0 + 5 * hour)))
+    }
+
     @Test fun `ambiguity reported by one source holds back the copy from another source`() {
         val rows = mineAndAmbiguous() + listOf(
             other("hc-w", Provider.HEALTH_CONNECT, "healthconnect", MetricType.WEIGHT, 62.0, t0 + hour),

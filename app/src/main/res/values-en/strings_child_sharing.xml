@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- A child's sharing: requests, the parent's answer and waiting for it. -->
+    <string name="child_waits_for_parent">Waiting for a parent: %1$s</string>
+    <string name="child_request_withdrawn">The request to your parent will be withdrawn: %1$s</string>
+    <string name="child_wants_share_circle">%1$s wants to share with the circle %2$s</string>
+    <string name="child_wants_share_some_circle">%1$s wants to share with a circle</string>
+    <string name="child_wants_share_person">%1$s wants to share. Recipient: %2$s</string>
+    <string name="child_request_seen_by">Who will see it: %1$s</string>
+    <string name="child_request_period">Period: %1$s</string>
+    <string name="child_request_sources">Only from: %1$s</string>
+    <string name="child_request_choose">Turn off what you do not want to allow.</string>
+    <string name="child_approve_all">Approve all</string>
+    <string name="child_approve_chosen">Approve selected</string>
+    <string name="child_refuse_all">Reject all</string>
+    <string name="child_decide_note">You approve only what is turned on. The rest is rejected and the child can ask for it again.</string>
+    <string name="child_request_valid">You can answer until %1$s.</string>
+    <string name="child_answer_sent_approved">Approved. The child will know as soon as the phones connect.</string>
+    <string name="child_answer_sent_part">The selected data are approved, the rest is rejected.</string>
+    <string name="child_answer_sent_refused">The request was rejected.</string>
+    <string name="child_answer_failed">The answer could not be saved. Try again.</string>
+    <string name="child_revoke_text">The child stops sharing it and will have to ask again.</string>
+    <string name="child_gate_text">The app unlocks once a parent or legal guardian confirms the link.</string>
+    <string name="child_gate_step_pair">Pair with the parent\'s phone.</string>
+    <string name="child_gate_step_send">Send the parent a request.</string>
+    <string name="child_gate_step_confirm">The parent confirms it on their phone.</string>
+    <string name="notify_guardian_answer_title">Your parent answered</string>
+    <string name="notify_guardian_answer_text">%1$s. Tap to see the answer.</string>
+</resources>

@@ -1,23 +1,14 @@
 package app.pulse4.android.ui
 
+import app.pulse4.android.BuildConfig
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Switch
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -31,8 +22,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
 import android.content.Intent
 import app.pulse4.android.R
 import app.pulse4.android.di.DiagnosticsSelection
@@ -47,7 +36,6 @@ import kotlinx.coroutines.withContext
 
 /** Texty sekce Diagnostika (konstanty kvůli testům). */
 internal object DiagnosticsTexts {
-    val TITLE get() = tr("Diagnostika pro vývojáře", "Developer diagnostics")
     val PRIVACY get() = tr(
         "Záznamy a balíček obsahují zdravotní údaje (tep, spánek, HRV, aktivity včetně GPS) a údaje o telefonu ",
         "Logs and the package contain health data (heart rate, sleep, HRV, activities including GPS) and details of the phone ",
@@ -69,13 +57,15 @@ internal object DiagnosticsTexts {
             "your report and will delete it within 30 days of receiving it. Send it only to a developer you trust.",
         )
     val RAW_FIT get() = tr(
-        "Surové FIT soubory z hodinek: zdravotní údaje a GPS trasy; přiložte, jen když o ně vývojář požádá",
-        "Raw FIT files from the watch: health data and GPS routes; include them only if the developer asks for them",
+        "Surové soubory z hodinek i s GPS trasami, jen když o ně vývojář požádá",
+        "Raw files from the watch including GPS routes, only if the developer asks for them",
     )
     val RECORD_BLE get() = tr("Zaznamenávat Bluetooth provoz s hodinkami", "Record Bluetooth traffic with the watch")
-    val RECORD_APP get() = tr(
-        "Zaznamenávat log aplikace: průběh importů a doručování (e-maily, tokeny a hesla se maskují)",
-        "Record the app log: progress of imports and deliveries (emails, tokens and passwords are masked)",
+    val RECORD_BLE_NOTE get() = tr("Pomůže najít, proč se data z hodinek nenačetla.", "Helps find out why data from the watch did not load.")
+    val RECORD_APP get() = tr("Zaznamenávat log aplikace", "Record the app log")
+    val RECORD_APP_NOTE get() = tr(
+        "Průběh importů a doručování. E-maily, tokeny a hesla se maskují.",
+        "Progress of imports and deliveries. Emails, tokens and passwords are masked.",
     )
 
     /** Malý soubor není prázdný: pod 1 kB se ukazují bajty. */
@@ -89,13 +79,17 @@ internal object DiagnosticsTexts {
 /** Co uživatel s hotovým balíčkem udělá. */
 internal enum class DiagnosticsAction { SHARE, SAVE }
 
-/** Nastavení → Diagnostika: zapnutí záznamů, výběr obsahu, vytvoření balíčku, uložení / sdílení a smazání. */
+/**
+ * Nastavení → Diagnostika: jediné místo pro hledání chyb v celé aplikaci. Zpráva o stavu, zapnutí záznamů, balíček
+ * pro vývojáře, surová data z hodinek a záznam přihlašování k Withings; jinam nic z toho nepatří.
+ */
 @Composable
 internal fun DiagnosticsSection(sl: ServiceLocator) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     var refresh by remember { mutableIntStateOf(0) }
     var notice by remember { mutableStateOf<String?>(null) }
+    var feedback by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     var bundle by remember { mutableStateOf<File?>(null) }
     var pendingAction by remember { mutableStateOf<DiagnosticsAction?>(null) }
@@ -178,34 +172,37 @@ internal fun DiagnosticsSection(sl: ServiceLocator) {
     if (showCaptures) WatchCapturesDialog(sl) { showCaptures = false }
 
     val (inv, recordBle, _) = snapshot ?: return
-    Card(
-        shape = RoundedCornerShape(22.dp),
-        border = BorderStroke(1.dp, Color(0xFFF59E0B).copy(alpha = 0.38f)),
-        colors = CardDefaults.cardColors(containerColor = Color(0xFF0A101B)),
-        // Nastavení kolem sekcí neroluje, každá sekce roluje sama; bez toho byla tlačítka balíčku pod okrajem obrazovky.
-        modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp),
-    ) {
-        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(DiagnosticsTexts.TITLE, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.ExtraBold, color = Color.White)
-            Text(DiagnosticsTexts.PRIVACY, style = MaterialTheme.typography.bodySmall, color = Color(0xFFFBBF24))
-
-            ToggleRow(DiagnosticsTexts.RECORD_BLE, recordBle) { on ->
+    SettingsPageColumn {
+        SettingsCard(stringResource(R.string.settings_about_problem)) {
+            LabeledRow(tr("Číslo sestavení", "Build number"), "${BuildConfig.VERSION_CODE}")
+            LabeledRow(tr("Verze Androidu", "Android version"), "${android.os.Build.VERSION.RELEASE} (API ${android.os.Build.VERSION.SDK_INT})")
+            LabeledRow(tr("Typ verze", "Build type"), if (BuildConfig.DEBUG) tr("Vývojová", "Development") else "Google Play")
+            OutlinedButton(onClick = {
+                val info = "Pulse4 v${BuildConfig.VERSION_NAME} (build ${BuildConfig.VERSION_CODE}) · SDK ${android.os.Build.VERSION.SDK_INT}"
+                copyPlainText(ctx, info)
+            }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.settings_copy_version)) }
+            SupportReportRow(sl) { feedback = it }
+        }
+        SettingsCard(tr("Co zaznamenávat", "What to record")) {
+            SettingsSwitch(DiagnosticsTexts.RECORD_BLE, DiagnosticsTexts.RECORD_BLE_NOTE, recordBle) { on ->
                 scope.launch {
                     withContext(Dispatchers.IO) { sl.garminDirect.recordTraffic = on }
                     refresh++
                 }
             }
-            ToggleRow(DiagnosticsTexts.RECORD_APP, inv.appLogEnabled) { on ->
+            SettingsSwitch(DiagnosticsTexts.RECORD_APP, DiagnosticsTexts.RECORD_APP_NOTE, inv.appLogEnabled) { on ->
                 scope.launch {
                     withContext(Dispatchers.IO) { DiagnosticsLog.setEnabled(ctx, on) }
                     refresh++
                 }
             }
-
-            OutlinedButton(onClick = { showCaptures = true }, enabled = inv.rawFits + inv.trafficLogs > 0) { Text(WatchCapturesTexts.OPEN) }
-            ButtonNote(WatchCapturesTexts.INTRO)
-
-            Text(tr("Co přiložit do balíčku:", "What to include in the package:"), style = MaterialTheme.typography.bodySmall, color = Color.White)
+        }
+        SettingsCard(tr("Balíček pro vývojáře", "Package for the developer")) {
+            CardLead(tr(
+                "Balíček obsahuje i zdravotní údaje. Zůstává v telefonu, dokud ho sami nepošlete nebo neuložíte.",
+                "The package also contains health data. It stays on the phone until you send or save it yourself.",
+            ), SettingsWarn)
+            MoreInfo(DiagnosticsTexts.PRIVACY)
             CheckRow(tr(
                 "Záznamy Bluetooth provozu (${inv.trafficLogs})",
                 "Bluetooth traffic logs (${inv.trafficLogs})",
@@ -216,32 +213,33 @@ internal fun DiagnosticsSection(sl: ServiceLocator) {
                 "App log (${DiagnosticsTexts.kb(inv.appLogBytes)})",
             ), selection.appLog) { select(selection.copy(appLog = it)) }
             CheckRow(tr("Údaje o aplikaci, telefonu a hodinkách", "Details of the app, phone and watch"), selection.deviceInfo) { select(selection.copy(deviceInfo = it)) }
-
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = { pendingAction = DiagnosticsAction.SHARE }, enabled = !busy) { Text(if (busy) tr("Připravuji…", "Preparing…") else tr("Sdílet ZIP", "Share ZIP")) }
-                OutlinedButton(onClick = { pendingAction = DiagnosticsAction.SAVE }, enabled = !busy) { Text(tr("Uložit ZIP", "Save ZIP")) }
-            }
+            Button(onClick = { pendingAction = DiagnosticsAction.SHARE }, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text(if (busy) tr("Připravuji…", "Preparing…") else tr("Sdílet ZIP", "Share ZIP")) }
+            OutlinedButton(onClick = { pendingAction = DiagnosticsAction.SAVE }, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text(tr("Uložit ZIP", "Save ZIP")) }
             ButtonNote(stringResource(R.string.note_diag_zip))
-            PrivacyPolicyLink()
-            OutlinedButton(onClick = {
-                scope.launch {
-                    withContext(Dispatchers.IO) { sl.diagnostics.clearAll() }
-                    bundle = null
-                    notice = tr("Diagnostické záznamy smazány. Naměřená data zůstávají.", "Diagnostic logs deleted. Your measurements stay.")
-                    refresh++
-                }
-            }, enabled = !busy) { Text(tr("Smazat diagnostické záznamy", "Delete diagnostic logs")) }
-            ButtonNote(stringResource(R.string.note_diag_clear))
             notice?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = Color.White) }
+            PrivacyPolicyLink()
         }
-    }
-}
-
-@Composable
-private fun ToggleRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(label, style = MaterialTheme.typography.bodySmall, color = Color(0xFFCBD5E1), modifier = Modifier.weight(1f))
-        Switch(checked = checked, onCheckedChange = onChange)
+        SettingsExpandableCard(
+            tr("Uložené záznamy", "Stored logs"),
+            tr("Soubory z hodinek: ${inv.rawFits}, záznamy provozu: ${inv.trafficLogs}", "Files from the watch: ${inv.rawFits}, traffic logs: ${inv.trafficLogs}"),
+        ) {
+            WithNote(WatchCapturesTexts.INTRO) {
+                OutlinedButton(onClick = { showCaptures = true }, enabled = inv.rawFits + inv.trafficLogs > 0, modifier = Modifier.fillMaxWidth()) { Text(WatchCapturesTexts.OPEN) }
+            }
+            WithNote(stringResource(R.string.note_diag_clear)) {
+                OutlinedButton(onClick = {
+                    scope.launch {
+                        withContext(Dispatchers.IO) { sl.diagnostics.clearAll() }
+                        bundle = null
+                        notice = tr("Diagnostické záznamy smazány. Naměřená data zůstávají.", "Diagnostic logs deleted. Your measurements stay.")
+                        refresh++
+                    }
+                }, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text(tr("Smazat diagnostické záznamy", "Delete diagnostic logs")) }
+            }
+        }
+        WithingsDiagnosticsCard(sl, refreshKey = refresh)
+        // Výsledek akce dole ve Snackbaru, ne v kartě mimo dohled (bod 38).
+        SettingsNotice(feedback) { feedback = null }
     }
 }
 

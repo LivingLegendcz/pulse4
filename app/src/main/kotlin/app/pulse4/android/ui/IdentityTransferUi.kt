@@ -117,7 +117,7 @@ private fun ExportOption(
     onSelect: (IdentityExport) -> Unit,
 ) {
     Row(
-        Modifier.fillMaxWidth().selectable(selected = option == selected, enabled = enabled, role = Role.RadioButton) { onSelect(option) },
+        Modifier.fillMaxWidth().selectable(selected = option == selected, enabled = enabled, role = Role.RadioButton) { onSelect(option) }.padding(vertical = 4.dp),
         verticalAlignment = Alignment.Top,
     ) {
         RadioButton(selected = option == selected, onClick = null, enabled = enabled, modifier = Modifier.padding(top = 2.dp, end = 8.dp))
@@ -511,7 +511,7 @@ internal fun IdentityPanel(accent: Color = IdBorder, content: @Composable () -> 
         colors = CardDefaults.cardColors(containerColor = IdSurface),
         modifier = Modifier.fillMaxWidth().padding(vertical = 5.dp),
     ) {
-        Column(Modifier.padding(14.dp)) { content() }
+        Column(Modifier.fillMaxWidth().padding(16.dp)) { content() }
     }
 }
 

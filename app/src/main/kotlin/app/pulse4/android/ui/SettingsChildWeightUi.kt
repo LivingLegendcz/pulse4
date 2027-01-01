@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -20,7 +19,6 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Switch
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.MutableState
@@ -384,32 +382,16 @@ internal fun ChildWeightCard(
 
         Box(Modifier.fillMaxWidth().height(1.dp).background(Color(0xFF1E293B)))
 
-        Row(
-            Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column(Modifier.weight(1f).padding(end = 8.dp)) {
-                Text(stringResource(R.string.ui_prijimat_moji_vahu_od_rodice),
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = Color.White
-                )
-                Text(stringResource(R.string.ui_zapnete_na_telefonu_ditete_vaha_zaslana),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = Color(0xFF94A3B8)
-                )
+        SettingsSwitch(
+            stringResource(R.string.ui_prijimat_moji_vahu_od_rodice),
+            stringResource(R.string.ui_zapnete_na_telefonu_ditete_vaha_zaslana),
+            config?.acceptFromParent ?: false,
+        ) { on ->
+            scope.launch(Dispatchers.IO) {
+                sl.settings.acceptWeightFromParent = on
+                if (on) sl.shareService.sendFamilyWeightResyncRequests()
+                tick++
             }
-            Switch(
-                checked = config?.acceptFromParent ?: false,
-                onCheckedChange = { on ->
-                    scope.launch(Dispatchers.IO) {
-                        sl.settings.acceptWeightFromParent = on
-                        if (on) sl.shareService.sendFamilyWeightResyncRequests()
-                        tick++
-                    }
-                }
-            )
         }
     }
 }

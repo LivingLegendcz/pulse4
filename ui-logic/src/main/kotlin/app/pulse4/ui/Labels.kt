@@ -209,6 +209,7 @@ object Labels {
         "Server" -> tr("Chyba serveru služby.", "Error on the service's server.")
         "Timeout" -> tr("Spojení vypršelo.", "The connection timed out.")
         "EmptyResponse" -> tr("Služba nevrátila žádná data.", "The service returned no data.")
+        "Unreadable" -> tr("Data přišla v podobě, kterou aplikace neumí přečíst.", "The data came in a form the app cannot read.")
         else -> if (code.startsWith(PARTIAL_PREFIX)) partialSyncError(code.removePrefix(PARTIAL_PREFIX)) else code
     }
 

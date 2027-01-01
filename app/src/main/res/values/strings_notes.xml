@@ -1,11 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Popisy pod tlačítky: co se po klepnutí stane, čím se volba liší a co bude s daty. Jedna až dvě krátké věty. -->
 <resources>
-    <string name="note_backup_form">Uložit zálohu: připraví zašifrovaný soubor a zeptá se, kam ho uložit. Obnovit ze souboru: nejdřív ukáže, co by se změnilo, a zapíše to až po potvrzení.</string>
     <string name="note_backup_takeover">Jen pro nový telefon, který ještě nemá vlastní kontakty: spolu s daty převezme i vaše kontakty, sdílení a kruhy.</string>
     <string name="note_backup_discard">Zahodit smaže jen připravenou zálohu. Data v telefonu zůstanou.</string>
     <string name="note_circle_invitation">Připojením ještě nic nesdílíte, co členové uvidí, zapnete potom sami. Když odmítnete, do kruhu nevstoupíte.</string>
-    <string name="note_diag_zip">Sdílet ZIP: vyberete aplikaci, kterou balíček pošlete. Uložit ZIP: vyberete, kam ho v telefonu uložit. Předtím vždy uvidíte, co v něm bude.</string>
+    <string name="note_diag_zip">Před vytvořením vždy uvidíte, co v balíčku bude, a potvrdíte to.</string>
     <string name="note_circles_pair_new">QR párování přidá kontakt, kterému pak můžete něco sdílet. Nový kruh spojí víc kontaktů do jedné skupiny.</string>
     <string name="note_circles_sharing_child">Sdílení a oprávnění ukáže, komu co posíláte, a dá se tam i vypnout. Přidat dítě pošle žádost o rodinné propojení.</string>
     <string name="note_circle_admin_accept">Budete přidávat a odebírat členy a můžete kruh i zrušit. Dokud nabídku nepřijmete, nic se nemění.</string>
@@ -50,7 +49,7 @@
     <string name="note_share_all">Obojí jen přepne volby níže. Platit začnou, až klepnete na Uložit sdílení.</string>
     <string name="note_share_overview">Všechna sdílení na jednom místě, i kruhy, data od ostatních a čekající žádosti.</string>
     <string name="note_withings_reconnect">Po přihlášení se stahování obnoví. Odpojit ho ukončí, už stažená data zůstanou.</string>
-    <string name="note_withings_sync">Synchronizovat stáhne nová data hned. Změnit profil určí, čí měření patří do tohoto telefonu a který profil je dítěte.</string>
+    <string name="note_withings_sync">Hned stáhne z účtu, co přibylo. Děje se to i samo.</string>
     <string name="note_withings_disconnect">Pulse4 přestane z Withings stahovat. Už stažená data zůstanou.</string>
     <string name="note_withings_csv">Načte vážení ze souboru, který si vyexportujete v aplikaci Withings. Hodí se, když stahování z účtu nejde.</string>
     <string name="note_plan_propose">Vyberete den a uvidíte shrnutí. Odešle se to až po potvrzení.</string>
@@ -64,9 +63,11 @@
     <string name="note_export_garmin">Export zapíše trénink na ten den do kalendáře Garmin Connect. Do hodinek se dostane při jejich synchronizaci.</string>
     <string name="note_weighing_verdict">Moje: započítá se vám. Poslat dítěti: odejde do jeho telefonu a z vašich grafů zmizí. Cizí: nezapočítá se nikdy, ani po dalším stažení.</string>
     <string name="note_activities_load">Načíst stáhne nové aktivity z připojených zdrojů. FIT přidá aktivitu ze souboru v telefonu.</string>
-    <string name="note_hc_sync">Synchronizovat hned načte nové údaje.</string>
     <string name="note_hc_allow_more">Otevře výběr údajů v Health Connect. Co nepovolíte, to Pulse4 nečte. Když se výběr neotevře, použijte tlačítko Oprávnění.</string>
     <string name="note_diag_clear">Smaže jen záznamy pro hledání chyb. Naměřená data zůstanou.</string>
     <string name="note_child_disconnect">Změnit profil vybere jiný profil z účtu Withings. Odpojit posílání dítěti zastaví, odeslaná data mu zůstanou.</string>
     <string name="note_weight_filter_off">Filtr je vypnutý, do vašeho trendu se započítá každé vážení.</string>
+    <string name="note_backup_save">Připraví zašifrovaný soubor a zeptá se, kam ho uložit.</string>
+    <string name="note_backup_restore">Nejdřív ukáže, co by se změnilo. Zapíše to až po potvrzení.</string>
+    <string name="note_withings_profile">Určí, čí měření patří do tohoto telefonu a který profil je dítěte.</string>
 </resources>

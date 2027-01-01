@@ -1,20 +1,15 @@
 package app.pulse4.android.ui
 
 import app.pulse4.ui.SettingsPage
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -26,10 +21,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import app.pulse4.android.ble.CompanionPairing
 import app.pulse4.android.di.BondedWatchCandidate
+import app.pulse4.android.di.GarminDirectStatus
+import app.pulse4.android.di.GarminLiveTexts
 import app.pulse4.android.di.ServiceLocator
 import app.pulse4.android.di.WatchListenStatus
 import app.pulse4.android.work.BleSessions
@@ -53,13 +49,13 @@ internal object GarminDirectTexts {
         ) +
         tr("u ostatních se uloží odhad délky spánku.", "on others an estimate of sleep length is saved.")
     val WARNING get() = tr(
-        "Používáte Garmin Connect? Nechte hodinky, jak jsou, a zvolte čtení vedle Garmin Connect: ",
-        "Do you use Garmin Connect? Leave the watch as it is and choose reading next to Garmin Connect: ",
+        "Používáte Garmin Connect? Nechte hodinky, jak jsou, a zvolte čtení vedle něj.",
+        "Do you use Garmin Connect? Leave the watch as it is and choose reading next to it.",
+    )
+    val COEXIST_DETAILS get() = tr(
+        "Když si Garmin Connect bere data z hodinek, Pulse4 si uloží jejich kopii a do přenosu nezasahuje. ",
+        "When Garmin Connect takes data from the watch, Pulse4 saves a copy and does not interfere with the transfer. ",
     ) +
-        tr(
-            "když si Garmin Connect bere data z hodinek, Pulse4 si uloží jejich kopii a do přenosu nezasahuje. ",
-            "when Garmin Connect takes data from the watch, Pulse4 saves a copy and does not interfere with the transfer. ",
-        ) +
         tr(
             "Nemusí to fungovat se všemi modely hodinek; stejná data jdou stáhnout i z účtu Garmin nebo kabelem USB-C.",
             "It may not work with every watch model; the same data can also be downloaded from your Garmin account or over a USB-C cable.",
@@ -67,8 +63,8 @@ internal object GarminDirectTexts {
     val COEXIST_ON get() = tr("Hodinky zůstávají v Garmin Connect, Pulse4 si ukládá kopii dat", "The watch stays in Garmin Connect, Pulse4 saves a copy of the data")
     val COEXIST_IDLE get() = tr("Hodinky zůstávají v Garmin Connect, kopie dat se teď neukládá", "The watch stays in Garmin Connect, no copy of the data is being saved now")
     val CONNECT_NOTE get() = tr(
-        "Spánek, aktivity a podrobný průběh dne přijdou, až si je vezme Garmin Connect. Hned to vyvoláte tak, že ho otevřete a stáhnete obrazovku prstem dolů.",
-        "Sleep, activities and the detailed course of the day arrive when Garmin Connect takes them. To get them right away, open it and pull the screen down.",
+        "Přijdou, až si je z hodinek vezme Garmin Connect. Otevřete ho a stáhněte obrazovku prstem dolů, tím to spustíte hned.",
+        "They arrive when Garmin Connect takes them from the watch. Open it and pull the screen down to start that right away.",
     )
     val LISTEN_OFF get() = tr(
         "Spánek, HRV, aktivity ani podrobný průběh dne teď z hodinek nechodí. Zapněte čtení jedním ze způsobů níže. ",
@@ -94,8 +90,8 @@ internal object GarminDirectTexts {
         "Sleep, HRV, activities and the detailed course of the day will then stop coming from the watch.",
     )
     val LIVE_NOTE get() = tr(
-        "Jednou načte, co hodinky ukazují teď: tep, kroky, kalorie a Body Battery. Spánek a aktivity ne. ",
-        "Reads once what the watch shows now: heart rate, steps, calories and Body Battery. Not sleep or activities. ",
+        "Načte tep, kroky, kalorie a Body Battery. Spánek a aktivity ne. ",
+        "Reads heart rate, steps, calories and Body Battery. Not sleep or activities. ",
     )
     val BONDED_NOTE get() = tr(
         "Vyberete hodinky, které už má Garmin Connect. Zůstanou v něm a Pulse4 začne hned číst, se stálým oznámením.",
@@ -145,13 +141,13 @@ internal object GarminDirectTexts {
         "A permanent notification holds the connection now. Quiet mode tries the same without it.",
     )
     val QUIET_ON get() = tr(
-        "Bez stálého oznámení. Pulse4 běží, dokud jsou hodinky připojené k telefonu. ",
-        "No permanent notification. Pulse4 runs as long as the watch is connected to the phone. ",
-    ) +
-        tr(
-            "V seznamu spuštěných aplikací ho můžete zavřít: čtení má pokračovat, nebo se za chvíli samo obnovit.",
-            "You can close it in the list of running apps: reading should continue or resume by itself shortly.",
-        )
+        "Bez stálého oznámení. Pulse4 běží, dokud jsou hodinky připojené k telefonu.",
+        "No permanent notification. Pulse4 runs as long as the watch is connected to the phone.",
+    )
+    val QUIET_CLOSING get() = tr(
+        "V seznamu spuštěných aplikací můžete Pulse4 zavřít: čtení má pokračovat, nebo se za chvíli samo obnovit.",
+        "You can close Pulse4 in the list of running apps: reading should continue or resume by itself shortly.",
+    )
     val QUIET_ASKING get() = tr(
         "Telefon hledá hodinky a zeptá se na souhlas. Když se do půl minuty nezeptá, dejte hodinky k telefonu a zkuste to znovu.",
         "The phone is looking for the watch and will ask for your consent. If it does not ask within half a minute, bring the watch closer and try again.",
@@ -168,6 +164,13 @@ internal object GarminDirectTexts {
         else -> null
     }
 
+    /** Kde hodinky zůstávají a co při tom vidět v liště. */
+    fun modeSummary(quiet: Boolean): String =
+        if (quiet) tr("Spolu s Garmin Connect, tiše", "Together with Garmin Connect, quietly")
+        else tr("Spolu s Garmin Connect, s oznámením", "Together with Garmin Connect, with a notification")
+
+    fun lastAttempt(ms: Long, result: String): String = tr("Poslední pokus ${activeFmt.time(ms)}: $result", "Last attempt ${activeFmt.time(ms)}: $result")
+
     fun lastSync(ms: Long): String = tr("Naposledy synchronizováno: ${activeFmt.time(ms)}", "Last synced: ${activeFmt.time(ms)}")
 
     fun listenFiles(s: WatchListenStatus, time: (Long) -> String): String? = when {
@@ -180,10 +183,6 @@ internal object GarminDirectTexts {
     }
 
     private fun incomplete(s: WatchListenStatus) = if (s.incomplete > 0) tr(" Nedošlo celých: ${s.incomplete}.", " Not received whole: ${s.incomplete}.") else ""
-    val DIAGNOSTICS_HINT get() = tr(
-        "Když synchronizace nefunguje, zapněte záznam Bluetooth provozu, synchronizujte a v Diagnostice pošlete balíček.",
-        "If the sync does not work, turn on the Bluetooth traffic log, sync and send the package from Diagnostics.",
-    )
 }
 
 internal const val GARMIN_CONNECT = "com.garmin.android.apps.connectmobile"
@@ -193,35 +192,7 @@ internal const val GARMIN_CONNECT = "com.garmin.android.apps.connectmobile"
 internal fun OpenGarminConnect() {
     val ctx = LocalContext.current
     ctx.packageManager.getLaunchIntentForPackage(GARMIN_CONNECT)?.let { open ->
-        OutlinedButton(onClick = { ctx.startActivity(open) }) { Text(tr("Otevřít Garmin Connect", "Open Garmin Connect")) }
-    }
-}
-
-/** Co dělat při potížích, rovnou s přepínačem záznamu a cestou k odeslání. */
-@Composable
-private fun DiagnosticsHint(sl: ServiceLocator) {
-    val scope = rememberCoroutineScope()
-    val shown by sl.settings.experimentalToolsEnabledFlow.collectAsState()
-    var tick by remember { mutableIntStateOf(0) }
-    val recording by io(tick) { sl.garminDirect.recordTraffic }
-    Text(GarminDirectTexts.DIAGNOSTICS_HINT, style = MaterialTheme.typography.bodySmall, color = SettingsSoft)
-    SettingsSwitch(
-        tr("Záznam Bluetooth provozu", "Bluetooth traffic log"),
-        tr("Zůstává v telefonu, dokud ho sami nepošlete.", "It stays on the phone until you send it yourself."),
-        checked = recording == true,
-        enabled = recording != null,
-    ) { on ->
-        scope.launch {
-            withContext(Dispatchers.IO) { sl.garminDirect.recordTraffic = on }
-            tick++
-        }
-    }
-    PlaceButton(tr("Otevřít Diagnostiku", "Open Diagnostics")) {
-        // Stránka je jinak schovaná, dokud uživatel nezapne experimentální nástroje.
-        scope.launch {
-            if (!shown) withContext(Dispatchers.IO) { sl.settings.experimentalToolsEnabled = true }
-            openSettings(SettingsPage.DIAGNOSTICS)
-        }
+        OutlinedButton(onClick = { ctx.startActivity(open) }, modifier = Modifier.fillMaxWidth()) { Text(tr("Otevřít Garmin Connect", "Open Garmin Connect")) }
     }
 }
 
@@ -234,7 +205,6 @@ internal fun GarminDirectCard(sl: ServiceLocator) {
     var notice by remember { mutableStateOf<String?>(null) }
     var quietNotice by remember { mutableStateOf<String?>(null) }
     var bonded by remember { mutableStateOf<List<BondedWatchCandidate>?>(null) }
-    var showCaptures by remember { mutableStateOf(false) }
     val running by sl.garminDirect.running.collectAsState()
     val phase by sl.garminDirect.listener.phase.collectAsState()
     val link by sl.garminDirect.companion.phase.collectAsState()
@@ -282,38 +252,59 @@ internal fun GarminDirectCard(sl: ServiceLocator) {
         }
     }
 
-    if (showCaptures) WatchCapturesDialog(sl) { showCaptures = false }
-
     val s = status ?: return
     // Výsledek synchronizace už ukazuje „poslední výsledek“; stejný text dvakrát neopakovat.
     val news = notice?.takeIf { it != s.lastResult }
     if (s.address == null) {
-        SourceCard(title = GarminDirectTexts.TITLE, active = false) {
-            Text(GarminDirectTexts.INTRO, style = MaterialTheme.typography.bodySmall, color = SettingsSoft)
-            Text(GarminDirectTexts.WARNING, style = MaterialTheme.typography.bodySmall, color = Color(0xFFFBBF24))
+        SettingsCard(GarminDirectTexts.TITLE) {
+            CardLead(GarminDirectTexts.WARNING)
+            MoreInfo(GarminDirectTexts.COEXIST_DETAILS + "\n\n" + GarminDirectTexts.INTRO)
             WithNote(GarminDirectTexts.BONDED_NOTE) {
                 Button(onClick = {
                     gate.ready { scope.launch { bonded = withContext(Dispatchers.IO) { sl.garminDirect.bondedCandidates() } } }
-                }) { Text(tr("Číst vedle Garmin Connect", "Read next to Garmin Connect")) }
+                }, modifier = Modifier.fillMaxWidth()) { Text(tr("Číst vedle Garmin Connect", "Read next to Garmin Connect")) }
             }
             WithNote(GarminDirectTexts.PAIR_NOTE) {
-                OutlinedButton(onClick = { gate.ready(action = startPairing) }) { Text(tr("Spárovat samostatně (bez Garmin Connect)", "Pair on its own (without Garmin Connect)")) }
+                OutlinedButton(onClick = { gate.ready(action = startPairing) }, modifier = Modifier.fillMaxWidth()) { Text(tr("Spárovat samostatně (bez Garmin Connect)", "Pair on its own (without Garmin Connect)")) }
             }
-            DiagnosticsHint(sl)
             news?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = Color.White) }
         }
         return
     }
     val on = s.listen.enabled
     val canQuiet = CompanionPairing.canObservePresence(ctx)
-    WatchStatusCard(s, WatchState.of(s, phase, link)) {
+    // Povedené čtení stačí jako čas; proč se nepovedlo, musí být vidět bez rozbalování.
+    val readFailed = s.lastAttemptMs != null && s.lastAttemptMs > (s.lastSyncMs ?: 0L)
+    val fix: () -> Unit = {
         gate.ready {
             if (on) BleSessions.startListening(ctx)
             refresh++
         }
     }
+    WatchStatusCard(s, WatchState.of(s, phase, link), onFix = fix) {
+        Column {
+            Button(onClick = { gate.ready { syncNow() } }, enabled = !running, modifier = Modifier.fillMaxWidth()) {
+                Text(if (running) tr("Čtu…", "Reading…") else if (s.coexistenceMode) tr("Přečíst hodnoty teď", "Read values now") else tr("Synchronizovat", "Sync"))
+            }
+            ButtonNote(GarminDirectTexts.readNote(s.coexistenceMode, on))
+        }
+        news?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = Color.White) }
+        if (readFailed) s.lastResult?.takeIf { it.isNotBlank() }?.let {
+            Text(GarminDirectTexts.lastAttempt(s.lastAttemptMs, it), style = MaterialTheme.typography.bodySmall, color = SettingsWarn)
+            PlaceButton(tr("Najít příčinu v Diagnostice", "Find the cause in Diagnostics")) { openSettings(SettingsPage.DIAGNOSTICS) }
+        }
+    }
+    LastReadingCard(s, readFailed)
+    if (s.coexistenceMode && on) {
+        SettingsExpandableCard(tr("Chybí spánek nebo aktivita?", "Is sleep or an activity missing?"), tr("Jak je z hodinek dostat hned", "How to get them from the watch right away")) {
+            CardLead(GarminDirectTexts.CONNECT_NOTE)
+            OpenGarminConnect()
+        }
+    }
 
-    SettingsCard(tr("Způsob čtení (experimentální)", "How the watch is read (experimental)")) {
+    // Zapnuté čtení vedle Garmin Connect není potřeba měnit; vypnuté čtení a volby bez něj zůstávají na očích.
+    val modeTitle = tr("Způsob čtení (experimentální)", "How the watch is read (experimental)")
+    val modeOptions: @Composable ColumnScope.() -> Unit = {
         SettingsSwitch(
             tr("Spolu s Garmin Connect", "Together with Garmin Connect"),
             if (!s.coexistenceMode) tr("Jen Pulse4, bez Garmin Connect", "Pulse4 only, without Garmin Connect") else if (on) GarminDirectTexts.COEXIST_ON else GarminDirectTexts.COEXIST_IDLE,
@@ -330,14 +321,14 @@ internal fun GarminDirectCard(sl: ServiceLocator) {
             }
         }
         if (s.coexistenceMode) {
-            if (!on) Text(GarminDirectTexts.LISTEN_OFF, style = MaterialTheme.typography.bodySmall, color = Color(0xFFFBBF24))
+            if (!on) CardLead(GarminDirectTexts.LISTEN_OFF, SettingsWarn)
             if (!on && canQuiet) WithNote(GarminDirectTexts.QUIET_START_NOTE) {
-                Button(onClick = turnOnQuietly) { Text(tr("Zapnout tiše", "Turn on quietly")) }
+                Button(onClick = turnOnQuietly, modifier = Modifier.fillMaxWidth()) { Text(tr("Zapnout tiše", "Turn on quietly")) }
             }
             if (on) WithNote(GarminDirectTexts.STOP_NOTE) {
-                OutlinedButton(onClick = { scope.launch { setListening(false) } }) { Text(tr("Vypnout čtení", "Turn off reading")) }
+                OutlinedButton(onClick = { scope.launch { setListening(false) } }, modifier = Modifier.fillMaxWidth()) { Text(tr("Vypnout čtení", "Turn off reading")) }
             } else WithNote(GarminDirectTexts.NOTICE_START_NOTE) {
-                Button(onClick = { gate.ready { scope.launch { setListening(true) } } }) {
+                Button(onClick = { gate.ready { scope.launch { setListening(true) } } }, modifier = Modifier.fillMaxWidth()) {
                     Text(if (canQuiet) tr("Zapnout s oznámením", "Turn on with a notification") else tr("Zapnout čtení", "Turn on reading"))
                 }
             }
@@ -349,25 +340,12 @@ internal fun GarminDirectCard(sl: ServiceLocator) {
         quietNotice?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = Color.White) }
     }
 
-    SettingsCard(tr("Data z hodinek", "Data from the watch")) {
-        WithNote(GarminDirectTexts.readNote(s.coexistenceMode, on)) {
-            Button(onClick = { gate.ready { syncNow() } }, enabled = !running) {
-                Text(if (running) tr("Čtu…", "Reading…") else if (s.coexistenceMode) tr("Přečíst hodnoty teď", "Read values now") else tr("Synchronizovat", "Sync"))
-            }
-        }
-        news?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = Color.White) }
-        if (s.coexistenceMode) s.lastSyncMs?.let { Text(GarminDirectTexts.lastSync(it), style = MaterialTheme.typography.bodySmall, color = SettingsSoft) }
-        s.lastResult?.takeIf { it.isNotBlank() }?.let { r ->
-            val text = s.lastAttemptMs?.let { tr("Poslední pokus ${activeFmt.time(it)}: $r", "Last attempt ${activeFmt.time(it)}: $r") } ?: r
-            Text(text, style = MaterialTheme.typography.bodySmall, color = SettingsSoft)
-        }
-        if (s.coexistenceMode && on) WithNote(GarminDirectTexts.CONNECT_NOTE) { OpenGarminConnect() }
-        if (s.coexistenceMode && s.listen.lastFileMs != null) TextButton(onClick = { showCaptures = true }) { Text(WatchCapturesTexts.OPEN) }
-    }
+    if (s.coexistenceMode && on) SettingsExpandableCard(modeTitle, GarminDirectTexts.modeSummary(s.quiet), content = modeOptions)
+    else SettingsCard(modeTitle, content = modeOptions)
 
-    SettingsExpandableCard(tr("O čtení z hodinek", "About reading the watch"), tr("Co se čte, co dělat při potížích a odebrání hodinek", "What is read, what to do when it fails and removing the watch")) {
+    SettingsExpandableCard(tr("O čtení z hodinek", "About reading the watch"), tr("Co se čte a jak hodinky odebrat", "What is read and how to remove the watch")) {
         Text(GarminDirectTexts.INTRO, style = MaterialTheme.typography.bodySmall, color = SettingsSoft)
-        DiagnosticsHint(sl)
+        if (s.quiet) Text(GarminDirectTexts.QUIET_CLOSING, style = MaterialTheme.typography.bodySmall, color = SettingsSoft)
         WithNote(GarminDirectTexts.FORGET_NOTE) {
             OutlinedButton(onClick = {
                 scope.launch {
@@ -378,13 +356,25 @@ internal fun GarminDirectCard(sl: ServiceLocator) {
                     notice = tr("Hodinky odebrány z Pulse4. Data zůstávají.", "The watch was removed from Pulse4. The data stays.")
                     refresh++
                 }
-            }, enabled = !running) { Text(tr("Zapomenout hodinky", "Forget the watch")) }
+            }, enabled = !running, modifier = Modifier.fillMaxWidth()) { Text(tr("Zapomenout hodinky", "Forget the watch")) }
         }
     }
 }
 
+/** Co se z hodinek naposledy načetlo: na první pohled jen kdy, hodnoty po rozbalení. Surová data jsou v Diagnostice. */
 @Composable
-internal fun GarminUsbMtpCard(sl: ServiceLocator) {
+private fun LastReadingCard(s: GarminDirectStatus, failed: Boolean) {
+    val result = s.lastResult?.takeIf { it.isNotBlank() && !failed } ?: return
+    SettingsExpandableCard(tr("Co se z hodinek načetlo", "What was read from the watch"), s.lastSyncMs?.let { tr("Naposledy ${activeFmt.time(it)}", "Last ${activeFmt.time(it)}") }.orEmpty()) {
+        val values = GarminLiveTexts.values(result)
+        values.forEach { (label, value) -> SettingsValueRow(label, value, Color.White) }
+        if (values.isEmpty()) Text(result, style = MaterialTheme.typography.bodySmall, color = SettingsSoft)
+    }
+}
+
+/** Čtení po kabelu; rozbalené rovnou, když je kabel zapojený nebo uživatel přišel kvůli němu ([open]). */
+@Composable
+internal fun GarminUsbMtpCard(sl: ServiceLocator, open: Boolean) {
     val scope = rememberCoroutineScope()
     var refresh by remember { mutableIntStateOf(0) }
     var notice by remember { mutableStateOf<String?>(null) }
@@ -394,31 +384,28 @@ internal fun GarminUsbMtpCard(sl: ServiceLocator) {
     val status by io(Triple(refresh, running, usbEvents)) { sl.garminUsb.status() }
     val s = status ?: return
 
-    SourceCard(title = tr("Garmin přes USB-C kabel", "Garmin over a USB-C cable"), active = s.connectedName != null) {
-        Text(
-            tr("Připojte hodinky Garmin jejich USB kabelem přímo k telefonu. ", "Connect your Garmin watch directly to the phone with its USB cable. ") +
-                tr(
-                    "Pulse4 načte nové záznamy (aktivity, spánek, HRV, tep, stres, Body Battery, kroky) ",
-                    "Pulse4 loads new records (activities, sleep, HRV, heart rate, stress, Body Battery, steps) ",
-                ) +
-                tr("bez odpárování Garmin Connect a bez internetu.", "without unpairing Garmin Connect and without the internet."),
-            style = MaterialTheme.typography.bodySmall,
-            color = Color(0xFFCBD5E1),
-        )
-        Text(
-            if (s.connectedName != null) {
-                tr("Připojeno: ${s.connectedName}", "Connected: ${s.connectedName}") + if (s.hasPermission) tr(" (USB povoleno)", " (USB allowed)") else tr(" (čeká na povolení USB)", " (waiting for USB permission)")
-            } else {
-                tr("Hodinky nejsou připojené přes USB-C.", "The watch is not connected over USB-C.")
-            },
-            style = MaterialTheme.typography.bodySmall,
-            color = if (s.connectedName != null) Color(0xFF10B981) else Color(0xFF94A3B8),
+    val connection = if (s.connectedName != null) {
+        tr("Připojeno: ${s.connectedName}", "Connected: ${s.connectedName}") + if (s.hasPermission) tr(" (USB povoleno)", " (USB allowed)") else tr(" (čeká na povolení USB)", " (waiting for USB permission)")
+    } else {
+        tr("Hodinky nejsou připojené kabelem", "The watch is not connected by cable")
+    }
+    SettingsExpandableCard(
+        tr("Garmin přes USB-C kabel", "Garmin over a USB-C cable"),
+        connection,
+        if (s.connectedName != null) SettingsGood else SettingsMuted,
+        startOpen = open || s.connectedName != null,
+    ) {
+        CardLead(
+            tr(
+                "Připojte hodinky jejich USB kabelem přímo k telefonu. Nové záznamy se načtou bez internetu a Garmin Connect zůstane, jak je.",
+                "Connect the watch directly to the phone with its USB cable. New records load without the internet and Garmin Connect stays as it is.",
+            ),
         )
         s.lastSyncMs?.let {
-            Text(tr("Naposledy načteno: ${activeFmt.time(it)}", "Last loaded: ${activeFmt.time(it)}"), style = MaterialTheme.typography.bodySmall, color = Color(0xFF94A3B8))
+            Text(tr("Naposledy načteno: ${activeFmt.time(it)}", "Last loaded: ${activeFmt.time(it)}"), style = MaterialTheme.typography.bodySmall, color = SettingsMuted)
         }
         s.lastResult?.takeIf { it.isNotBlank() }?.let {
-            Text(it, style = MaterialTheme.typography.bodySmall, color = Color(0xFF94A3B8))
+            Text(it, style = MaterialTheme.typography.bodySmall, color = SettingsMuted)
         }
         WithNote(GarminDirectTexts.usbRange(allHistory)) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -436,27 +423,12 @@ internal fun GarminUsbMtpCard(sl: ServiceLocator) {
                     }
                 },
                 enabled = !running && s.connectedName != null,
+                modifier = Modifier.fillMaxWidth(),
             ) { Text(if (running) tr("Načítám…", "Loading…") else tr("Načíst z hodinek", "Load from the watch")) }
         }
         WithNote(GarminDirectTexts.USB_REFRESH_NOTE) {
-            OutlinedButton(onClick = { refresh++ }, enabled = !running) { Text(tr("Obnovit", "Refresh")) }
+            OutlinedButton(onClick = { refresh++ }, enabled = !running, modifier = Modifier.fillMaxWidth()) { Text(tr("Obnovit", "Refresh")) }
         }
         notice?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = Color.White) }
-    }
-}
-
-@Composable
-private fun SourceCard(title: String, active: Boolean, content: @Composable () -> Unit) {
-    val accent = if (active) Color(0xFF10B981) else Color(0xFF38BDF8)
-    Card(
-        shape = RoundedCornerShape(22.dp),
-        border = BorderStroke(1.dp, accent.copy(alpha = 0.38f)),
-        colors = CardDefaults.cardColors(containerColor = Color(0xFF0A101B)),
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.ExtraBold, color = Color.White)
-            content()
-        }
     }
 }

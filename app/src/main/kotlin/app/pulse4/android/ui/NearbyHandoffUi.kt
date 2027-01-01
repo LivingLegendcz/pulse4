@@ -1,5 +1,6 @@
 package app.pulse4.android.ui
 
+import androidx.compose.foundation.layout.Box
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.bluetooth.BluetoothAdapter
@@ -8,19 +9,13 @@ import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -34,7 +29,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
@@ -63,22 +57,10 @@ import kotlinx.coroutines.withContext
 internal fun NearbyHandoffCard(sl: ServiceLocator, modifier: Modifier = Modifier) {
     val handoff = remember(sl) { sl.nearbyHandoff } ?: return
     var open by rememberSaveable { mutableStateOf(false) }
-    Card(
-        shape = RoundedCornerShape(16.dp),
-        border = BorderStroke(1.dp, Color(0xFF38BDF8).copy(alpha = 0.35f)),
-        colors = CardDefaults.cardColors(containerColor = Color(0xFF111827)),
-        modifier = modifier.fillMaxWidth(),
-    ) {
-        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(stringResource(R.string.nearby_title), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = Color.White)
-            Text(stringResource(R.string.nearby_card_body), style = MaterialTheme.typography.bodySmall, color = Color(0xFFCBD5E1))
-            OutlinedButton(
-                onClick = { open = true },
-                colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFF38BDF8)),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text(stringResource(R.string.nearby_card_button))
-            }
+    Box(modifier) {
+        SettingsCard(stringResource(R.string.nearby_title)) {
+            CardLead(stringResource(R.string.nearby_card_body))
+            OutlinedButton(onClick = { open = true }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.nearby_card_button)) }
         }
     }
     if (open) NearbyHandoffDialog(sl, handoff, onClose = { open = false })

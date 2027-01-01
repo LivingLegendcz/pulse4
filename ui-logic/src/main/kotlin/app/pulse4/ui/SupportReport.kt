@@ -1,6 +1,7 @@
 package app.pulse4.ui
 
 import app.pulse4.domain.tr
+import app.pulse4.provider.SyncArea
 import java.time.Instant
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
@@ -22,10 +23,11 @@ data class MaintenanceStatus(val task: String, val state: State, val failures: I
 }
 
 /**
- * Výměna schopností s kontakty (I-09), jen počty: kolik kontaktů oznámilo, čemu jejich aplikace rozumí, kolik má
- * verzi bez výměny schopností a kolik zpráv čeká, až si příjemce aplikaci aktualizuje.
+ * Výměna schopností s kontakty (I-09), bez identit: kolik kontaktů oznámilo, čemu jejich aplikace rozumí, kolik má
+ * verzi, která to ještě oznamovat neumí, a kolik zpráv kterého druhu čeká, až si příjemce aplikaci aktualizuje.
+ * Čekat může i zpráva pro kontakt, který schopnosti oznámil: jeho verze je novější než [legacy], ale ten druh nezná.
  */
-data class ProtocolStatus(val contacts: Int, val announced: Int, val legacy: Int, val waitingForUpgrade: Int)
+data class ProtocolStatus(val contacts: Int, val announced: Int, val legacy: Int, val waitingForUpgrade: Map<String, Int>)
 
 /**
  * Pád aplikace zaznamenaný v telefonu (I-09): čas, číslo sestavení a třídy výjimek s místy v kódu. Text výjimek se
@@ -60,6 +62,23 @@ object SupportReport {
 
     /** Oblasti, které mají zapsanou chybu; pro krátké upozornění v Nastavení. */
     fun failing(areas: List<AreaSyncStatus>): List<AreaSyncStatus> = areas.filter { !it.lastError.isNullOrBlank() }
+
+    /** Oblast synchronizace slovy a se zdrojem, např. `withings.sub.SLEEP` = „spánek (Withings)“; neznámá zůstane, jak je. */
+    fun areaLabel(area: String): String {
+        val name = when (val key = area.substringAfterLast('.')) {
+            "ECG" -> tr("EKG", "ECG")
+            "DAILY_ACTIVITY" -> tr("denní aktivita", "daily activity")
+            "WORKOUTS" -> tr("tréninky", "workouts")
+            else -> SyncArea.entries.firstOrNull { it.name == key }?.let(GarminSyncSummary::areaName)
+        }
+        val source = when (area.substringBeforeLast('.', "")) {
+            "" -> "Garmin"
+            "withings", "withings.sub" -> "Withings"
+            "hc" -> "Health Connect"
+            else -> null
+        }
+        return if (name == null || source == null) area else "$name ($source)"
+    }
 
     /** Údržba, která byla po opakovaných chybách vzdána; pro krátké upozornění v Nastavení. */
     fun abandoned(maintenance: List<MaintenanceStatus>): List<MaintenanceStatus> =
@@ -105,12 +124,14 @@ object SupportReport {
         val silent = (p.contacts - p.announced - p.legacy).coerceAtLeast(0)
         appendLine("Kontakty a verze aplikace:")
         appendLine(tr(
-            "- kontaktů ${p.contacts}: schopnosti oznámilo ${p.announced}, starší verze ${p.legacy}, bez odpovědi $silent",
-            "- contacts ${p.contacts}: reported capabilities ${p.announced}, older versions ${p.legacy}, no answer $silent",
+            "- kontaktů ${p.contacts}: co jejich aplikace umí, oznámilo ${p.announced}, na to má příliš starou verzi ${p.legacy}, bez odpovědi $silent",
+            "- contacts ${p.contacts}: reported what their app can do ${p.announced}, version too old to report it ${p.legacy}, no answer $silent",
         ))
+        val waiting = p.waitingForUpgrade.values.sum()
+        val kinds = p.waitingForUpgrade.toSortedMap().entries.joinToString { "${it.key} ${it.value}×" }.let { if (it.isEmpty()) "" else " ($it)" }
         appendLine(tr(
-            "- zpráv čekajících na aktualizaci aplikace příjemce: ${p.waitingForUpgrade}",
-            "- messages waiting for the recipient's app to be updated: ${p.waitingForUpgrade}",
+            "- zpráv, které příjemcova verze aplikace ještě nezná a odejdou po její aktualizaci: $waiting$kinds",
+            "- messages the recipient's app version does not know yet, sent once it is updated: $waiting$kinds",
         ))
     }
 

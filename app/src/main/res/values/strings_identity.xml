@@ -117,7 +117,7 @@
 
     <!-- Nová identita kontaktu (osobně) -->
     <string name="identity_inperson_title">Kontakt má nový telefon</string>
-    <string name="identity_inperson_text">Když někdo přišel o telefon bez zálohy, spárujte se s jeho novým telefonem osobně (QR kód) jako s novým kontaktem. Pak tady potvrďte, kterého kontaktu je to nová identita: sdílení a kruhy přejdou na ni.</string>
+    <string name="identity_inperson_text">Přišel někdo o telefon bez zálohy? Spárujte se s ním osobně znovu a tady potvrďte, komu nový telefon patří. Sdílení a kruhy na něj přejdou.</string>
     <string name="identity_inperson_action">Potvrdit novou identitu…</string>
     <string name="identity_inperson_new">Nová identita (spárovaná osobně)</string>
     <string name="identity_inperson_old">Nahrazuje kontakt</string>

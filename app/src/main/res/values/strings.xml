@@ -154,7 +154,7 @@
     <string name="ui_napr_rodina_bezecky_oddil_trener_nebo">Např. Rodina, Běžecký oddíl, Trenér nebo Expedice…</string>
     <string name="ui_naskenovat_qr_kod_kamerou">Naskenovat QR kód kamerou</string>
     <string name="ui_nastaveni_widgetu_na_dnes">Uspořádání karet na Dnes</string>
-    <string name="ui_nastavit_automaticky_podle_startu_posledni_aktivity">Nastavit automaticky podle startu poslední aktivity</string>
+    <string name="ui_nastavit_automaticky_podle_startu_posledni_aktivity">Podle startu poslední aktivity</string>
     <string name="ui_nazev_kruhu_napr_bezci_rodina">Název kruhu (např. Běžci, Rodina)</string>
     <string name="ui_nebo_rucni_vaha_ditete_kg">Nebo ruční váha dítěte (kg)</string>
     <string name="ui_nebo_vlozte_text_kodu_kontaktu">Nebo vložte text kódu kontaktu</string>
@@ -173,7 +173,6 @@
     <string name="ui_obnovit_vychozi">Obnovit výchozí</string>
     <string name="ui_obnovit_ze_souboru">Obnovit ze souboru</string>
     <string name="ui_od_kg">Od kg</string>
-    <string name="ui_odebrani_propojeni_uctu">Odebrání propojení účtu:</string>
     <string name="ui_odebrat">Odebrat</string>
     <string name="ui_odebrat_klic">Odebrat klíč</string>
     <string name="ui_odebrat_spravcovstvi">Odebrat správcovství</string>
@@ -217,7 +216,6 @@
     <string name="ui_porovnavane_rady">Porovnávané řady:</string>
     <string name="ui_poslat">Poslat</string>
     <string name="ui_poslat_diteti">Poslat dítěti</string>
-    <string name="ui_posledni_synchronizace">Poslední synchronizace:</string>
     <string name="ui_posledni_zaznamenany_spanek">POSLEDNÍ ZAZNAMENANÝ SPÁNEK</string>
     <string name="ui_poslednich_30_dni">Posledních 30 dní</string>
     <string name="ui_poslednich_7_dni">Posledních 7 dní</string>
@@ -248,7 +246,7 @@
     <string name="ui_pridat_do_kruhu_z_vasich_kontaktu">Přidat do kruhu z vašich kontaktů:</string>
     <string name="ui_pridat_kontakt">Přidat kontakt</string>
     <string name="ui_pridat_zadane_misto">Přidat zadané místo</string>
-    <string name="ui_prihlaseni_k_withings_se_udrzuje_samostatne">Pulse4 se asi každých 30 minut a při otevření aplikace krátce zeptá Withings, jestli ve vašem profilu něco přibylo. Když ano, stáhne to hned a na zvolený odstup nečeká. Při volbě Vypnuto se tím jen udržuje přihlášení.</string>
+    <string name="ui_prihlaseni_k_withings_se_udrzuje_samostatne">Pulse4 se navíc asi každých 30 minut zeptá Withings, jestli něco přibylo, a hned to stáhne. Při volbě Vypnuto tím jen udržuje přihlášení.</string>
     <string name="ui_prihlasit_se_heslem">Přihlásit se heslem</string>
     <string name="ui_prihlasit_znovu">Přihlásit znovu</string>
     <string name="ui_prijemci_globalniho_sdileni">S kým sdílím:</string>
@@ -264,12 +262,11 @@
     <string name="ui_pro_tuto_metriku_zatim_nejsou_v">Pro tuto metriku zatím nejsou žádná data. Buď ještě nejsou stažená, nebo ji vaše zařízení neměří. Aplikaci si můžete vyzkoušet i s tlačítkem Demo dat (▶) na obrazovce Dnes.</string>
     <string name="ui_pro_tuto_oblast_zatim_nejsou_zaznamenana">Pro tuto oblast zatím nejsou zaznamenána žádná data. Zkontrolujte, jestli je připojený zdroj dat.</string>
     <string name="ui_protokol_reticulum_lxmf_kompatibilni_cista_implementace">• Protokol Reticulum / LXMF: kompatibilní čistá implementace v Kotlinu podle veřejné specifikace Reticulum Network Stack.</string>
-    <string name="ui_prubeh_poslednich_synchronizaci_prihlaseni_a_ticheho">Průběh posledních synchronizací, přihlášení a tichého obnovení (bez hesla, cookies a e-mailu).</string>
     <string name="ui_prum_tep">Prům. tep</string>
     <string name="ui_prumerny">PRŮMĚRNÝ</string>
     <string name="ui_pulse4">Pulse4</string>
     <string name="ui_pulse4_apache_license_2_0">• Pulse4 — Apache License 2.0</string>
-    <string name="ui_pulse4_je_licencovan_pod_apache_license">Pulse4 je licencován pod Apache License 2.0. Zobrazit přehled použitých open-source knihoven, mapových podkladů a proprietární licence Garmin FIT SDK.</string>
+    <string name="ui_pulse4_je_licencovan_pod_apache_license">Pulse4 má licenci Apache 2.0 a používá další knihovny a mapové podklady.</string>
     <string name="ui_pulse4_sovereign_biometrics">Zdravotní data pod vaší kontrolou</string>
     <string name="ui_puvodni_nastaveni_profilu_zustane_zachovano">Původní nastavení profilů zůstane zachováno</string>
     <string name="ui_qr_kod_obsahuje_pouze_verejnou_adresu">QR kód obsahuje jen veřejnou adresu serveru. Žádná hesla ani soukromé klíče v něm nejsou.</string>
@@ -294,7 +291,7 @@
     <string name="ui_sdilet_pripojeni">Sdílet připojení</string>
     <string name="ui_sestavte_strukturovany_trenink_s_intervaly_a">Sestavte běh, sílu, kardio nebo jiný trénink a odešlete ho do hodinek Garmin nebo do plánu sdíleného s ostatními.</string>
     <string name="ui_sifrovana_relace_ulozena_v_keystore">Přihlášení je v telefonu uložené šifrovaně</string>
-    <string name="ui_sifrovany_trezor_zaloha_dat_p4bk">ŠIFROVANÁ ZÁLOHA DAT</string>
+    <string name="ui_sifrovany_trezor_zaloha_dat_p4bk">Šifrovaná záloha dat</string>
     <string name="ui_sirka_lat">Šířka (lat)</string>
     <string name="ui_skore_spanku_100">Skóre spánku / 100</string>
     <string name="ui_skryt">Skrýt</string>
@@ -398,7 +395,7 @@
     <string name="ui_vybrat_e_mail_z_telefonu">Vybrat e-mail z telefonu</string>
     <string name="ui_vycistit_vyzvednute">Vyčistit vyzvednuté</string>
     <string name="ui_vyhrazeny_prostor_metriky">Podrobnosti hodnoty</string>
-    <string name="ui_vykresli_na_krivkach_grafu_male_puntiky">Vykreslí na křivkách grafů malé puntíky v místech, kde byla hodnota skutečně naměřená.</string>
+    <string name="ui_vykresli_na_krivkach_grafu_male_puntiky">Puntík ukazuje, kdy byla hodnota opravdu naměřená.</string>
     <string name="ui_vymazat">Vymazat</string>
     <string name="ui_vymazat_filtry">Vymazat filtry ✕</string>
     <string name="ui_vyplnit_e_mail_z_uctu_v">Vyplnit e-mail z účtů v telefonu</string>
@@ -451,7 +448,7 @@
     <string name="ui_zmenit_profil">Změnit profil</string>
     <string name="ui_znovu_prihlasit">Znovu přihlásit</string>
     <string name="ui_zobrazeni_dnes_a_grafu">Dnes a grafy</string>
-    <string name="ui_zobrazi_na_domovske_obrazovce_vsechny_karty">Zobrazí na Dnes všechny karty najednou. Když je vypnuto, ukazují se jen karty vybrané oblasti (Připravenost, Spánek, Aktivita nebo Tělo).</string>
+    <string name="ui_zobrazi_na_domovske_obrazovce_vsechny_karty">Když je vypnuto, ukazují se jen karty vybrané oblasti.</string>
     <string name="ui_zobrazit_licence_a_upozorneni">Zobrazit licence a upozornění</string>
     <string name="ui_zobrazit_vsechny_karty">Zobrazit všechny karty</string>
     <string name="ui_zpet">Zpět</string>

@@ -14,9 +14,9 @@ object GarminSyncSummary {
         SyncArea.SLEEP -> tr("spánek", "sleep")
         SyncArea.HRV -> "HRV"
         SyncArea.BODY_BATTERY -> "Body Battery"
-        SyncArea.HEART_RATE -> "tep"
+        SyncArea.HEART_RATE -> tr("tep", "heart rate")
         SyncArea.STEPS_STRESS -> tr("kroky a stres", "steps and stress")
-        SyncArea.ACTIVITIES -> "aktivity"
+        SyncArea.ACTIVITIES -> tr("aktivity", "activities")
         SyncArea.HEALTH_SNAPSHOT -> tr("zdravotní snímky", "Health Snapshots")
         SyncArea.WEIGHT -> tr("váha", "weight")
     }

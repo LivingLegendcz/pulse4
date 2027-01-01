@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_description">Jaká byla noc, jak jde den a co dnes trénovat</string>
+    <string name="widget_preview_day">Váš den\nNoc byla jako obvykle</string>
+    <string name="widget_preview_training">Dnešní trénink\nDnes běžný trénink</string>
+    <string name="widget_setup">Otevřete Pulse4</string>
+    <string name="widget_setup_detail">Widget se doplní, až bude aplikace nastavená.</string>
+    <string name="widget_planned">Trénink máte v plánu.</string>
+    <string name="widget_settings_title">Widget na ploše</string>
+    <string name="widget_settings_how">Ukazuje totéž co karty Váš den a Dnešní trénink, bez otevření aplikace. Plochu ale vidí i lidé kolem vás, vyberte proto, co na ní smí být.</string>
+    <string name="widget_numbers">Všechno i s čísly</string>
+    <string name="widget_numbers_body">Spánek, tep, kroky a podobně, délka a tempo tréninku, důvody pauzy i označená nemoc.</string>
+    <string name="widget_words">Jen slovy</string>
+    <string name="widget_words_body">Jestli byla noc jako obvykle, jak jde den a co trénovat. Bez čísel, důvodů a zmínky o nemoci.</string>
+    <string name="widget_training">Jen trénink</string>
+    <string name="widget_training_body">Jen co dnes trénovat, slovy. Nic o noci ani o dni.</string>
+    <string name="widget_add">Přidat widget na plochu</string>
+    <string name="widget_add_note">Telefon se zeptá na potvrzení. Velikost pak změníte podržením widgetu na ploše.</string>
+    <string name="widget_add_by_hand">Podržte prst na prázdném místě plochy, zvolte Widgety a vyberte Pulse4.</string>
+    <string name="widget_done">Hotovo</string>
+</resources>

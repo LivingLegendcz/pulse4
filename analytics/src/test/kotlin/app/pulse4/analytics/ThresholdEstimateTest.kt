@@ -1,10 +1,12 @@
 package app.pulse4.analytics
 
 import app.pulse4.domain.Sport
+import kotlin.math.roundToInt
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 class ThresholdEstimateTest {
     private val now = 1_800_000_000_000L
@@ -34,6 +36,27 @@ class ThresholdEstimateTest {
     fun oneOutlierDoesNotDecide() {
         val runs = listOf(run(200.0), run(300.0), run(310.0), run(400.0))
         assertEquals(300.0, ThresholdEstimate.thresholdPaceSPerKm(runs, now)!!.value, 0.01)
+    }
+
+    @Test
+    fun fastSegmentInsideARunCounts() {
+        val slow = run(360.0)
+        val fast = slow.copy(efforts = listOf(RunEffort(1000.0, 200.0), RunEffort(5000.0, 1500.0)))
+        fun estimate(vararg runs: ThresholdEstimate.Session) = ThresholdEstimate.thresholdPaceSPerKm(runs.toList(), now)!!.let { it.value.roundToInt() to it.best.roundToInt() }
+        // 5 km za 25:00 odpovídá hodinovému tempu asi 5:15/km.
+        assertEquals(315 to 315, estimate(fast, fast, slow))
+        // Jediný rychlý běh prahové tempo nezmění, ale ví se o něm.
+        assertEquals(360 to 315, estimate(fast, slow, slow))
+        assertEquals(360 to 315, estimate(fast))
+    }
+
+    @Test
+    fun raceTimeReturnsTheEffortItCameFrom() {
+        val pace = ThresholdEstimate.thresholdPaceSPerKm(List(3) { run(300.0, 1500.0) }, now)!!.value
+        assertEquals(1500.0, RaceEstimate.timeS(5000.0, pace), 0.01)
+        assertEquals(3600.0, RaceEstimate.timeS(12_000.0, 300.0), 0.01)
+        // Kratší závod je rychlejší a delší pomalejší než prahové tempo.
+        assertTrue(RaceEstimate.timeS(5000.0, 300.0) < 1500.0 && RaceEstimate.timeS(21_097.5, 300.0) > 6329.0)
     }
 
     @Test

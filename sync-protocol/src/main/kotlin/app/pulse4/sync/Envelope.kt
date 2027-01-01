@@ -122,6 +122,9 @@ object Kinds {
     /** Správce -> členové kruhu: o která data kruh žádá ([CircleSharing]). Nic nezapíná. Starší verze druh nezná. */
     const val CIRCLE_SHARING = "circle.sharing"
 
+    /** Majiteli aktivity: pochvala za aktivitu, kterou odesílateli poslal ([ActivityPraise]), bez textu. Starší verze druh nezná. */
+    const val ACTIVITY_PRAISE = "activity.praise"
+
     /**
      * Zprávy nesoucí celý stav objektu: novější verze nahradí starší nedoručenou a nepotvrzená po lhůtě vypršení
      * se vytvoří znovu z aktuálního stavu. Kopie plánu a odpověď na návrh jsou také úplný stav (A-02); návrhy plánu
@@ -155,7 +158,8 @@ object Kinds {
      * right its recipient gave, an answer only to a proposal this device sent to that owner.
      *
      * The shared goal of the circle ([CIRCLE_GOAL]) and what it asks its members for ([CIRCLE_SHARING]) are the
-     * circle's own messages; their handlers take them from an admin only.
+     * circle's own messages; their handlers take them from an admin only. Praise for an activity ([ACTIVITY_PRAISE])
+     * is taken only from somebody this device sent that activity to.
      *
      * Two kinds that say nothing about health come with them, because the circle's traffic does not work without:
      * - [CAPABILITIES] (review I-09): which kinds the member's app understands. Without it a message of a kind the
@@ -167,7 +171,7 @@ object Kinds {
     val circleScoped = setOf(
         ACK, PROJECTION_UPSERT, PROJECTION_REMOVE, SNAPSHOT_REQUEST, MEMBERSHIP_UPDATE, MEMBERSHIP_RESPONSE,
         ADMIN_HANDOVER_REQUEST, ADMIN_HANDOVER_ACCEPT, PLAN_REVISION, PLAN_PROPOSAL, PLAN_DECISION, CAPABILITIES, IDENTITY_ROTATE,
-        CIRCLE_GOAL, CIRCLE_SHARING,
+        CIRCLE_GOAL, CIRCLE_SHARING, ACTIVITY_PRAISE,
     )
 
     /**

@@ -1,6 +1,7 @@
 package app.pulse4.android.ui
 
 import app.pulse4.android.R
+import app.pulse4.android.data.AppDatabase
 import app.pulse4.android.data.toDomain
 import app.pulse4.android.di.RoomWithingsSubAreaStore
 import app.pulse4.android.di.ServiceLocator
@@ -240,13 +241,13 @@ private fun loadTodayDashboard(sl: ServiceLocator, today: LocalDate, windowDays:
         readiness = app.pulse4.ui.ReadinessWindow.inputs(rangeObs, today),
         daySummary = app.pulse4.ui.DaySummaries.of(rangeObs, today),
         dayProgress = ZoneId.of(sl.settings.zoneId).let { zone ->
-            app.pulse4.ui.DayProgress.of(rangeObs, DailyTrainingLoader.activitiesOf(sl.db, today, zone), System.currentTimeMillis(), zone, stepsSyncedMs(sl))
+            app.pulse4.ui.DayProgress.of(rangeObs, DailyTrainingLoader.activitiesOf(sl.db, today, zone), System.currentTimeMillis(), zone, stepsSyncedMs(sl.db))
         },
         usualByType = usualByType,
     )
 }
 
 /** Kdy se naposledy povedlo stáhnout kroky, z kteréhokoli připojeného zdroje. */
-private fun stepsSyncedMs(sl: ServiceLocator): Long? =
+internal fun stepsSyncedMs(db: AppDatabase): Long? =
     listOf(SyncArea.STEPS_STRESS.name, "hc.${SyncArea.STEPS_STRESS.name}", RoomWithingsSubAreaStore.key(WithingsSubArea.DAILY_ACTIVITY))
-        .mapNotNull { sl.db.areaStates().get(it)?.lastSuccessMs }.maxOrNull()
+        .mapNotNull { db.areaStates().get(it)?.lastSuccessMs }.maxOrNull()

@@ -65,7 +65,7 @@
     <string name="notify_channel_contacts">Contacts</string>
     <string name="notify_channel_contacts_description">Pairing requests from people who scanned your QR code, and key changes of your contacts.</string>
     <string name="notify_channel_circles">Circles and plans</string>
-    <string name="notify_channel_circles_description">Circle invitations, new circle members, circle admin handovers and takeovers, and plan change proposals.</string>
+    <string name="notify_channel_circles_description">Circle invitations, new circle members, circle admin handovers and takeovers, plan change proposals, and praise for your activities.</string>
     <string name="notify_request_public_title">Pulse4</string>
     <string name="notify_request_public_text">A new request is waiting for your decision.</string>
     <string name="notify_request_someone">A contact</string>

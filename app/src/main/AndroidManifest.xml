@@ -156,6 +156,28 @@
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
             </intent-filter>
         </receiver>
+        <!-- Widget na ploše: stav po noci a dnešní trénink; co z něj je vidět, volí uživatel. -->
+        <receiver
+            android:name=".widget.Pulse4Widget"
+            android:exported="false"
+            android:label="@string/app_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/home_widget" />
+        </receiver>
+        <!-- Nastavení widgetu po jeho podržení: plocha ho otevírá přes systém (AppWidgetHost), proto nemusí být exportované. -->
+        <activity
+            android:name=".ui.WidgetSetupActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:taskAffinity="">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
+            </intent-filter>
+        </activity>
         <!-- Sdílení balíčku diagnostiky (jen soubory v cache/diagnostics, na výslovnou akci uživatele). -->
         <provider
             android:name="androidx.core.content.FileProvider"

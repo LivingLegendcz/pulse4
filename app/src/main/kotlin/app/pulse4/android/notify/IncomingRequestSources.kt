@@ -9,6 +9,7 @@ import app.pulse4.android.di.ContactPairingService
 import app.pulse4.android.di.ContactServerService
 import app.pulse4.android.di.IntroductionService
 import app.pulse4.android.di.PlanRequests
+import app.pulse4.android.di.PraiseService
 import app.pulse4.android.di.ShareService
 import app.pulse4.android.di.SuccessionView
 import app.pulse4.android.di.asAsked
@@ -217,6 +218,18 @@ internal fun IncomingRequestNotifier.withCircleSharing(db: AppDatabase, sharing:
                 RequestKind.CIRCLE_SHARING, "${view.group.id}@${view.askedRev}",
                 from = author.name, subject = view.group.name, fromCircleMember = author.circleMember,
             )
+        }
+    }
+}
+
+/** Nové pochvaly za vlastní aktivity, každá jednou. Za co přesně, oznámení neříká, jen kdo chválí. */
+internal fun IncomingRequestNotifier.withPraises(db: AppDatabase, praises: PraiseService): IncomingRequestNotifier = apply {
+    registerSource(setOf(RequestKind.PRAISE)) {
+        val known: Map<String, String?> = db.contacts().allNow().associate { it.identity to it.displayName }
+        val passedOn = NoticeSender.passedOnNames(db)
+        praises.news().map { row ->
+            val author = NoticeSender.of(row.author, known, passedOn)
+            IncomingRequest(RequestKind.PRAISE, "${row.author}:${row.objectId}", from = author.name, fromCircleMember = author.circleMember)
         }
     }
 }

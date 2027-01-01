@@ -117,6 +117,10 @@ class DaySummaryTest {
         assertEquals(listOf(2, 0, 0, 0, 2, 1, 2), shown.map { MetricDelta.rangeDecimals(it, 2.0) }, "rozsah má desetiny jako hodnota nad ním")
         assertEquals(listOf(2, 0), listOf(1.4, 5.0).map { MetricDelta.rangeDecimals(f.sleep(28_080.0), it) })
         assertNull(MetricDelta.magnitude(MetricType.SLEEP_DURATION, 20.0, "h", f))
+        // Poslední měření SpO2 (98 %) smí být nad nejvyšším denním průměrem, popisek proto nesmí znít jako maximum měření.
+        assertEquals("Denní průměry 94–96", MetricDelta.rangeLabel(MetricType.SPO2, "94", "96"))
+        assertEquals("Denní maxima 60–95", MetricDelta.rangeLabel(MetricType.BODY_BATTERY, "60", "95"))
+        assertEquals("Min 4 · Max 9", MetricDelta.rangeLabel(MetricType.FLOORS, "4", "9"))
     }
 
     @Test
@@ -182,5 +186,12 @@ class DaySummaryTest {
         assertEquals(31.0 to 30.0, p.stress?.let { it.value to it.usualNow })
         assertNull(progress((1..5).flatMap(::day) + soFar, 17).battery?.usualNow, "pět dní na srovnání nestačí")
         assertNull(progress(soFar, 20).battery, "čtyři hodiny starý vzorek není teď")
+    }
+
+    @Test
+    fun `the card changes its subject at noon, in the evening and at midnight`() {
+        val zone = ZoneId.of("Europe/Prague")
+        fun next(hour: Int) = DayProgress.nextStageMs(today.atTime(hour, 0).atZone(zone).toInstant().toEpochMilli(), zone).let { java.time.Instant.ofEpochMilli(it).atZone(zone).toLocalDateTime().toString() }
+        assertEquals(listOf("2026-12-22T12:00", "2026-12-22T21:00", "2026-12-23T00:00"), listOf(0, 12, 21).map(::next))
     }
 }

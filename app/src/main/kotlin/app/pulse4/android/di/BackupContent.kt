@@ -116,7 +116,7 @@ internal object BackupContent {
         "displayName", PRIVACY_ZONES, "unitSystem", "showChartPoints", "showAllTodayWidgets", "todayWidgetOrder",
         "metricsFilterState", "weightFilterEnabled", "weightFilterMinKg", "weightFilterMaxKg",
         CONFIRMED_WEIGHINGS, "body3dGenderOverride", "hcHiddenOrigins", "ble.hr.morningDurationMs", KEY_HR_MAX, ZONE_MODE,
-        FIXED_ZONE, Settings.KEY_THRESHOLD_PACE, Settings.KEY_FTP, Settings.KEY_CHOICE_ORDER, Settings.KEY_ILLNESS,
+        FIXED_ZONE, Settings.KEY_THRESHOLD_PACE, Settings.KEY_FTP, Settings.KEY_CHOICE_ORDER, Settings.KEY_ILLNESS, Settings.KEY_RUN_GOAL,
     ) + SyncProvider.entries.map { "sync.${it.key}.intervalMin" }
 
     /**

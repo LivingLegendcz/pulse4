@@ -43,4 +43,5 @@ internal class RoomActivityStore(private val db: AppDatabase, private val guarde
     override fun deleteEdit(id: String) = edits.delete(id)
     override fun waitingEditIds(): List<String> = edits.waitingIds()
     override fun trimmedStartingBetween(fromMs: Long, toMs: Long): List<String> = edits.trimmedStartingBetween(fromMs, toMs)
+    override fun renamed(from: String, to: String) = PraiseService.follow(db, from, to)
 }

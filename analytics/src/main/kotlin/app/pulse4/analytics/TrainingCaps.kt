@@ -21,7 +21,9 @@ internal class TrainingCaps(private val input: DailyTraining.Input, private val 
     /** Návrat po označené nemoci. */
     val returning: Illness.Return? = input.illness?.returning(input.day(now))
 
-    val caps: List<Cap> = listOfNotNull(afterIllness(), recovery) + night() + streak() + listOfNotNull(pause(), enoughHard(), busy?.let { Cap(TrainingLevel.REGULAR, it) })
+    val caps: List<Cap> = (listOfNotNull(afterIllness(), recovery) + night() + streak() + listOfNotNull(pause(), enoughHard(), busy?.let { Cap(TrainingLevel.REGULAR, it) }))
+        // Kdo se na cíl chystal týdny, tomu start nesebere jedna horší noc.
+        .filter { input.plan?.run?.kind != RunKind.RACE || it.reason is Reason.AfterIllness || it.reason == Reason.FarBelowUsual } + listOfNotNull(byPlan())
 
     val trainsRegularly: Boolean = monthly >= WEEKLY_SESSIONS
 
@@ -63,6 +65,14 @@ internal class TrainingCaps(private val input: DailyTraining.Input, private val 
             input.recovery.any { it.worse } -> listOf(Cap(TrainingLevel.REGULAR, Reason.WorseReadings))
             else -> emptyList()
         }
+    }
+
+    private fun byPlan(): Cap? = input.plan?.let { day ->
+        when (day.run?.kind) {
+            null, RunKind.EASY -> TrainingLevel.LIGHT
+            RunKind.LONG, RunKind.RACE -> TrainingLevel.REGULAR
+            RunKind.FAST -> null
+        }?.let { Cap(it, Reason.ByPlan(day.run)) }
     }
 
     private fun afterIllness(): Cap? = returning?.let {
@@ -133,8 +143,8 @@ internal data class TrainingTarget(val sport: Sport, val minutes: Int?, val maxR
         private val SLOW_SPORTS = setOf(Sport.WALKING, Sport.HIKING)
 
         /** Bez [chosen] je to sport, který člověk dělá nejčastěji. */
-        fun of(sessions: List<RatedSession>, level: TrainingLevel, now: Long, chosen: Sport? = null): TrainingTarget {
-            val sport = chosen ?: sport(sessions, level, now)
+        fun of(sessions: List<RatedSession>, level: TrainingLevel, now: Long, chosen: Sport? = null, without: Sport? = null): TrainingTarget {
+            val sport = chosen ?: sport(sessions.filter { it.sport != without }, level, now)
             val longestRun = sessions.filter { it.sport == Sport.RUNNING && it.startMs >= now - LONGEST_RUN_DAYS * DAY_MS }
                 .mapNotNull { it.distanceM }.filter { it > 0.0 }.maxOrNull()
             return TrainingTarget(

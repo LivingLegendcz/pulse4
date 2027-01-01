@@ -5,6 +5,8 @@ import app.pulse4.analytics.NightDeviation
 import app.pulse4.analytics.PersonalLoad
 import app.pulse4.analytics.RatedSession
 import app.pulse4.analytics.Readiness
+import app.pulse4.analytics.RunGoal
+import app.pulse4.analytics.RunPlan
 import app.pulse4.analytics.SessionEffort
 import app.pulse4.android.data.ActivityRow
 import app.pulse4.android.data.AppDatabase
@@ -48,13 +50,20 @@ private val REFRESH = 10.minutes
 /** Stahování zapisuje po částech; přepočet počká, aby neběžel po každém řádku. */
 private val WRITE_BURST = 1.seconds
 
+/** Z čeho se počítá plán k běžeckému cíli; i náhled při jeho zadávání, aby se při každé změně nečetla databáze. */
+internal data class RunPlanner(private val sessions: List<RatedSession>, val today: LocalDate, private val zone: ZoneId, val adult: Boolean) {
+    fun plan(goal: RunGoal): RunPlan.Result? = RunPlan.of(goal, sessions, today, zone, adult)
+}
+
+/** Všechno, co obrazovka Tréninky potřebuje na dnešek. */
+internal data class TrainingDay(val training: DailyTraining.Result, val planner: RunPlanner, val goal: RunGoal?, val plan: RunPlan.Result?)
+
 /** Návrh na dnešní trénink z databáze pro obrazovku Tréninky. */
 internal object DailyTrainingLoader {
     /** Návrh, který se obnoví po nových aktivitách, měřeních, stažení i změně plánu ([planChanges]). */
-    fun watch(db: AppDatabase, settings: Settings, planChanges: Flow<*>): Flow<DailyTraining.Result?> {
+    fun watch(db: AppDatabase, settings: Settings, planChanges: Flow<*>): Flow<TrainingDay?> {
         val ticks = flow { while (true) { emit(Unit); delay(REFRESH) } }
-        val measuredFrom = DaySummaries.firstDay(LocalDate.now()).toString()
-        val changes = merge(ticks, db.activities().recentSummaries(1), db.observations().observeRevisionSince(measuredFrom), db.areaStates().all(), planChanges, settings.zoneIdFlow, settings.trainingChoiceOrderFlow, settings.illnessFlow)
+        val changes = merge(ticks, changes(db, settings), planChanges)
         var first = true
         return changes.conflate().map {
             if (first) first = false else delay(WRITE_BURST)
@@ -62,8 +71,14 @@ internal object DailyTrainingLoader {
         }.flowOn(Dispatchers.IO)
     }
 
+    /** Nová data a volby, které mění návrh i kartu „Váš den“; kromě vlastního plánu a času. */
+    fun changes(db: AppDatabase, settings: Settings): Flow<*> = merge(
+        db.activities().recentSummaries(1), db.observations().observeRevisionSince(DaySummaries.firstDay(LocalDate.now()).toString()),
+        db.areaStates().all(), settings.zoneIdFlow, settings.trainingChoiceOrderFlow, settings.illnessFlow, settings.runGoalFlow,
+    )
+
     /** Volejte mimo hlavní vlákno. Stav po noci počítá stejně jako Připravenost a „Váš den“ na Dnes, aby si neodporovaly. */
-    fun load(db: AppDatabase, settings: Settings, zone: ZoneId, nowMs: Long): DailyTraining.Result {
+    fun load(db: AppDatabase, settings: Settings, zone: ZoneId, nowMs: Long): TrainingDay {
         val birthDate = BirthDatePolicy.fromStored(settings.getRaw(KEY_BIRTH_DATE))
         val today = Instant.ofEpochMilli(nowMs).atZone(zone).toLocalDate()
         val from = DaySummaries.firstDay(today).toString()
@@ -76,6 +91,10 @@ internal object DailyTrainingLoader {
         // Kdo má za 60 dní málo aktivit, toho srovnáme i s jeho staršími; ostatním se starší ani nečtou.
         val older = if (sessions.count { it.sport != Sport.WALKING } > PersonalLoad.MIN_HISTORY) emptyList()
         else rated(db.activities().since(nowMs - DailyTraining.OLDER_DAYS * DAY_MS).filter { it.startUtcMs < historyFrom })
+        val adult = birthDate != null && BirthDatePolicy.ageYears(birthDate, today) >= ADULT_AGE
+        val planner = RunPlanner(sessions, today, zone, adult)
+        val goal = settings.runGoal
+        val plan = goal?.let(planner::plan)
         val result = DailyTraining.evaluate(
             DailyTraining.Input(
                 nowMs = nowMs,
@@ -88,12 +107,16 @@ internal object DailyTrainingLoader {
                 nightBelow = (DaySummaries.of(rows, today).night as? NightDeviation.Result.Day)?.below,
                 recovery = DaySummaries.recovery(rows, today),
                 lastDataMs = dataMs(db).filter { it <= nowMs }.maxOrNull()?.takeIf { nowMs - it < SOURCE_ABANDONED_DAYS * DAY_MS },
-                adult = birthDate != null && BirthDatePolicy.ageYears(birthDate, today) >= ADULT_AGE,
+                adult = adult,
                 planned = planned(db, settings, today),
                 illness = settings.illness,
+                // Po odběhnutém běhu už plán dnešek neomezuje.
+                plan = plan?.takeIf { it.on(today) !in it.done }?.let { DailyTraining.PlanDay(it.on(today)) },
             )
         )
-        return if (result is DailyTraining.Result.Advice) result.copy(options = ChoiceOrder.sort(result.options, settings.trainingChoiceOrder)) else result
+        // Běh z plánu k cíli je první i při vlastním pořadí druhů.
+        val sorted = (result as? DailyTraining.Result.Advice)?.let { a -> a.copy(options = ChoiceOrder.sort(a.options, settings.trainingChoiceOrder).sortedByDescending { it.planned != null }) }
+        return TrainingDay(sorted ?: result, planner, goal, plan)
     }
 
     private fun rated(rows: List<ActivityRow>, hrMax: Int?, resting: Int?): List<RatedSession> = rows.mapNotNull { row ->

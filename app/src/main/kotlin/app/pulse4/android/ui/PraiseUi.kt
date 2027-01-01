@@ -12,8 +12,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ThumbUp
-import androidx.compose.material.icons.outlined.ThumbUp
+import androidx.compose.material.icons.filled.WorkspacePremium
+import androidx.compose.material.icons.outlined.WorkspacePremium
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -116,7 +116,7 @@ private fun PraiseButton(given: Boolean, onClick: () -> Unit) = OutlinedButton(
     border = BorderStroke(1.dp, Praise),
     colors = ButtonDefaults.outlinedButtonColors(containerColor = if (given) Praise else Color(0xB8060B13), contentColor = if (given) OnPraise else Praise),
 ) {
-    Icon(if (given) Icons.Filled.ThumbUp else Icons.Outlined.ThumbUp, contentDescription = null, modifier = Modifier.size(18.dp))
+    Icon(if (given) Icons.Filled.WorkspacePremium else Icons.Outlined.WorkspacePremium, contentDescription = null, modifier = Modifier.size(20.dp))
     Spacer(Modifier.width(8.dp))
     Text(stringResource(if (given) R.string.praise_given else R.string.praise_give), fontWeight = FontWeight.Bold)
 }
@@ -127,6 +127,6 @@ private fun PraisedBy(names: List<String>, modifier: Modifier) = Row(
     horizontalArrangement = Arrangement.spacedBy(8.dp),
     verticalAlignment = Alignment.CenterVertically,
 ) {
-    Icon(Icons.Filled.ThumbUp, contentDescription = null, tint = Praise, modifier = Modifier.size(18.dp))
+    Icon(Icons.Filled.WorkspacePremium, contentDescription = null, tint = Praise, modifier = Modifier.size(20.dp))
     Text(stringResource(R.string.praise_received, names.sorted().joinToString(", ")), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, color = Praise)
 }

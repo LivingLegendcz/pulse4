@@ -19,10 +19,10 @@ import app.pulse4.training.StepType
 import app.pulse4.training.WatchFit
 import app.pulse4.training.Workout
 import app.pulse4.training.WorkoutNode
+import java.time.LocalDate
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
-import java.time.LocalDate
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals

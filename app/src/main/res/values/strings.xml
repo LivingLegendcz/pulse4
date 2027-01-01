@@ -289,7 +289,7 @@
     <string name="ui_sdileni_odvolano">Sdílení odvoláno</string>
     <string name="ui_sdileni_v_kruzich_a_rodinnych_vazbach">Sdílení v kruzích a v rodině zůstane beze změny. Zachová se i období, které příjemci vidí (u nového sdílení posledních 7 dní).</string>
     <string name="ui_sdilet_pripojeni">Sdílet připojení</string>
-    <string name="ui_sestavte_strukturovany_trenink_s_intervaly_a">Návrh na dnešek je hned pod tím. Jiný trénink otevřete klepnutím, upravíte a uložíte na den, který chcete.</string>
+    <string name="ui_sestavte_strukturovany_trenink_s_intervaly_a">Dnešek máte hned pod tím. Jiný trénink otevřete klepnutím a uložíte na den, který chcete.</string>
     <string name="ui_sifrovana_relace_ulozena_v_keystore">Přihlášení je v telefonu uložené šifrovaně</string>
     <string name="ui_sifrovany_trezor_zaloha_dat_p4bk">ŠIFROVANÁ ZÁLOHA DAT</string>
     <string name="ui_sirka_lat">Šířka (lat)</string>

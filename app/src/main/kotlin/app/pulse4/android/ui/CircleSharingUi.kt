@@ -67,12 +67,13 @@ private fun nameOf(contacts: List<ContactRow>, id: String): String =
 /** Sdílení se přepočítá, když se změní sdílení, kruhy, kontakty, žádost správce nebo vlastní rozhodnutí. */
 @Composable
 private fun <T> rememberSharing(sl: ServiceLocator, key: Any?, read: () -> T): T? {
+    val consents by remember(sl) { sl.db.guardianConsents().all() }.collectAsStateWithLifecycle(emptyList())
     val settings by remember(sl) { sl.db.settings().observe(listOf(CircleSharingService.KEY, CircleSharingService.LOCAL_KEY)) }
         .collectAsStateWithLifecycle(emptyList())
     val grants by remember(sl) { sl.db.grants().all() }.collectAsStateWithLifecycle(emptyList())
     val groups by remember(sl) { sl.db.grants().groups() }.collectAsStateWithLifecycle(emptyList())
     val contacts by remember(sl) { sl.db.contacts().all() }.collectAsStateWithLifecycle(emptyList())
-    val value by io(listOf(key, settings, grants, groups, contacts), read)
+    val value by io(listOf(key, consents, settings, grants, groups, contacts), read)
     return value
 }
 
@@ -86,6 +87,7 @@ internal fun CircleSharingSection(sl: ServiceLocator, group: Group, meId: String
     SharingCard(if (view.waits) Amber else Teal) {
         Text(stringResource(R.string.circle_share_title), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.ExtraBold, color = Color.White)
         DirectionLine(true, if (view.sent.isEmpty) stringResource(R.string.contact_sends_nothing) else stringResource(R.string.contact_sends, names(view.sent.categories)))
+        if (!view.asking.isEmpty) Line(stringResource(R.string.child_waits_for_parent, names(view.asking.categories)), Sky)
         if (!view.prepared.isEmpty) Line(stringResource(R.string.circle_share_prepared, names(view.prepared.categories)))
         if (view.targets.isEmpty()) Line(stringResource(R.string.circle_share_alone), Muted)
         if (view.asked.isNotEmpty() && !view.canAsk) Line(stringResource(R.string.circle_share_asks, names(view.asked)))
@@ -155,7 +157,7 @@ private fun WaitingLine(view: CircleSharingView, contacts: List<ContactRow>) {
 
 @Composable
 private fun OpenButton(view: CircleSharingView, onClick: () -> Unit) {
-    val chosen = !view.sent.isEmpty || !view.prepared.isEmpty
+    val chosen = !view.sent.isEmpty || !view.asking.isEmpty || !view.prepared.isEmpty
     val label = if (view.waits) R.string.circle_share_answer else if (chosen) R.string.circle_share_change else R.string.circle_share_open
     val text = @Composable { Text(stringResource(label), fontWeight = FontWeight.Bold) }
     if (chosen && !view.waits) OutlinedButton(onClick, Modifier.fillMaxWidth()) { text() } else Button(onClick, Modifier.fillMaxWidth()) { text() }
@@ -251,7 +253,7 @@ private fun Choices(sl: ServiceLocator, view: CircleSharingView, contacts: List<
         val otherwise = GrantEditor.otherCoverageRecipients(elsewhere.orEmpty(), view.group.id, view.targets, category).size
         val details = listOfNotNull(
             SharingCategoryText.forDirect(view.grants, category, choice.extras).takeIf { it != categoryLabel(category) },
-            consent,
+            consent ?: consentUiLabel(app.pulse4.android.di.ConsentUiState.WAITING).takeIf { category in view.asking.categories },
             if (!on && otherwise > 0) pluralStringResource(R.plurals.ui2_members_receiving_otherwise, otherwise, otherwise) else null,
         )
         SharingSwitch(category, categoryLabel(category), details.joinToString(" · "), on) { checked ->
@@ -277,6 +279,7 @@ private fun Confirmation(sl: ServiceLocator, plan: CircleSharingPlan, contacts: 
         Line(stringResource(R.string.circle_share_history, fmt.date(from), pluralStringResource(R.plurals.sharing_days, days, days)), Amber)
     }
     lines(R.string.circle_share_loses, plan.lost, Amber)
+    if (plan.withdrawn.isNotEmpty()) Line(stringResource(R.string.child_request_withdrawn, names(plan.withdrawn)), Amber)
     if (asksParent) Line(stringResource(R.string.circle_share_minor), Amber)
 }
 

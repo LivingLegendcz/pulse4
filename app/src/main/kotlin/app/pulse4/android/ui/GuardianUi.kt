@@ -111,7 +111,7 @@ internal fun resolveGuardianDisplayName(
     else tr("Neznámý kontakt …${id.takeLast(4)}", "Unknown contact …${id.takeLast(4)}")
 }
 
-private fun nameResolver(
+internal fun nameResolver(
     contacts: List<ContactRow>,
     fallbackNames: Map<String, String> = emptyMap(),
 ): (String) -> String {
@@ -167,7 +167,7 @@ internal fun coGuardianLabel(guardianId: String?, item: ConsentItem, contacts: L
 /** Audit 9 (24): what the child's phone says another guardian decided, shown as that phone's word and nothing more. */
 @Suppress("FunctionNaming")
 @Composable
-private fun UnverifiedClaimNote(item: ConsentItem, contacts: List<ContactRow>) {
+internal fun UnverifiedClaimNote(item: ConsentItem, contacts: List<ContactRow>) {
     val claim = item.unverifiedClaim ?: return
     val who = coGuardianLabel(claim.guardianId, item, contacts)
     val text = if (claim.verdict == ConsentVerdict.APPROVED) R.string.consent_guardian_claim_approved else R.string.consent_guardian_claim_rejected
@@ -179,7 +179,7 @@ private fun UnverifiedClaimNote(item: ConsentItem, contacts: List<ContactRow>) {
 /** Audit 9 (24): a few recent rows under one heading, each with the request and one line of explanation. */
 @Suppress("FunctionNaming")
 @Composable
-private fun ReportedRowsPanel(
+internal fun ReportedRowsPanel(
     title: String,
     rows: List<ConsentItem>,
     contacts: List<ContactRow>,
@@ -203,11 +203,11 @@ private fun ReportedRowsPanel(
     }
 }
 
-private fun formatDateTime(ms: Long): String =
+internal fun formatDateTime(ms: Long): String =
     DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(ms))
 
 @Composable
-private fun rememberSelfId(sl: ServiceLocator): String? {
+internal fun rememberSelfId(sl: ServiceLocator): String? {
     val self by io(Unit) { sl.bridge.ensureStarted().deliveryHash }
     return self
 }
@@ -221,21 +221,21 @@ private fun rememberFamilyLinks(sl: ServiceLocator): List<FamilyLink> {
 }
 
 @Composable
-private fun rememberConsentItems(sl: ServiceLocator): List<ConsentItem> {
+internal fun rememberConsentItems(sl: ServiceLocator): List<ConsentItem> {
     val flow = remember(sl) { sl.shareService.consentItems() }
     val items by flow.collectAsStateWithLifecycle(emptyList())
     return items
 }
 
 @Composable
-private fun rememberInbox(sl: ServiceLocator): List<ConsentItem> {
+internal fun rememberInbox(sl: ServiceLocator): List<ConsentItem> {
     val flow = remember(sl) { sl.shareService.pendingGuardianInbox() }
     val items by flow.collectAsStateWithLifecycle(emptyList())
     return items
 }
 
 @Composable
-private fun rememberContacts(sl: ServiceLocator): List<ContactRow> {
+internal fun rememberContacts(sl: ServiceLocator): List<ContactRow> {
     val contacts by remember(sl) { sl.db.contacts().all() }.collectAsStateWithLifecycle(emptyList())
     return contacts
 }
@@ -287,7 +287,7 @@ internal fun ConsentStateChip(state: ConsentUiState?, modifier: Modifier = Modif
 }
 
 @Composable
-private fun StatusChip(text: String, color: Color) {
+internal fun StatusChip(text: String, color: Color) {
     Box(
         Modifier
             .clip(RoundedCornerShape(8.dp))
@@ -297,6 +297,10 @@ private fun StatusChip(text: String, color: Color) {
         Text(text, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = color)
     }
 }
+
+/** Stejná karta pro části rodiny v jiném souboru. */
+@Composable
+internal fun GuardianCard(accent: Color, content: @Composable () -> Unit) = PanelCard(accent, content)
 
 @Composable
 private fun PanelCard(accent: Color = Color(0xFF232A3B), content: @Composable () -> Unit) {
@@ -311,11 +315,13 @@ private fun PanelCard(accent: Color = Color(0xFF232A3B), content: @Composable ()
 }
 
 @Composable
-private fun ConfirmDialog(
+internal fun ConfirmDialog(
     title: String,
     text: String,
     confirmLabel: String,
     danger: Boolean = false,
+    enabled: Boolean = true,
+    more: @Composable () -> Unit = {},
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -331,10 +337,16 @@ private fun ConfirmDialog(
                 Text(title, fontWeight = FontWeight.ExtraBold)
             }
         },
-        text = { DialogText(text, style = MaterialTheme.typography.bodySmall) },
+        text = {
+            Column {
+                DialogText(text, style = MaterialTheme.typography.bodySmall)
+                more()
+            }
+        },
         confirmButton = {
             Button(
                 onClick = onConfirm,
+                enabled = enabled,
                 colors = if (danger) ButtonDefaults.buttonColors(containerColor = Rose) else ButtonDefaults.buttonColors(),
             ) { Text(confirmLabel, fontWeight = FontWeight.Bold) }
         },
@@ -408,22 +420,10 @@ internal fun ChildGateScreen(sl: ServiceLocator) {
             )
         }
         Spacer(Modifier.height(10.dp))
-        Text(
-            tr(
-                "Aplikace je zamčená, protože je určena pro dítě do 18 let. Dokud rodič nebo zákonný zástupce nepotvrdí propojení, ",
-                "The app is locked because it is meant for a child under 18. Until a parent or legal guardian confirms the link, ",
-            ) +
-                tr(
-                    "nelze připojit zdroje dat, zobrazit metriky ani vytvářet kruhy a sdílení. ",
-                    "you cannot connect data sources, view metrics or create circles and sharing. ",
-                ) +
-                tr(
-                    "Spárujte zařízení rodiče, pošlete mu žádost a počkejte na jeho potvrzení.",
-                    "Pair the parent's device, send them a request and wait for their confirmation.",
-                ),
-            style = MaterialTheme.typography.bodyMedium,
-            color = Soft,
-        )
+        Text(stringResource(R.string.child_gate_text), style = MaterialTheme.typography.bodyMedium, color = Soft)
+        listOf(R.string.child_gate_step_pair, R.string.child_gate_step_send, R.string.child_gate_step_confirm).forEachIndexed { i, step ->
+            Text("${i + 1}. " + stringResource(step), Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodyMedium, color = Color.White)
+        }
         Spacer(Modifier.height(12.dp))
         // H2-01: rodič, který naskenoval kód dítěte, se tu ukáže jako žádost o spárování
         PairingRequestsSection(sl, Modifier.padding(bottom = 12.dp))
@@ -579,6 +579,8 @@ internal fun ParentLinksPanel(sl: ServiceLocator, gated: Boolean, onNotice: ((St
         // add a (further) parent
         val takenIds = (verified + pending).map { it.parentId }.toSet()
         val candidates = contacts.filter { it.identity !in takenIds && it.identity != me }
+        // První rodič: jediný spárovaný kontakt je vybraný předem. U dalšího rodiče by to mohl být kdokoli.
+        val chosen = selectedContact ?: candidates.singleOrNull()?.identity.takeIf { verified.isEmpty() }
         Spacer(Modifier.height(14.dp))
         Text(
             if (verified.isEmpty()) tr("Přidat rodiče", "Add parent") else tr("Přidat dalšího rodiče", "Add another parent"),
@@ -598,13 +600,12 @@ internal fun ParentLinksPanel(sl: ServiceLocator, gated: Boolean, onNotice: ((St
                 style = MaterialTheme.typography.bodySmall,
                 color = Soft,
             )
-            AddContactButton()
         } else {
             Text(stringResource(R.string.ui_vyberte_sparovany_kontakt), style = MaterialTheme.typography.labelMedium, color = Soft)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 candidates.forEach { c ->
                     FilterChip(
-                        selected = selectedContact == c.identity,
+                        selected = chosen == c.identity,
                         onClick = { selectedContact = c.identity },
                         leadingIcon = { Icon(Icons.Outlined.Person, contentDescription = null, modifier = Modifier.size(16.dp)) },
                         label = { Text(c.displayName) },
@@ -613,9 +614,9 @@ internal fun ParentLinksPanel(sl: ServiceLocator, gated: Boolean, onNotice: ((St
             }
             Spacer(Modifier.height(6.dp))
             Button(
-                enabled = selectedContact != null,
+                enabled = chosen != null,
                 onClick = {
-                    val contact = candidates.firstOrNull { it.identity == selectedContact } ?: return@Button
+                    val contact = candidates.firstOrNull { it.identity == chosen } ?: return@Button
                     scope.launch {
                         val res = withContext(Dispatchers.IO) { sl.shareService.sendChildFamilyLinkRequest(contact) }
                         selectedContact = null
@@ -646,89 +647,6 @@ internal fun ParentLinksPanel(sl: ServiceLocator, gated: Boolean, onNotice: ((St
         }
         ButtonNote(stringResource(R.string.note_parent_pair))
         if (onNotice == null) NoticeText(localNotice)
-    }
-}
-
-// ---------------------------------------------------------------------------------------------------------------------
-// Child: my requests to the parents (waiting / rejected / expired / revoked)
-// ---------------------------------------------------------------------------------------------------------------------
-
-@Composable
-internal fun ChildRequestsSection(sl: ServiceLocator, groupId: String? = null, onNotice: (String) -> Unit = {}) {
-    val scope = rememberCoroutineScope()
-    val contacts = rememberContacts(sl)
-    val items = rememberConsentItems(sl)
-    val ageState by sl.settings.ageStateFlow.collectAsStateWithLifecycle()
-    val nameOf = remember(contacts) { nameResolver(contacts) }
-    if (ageState == AgeState.ADULT) return
-
-    val now = System.currentTimeMillis()
-    val mine = items.filter { it.role == ConsentRole.CHILD_OUT && it.subject != ConsentSubject.GUARDIAN_ADD }
-        .filter { groupId == null || it.request.groupId == groupId || it.subjectId == groupId }
-    val waiting = mine.filter { it.status == ConsentStatus.PENDING && it.expiresAtMs >= now }
-    val settledSubjects = mine.filter {
-        (it.status == ConsentStatus.PENDING && it.expiresAtMs >= now) || it.status == ConsentStatus.APPROVED
-    }.map { it.subject to it.subjectId }.toSet()
-    val failed = mine.filter {
-        (it.status == ConsentStatus.REJECTED || it.status == ConsentStatus.EXPIRED || it.status == ConsentStatus.REVOKED ||
-            (it.status == ConsentStatus.PENDING && it.expiresAtMs < now)) && (it.subject to it.subjectId) !in settledSubjects
-    }.groupBy { it.subject to it.subjectId }.values.map { rows -> rows.maxBy { it.createdAtMs } }
-        .sortedByDescending { it.createdAtMs }.take(5)
-    if (waiting.isEmpty() && failed.isEmpty()) return
-    // Review B-09: a request the guardian's phone refused gets a hint instead of waiting without a word.
-    val refused by produceState(emptySet<String>(), items) {
-        value = withContext(Dispatchers.IO) { runCatchingCancellable { sl.shareService.consentRequestsRefused() }.getOrDefault(emptySet()) }
-    }
-
-    PanelCard(Sky.copy(alpha = 0.4f)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Outlined.Security, contentDescription = null, tint = Sky, modifier = Modifier.size(18.dp))
-            Spacer(Modifier.width(8.dp))
-            Text(stringResource(R.string.ui_moje_zadosti_rodicum), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.ExtraBold, color = Color.White)
-        }
-        (waiting + failed).forEach { item ->
-            val itemNameOf = remember(item.requestId, item.request.displayNames, contacts) {
-                nameResolver(contacts, item.request.displayNames)
-            }
-            val d = remember(item.requestId, item.request.displayNames, contacts) { ConsentDiff.describe(item.request, itemNameOf) }
-            val state = when {
-                item.status == ConsentStatus.PENDING && item.expiresAtMs >= now -> ConsentUiState.WAITING
-                item.status == ConsentStatus.REJECTED -> ConsentUiState.REJECTED
-                item.status == ConsentStatus.REVOKED -> ConsentUiState.REVOKED
-                else -> ConsentUiState.EXPIRED
-            }
-            Spacer(Modifier.height(10.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text(d.title, fontWeight = FontWeight.Bold, color = Color.White)
-                    Text(d.headline, style = MaterialTheme.typography.labelSmall, color = Muted)
-                }
-                ConsentStateChip(state)
-            }
-            DiffLines(d.lines)
-            if (state == ConsentUiState.WAITING && item.requestId in refused) {
-                Text(stringResource(R.string.consent_request_refused_hint), style = MaterialTheme.typography.labelSmall, color = Amber)
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (state == ConsentUiState.WAITING) {
-                    TextButton(onClick = {
-                        scope.launch {
-                            val ok = withContext(Dispatchers.IO) { sl.shareService.withdrawConsentRequest(item.requestId) }
-                            onNotice(if (ok) tr("Žádost byla stažena.", "The request was withdrawn.") else tr("Žádost už nelze stáhnout.", "The request can no longer be withdrawn."))
-                        }
-                    }) { Text(stringResource(R.string.ui_stahnout_zadost), color = Rose) }
-                } else if (item.subject == ConsentSubject.SHARE_GRANT && item.proposedGrant != null) {
-                    TextButton(onClick = {
-                        scope.launch {
-                            val res = withContext(Dispatchers.IO) { sl.shareService.requestGuardianConsent(item.proposedGrant) }
-                            onNotice(res.fold({ tr("Žádost byla odeslána znovu.", "The request was sent again.") }, { it.message ?: tr("Žádost se nepodařilo odeslat.", "The request could not be sent.") }))
-                        }
-                    }) { Text(stringResource(R.string.ui_pozadat_znovu), color = Sky) }
-                }
-            }
-        }
-        Spacer(Modifier.height(6.dp))
-        Text(Labels.DELIVERED_DATA_NOTE, style = MaterialTheme.typography.labelSmall, color = Muted)
     }
 }
 
@@ -863,20 +781,11 @@ internal fun GuardianInboxSection(sl: ServiceLocator, onNotice: (String) -> Unit
     val voided = remember(allItems) { recentlyVoidedRequests(allItems, System.currentTimeMillis()) }
     if (listOf(inbox, recentByOther, reported, voided).all { it.isEmpty() }) return
 
-    inbox.forEach { item ->
-        val itemNameOf = remember(item.requestId, item.request.displayNames, contacts) {
-            nameResolver(contacts, item.request.displayNames)
-        }
-        val d = remember(item.requestId, item.request.displayNames, contacts, allItems, selfId) {
-            ConsentDiff.describeForGuardian(
-                item.request,
-                approvedBaseline = ownApprovedTerms(allItems, item, selfId),
-                ownKeyDigest = ownContactKeyDigest(contacts, item),
-                nameOf = itemNameOf,
-                planNameOf = { tr("tréninkový plán", "training plan") },
-                ownCircleAdmins = ownApprovedCircleAdmins(allItems, item, selfId),
-            )
-        }
+    val (sharing, others) = consentBundles(inbox).partition { it.isSharing }
+    sharing.forEach { SharingRequestCard(sl, it, allItems, contacts, selfId, onNotice) }
+
+    others.flatMap { it.items }.forEach { item ->
+        val d = rememberGuardianDescription(item, allItems, contacts, selfId)
         var details by remember(item.requestId) { mutableStateOf(false) }
         PanelCard(Teal.copy(alpha = 0.5f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1001,10 +910,10 @@ internal fun GuardianInboxSection(sl: ServiceLocator, onNotice: (String) -> Unit
     }
 }
 
-/** Number of requests waiting for this guardian (drives the banner and the tab counter). */
+/** Number of questions waiting for this guardian: what a child asked for together counts once (drives the banner and the tab counter). */
 @Composable
 internal fun rememberGuardianInboxCount(sl: ServiceLocator): Int {
-    return rememberInbox(sl).size
+    return consentBundles(rememberInbox(sl)).size
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -1019,7 +928,6 @@ internal fun MyChildrenSection(sl: ServiceLocator, onNotice: (String) -> Unit = 
     val contacts = rememberContacts(sl)
     val items = rememberConsentItems(sl)
     val nameOf = remember(contacts) { nameResolver(contacts) }
-    var revokeTarget by remember { mutableStateOf<ConsentItem?>(null) }
     var releaseTarget by remember { mutableStateOf<FamilyLink?>(null) }
     var removeTarget by remember { mutableStateOf<FamilyLink?>(null) }
 
@@ -1029,29 +937,6 @@ internal fun MyChildrenSection(sl: ServiceLocator, onNotice: (String) -> Unit = 
     }
     if (children.isEmpty()) return
 
-    revokeTarget?.let { item ->
-        val itemNameOf = nameResolver(contacts, item.request.displayNames)
-        val d = ConsentDiff.describe(item.request.copy(baseline = null), itemNameOf)
-        ConfirmDialog(
-            title = tr("Odvolat souhlas?", "Withdraw consent?"),
-            text = tr(
-                "${d.title}: dítě přestane sdílet podle tohoto souhlasu a bude muset požádat znovu. ${Labels.DELIVERED_DATA_NOTE}",
-                "${d.title}: the child stops sharing under this consent and will have to ask again. ${Labels.DELIVERED_DATA_NOTE}",
-            ),
-            confirmLabel = tr("Odvolat", "Withdraw"),
-            danger = true,
-            onConfirm = {
-                revokeTarget = null
-                scope.launch {
-                    val res = withContext(Dispatchers.IO) {
-                        sl.shareService.revokeConsent(item.request.childId, item.permissionId)
-                    }
-                    onNotice(res.fold({ tr("Souhlas byl odvolán.", "The consent was revoked.") }, { it.message ?: tr("Odvolání se nepodařilo.", "Revoking failed.") }))
-                }
-            },
-            onDismiss = { revokeTarget = null },
-        )
-    }
     releaseTarget?.let { link ->
         ConfirmDialog(
             title = tr("Uvolnit ${nameOf(link.childId)} na dospělého?", "Release ${nameOf(link.childId)} as an adult?"),
@@ -1109,63 +994,7 @@ internal fun MyChildrenSection(sl: ServiceLocator, onNotice: (String) -> Unit = 
             Spacer(Modifier.height(6.dp))
             // Review B-08: who joined an approved circle later (no new approval needed; the approval can be revoked below).
             CircleMembersNoticeCards(sl, link.childId, contacts)
-            if (approved.isEmpty()) {
-                Text(stringResource(R.string.ui_zatim_nemate_schvalene_zadne_sdileni_tohoto), style = MaterialTheme.typography.bodySmall, color = Muted)
-            }
-            approved.forEach { approval ->
-                val item = approval.item
-                val itemNameOf = remember(item.requestId, item.request.displayNames, contacts) {
-                    nameResolver(contacts, item.request.displayNames)
-                }
-                val d = ConsentDiff.describe(item.request.copy(baseline = null), itemNameOf, planNameOf = { tr("tréninkový plán", "training plan") })
-                val addsGuardian = item.subject == ConsentSubject.GUARDIAN_ADD
-                Spacer(Modifier.height(6.dp))
-                Row(verticalAlignment = Alignment.Top) {
-                    Column(Modifier.weight(1f)) {
-                        Text(d.title, fontWeight = FontWeight.Bold, color = Color.White)
-                        when (approval.proof) {
-                            DecisionProof.OWN -> Unit
-                            DecisionProof.VERIFIED -> Text(
-                                tr(
-                                    "Schválil(a): ${coGuardianLabel(approval.approverId, item, contacts)}",
-                                    "Approved by: ${coGuardianLabel(approval.approverId, item, contacts)}",
-                                ),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = Sky,
-                            )
-                            DecisionProof.UNVERIFIED -> {
-                                Text(
-                                    stringResource(
-                                        if (approval.afterOwnRefusal) R.string.consent_guardian_claim_after_own_refusal else R.string.consent_guardian_reported_approved,
-                                        coGuardianLabel(approval.approverId, item, contacts),
-                                    ),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = Amber,
-                                )
-                                if (approval.afterOwnRefusal && !addsGuardian) {
-                                    Text(stringResource(R.string.consent_guardian_can_revoke_hint), style = MaterialTheme.typography.labelSmall, color = Amber)
-                                }
-                            }
-                        }
-                        if (approval.reportedVoid) {
-                            Text(
-                                stringResource(if (addsGuardian) R.string.consent_guardian_add_reported_void else R.string.consent_guardian_own_reported_void),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = Amber,
-                            )
-                        }
-                        d.lines.filter { it.kind != ConsentDiff.Kind.INFO }.forEach {
-                            Text("${it.label}: ${it.text}", style = MaterialTheme.typography.labelSmall, color = Soft)
-                        }
-                    }
-                    when {
-                        !addsGuardian -> TextButton(onClick = { revokeTarget = item }) { Text(stringResource(R.string.ui_odvolat), color = Rose) }
-                        // Nobody is shown as a parent on the word of the child's phone alone.
-                        approval.proof == DecisionProof.UNVERIFIED -> StatusChip(stringResource(R.string.consent_guardian_unverified_chip), Amber)
-                        else -> StatusChip(tr("Rodič", "Parent"), Teal)
-                    }
-                }
-            }
+            ApprovedForChild(sl, link.childId, approved, items, contacts, onNotice)
             Spacer(Modifier.height(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(onClick = { releaseTarget = link }, modifier = Modifier.weight(1f)) {

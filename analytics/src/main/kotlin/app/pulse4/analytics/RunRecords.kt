@@ -31,7 +31,7 @@ object RunRecords {
     fun counts(sport: Sport, garminType: String?): Boolean = sport == Sport.RUNNING && garminType !in ESTIMATED_DISTANCE
 
     fun effortsOf(a: Activity, track: List<TrackPoint>): List<RunEffort> {
-        if (!counts(a.sport, a.garminType)) return emptyList()
+        if (!counts(a.sport, a.garminType) || a.distanceFrom != null) return emptyList()
         val segments = if (matches(a, track)) RunInsights.of(a.sport, track).bestEfforts.associate { it.distanceM to it.timeS } else emptyMap()
         val device = mapOf(1000.0 to a.fastestSplit1kS, 5000.0 to a.fastestSplit5kS)
         return DISTANCES_M.mapNotNull { d ->

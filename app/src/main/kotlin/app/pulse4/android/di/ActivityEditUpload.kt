@@ -1,6 +1,7 @@
 package app.pulse4.android.di
 
 import app.pulse4.android.reticulum.GarminActivityEditApi
+import app.pulse4.domain.ActivityKinds
 import app.pulse4.domain.PLog
 import app.pulse4.provider.ProviderError
 import kotlinx.serialization.json.JsonElement
@@ -32,7 +33,7 @@ internal class ActivityEditUpload(private val store: ActivityImportStore, privat
 
     private fun send(id: String, number: String, edit: ActivityEdit, nowMs: Long) {
         val fields = edit.waiting - EditField.TRIM
-        val payloads = fields.associateWith { payload(edit, it) }
+        val payloads = fields.associateWith { payload(id, edit, it) }
         val sendable = payloads.mapNotNull { (field, body) -> body?.let { field to it } }.toMap()
         val accepted = when {
             sendable.isEmpty() -> emptySet()
@@ -80,12 +81,13 @@ internal class ActivityEditUpload(private val store: ActivityImportStore, privat
     }
 
     /** Tělo pro jedno pole, nebo `null`, když takový typ účet nezná. */
-    private fun payload(edit: ActivityEdit, field: EditField): JsonObject? = when (field) {
+    private fun payload(id: String, edit: ActivityEdit, field: EditField): JsonObject? = when (field) {
         EditField.TITLE -> body("activityName", JsonPrimitive(edit.title))
         EditField.NOTES -> body("description", JsonPrimitive(edit.notes.orEmpty()))
         EditField.TYPE -> edit.garminType?.let(::type)?.let { body("activityTypeDTO", it) }
         EditField.EFFORT -> body(SUMMARY, body("directWorkoutRpe", rating(edit.effort?.let { if (it > 0) it * ActivityEditing.EFFORT_SCALE else it })))
         EditField.FEEL -> body(SUMMARY, body("directWorkoutFeel", rating(edit.feel)))
+        EditField.DISTANCE -> store.get(id)?.let { body(SUMMARY, body("distance", JsonPrimitive(it.distanceM ?: ActivityEditing.NO_DISTANCE))) }
         EditField.TRIM -> null // má vlastní volání
     }
 
@@ -94,7 +96,9 @@ internal class ActivityEditUpload(private val store: ActivityImportStore, privat
     /** Číslo typu se nebere z hlavy: posílá se přesně to, co účet Garmin pro daný typ sám vrací. */
     private fun type(key: String): JsonObject? {
         val known = types ?: api.activityTypes().also { types = it }
-        val found = known.firstOrNull { (it["typeKey"] as? JsonPrimitive)?.contentOrNull == key } ?: return null
+        fun keyOf(type: JsonObject) = (type["typeKey"] as? JsonPrimitive)?.contentOrNull
+        // Účet může mít tentýž druh pod klíčem s koncovkou (`skating_ws`).
+        val found = known.firstOrNull { keyOf(it) == key } ?: known.firstOrNull { ActivityKinds.of(keyOf(it))?.key == key } ?: return null
         return JsonObject(found.filterKeys { it in TYPE_KEYS })
     }
 

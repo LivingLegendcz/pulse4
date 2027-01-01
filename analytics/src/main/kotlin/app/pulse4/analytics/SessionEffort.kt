@@ -33,6 +33,8 @@ data class RatedSession(
     val ratedByDevice: Boolean = false,
     /** Co se při posilování cvičilo; `null`, když to z aktivity poznat nejde. */
     val trained: Set<BodyPart>? = null,
+    /** Vzdálenost je dopočítaná, tempo se z ní učit nesmí. */
+    val distanceEstimated: Boolean = false,
 ) {
     /** Minuty vážené náročností 1/2/3, obdoba třízónového součtu zátěže (Foster et al. 2001, Lucía et al. 2003). */
     val load: Double get() = minutes * (strain.ordinal + 1)
@@ -100,6 +102,7 @@ object SessionEffort {
             a.id, a.sport, a.startUtcMs, a.startUtcMs + elapsedMs, minutes, a.distanceM, lengthened(base, minutes, a.sport), measured != null,
             intensity = base, ownRating = a.perceivedEffort != null, loads = loads(a, minutes, hrMaxBpm, restingBpm ?: USUAL_REST_BPM),
             avgHeartRate = a.avgHeartRate?.takeIf { it > 0 }, ratedByDevice = (a.aerobicTrainingEffect ?: 0.0) > 0.0,
+            distanceEstimated = a.distanceFrom != null,
         )
     }
 

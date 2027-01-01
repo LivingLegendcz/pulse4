@@ -57,6 +57,10 @@ interface SourceDao {
     @Query("DELETE FROM source_record WHERE importedAtMs < :before") fun purgeBefore(before: Long): Int
 }
 
+/** Vzdálenost dopočítaná uživatelem (`ActivityEdit.distanceFrom`); úpravu má jen málokterá aktivita, takže se hledá podle klíče. */
+private const val DISTANCE_ESTIMATED =
+    "EXISTS(SELECT 1 FROM activity_edit e WHERE e.activityId = activity.id AND e.json LIKE '%\"distanceFrom\":\"%') AS distanceEstimated"
+
 @Dao
 interface ActivityDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE) fun upsert(row: ActivityRow)
@@ -68,10 +72,10 @@ interface ActivityDao {
     @Query("SELECT * FROM activity ORDER BY startUtcMs DESC") fun allNow(): List<ActivityRow>
     @Query("SELECT id FROM activity ORDER BY startUtcMs DESC") fun allIds(): List<String>
     @Query("SELECT * FROM activity ORDER BY startUtcMs DESC LIMIT 1") fun latest(): ActivityRow?
-    @Query("SELECT id, startUtcMs, sport, title, distanceM, movingTimeS, ascentM, avgHeartRate, maxHeartRate, caloriesKcal, aerobicTe, anaerobicTe, trainingLoad, avgPowerW, avgCadence, zoneId, durationS, garminType, (CASE WHEN title IS NULL OR durationS IS NULL THEN json ELSE NULL END) AS json FROM activity ORDER BY startUtcMs DESC") fun allSummaries(): Flow<List<ActivitySummaryRow>>
-    @Query("SELECT id, startUtcMs, sport, title, distanceM, movingTimeS, ascentM, avgHeartRate, maxHeartRate, caloriesKcal, aerobicTe, anaerobicTe, trainingLoad, avgPowerW, avgCadence, zoneId, durationS, garminType, (CASE WHEN title IS NULL OR durationS IS NULL THEN json ELSE NULL END) AS json FROM activity ORDER BY startUtcMs DESC") fun allSummariesNow(): List<ActivitySummaryRow>
-    @Query("SELECT id, startUtcMs, sport, title, distanceM, movingTimeS, ascentM, avgHeartRate, maxHeartRate, caloriesKcal, aerobicTe, anaerobicTe, trainingLoad, avgPowerW, avgCadence, zoneId, durationS, garminType, (CASE WHEN title IS NULL OR durationS IS NULL THEN json ELSE NULL END) AS json FROM activity ORDER BY startUtcMs DESC LIMIT :limit") fun recentSummaries(limit: Int): Flow<List<ActivitySummaryRow>>
-    @Query("SELECT id, startUtcMs, sport, title, distanceM, movingTimeS, ascentM, avgHeartRate, maxHeartRate, caloriesKcal, aerobicTe, anaerobicTe, trainingLoad, avgPowerW, avgCadence, zoneId, durationS, garminType, (CASE WHEN title IS NULL OR durationS IS NULL THEN json ELSE NULL END) AS json FROM activity ORDER BY startUtcMs DESC LIMIT :limit") fun recentSummariesNow(limit: Int): List<ActivitySummaryRow>
+    @Query("SELECT id, startUtcMs, sport, title, distanceM, movingTimeS, ascentM, avgHeartRate, maxHeartRate, caloriesKcal, aerobicTe, anaerobicTe, trainingLoad, avgPowerW, avgCadence, zoneId, durationS, garminType, (CASE WHEN title IS NULL OR durationS IS NULL THEN json ELSE NULL END) AS json, $DISTANCE_ESTIMATED FROM activity ORDER BY startUtcMs DESC") fun allSummaries(): Flow<List<ActivitySummaryRow>>
+    @Query("SELECT id, startUtcMs, sport, title, distanceM, movingTimeS, ascentM, avgHeartRate, maxHeartRate, caloriesKcal, aerobicTe, anaerobicTe, trainingLoad, avgPowerW, avgCadence, zoneId, durationS, garminType, (CASE WHEN title IS NULL OR durationS IS NULL THEN json ELSE NULL END) AS json, $DISTANCE_ESTIMATED FROM activity ORDER BY startUtcMs DESC") fun allSummariesNow(): List<ActivitySummaryRow>
+    @Query("SELECT id, startUtcMs, sport, title, distanceM, movingTimeS, ascentM, avgHeartRate, maxHeartRate, caloriesKcal, aerobicTe, anaerobicTe, trainingLoad, avgPowerW, avgCadence, zoneId, durationS, garminType, (CASE WHEN title IS NULL OR durationS IS NULL THEN json ELSE NULL END) AS json, $DISTANCE_ESTIMATED FROM activity ORDER BY startUtcMs DESC LIMIT :limit") fun recentSummaries(limit: Int): Flow<List<ActivitySummaryRow>>
+    @Query("SELECT id, startUtcMs, sport, title, distanceM, movingTimeS, ascentM, avgHeartRate, maxHeartRate, caloriesKcal, aerobicTe, anaerobicTe, trainingLoad, avgPowerW, avgCadence, zoneId, durationS, garminType, (CASE WHEN title IS NULL OR durationS IS NULL THEN json ELSE NULL END) AS json, $DISTANCE_ESTIMATED FROM activity ORDER BY startUtcMs DESC LIMIT :limit") fun recentSummariesNow(limit: Int): List<ActivitySummaryRow>
     @Query("SELECT id, json FROM activity WHERE title IS NULL OR durationS IS NULL LIMIT :limit") fun unbackfilled(limit: Int): List<IdAndJson>
     @Query("UPDATE activity SET title = COALESCE(title, sport), durationS = COALESCE(movingTimeS, 0) WHERE id = :id") fun markBackfillFailed(id: String)
     @Query("UPDATE activity SET title = :title, distanceM = :distanceM, movingTimeS = :movingTimeS, ascentM = :ascentM, avgHeartRate = :avgHeartRate, maxHeartRate = :maxHeartRate, caloriesKcal = :caloriesKcal, aerobicTe = :aerobicTe, anaerobicTe = :anaerobicTe, trainingLoad = :trainingLoad, avgPowerW = :avgPowerW, avgCadence = :avgCadence, zoneId = :zoneId, durationS = :durationS, garminType = :garminType WHERE id = :id")

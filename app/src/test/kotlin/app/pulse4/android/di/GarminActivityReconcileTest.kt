@@ -9,6 +9,7 @@ import app.pulse4.android.data.ActivitySummaryRow
 import app.pulse4.android.data.TrackRow
 import app.pulse4.android.ui.filterTopLevelActivities
 import app.pulse4.domain.Activity
+import app.pulse4.domain.DistanceFrom
 import app.pulse4.domain.Provider
 import app.pulse4.domain.Sport
 import app.pulse4.domain.TrackPoint
@@ -354,6 +355,60 @@ class GarminActivityReconcileTest {
         sync(store, listOf(cloud(777001, name = "Jinak", typeKey = "trail_running")), now = nowMs + 120_000)
         assertEquals("Jinak", act(store, "garmin-777001").title, "once confirmed, a later rename in Garmin Connect wins again")
         assertEquals(setOf("garmin-777001"), store.activities.keys)
+    }
+
+    private fun count(meters: Double, from: DistanceFrom? = DistanceFrom.PULSE) = ActivityChange(distance = DistanceChange(meters, from))
+
+    @Test
+    fun a_counted_distance_is_sent_and_stays_marked_as_an_estimate_until_garmin_changes_it() {
+        val store = InMemoryActivityStore()
+        val id = "garmin-777001"
+        sync(store, listOf(cloud(777001, distanceM = 0.0)), initial = true)
+        ActivityEditing.save(store, id, count(6_200.0))
+        sync(store, listOf(cloud(777001, distanceM = 0.0)))
+        assertEquals(6_200.0, act(store, id).distanceM, "a list without the distance does not erase it")
+
+        val garmin = FakeGarmin()
+        ActivityEditUpload(store, garmin).run(nowMs)
+        assertEquals(Json.parseToJsonElement("""{"summaryDTO": {"distance": 6200.0}}"""), garmin.sent.single().second)
+        sync(store, listOf(cloud(777001, distanceM = 6_199.9)), now = nowMs + 60_000)
+        assertEquals(DistanceFrom.PULSE, act(store, id).distanceFrom)
+
+        sync(store, listOf(cloud(777001, distanceM = 7_000.0)), now = nowMs + 120_000)
+        assertEquals(7_000.0, act(store, id).distanceM)
+        assertNull(act(store, id).distanceFrom, "someone typed another distance in Garmin Connect")
+        assertTrue(store.edits.isEmpty())
+    }
+
+    @Test
+    fun a_counted_distance_garmin_never_shows_stays_here_and_can_be_removed() {
+        val store = InMemoryActivityStore()
+        val id = "garmin-777001"
+        sync(store, listOf(cloud(777001, distanceM = 0.0)), initial = true)
+        ActivityEditing.save(store, id, count(6_200.0))
+        ActivityEditUpload(store, FakeGarmin()).run(nowMs)
+        repeat(2) { sync(store, listOf(cloud(777001, distanceM = 0.0)), now = nowMs + 3_600_000L * (it + 1)) }
+        assertEquals(6_200.0, act(store, id).distanceM)
+        assertEquals(setOf(EditField.DISTANCE), ActivityEditing.decode(store.edits.getValue(id)).rejected)
+
+        ActivityEditing.save(store, id, count(0.0, from = null))
+        assertNull(act(store, id).distanceM)
+        assertNull(act(store, id).distanceFrom)
+    }
+
+    @Test
+    fun a_counted_distance_shrinks_with_a_trim_and_comes_back_with_the_original_length() {
+        val store = InMemoryActivityStore()
+        val whole = longRun()
+        importFromWatch(store, whole.copy(distanceM = null, points = whole.points.map { it.copy(distanceM = null, speedMps = null) }))
+        val id = "fit-0a1b2c"
+        ActivityEditing.save(store, id, count(10_000.0, DistanceFrom.LAPS))
+        trimmed(store, id)
+        assertEquals(8_000.0, act(store, id).distanceM!!, 60.0)
+        ActivityEditing.save(store, id, count(4_000.0, DistanceFrom.LAPS))
+        assertEquals(4_000.0, act(store, id).distanceM, "the distance belongs to the part that is left")
+        ActivityEditing.untrim(store, id)
+        assertEquals(5_000.0, act(store, id).distanceM!!, 60.0)
     }
 
     @Test

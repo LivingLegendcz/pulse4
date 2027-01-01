@@ -1736,7 +1736,7 @@ fun OuraFeaturedActivityBanner(
                         overflow = TextOverflow.Ellipsis
                     )
                     Spacer(Modifier.height(2.dp))
-                    val distStr = activity.distanceM?.let { fmt.km(it) } ?: ""
+                    val distStr = activity.distanceM?.let { fmt.km(it, activity.distanceEstimated) } ?: ""
                     val durStr = activity.effectiveDurationS()?.takeIf { it > 0.0 }?.let { fmt.duration(it) } ?: ""
                     val hrStr = activity.avgHeartRate?.let { "$it bpm" } ?: ""
                     val summaryLine = listOf(distStr, durStr, hrStr).filter { it.isNotBlank() }.joinToString(" · ")

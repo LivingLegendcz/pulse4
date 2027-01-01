@@ -75,6 +75,8 @@ data class ActivitySummaryRow(
     val json: String? = null,
     val durationS: Double? = null,
     val garminType: String? = null,
+    /** Vzdálenost nezměřily hodinky, dopočítal ji uživatel. */
+    val distanceEstimated: Boolean = false,
 )
 
 data class IdAndJson(val id: String, val json: String)

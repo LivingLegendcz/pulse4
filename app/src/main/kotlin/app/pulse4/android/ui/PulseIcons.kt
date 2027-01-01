@@ -237,6 +237,22 @@ object PulseIcons {
         }
     }
 
+    /** Kroky jako druh sdílených dat: dvě stopy, aby se nepletly s postavou u aktivit. */
+    val Footprints: ImageVector by lazy {
+        monolineIcon("PulseFootprints") {
+            for ((x, y) in listOf(4.5f to 9.5f, 13.5f to 3.5f)) {
+                path(stroke = SolidColor(Color.White), strokeLineWidth = 2.0f, strokeLineCap = StrokeCap.Round, strokeLineJoin = StrokeJoin.Round) {
+                    moveTo(x + 1f, y + 7.5f)
+                    curveTo(x - 0.8f, y + 4f, x - 0.6f, y, x + 2.8f, y)
+                    curveTo(x + 6.2f, y, x + 6f, y + 4f, x + 4.8f, y + 7.5f)
+                    close()
+                    moveTo(x + 1.3f, y + 10.6f)
+                    lineTo(x + 4.6f, y + 10.6f)
+                }
+            }
+        }
+    }
+
     /** 8. Tělesná hmotnost (Váha): Chytrá váha s ciferníkem (vyhrazená POUZE pro metriku Váha) */
     val Weight: ImageVector by lazy {
         monolineIcon("PulseWeight") {
@@ -705,7 +721,7 @@ object PulseIcons {
     }
 }
 
-/** Sjednocená ikona pro 6 kategorií sdílení (Skupiny & Globální Sdílení v Nastavení). */
+/** Sjednocená ikona pro kategorie sdílení (Skupiny & Globální Sdílení v Nastavení). */
 fun Category.unifiedIcon(): ImageVector = when (this) {
     Category.SLEEP -> PulseIcons.Sleep
     Category.HRV -> PulseIcons.Hrv
@@ -713,9 +729,10 @@ fun Category.unifiedIcon(): ImageVector = when (this) {
     Category.HEART_RATE -> PulseIcons.HeartRate
     Category.ACTIVITY -> PulseIcons.Steps
     Category.BODY_COMPOSITION -> PulseIcons.BodyComposition
+    Category.STEPS -> PulseIcons.Footprints
 }
 
-/** Sjednocená akcentová barva pro 6 kategorií sdílení. */
+/** Sjednocená akcentová barva pro kategorie sdílení. */
 fun Category.unifiedColor(): Color = when (this) {
     Category.SLEEP -> Color(0xFF818CF8)
     Category.HRV -> Color(0xFF2DD4BF)
@@ -723,4 +740,5 @@ fun Category.unifiedColor(): Color = when (this) {
     Category.HEART_RATE -> Color(0xFFFB7185)
     Category.ACTIVITY -> Color(0xFF38BDF8)
     Category.BODY_COMPOSITION -> Color(0xFF10B981)
+    Category.STEPS -> MetricPalette.Steps
 }

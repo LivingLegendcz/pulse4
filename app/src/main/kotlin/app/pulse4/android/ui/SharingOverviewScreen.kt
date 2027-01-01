@@ -1269,4 +1269,5 @@ internal fun categoryLabel(cat: Category): String = when (cat) {
     Category.HEART_RATE -> tr("Klidový tep", "Resting heart rate")
     Category.ACTIVITY -> tr("Aktivity", "Activities")
     Category.BODY_COMPOSITION -> tr("Váha & Tělo", "Weight & Body")
+    Category.STEPS -> tr("Kroky", "Steps")
 }

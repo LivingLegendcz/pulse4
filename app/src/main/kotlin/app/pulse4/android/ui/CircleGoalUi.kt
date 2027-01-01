@@ -44,6 +44,7 @@ import app.pulse4.android.data.ContactRow
 import app.pulse4.android.data.ReceivedRow
 import app.pulse4.android.di.CircleGoalService
 import app.pulse4.android.di.ServiceLocator
+import app.pulse4.domain.MetricType
 import app.pulse4.sharing.Group
 import app.pulse4.sync.CircleGoalMetric
 import app.pulse4.sync.CircleGoalPeriod
@@ -65,21 +66,32 @@ private val Track = Color(0xFF263041)
 private const val SHORT_ID_CHARS = 8
 private const val WATCHED_ACTIVITIES = 60
 
-/** Stav cíle; přepočítá se při změně cíle, členů, sdílení, vlastních i přijatých aktivit a o půlnoci. */
+/** Změny starších kroků si karta přečte při dalším otevření. */
+private const val WATCHED_STEP_DAYS = 1L
+
+/** Co přišlo od ostatních a může se do cíle počítat. */
+internal data class ReceivedForGoal(val activities: List<ReceivedRow>, val days: List<ReceivedRow>)
+
+/** Stav cíle; přepočítá se při změně cíle, členů, sdílení, vlastních i přijatých aktivit a kroků a o půlnoci. */
 @Composable
-private fun rememberGoalProgress(sl: ServiceLocator, group: Group, meId: String, receivedActs: List<ReceivedRow>): CircleGoalProgress? {
+private fun rememberGoalProgress(sl: ServiceLocator, group: Group, meId: String, received: ReceivedForGoal): CircleGoalProgress? {
     val stored by remember(sl) { sl.db.settings().observe(listOf(CircleGoalService.KEY)) }.collectAsStateWithLifecycle(emptyList())
     val grants by remember(sl) { sl.db.grants().all() }.collectAsStateWithLifecycle(emptyList())
     val own by remember(sl) { sl.db.activities().recentSummaries(WATCHED_ACTIVITIES) }.collectAsStateWithLifecycle(emptyList())
     val today by rememberToday(sl)
-    val progress by io(listOf(stored, grants, own, today, group, meId, receivedActs)) { sl.circleGoals.progress(meId, group, receivedActs, today) }
+    val ownSteps by remember(sl, today) {
+        sl.db.observations().series(MetricType.STEPS.name, today.minusDays(WATCHED_STEP_DAYS).toString(), today.toString())
+    }.collectAsStateWithLifecycle(emptyList())
+    val progress by io(listOf(stored, grants, own, ownSteps, today, group, meId, received)) {
+        sl.circleGoals.progress(meId, group, received.activities + received.days, today)
+    }
     return progress
 }
 
 /** Společný cíl v detailu kruhu: karta s průběhem, u správce bez cíle nabídka ho nastavit, u ostatních nic. */
 @Composable
-internal fun CircleGoalSection(sl: ServiceLocator, group: Group, meId: String, contacts: List<ContactRow>, receivedActs: List<ReceivedRow>) {
-    val progress = rememberGoalProgress(sl, group, meId, receivedActs)
+internal fun CircleGoalSection(sl: ServiceLocator, group: Group, meId: String, contacts: List<ContactRow>, received: ReceivedForGoal) {
+    val progress = rememberGoalProgress(sl, group, meId, received)
     val canManage by io(group to meId) { sl.circleGoals.canManage(meId, group) }
     var detail by rememberSaveable(group.id) { mutableStateOf(false) }
     var editing by rememberSaveable(group.id) { mutableStateOf(false) }
@@ -94,13 +106,13 @@ internal fun CircleGoalSection(sl: ServiceLocator, group: Group, meId: String, c
     } else if (canManage == true) {
         SetGoalCard { editing = true }
     }
-    if (editing) GoalEditorDialog(sl, group.id, progress?.goal) { editing = false }
+    if (editing) GoalEditorDialog(sl, group.id, progress?.goal, group.activeMembers.size) { editing = false }
 }
 
 /** Řádek pod kartou kruhu v seznamu; bez cíle se neukáže nic. */
 @Composable
-internal fun CircleGoalLine(sl: ServiceLocator, group: Group, meId: String, receivedActs: List<ReceivedRow>) {
-    val progress = rememberGoalProgress(sl, group, meId, receivedActs) ?: return
+internal fun CircleGoalLine(sl: ServiceLocator, group: Group, meId: String, received: ReceivedForGoal) {
+    val progress = rememberGoalProgress(sl, group, meId, received) ?: return
     Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(
             stringResource(R.string.goal_title) + ": " + summary(progress),
@@ -161,6 +173,7 @@ private fun GoalDetailDialog(
     val scope = rememberCoroutineScope()
     val confirm = rememberConfirmAction()
     var failed by remember { mutableStateOf(false) }
+    val steps = progress.goal.metric == CircleGoalMetric.STEPS
     val endTitle = stringResource(R.string.goal_end_title)
     val endText = stringResource(R.string.goal_end_text)
     val endLabel = stringResource(R.string.goal_end)
@@ -187,7 +200,10 @@ private fun GoalDetailDialog(
                     MemberRow(progress, member, isMe = member.id == meId, name = name)
                 }
                 if (progress.members.any { it.id == meId && it.state == CircleGoalProgress.State.NOT_SHARING }) {
-                    Text(stringResource(R.string.goal_not_sharing_hint), style = MaterialTheme.typography.bodySmall, color = Amber)
+                    Text(stringResource(if (steps) R.string.goal_not_sending_steps_hint else R.string.goal_not_sharing_hint), style = MaterialTheme.typography.bodySmall, color = Amber)
+                }
+                if (steps && progress.members.any { it.id != meId && it.state == CircleGoalProgress.State.NOT_SHARING }) {
+                    Text(stringResource(R.string.goal_steps_missing), style = MaterialTheme.typography.bodySmall, color = Muted)
                 }
                 progress.previousTotal?.let {
                     val text = if (progress.goal.period == CircleGoalPeriod.WEEK) R.string.goal_previous_week else R.string.goal_previous_month
@@ -213,7 +229,7 @@ private fun MemberRow(progress: CircleGoalProgress, member: CircleGoalProgress.M
     val value = when (member.state) {
         CircleGoalProgress.State.COUNTED -> amount(progress.goal.metric, member.value)
         CircleGoalProgress.State.NOTHING_YET -> stringResource(R.string.goal_nothing_yet)
-        CircleGoalProgress.State.NOT_SHARING -> stringResource(if (isMe) R.string.goal_not_sharing_me else R.string.goal_not_sharing)
+        CircleGoalProgress.State.NOT_SHARING -> stringResource(notSharing(progress.goal.metric, isMe))
     }
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         ContentWithActions(
@@ -231,14 +247,18 @@ private fun MemberRow(progress: CircleGoalProgress, member: CircleGoalProgress.M
     }
 }
 
+private fun notSharing(metric: CircleGoalMetric, isMe: Boolean): Int = when {
+    metric == CircleGoalMetric.STEPS -> if (isMe) R.string.goal_not_sending_steps_me else R.string.goal_not_sending_steps
+    else -> if (isMe) R.string.goal_not_sharing_me else R.string.goal_not_sharing
+}
+
 /** „42,3 z 100 km tento týden, jen běh“ */
 @Composable
 private fun summary(progress: CircleGoalProgress): String {
     val goal = progress.goal
-    val target = if (goal.metric == CircleGoalMetric.COUNT) {
-        pluralStringResource(R.plurals.goal_of_activities, goal.target.toInt(), goal.target.toInt())
-    } else {
-        CircleGoalText.withUnit(goal.metric, goal.target.toDouble(), fmt)
+    val target = when (goal.metric) {
+        CircleGoalMetric.COUNT -> pluralStringResource(R.plurals.goal_of_activities, goal.target.toInt(), goal.target.toInt())
+        else -> amount(goal.metric, goal.target.toDouble())
     }
     val line = if (goal.period == CircleGoalPeriod.WEEK) R.string.goal_line_week else R.string.goal_line_month
     val only = when (goal.sport) {
@@ -253,10 +273,10 @@ private fun summary(progress: CircleGoalProgress): String {
 
 @Composable
 private fun amount(metric: CircleGoalMetric, value: Double): String =
-    if (metric == CircleGoalMetric.COUNT) {
-        pluralStringResource(R.plurals.goal_activities, value.toInt(), value.toInt())
-    } else {
-        CircleGoalText.withUnit(metric, value, fmt)
+    when (metric) {
+        CircleGoalMetric.COUNT -> pluralStringResource(R.plurals.goal_activities, value.toInt(), value.toInt())
+        CircleGoalMetric.STEPS -> pluralStringResource(R.plurals.goal_steps, value.toInt(), CircleGoalText.done(metric, value, fmt))
+        else -> CircleGoalText.withUnit(metric, value, fmt)
     }
 
 @Composable

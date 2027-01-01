@@ -54,7 +54,8 @@ class PluralResourcesTest {
         // Text vyjmenuje položky místo počtu („na původním dni (12. 3.)“ / „na původních dnech (12. 3., 14. 3.)“,
         // „Jana ještě není spárována“ / „Jana a Petr ještě nejsou spárováni“): počet řídí jen tvar slov a v textu není,
         // zato text nese výčet (zde uvedený argument).
-        val listedInstead = mapOf("plans_garmin_left_on_old_days" to "%1\$s", "circles_share_skips_unpaired" to "%2\$s")
+        // Kroky nesou počet jako text s oddělenými tisíci („64 398 kroků“).
+        val listedInstead = mapOf("plans_garmin_left_on_old_days" to "%1\$s", "circles_share_skips_unpaired" to "%2\$s", "goal_steps" to "%1\$s")
         assertTrue(cs.keys.containsAll(partOfWhole + listedInstead.keys), "a plural listed as an exception no longer exists")
         fun numbers(name: String) = when (name) {
             in partOfWhole -> 2

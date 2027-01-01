@@ -89,6 +89,17 @@ class FieldCatalogueTest {
     }
 
     @Test
+    fun `steps of a day come from one source, so two devices do not double them`() {
+        fun steps(id: String, provider: Provider, value: Double) =
+            MetricObservation(id, provider, "acc", null, MetricType.STEPS, dayStart, dayStart + 60_000L, value, zone, date.toString())
+        val both = listOf(steps("w", Provider.WITHINGS_API, 7_900.0), steps("g", Provider.GARMIN_PERSONAL, 8_200.0))
+        val day = OwnerDayAssembler.assemble(date, both)
+        assertEquals("8200.0", day.values[Field.STEPS_DAILY].toString())
+        assertNull(Projector.project(grant(setOf(Field.HR_DAILY)), day, 5), "steps leave only with their own permission")
+        assertNull(assertNotNull(Projector.project(grant(setOf(Field.STEPS_DAILY)), day, 5)).measuredAtUtcMs)
+    }
+
+    @Test
     fun `the exact measurement time leaves the phone only with an intraday series`() {
         val day = OwnerDayAssembler.assemble(date, everyMetric)
         val daily = assertNotNull(Projector.project(grant(setOf(Field.HR_DAILY, Field.WEIGHT, Field.SLEEP_DURATION)), day, 5))

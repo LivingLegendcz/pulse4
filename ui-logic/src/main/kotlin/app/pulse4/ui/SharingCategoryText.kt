@@ -46,12 +46,13 @@ object SharingCategoryText {
         Field.HRV_DAILY to tr("noční HRV (rMSSD)", "nightly HRV (rMSSD)"),
         Field.HRV_SERIES to tr("průběh HRV", "course of HRV"),
         Field.ACT_SUMMARY to tr("souhrn aktivit", "activity summary"),
-        Field.ACT_CHARTS to "grafy",
-        Field.ACT_ROUTE to "trasa",
-        Field.ACT_FULL_RECORD to "trasa",
+        Field.ACT_CHARTS to tr("grafy", "charts"),
+        Field.ACT_ROUTE to tr("trasa", "route"),
+        Field.ACT_FULL_RECORD to tr("trasa", "route"),
         Field.ACT_EXACT_TIME to tr("přesný čas", "exact time"),
-        Field.WEIGHT to "hmotnost",
+        Field.WEIGHT to tr("hmotnost", "weight"),
         Field.BODY_FAT to tr("procento tuku", "fat percentage"),
+        Field.STEPS_DAILY to tr("počet kroků za den", "number of steps per day"),
     )
 
     /** Pole bez vlastních slov (nové pole, na které se tu zapomnělo) dostane aspoň obecný název; hlídá to test. */

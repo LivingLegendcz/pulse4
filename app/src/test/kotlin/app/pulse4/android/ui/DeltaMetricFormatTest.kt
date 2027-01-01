@@ -31,6 +31,12 @@ class DeltaMetricFormatTest {
     }
 
     @Test
+    fun `steps are whole numbers without a repeated unit`() {
+        assertEquals("+1,713", formatDeltaMetric(1713.0, "steps"))
+        assertEquals(0, app.pulse4.ui.ComparisonScale.decimals("steps", 0.5))
+    }
+
+    @Test
     fun `telemetry help texts carry no overtraining or recovery claims`() {
         val banned = listOf("přetrénování, doporučuje", "vyžaduje několik dní na zotavení", "dle laktátového prahu", "Suffer", "32.8", "13.5·g", "Nadměrné skákání")
         for (topic in TelemetryTopic.entries) {

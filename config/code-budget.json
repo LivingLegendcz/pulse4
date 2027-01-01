@@ -29,7 +29,7 @@
     "sync-protocol:test": 5456,
     "training:main": 1638,
     "training:test": 1714,
-    "ui-logic:main": 5939,
+    "ui-logic:main": 5940,
     "ui-logic:test": 5761
   },
   "duplicated": {
@@ -38,7 +38,7 @@
   },
   "long_files": {
     "app/src/main/kotlin/app/pulse4/android/di/GuardianConsentService.kt": 1496,
-    "app/src/main/kotlin/app/pulse4/android/di/Services.kt": 4339,
+    "app/src/main/kotlin/app/pulse4/android/di/Services.kt": 4384,
     "app/src/main/kotlin/app/pulse4/android/di/WeightServices.kt": 1127,
     "app/src/main/kotlin/app/pulse4/android/reticulum/ExtendedGarminApi.kt": 1092,
     "app/src/main/kotlin/app/pulse4/android/reticulum/ReticulumBridge.kt": 3441,
@@ -46,7 +46,7 @@
     "app/src/main/kotlin/app/pulse4/android/ui/Common.kt": 2263,
     "app/src/main/kotlin/app/pulse4/android/ui/GarminRunningTelemetry.kt": 1636,
     "app/src/main/kotlin/app/pulse4/android/ui/GroupsScreen.kt": 2608,
-    "app/src/main/kotlin/app/pulse4/android/ui/GuardianUi.kt": 1179,
+    "app/src/main/kotlin/app/pulse4/android/ui/GuardianUi.kt": 1017,
     "app/src/main/kotlin/app/pulse4/android/ui/OuraHorizonComponents.kt": 1616,
     "app/src/main/kotlin/app/pulse4/android/ui/PersonalScreens.kt": 9815,
     "app/src/main/kotlin/app/pulse4/android/ui/SharingOverviewScreen.kt": 1226,
@@ -92,11 +92,10 @@
     "training/src/main/kotlin/app/pulse4/training/Plan.kt:headRevision"
   ],
   "last_raise": {
-    "reason": "plán k běžeckému cíli",
+    "reason": "sloučení sdílení dítěte s vážením do Garminu: obě větve v limitu, součet ho přesáhl o pár řádků",
     "limits": [
-      "lines analytics:main",
-      "lines analytics:test",
-      "lines ui-logic:main"
+      "lines ui-logic:main",
+      "long_files app/src/main/kotlin/app/pulse4/android/di/Services.kt"
     ]
   }
 }

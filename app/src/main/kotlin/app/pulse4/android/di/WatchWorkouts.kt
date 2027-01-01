@@ -12,7 +12,9 @@ import app.pulse4.training.ScheduledWorkout
 import app.pulse4.training.WatchFileId
 import app.pulse4.training.WatchFit
 import app.pulse4.training.WatchWorkout
+import java.time.Instant
 import java.time.LocalDate
+import java.time.ZoneId
 
 /** Kalendář tréninků v účtu Garmin a jejich soubory v podobě, jakou dostávají hodinky. */
 interface WatchCalendarApi {
@@ -33,6 +35,7 @@ class WatchWorkouts internal constructor(
     /** `null` = účet Garmin není připojený. */
     private val account: () -> WatchCalendarApi?,
     private val upload: suspend (suspend () -> List<WatchUpload>) -> Unit,
+    private val zone: () -> ZoneId = ZoneId::systemDefault,
     private val now: () -> Long = System::currentTimeMillis,
 ) {
     constructor(sl: ServiceLocator) : this(
@@ -40,6 +43,7 @@ class WatchWorkouts internal constructor(
         exports = sl.exportService,
         account = { sl.garminExt.takeIf { api -> runCatchingCancellable { api.ensureSession() }.getOrDefault(false) } },
         upload = sl.garminDirect::upload,
+        zone = { ZoneId.of(sl.settings.zoneId) },
     )
 
     /**
@@ -68,10 +72,13 @@ class WatchWorkouts internal constructor(
     }
 
     private fun calendar(planId: String, sw: ScheduledWorkout): List<WatchWorkout> {
-        val last = LocalDate.parse(sw.date).plusDays(DAYS_AHEAD).toString()
+        // Rozvrh začíná vždycky dneškem: trénink na pozítří nesmí z hodinek vymazat ten dnešní.
+        val today = Instant.ofEpochMilli(now()).atZone(zone()).toLocalDate()
+        val from = today.toString()
+        val last = today.plusDays(DAYS_AHEAD).toString()
         val records = exports.records(planId).associateBy { it.scheduledWorkoutId }
-        val planned = plan(planId).filter { it.date in sw.date..last && it.id != sw.id }
-        val remote = fromAccount(sw.date, last)
+        val planned = plan(planId).filter { it.date in from..last && it.id != sw.id }
+        val remote = fromAccount(from, last)
         fun inAccount(w: ScheduledWorkout) = records[w.id]?.garminWorkoutId?.let { remote["${w.date} $it"] }
         val mine = inAccount(sw) ?: own(sw)
         val sentBefore = planned.filter { records[it.id].deliveredOn(it.date) && inAccount(it) == null }.map(::own)
@@ -104,12 +111,15 @@ class WatchWorkouts internal constructor(
     private fun ExportRecord?.deliveredOn(date: String) = this != null && deviceVerifiedEvidence != null && this.date == date
     private fun warn(e: Throwable) = PLog.w(TAG) { "Garmin calendar not complete: ${e.javaClass.simpleName}" }
 
-    private companion object {
-        const val TAG = "WatchWorkouts"
-        const val PLAN_NAME = "Pulse4"
+    companion object {
+        private const val TAG = "WatchWorkouts"
+        private const val PLAN_NAME = "Pulse4"
 
         /** Hodinky mají na tréninky omezené místo a přes Bluetooth je smazat nejde: jen dnešek a nejbližších pár dní. */
         const val DAYS_AHEAD = 6L
-        const val MAX_WORKOUTS = 10
+        private const val MAX_WORKOUTS = 10
+
+        /** Vejde se trénink na [day] do rozvrhu, který hodinky dostávají? */
+        fun fits(day: LocalDate, today: LocalDate): Boolean = day in today..today.plusDays(DAYS_AHEAD)
     }
 }

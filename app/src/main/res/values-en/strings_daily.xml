@@ -73,11 +73,11 @@
     <string name="daily_no_night">We have no data from last night, so also go by how you feel.</string>
     <string name="daily_planned">Your plan for today is “%1$s”.</string>
     <string name="daily_planned_hard">Your plan for today is “%1$s”. It is harder than today\'s suggestion, consider an easier version or another day.</string>
-    <string name="daily_prepare">Prepare workout</string>
-    <string name="daily_prepare_note">Fills the editor below, replacing what is in it now. You can edit the workout there. It is added to your plan only after you confirm it.</string>
-    <string name="daily_send">Send to watch for today</string>
+    <string name="daily_prepare">Open and edit</string>
+    <string name="daily_prepare_note">Opens the suggestion on its own page. You can change it there or save it to another day.</string>
+    <string name="daily_send">Send to the watch</string>
     <string name="daily_send_again">Send to watch again</string>
-    <string name="daily_send_note">Saves the workout to your plan for today and adds it to the Garmin Connect calendar. It appears on the watch after its next sync.</string>
+    <string name="daily_send_note">Saves the workout to your plan and adds it to the Garmin Connect calendar. It appears on the watch after its next sync.</string>
     <string name="daily_send_planned_note">Adds today\'s workout from your plan to the Garmin Connect calendar. It appears on the watch after its next sync. Sending it again does not duplicate it.</string>
     <string name="daily_sent">The workout is in Garmin Connect</string>
     <string name="daily_sending">Sending to the watch…</string>
@@ -85,7 +85,7 @@
     <string name="daily_sent_next">It reaches the watch after you sync it in Garmin Connect.</string>
     <string name="daily_sending_account">Sending to Garmin Connect…</string>
     <string name="daily_in_watch_at">The watch took it at %1$s.</string>
-    <string name="daily_in_watch_where">You will find it in the workout calendar on the watch for today.</string>
+    <string name="daily_in_watch_where">You will find it in the workout calendar on the watch.</string>
     <string name="daily_not_in_account">It could not be added to Garmin Connect, so the next sync may remove it from the watch. %1$s</string>
     <string name="daily_failed">The workout did not reach the watch</string>
     <string name="daily_failed_account">The workout did not reach Garmin Connect</string>
@@ -94,7 +94,7 @@
     <string name="daily_ask_text">The workout can go to your Garmin Connect calendar. It reaches the watch after you sync it there.</string>
     <string name="daily_ask_yes">Send through Garmin Connect</string>
     <string name="daily_ask_no">Not now</string>
-    <string name="daily_direct_note">Saves the workout to your plan for today and sends it over Bluetooth straight to the watch. Keep the watch near the phone.</string>
+    <string name="daily_direct_note">Saves the workout to your plan and sends it over Bluetooth straight to the watch. Keep the watch near the phone.</string>
     <string name="daily_direct_planned_note">Sends today\'s workout from your plan over Bluetooth straight to the watch. Keep the watch near the phone.</string>
     <string name="daily_direct_account">It also goes to your Garmin Connect calendar, so that it stays on the watch after a sync.</string>
     <string name="daily_direct_no_account">This replaces the workout calendar on the watch with workouts from Pulse4. The next Garmin Connect sync brings the others back.</string>

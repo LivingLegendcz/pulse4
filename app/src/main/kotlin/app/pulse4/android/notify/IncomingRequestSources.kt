@@ -4,17 +4,26 @@ import app.pulse4.android.data.AppDatabase
 import app.pulse4.android.data.CircleMemberKeys
 import app.pulse4.android.data.Settings
 import app.pulse4.android.di.CircleSharingService
+import app.pulse4.android.di.ConsentRole
 import app.pulse4.android.di.ContactPairingService
 import app.pulse4.android.di.ContactServerService
 import app.pulse4.android.di.IntroductionService
 import app.pulse4.android.di.PlanRequests
 import app.pulse4.android.di.ShareService
 import app.pulse4.android.di.SuccessionView
+import app.pulse4.android.di.asAsked
+import app.pulse4.android.ui.consentBundleKey
+import app.pulse4.android.ui.consentBundles
+import app.pulse4.android.ui.recentAnswers
+import app.pulse4.android.ui.title
 import app.pulse4.sharing.CircleAdminPolicy
 import app.pulse4.sharing.MembershipPolicy
 import app.pulse4.ui.IncomingRequest
 import app.pulse4.ui.RequestKind
 import app.pulse4.ui.RequestSender
+
+private const val HOUR_MS = 3_600_000L
+private const val SHORT_ID = 8
 
 /** Typ řádku `pending_request` s příchozí žádostí o rodinné propojení. */
 internal const val FAMILY_LINK_ROW = "FAMILY_LINK_REQUEST"
@@ -88,7 +97,17 @@ internal fun IncomingRequestNotifier.withBuiltInSources(
     }
     registerSource(setOf(RequestKind.GUARDIAN_CONSENT)) {
         val known = names()
-        share.pendingGuardianInboxNow().map { IncomingRequest(RequestKind.GUARDIAN_CONSENT, it.requestId, from = known[it.peerId]) }
+        // Co dítě odeslalo najednou (každý druh dat je vlastní žádost), je jedna otázka a jedno oznámení.
+        share.pendingGuardianInboxNow().groupBy { consentBundleKey(it) + "@" + it.createdAtMs / HOUR_MS }
+            .map { (key, rows) -> IncomingRequest(RequestKind.GUARDIAN_CONSENT, key, from = known[rows.first().peerId]) }
+    }
+    registerSource(setOf(RequestKind.GUARDIAN_ANSWER)) {
+        val known = names()
+        val circles = share.groups()
+        recentAnswers(share.consent.items(ConsentRole.CHILD_OUT), nowMs()).let(::consentBundles).map { bundle ->
+            val title = bundle.title({ known[it] ?: it.take(SHORT_ID) }) { id -> circles[id]?.name }
+            IncomingRequest(RequestKind.GUARDIAN_ANSWER, bundle.key + "@" + bundle.items.maxOf { it.decidedAtMs ?: 0L } / HOUR_MS, subject = title)
+        }
     }
     withCircleSources(share, names, selfId, nowMs)
 }
@@ -169,7 +188,7 @@ private fun IncomingRequestNotifier.withCircleMemberSource(
         val contacts: Map<String, String?> = names()
         val passedOn = passedOnNames()
         val reachable = contacts.keys + passedOn.keys
-        share.grants().filter { it.active && it.ownerId == self }.mapNotNull { grant ->
+        share.grants().filter { it.active && it.ownerId == self }.asAsked(share.waitingForGuardian()).mapNotNull { grant ->
             val group = grant.groupId?.let { groups[it] }?.takeUnless { it.dissolved } ?: return@mapNotNull null
             // Jen členové, ke kterým se sdílení dostane (H2-V01): spárovaní a ti, jejichž klíč předal správce. Ostatním
             // by nic nedoručilo; karta „Čekající žádosti“ nabízí tytéž.

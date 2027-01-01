@@ -278,8 +278,8 @@ fun getMetricUiConfig(type: MetricType): MetricUiConfig = when (type) {
         unit = "ms",
         color = MetricPalette.of(type),
         explanation = tr(
-            "Krátký ranní test vleže (2–5 min) z RR intervalů hrudního pásu nebo hodinek ve vysílání tepu. Hodnotí se 7denní průměr RMSSD vůči osobnímu pásmu z posledních 60 dní, jedno ráno je jen orientační; s noční HRV ho přímo nesrovnávejte.",
-            "A short morning test lying down (2–5 min) from the RR intervals of a chest strap or a watch broadcasting heart rate. The 7-day RMSSD average is compared with your personal range from the last 60 days, a single morning is only approximate; do not compare it directly with nightly HRV.",
+            "Krátký ranní test vleže (2–5 min) z RR intervalů hrudního pásu nebo hodinek. Hodnotí se 7denní průměr RMSSD vůči osobnímu pásmu z posledních 60 dní, jedno ráno je jen orientační; s noční HRV ho přímo nesrovnávejte.",
+            "A short morning test lying down (2–5 min) from the RR intervals of a chest strap or a watch. The 7-day RMSSD average is compared with your personal range from the last 60 days, a single morning is only approximate; do not compare it directly with nightly HRV.",
         )
     )
     MetricType.HEALTH_SNAPSHOT -> MetricUiConfig(

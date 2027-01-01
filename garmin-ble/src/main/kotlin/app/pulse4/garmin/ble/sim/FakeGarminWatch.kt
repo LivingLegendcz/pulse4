@@ -538,7 +538,7 @@ class FakeGarminWatch(
         for (p in packets) notifications.trySend(p)
     }
 
-    private fun notifyRaw(p: ByteArray) {
+    internal fun notifyRaw(p: ByteArray) {
         notifications.trySend(p)
     }
 

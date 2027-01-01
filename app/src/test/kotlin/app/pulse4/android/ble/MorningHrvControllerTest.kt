@@ -1,5 +1,6 @@
 package app.pulse4.android.ble
 
+import app.pulse4.garmin.ble.WatchBeat
 import app.pulse4.physio.HeartRateMeasurement
 import app.pulse4.physio.MorningHrvConfig
 import app.pulse4.physio.MorningHrvOutcome
@@ -40,9 +41,9 @@ class MorningHrvControllerTest {
         fun beat(rr: List<Double> = emptyList()) = measurements.tryEmit(HeartRateMeasurement(78, SensorContact.NOT_SUPPORTED, null, rr))
     }
 
-    private class Watch(val supported: Boolean, val block: suspend (ready: () -> Unit, beat: (Double, Int?) -> Unit) -> Unit = { _, _ -> }) : WatchBeats {
+    private class Watch(val supported: Boolean, val block: suspend (ready: () -> Unit, beat: (WatchBeat) -> Unit) -> Unit = { _, _ -> }) : WatchBeats {
         override fun supports(address: String) = supported
-        override suspend fun read(address: String, onState: (HrConnectionState) -> Unit, onBeat: (rrMs: Double, bpm: Int?) -> Unit) {
+        override suspend fun read(address: String, onState: (HrConnectionState) -> Unit, onBeat: (WatchBeat) -> Unit) {
             // Čekání na běžící synchronizaci se do limitu na připojení nepočítá.
             delay(SYNC_MS)
             onState(HrConnectionState.Connecting)
@@ -84,14 +85,17 @@ class MorningHrvControllerTest {
             while (true) {
                 val rr = if (k++ % 2 == 0) 1_000.0 else 1_040.0
                 delay(rr.toLong())
-                beat(rr, 59)
+                // Jediný vynechaný úder by se z času příchodu nepoznal, hodinky ho ale ohlásí samy.
+                beat(WatchBeat(rr, 59, lostBefore = if (k == 100) 1 else 0))
             }
         })
         w.controller.start(device, MorningHrvConfig(measureMs = 120_000))
         delay(SYNC_MS + 10_000)
         assertTrue(w.source.direct.value)
         delay(145_000)
-        assertEquals(40.0, assertIs<MorningHrvOutcome.Accepted>(w.snapshot.outcome).metrics.rmssdMs, 0.01)
+        val metrics = assertIs<MorningHrvOutcome.Accepted>(w.snapshot.outcome).metrics
+        assertEquals(40.0, metrics.rmssdMs, 0.01)
+        assertEquals(1, metrics.missingBeats)
         assertEquals(0, w.standard.connects)
     }
 

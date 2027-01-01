@@ -64,7 +64,7 @@ class SensitiveClipboardWiringTest {
         )
         val withings = source("ui/WithingsWebLoginDialog.kt")
         assertTrue("""copySensitiveToClipboard(ctx, tr("Diagnostika Withings", "Withings diagnostics"), text)""" in withings)
-        assertTrue("if (copied) {\n                    Text(sensitiveClipLifetimeNote(ctx)" in withings)
+        assertTrue("if (copied) {\n                Text(sensitiveClipLifetimeNote(ctx)" in withings)
         // The raw system clipboard is used by two helpers only: the sensitive one, and the one for text that is not a
         // secret and therefore gets no deadline (app version, own address, address of a public node).
         val rawUsers = mainSources().filter { "setPrimaryClip(" in it.readText() }.map { it.name }.sorted()
@@ -73,7 +73,7 @@ class SensitiveClipboardWiringTest {
         val plainCalls = mainSources().filter { it.name != "PlainClipboard.kt" }
             .associate { it.name to Regex("""\bcopyPlainText\(""").findAll(it.readText()).count() }
             .filterValues { it > 0 }
-        assertEquals(mapOf("RnsOnboardingSheet.kt" to 1, "SettingsConnectionParts.kt" to 1, "SettingsGeneralUi.kt" to 1), plainCalls)
+        assertEquals(mapOf("RnsOnboardingSheet.kt" to 1, "SettingsConnectionParts.kt" to 1, "DiagnosticsUi.kt" to 1), plainCalls)
         assertFalse("copyPlainText(" in groups, "the pairing dialog never uses the helper without a deadline")
         assertFalse("copyPlainText(" in withings)
     }

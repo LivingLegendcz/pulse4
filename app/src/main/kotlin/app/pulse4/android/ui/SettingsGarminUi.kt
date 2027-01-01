@@ -7,6 +7,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -69,9 +70,9 @@ private val garminAreas get() = listOf(
 /** Všechno od Garminu na jedné stránce: účet Garmin Connect a čtení přímo z hodinek. */
 @Composable
 internal fun GarminSettings(sl: ServiceLocator, deviceFirst: Boolean) = SettingsPageColumn {
-    if (deviceFirst) GarminDeviceCards(sl)
+    if (deviceFirst) GarminDeviceCards(sl, deviceFirst)
     GarminAccountCards(sl)
-    if (!deviceFirst) GarminDeviceCards(sl)
+    if (!deviceFirst) GarminDeviceCards(sl, deviceFirst)
 }
 
 /** Účet Garmin Connect: přihlášení, stav a četnost stahování, osobní API klíč. */
@@ -164,8 +165,9 @@ private fun GarminAccountCards(sl: ServiceLocator) {
         app.pulse4.ui.GarminSyncSummary.summarize(res, fmt)
 
     SettingsSection(stringResource(R.string.settings_garmin_account))
-    if (connected) {
-        GarminSyncStatusCard(states)
+    if (connected) SettingsCard {
+        val health = garminHealth(connected = true, states)
+        StateHeading(if (health == SourceHealth.FAILED) stringResource(R.string.settings_source_failed_short) else health.text(garminLastSuccess(states)), health.color())
         Button(
             enabled = !syncing,
             onClick = {
@@ -186,31 +188,12 @@ private fun GarminAccountCards(sl: ServiceLocator) {
         ) { Text(if (syncing) tr("Stahuji…", "Downloading…") else tr("Synchronizovat Garmin nyní", "Sync Garmin now")) }
         ButtonNote(stringResource(R.string.settings_garmin_sync_note))
     }
+    if (connected) GarminSyncStatusCard(states)
 
-    SettingsCard(tr("Přihlášení Garmin Connect", "Garmin Connect sign-in"), if (garminLoggedIn == true) tr("Přihlášeno", "Signed in") else null) {
-        Text(stringResource(R.string.ui_pro_prime_stahovani_metrik_aktivit_a),
-            style = MaterialTheme.typography.bodySmall,
-            color = Color(0xFF94A3B8)
-        )
+    val signInTitle = tr("Přihlášení Garmin Connect", "Garmin Connect sign-in")
+    val signIn: @Composable ColumnScope.() -> Unit = {
         if (garminLoggedIn == true && !editingGarminLogin) {
-            Row(
-                Modifier.fillMaxWidth().padding(vertical = 4.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        email.ifBlank { tr("Garmin Connect účet", "Garmin Connect account") },
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = Color.White
-                    )
-                    Text(stringResource(R.string.ui_sifrovana_relace_ulozena_v_keystore),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = Color(0xFF10B981)
-                    )
-                }
-            }
+            CardLead(stringResource(R.string.ui_sifrovana_relace_ulozena_v_keystore))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 OutlinedButton(
                     onClick = { editingGarminLogin = true },
@@ -235,6 +218,7 @@ private fun GarminAccountCards(sl: ServiceLocator) {
             }
             ButtonNote(stringResource(R.string.settings_garmin_relogin_note))
         } else {
+            CardLead(stringResource(R.string.ui_pro_prime_stahovani_metrik_aktivit_a))
             // Audit 2026-12-22 (9, finding 41): the Garmin password and code stay out of screenshots and
             // the recent-apps preview. An empty form holds no secret: without this condition a signed-out
             // user could not take a screenshot of anything on the page, such as the watch card below.
@@ -350,6 +334,8 @@ private fun GarminAccountCards(sl: ServiceLocator) {
             }
         }
     }
+    if (garminLoggedIn == true && !editingGarminLogin) SettingsExpandableCard(signInTitle, email.ifBlank { tr("Přihlášeno", "Signed in") }, SettingsGood, content = signIn)
+    else SettingsCard(signInTitle, content = signIn)
 
     SyncIntervalCard(SyncProvider.GARMIN, sl)
 
@@ -513,19 +499,21 @@ private fun GarminAccountCards(sl: ServiceLocator) {
     SettingsNotice(notice) { notice = null }
 }
 
-/** Souhrn stahování z Garminu na jeden řádek; rozbalením čas a chyba každé oblasti. */
+/** Čas a chyba stahování každé oblasti; při chybě je karta rozbalená rovnou. */
 @Composable
 private fun GarminSyncStatusCard(states: List<AreaStateRow>) {
     val health = garminHealth(connected = true, states)
-    SettingsExpandableCard(stringResource(R.string.settings_status_title), health.text(garminLastSuccess(states)), health.color()) {
-        garminAreas.forEach { (area, label) ->
+    SettingsExpandableCard(stringResource(R.string.settings_status_title), stringResource(R.string.settings_status_body), startOpen = health.needsAttention) {
+        // Váha chodí hlavně odjinud, z Garminu se ukáže jen tehdy, když se ji nepovedlo stáhnout.
+        val weightFailed = states.any { it.area == SyncArea.WEIGHT.name && !it.lastError.isNullOrBlank() }
+        (garminAreas + listOfNotNull((SyncArea.WEIGHT to tr("Váha", "Weight")).takeIf { weightFailed })).forEach { (area, label) ->
             val st = states.firstOrNull { it.area == area.name }
             val error = st?.lastError?.takeIf { it.isNotBlank() }
             SettingsValueRow(
                 label,
                 st?.lastSuccessMs?.let { fmt.time(it) } ?: if (error != null) tr("Selhalo", "Failed") else tr("Zatím nestaženo", "Nothing downloaded yet"),
                 valueColor = if (error != null) errorColor(error) else if (st?.lastSuccessMs != null) SettingsGood else SettingsMuted,
-                error = error?.let { if (SourceHealth.onlyNetwork(it)) stringResource(R.string.settings_area_offline) else "Chyba: ${Labels.syncError(it)}" },
+                error = error?.let { if (SourceHealth.onlyNetwork(it)) stringResource(R.string.settings_area_offline) else tr("Chyba: ${Labels.syncError(it)}", "Error: ${Labels.syncError(it)}") },
                 errorColor = errorColor(error.orEmpty()),
             )
         }
@@ -545,10 +533,10 @@ internal fun garminHealth(connected: Boolean, states: List<AreaStateRow>): Sourc
 
 /** Hodinky Garmin napřímo: Bluetooth (experimentální nebo už spárované) a USB kabel. */
 @Composable
-private fun GarminDeviceCards(sl: ServiceLocator) {
+private fun GarminDeviceCards(sl: ServiceLocator, deviceFirst: Boolean) {
     val experimental by sl.settings.experimentalToolsEnabledFlow.collectAsStateWithLifecycle()
     val paired by io(Unit) { sl.garminDirect.address != null }
     SettingsSection(stringResource(R.string.settings_garmin_device))
     if (BuildConfig.DEBUG || experimental || paired == true) GarminDirectCard(sl) else SettingsCard { ExperimentalToolsSwitch(sl) }
-    GarminUsbMtpCard(sl)
+    GarminUsbMtpCard(sl, deviceFirst)
 }

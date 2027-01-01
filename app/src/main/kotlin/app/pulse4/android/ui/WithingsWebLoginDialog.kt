@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -123,8 +124,14 @@ internal fun WithingsLoginResult.toFeedback(): WithingsFeedback = when (this) {
 
 internal val WITHINGS_PASSWORD_INFO_TEXT get() =
     tr(
-        "Pulse4 se přihlašuje jako webový prohlížeč. Heslo se ukládá šifrovaně a jen v telefonu a slouží k automatickému obnovení spojení, když přihlášení vyprší; lze vypnout. Pokud se k Withings přihlašujete přes Google nebo Apple, založte si nejdřív heslo přes „Zapomenuté heslo“ na account.withings.com.",
-        "Pulse4 signs in as a web browser. The password is stored encrypted on the phone only and is used to restore the connection automatically when the sign-in expires; you can turn this off. If you sign in to Withings with Google or Apple, first create a password with “Forgot password” at account.withings.com.",
+        "Pulse4 se přihlašuje jako webový prohlížeč. Heslo se ukládá šifrovaně a jen v telefonu a slouží k automatickému obnovení spojení, když přihlášení vyprší; lze vypnout.",
+        "Pulse4 signs in as a web browser. The password is stored encrypted on the phone only and is used to restore the connection automatically when the sign-in expires; you can turn this off.",
+    )
+
+private val WITHINGS_PASSWORD_LEAD get() =
+    tr(
+        "Přihlašujete se přes Google nebo Apple? Založte si nejdřív heslo přes „Zapomenuté heslo“ na account.withings.com.",
+        "Do you sign in with Google or Apple? First create a password with “Forgot password” at account.withings.com.",
     )
 
 /** „Očičko“ pro zobrazení / skrytí hesla v poli hesla Withings. */
@@ -618,11 +625,8 @@ private fun WithingsAccountNote() {
                     fontWeight = FontWeight.Bold,
                     color = Color(0xFF38BDF8)
                 )
-                Text(
-                    WITHINGS_PASSWORD_INFO_TEXT,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = Color(0xFFCBD5E1)
-                )
+                Text(WITHINGS_PASSWORD_LEAD, style = MaterialTheme.typography.bodySmall, color = Color(0xFFCBD5E1))
+                MoreInfo(WITHINGS_PASSWORD_INFO_TEXT)
             }
         }
     }
@@ -1453,7 +1457,6 @@ fun WithingsWebLoginDialog(
 fun WithingsDiagnosticsCard(sl: ServiceLocator, refreshKey: Any? = null) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
-    var expanded by rememberSaveable { mutableStateOf(false) }
     var text by remember { mutableStateOf("") }
     var copied by remember { mutableStateOf(false) }
     var refreshing by remember { mutableStateOf(false) }
@@ -1462,91 +1465,70 @@ fun WithingsDiagnosticsCard(sl: ServiceLocator, refreshKey: Any? = null) {
     fun currentTimeLabel(): String =
         java.time.LocalTime.now().format(java.time.format.DateTimeFormatter.ofPattern("HH:mm:ss"))
 
-    LaunchedEffect(expanded, refreshKey) {
-        if (expanded) {
+    SettingsExpandableCard(stringResource(R.string.ui_diagnostika_withings), stringResource(R.string.settings_withings_diagnostics_body)) {
+        LaunchedEffect(refreshKey) {
+            copied = false
             text = withContext(Dispatchers.IO) { sl.withings.authDiagnosticsText() }
             refreshedAt = currentTimeLabel()
         }
-    }
-    Card(
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = Color(0xFF0A101B)),
-        border = BorderStroke(1.dp, Color(0xFF334155)),
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(
-                Modifier.fillMaxWidth().clickable { expanded = !expanded; copied = false },
-                verticalAlignment = Alignment.CenterVertically
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(
+                text.ifBlank { tr("Načítám…", "Loading…") },
+                style = MaterialTheme.typography.labelSmall,
+                fontFamily = FontFamily.Monospace,
+                color = Color(0xFFCBD5E1)
+            )
+            FlowRow(
+                itemVerticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                Column(Modifier.weight(1f)) {
-                    Text(stringResource(R.string.ui_diagnostika_withings), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = Color.White)
-                    Text(stringResource(R.string.ui_prubeh_poslednich_synchronizaci_prihlaseni_a_ticheho),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = Color(0xFF94A3B8)
-                    )
-                }
-                Text(if (expanded) tr("Skrýt", "Hide") else tr("Zobrazit", "Show"), style = MaterialTheme.typography.labelMedium, color = Color(0xFF38BDF8))
-            }
-            if (expanded) {
-                Text(
-                    text.ifBlank { tr("Načítám…", "Loading…") },
-                    style = MaterialTheme.typography.labelSmall,
-                    fontFamily = FontFamily.Monospace,
-                    color = Color(0xFFCBD5E1)
-                )
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                OutlinedButton(
+                    onClick = {
+                        copied = text.isNotBlank() && copySensitiveToClipboard(ctx, tr("Diagnostika Withings", "Withings diagnostics"), text)
+                    },
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                 ) {
-                    OutlinedButton(
-                        onClick = {
-                            copied = text.isNotBlank() && copySensitiveToClipboard(ctx, tr("Diagnostika Withings", "Withings diagnostics"), text)
-                        },
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                    ) {
-                        Icon(Icons.Outlined.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text(if (copied) tr("Zkopírováno", "Copied") else tr("Zkopírovat", "Copy"), maxLines = 1, softWrap = false)
+                    Icon(Icons.Outlined.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(if (copied) tr("Zkopírováno", "Copied") else tr("Zkopírovat", "Copy"), maxLines = 1, softWrap = false)
+                }
+                TextButton(
+                    enabled = !refreshing,
+                    onClick = {
+                        copied = false
+                        refreshing = true
+                        scope.launch {
+                            text = withContext(Dispatchers.IO) { sl.withings.authDiagnosticsText() }
+                            refreshedAt = currentTimeLabel()
+                            refreshing = false
+                        }
                     }
-                    TextButton(
-                        enabled = !refreshing,
-                        onClick = {
-                            copied = false
-                            refreshing = true
-                            scope.launch {
-                                text = withContext(Dispatchers.IO) { sl.withings.authDiagnosticsText() }
-                                refreshedAt = currentTimeLabel()
-                                refreshing = false
+                ) { Text(if (refreshing) tr("Obnovuji…", "Refreshing…") else tr("Obnovit", "Refresh"), maxLines = 1, softWrap = false) }
+                TextButton(
+                    enabled = !refreshing,
+                    onClick = {
+                        copied = false
+                        refreshing = true
+                        scope.launch {
+                            text = withContext(Dispatchers.IO) {
+                                sl.withings.clearAuthDiagnostics()
+                                sl.withings.authDiagnosticsText()
                             }
+                            refreshedAt = currentTimeLabel()
+                            refreshing = false
                         }
-                    ) { Text(if (refreshing) tr("Obnovuji…", "Restoring…") else tr("Obnovit", "Restore"), maxLines = 1, softWrap = false) }
-                    TextButton(
-                        enabled = !refreshing,
-                        onClick = {
-                            copied = false
-                            refreshing = true
-                            scope.launch {
-                                text = withContext(Dispatchers.IO) {
-                                    sl.withings.clearAuthDiagnostics()
-                                    sl.withings.authDiagnosticsText()
-                                }
-                                refreshedAt = currentTimeLabel()
-                                refreshing = false
-                            }
-                        }
-                    ) { Text(stringResource(R.string.ui_vymazat), color = Color(0xFFF87171), maxLines = 1, softWrap = false) }
-                }
-                if (copied) {
-                    Text(sensitiveClipLifetimeNote(ctx), style = MaterialTheme.typography.labelSmall, color = Color(0xFF94A3B8))
-                }
-                refreshedAt?.let { ts ->
-                    Text(
-                        tr("Obnoveno $ts (místní čas)", "Renewed $ts (local time)"),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = Color(0xFF94A3B8),
-                    )
-                }
+                    }
+                ) { Text(stringResource(R.string.ui_vymazat), color = Color(0xFFF87171), maxLines = 1, softWrap = false) }
+            }
+            if (copied) {
+                Text(sensitiveClipLifetimeNote(ctx), style = MaterialTheme.typography.labelSmall, color = Color(0xFF94A3B8))
+            }
+            refreshedAt?.let { ts ->
+                Text(
+                    tr("Obnoveno $ts (místní čas)", "Refreshed $ts (local time)"),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Color(0xFF94A3B8),
+                )
             }
         }
     }

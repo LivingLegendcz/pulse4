@@ -93,7 +93,7 @@ Aplikace **nežádá** o oprávnění k poloze a polohu telefonu nečte. GPS tra
 Pokud připojíte Garmin, aplikace kontaktuje servery Garminu přímo z telefonu s vašimi vlastními přihlašovacími údaji a stahuje vaše data (spánek, tep, HRV, Body Battery, stres, kroky, zdravotní snímky, aktivity a původní soubory FIT). Existují dva způsoby připojení:
 
 - **Osobní API klíč Garmin** (`personal.connectapi.garmin.com`): zadáte klíč, který vám vydal Garmin.
-- **Přihlášení do Garmin Connect** (`sso.garmin.com`, `diauth.garmin.com`, `connectapi.garmin.com`): přihlásíte se e-mailem a heslem ke Garminu (a jednorázovým kódem, máte-li vícefázové ověření). Aplikace je použije jen k získání tokenů, heslo neukládá a tokeny drží v úložišti zapečetěném klíčem z Keystore. Stejný způsob se používá, když se rozhodnete odeslat tréninkový workout z Pulse4 do svého účtu Garmin, čímž se ve vašem účtu Garmin Connect vytvoří nebo upraví workout. Stejně se posílají i vaše úpravy aktivity stažené z Garminu (název, typ, poznámka, náročnost, pocit a ořez začátku nebo konce): když je v Pulse4 uložíte, změní se tatáž aktivita ve vašem účtu Garmin.
+- **Přihlášení do Garmin Connect** (`sso.garmin.com`, `diauth.garmin.com`, `connectapi.garmin.com`): přihlásíte se e-mailem a heslem ke Garminu (a jednorázovým kódem, máte-li vícefázové ověření). Aplikace je použije jen k získání tokenů, heslo neukládá a tokeny drží v úložišti zapečetěném klíčem z Keystore. Stejný způsob se používá, když se rozhodnete odeslat tréninkový workout z Pulse4 do svého účtu Garmin, čímž se ve vašem účtu Garmin Connect vytvoří nebo upraví workout. Stejně se posílají i vaše úpravy aktivity stažené z Garminu (název, typ, poznámka, náročnost, pocit a ořez začátku nebo konce): když je v Pulse4 uložíte, změní se tatáž aktivita ve vašem účtu Garmin. Když v nastavení Withings zapnete posílání vážení do Garminu (ve výchozím stavu je vypnuté), aplikace zapisuje do vašeho účtu Garmin vaše vážení z Withings: čas, váhu, tělesný tuk, vodu, svaly a kosti, při zapnutí i za posledních 30 dní. Před zápisem si z účtu přečte, která vážení v něm už jsou. Vypnutím se posílání zastaví; už zapsaná vážení smažete v Garmin Connect.
 
 Garmin dostává požadavky, které aplikace posílá, vaši IP adresu a běžné technické údaje požadavku. Co s nimi Garmin dělá, upravují jeho vlastní zásady. Připojení ke Garminu využívá rozhraní, která Garmin pro aplikace třetích stran plně nedokumentuje. Pulse4 není s Garminem spojen ani jím schválen.
 
@@ -286,7 +286,7 @@ Poskytovatel o vás žádná data nedrží, s výjimkou diagnostického balíčk
 ### Jak smazat data v Pulse4
 
 - **Data v telefonu.** Vymažte úložiště aplikace v nastavení Androidu, nebo aplikaci odinstalujte. Záložní soubory, které jste si uložili, smažte zvlášť.
-- **Data v účtech Garmin a Withings.** Smažte je přímo u těchto služeb. Platí to i pro tréninky a úpravy aktivit, které Pulse4 na váš pokyn zapsal do účtu Garmin.
+- **Data v účtech Garmin a Withings.** Smažte je přímo u těchto služeb. Platí to i pro tréninky, úpravy aktivit a vážení, které Pulse4 na váš pokyn zapsal do účtu Garmin.
 - **Diagnostický balíček, který jste nám poslali.** O smazání požádejte na **pepe.kocourek@gmail.com**, aplikaci k tomu nepotřebujete. Smažeme celý balíček včetně přiložených souborů z hodinek. Bez žádosti ho smažeme nejpozději do 30 dnů od přijetí.
 
 Co se stane při jednotlivých krocích, ukazuje tabulka. Data, která už dostali jiní lidé, popisuje oddíl 7.

@@ -4,9 +4,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
@@ -53,15 +51,10 @@ internal fun HiddenPlacesSettings(sl: ServiceLocator) {
 
     SettingsPageColumn {
         SettingsCard(stringResource(R.string.ui_geofencing_skryti_bydliste_pri_sdileni_tras)) {
-            Text(stringResource(R.string.ui_stejne_jako_na_strave_nebo_garminu),
-                style = MaterialTheme.typography.bodySmall,
-                color = Color(0xFFCBD5E1)
-            )
+            CardLead(stringResource(R.string.hidden_places_lead))
+            MoreInfo(stringResource(R.string.ui_stejne_jako_na_strave_nebo_garminu))
             if (zones.isNullOrEmpty()) {
-                Text(stringResource(R.string.ui_momentalne_nemate_nastavene_zadne_skryte_misto),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = Color(0xFF94A3B8)
-                )
+                Text(stringResource(R.string.ui_momentalne_nemate_nastavene_zadne_skryte_misto), style = MaterialTheme.typography.bodySmall, color = SettingsMuted)
             } else {
                 zones?.forEachIndexed { idx, z ->
                     Card(
@@ -147,39 +140,32 @@ internal fun HiddenPlacesSettings(sl: ServiceLocator) {
             }
             ButtonNote(stringResource(R.string.note_hide_auto))
 
-            TextButton(
-                onClick = { showManualZoneCoords = !showManualZoneCoords },
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text(if (showManualZoneCoords) tr("Skrýt ruční zadání GPS ▲", "Hide manual GPS entry ▲") else tr("Zadat GPS souřadnice ručně ▼", "Enter GPS coordinates manually ▼"))
-            }
+        }
 
-            if (showManualZoneCoords) {
-                FitColumns(Modifier.fillMaxWidth(), spacing = 6.dp, rowSpacing = 0.dp) {
-                    OutlinedTextField(value = lat, onValueChange = { lat = it }, label = { Text(stringResource(R.string.ui_sirka_lat)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(value = lon, onValueChange = { lon = it }, label = { Text(stringResource(R.string.ui_delka_lon)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(value = radius, onValueChange = { radius = it.filter(Char::isDigit) }, label = { Text(stringResource(R.string.ui_okruh_m)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                }
-                Spacer(Modifier.height(8.dp))
-                OutlinedButton(
-                    onClick = {
-                        val la = lat.replace(',', '.').toDoubleOrNull()
-                        val lo = lon.replace(',', '.').toDoubleOrNull()
-                        val r = radius.toDoubleOrNull()
-                        if (la == null || lo == null || r == null || la !in -90.0..90.0 || lo !in -180.0..180.0 || r < 50) {
-                            msg = tr("Zadejte platné GPS souřadnice a okruh alespoň 50 m.", "Enter valid GPS coordinates and a radius of at least 50 m.")
-                        } else {
-                            scope.launch(Dispatchers.IO) {
-                                sl.settings.privacyZones = (zones ?: emptyList()) + PrivacyZone(la, lo, r)
-                                runCatchingCancellable { sl.shareService.onPrivacyZonesChanged() }
-                                lat = ""; lon = ""; tick++
-                            }
-                            msg = tr("Skrytý okruh soukromí přidán.", "Hidden privacy radius added.")
-                        }
-                    },
-                    modifier = Modifier.fillMaxWidth()
-                ) { Text(stringResource(R.string.ui_pridat_zadane_misto)) }
+        SettingsExpandableCard(stringResource(R.string.hidden_places_manual), stringResource(R.string.hidden_places_manual_body), startOpen = showManualZoneCoords) {
+            FitColumns(Modifier.fillMaxWidth(), spacing = 6.dp, rowSpacing = 0.dp) {
+                OutlinedTextField(value = lat, onValueChange = { lat = it }, label = { Text(stringResource(R.string.ui_sirka_lat)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = lon, onValueChange = { lon = it }, label = { Text(stringResource(R.string.ui_delka_lon)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = radius, onValueChange = { radius = it.filter(Char::isDigit) }, label = { Text(stringResource(R.string.ui_okruh_m)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
             }
+            OutlinedButton(
+                onClick = {
+                    val la = lat.replace(',', '.').toDoubleOrNull()
+                    val lo = lon.replace(',', '.').toDoubleOrNull()
+                    val r = radius.toDoubleOrNull()
+                    if (la == null || lo == null || r == null || la !in -90.0..90.0 || lo !in -180.0..180.0 || r < 50) {
+                        msg = tr("Zadejte platné GPS souřadnice a okruh alespoň 50 m.", "Enter valid GPS coordinates and a radius of at least 50 m.")
+                    } else {
+                        scope.launch(Dispatchers.IO) {
+                            sl.settings.privacyZones = (zones ?: emptyList()) + PrivacyZone(la, lo, r)
+                            runCatchingCancellable { sl.shareService.onPrivacyZonesChanged() }
+                            lat = ""; lon = ""; tick++
+                        }
+                        msg = tr("Skrytý okruh soukromí přidán.", "Hidden privacy radius added.")
+                    }
+                },
+                modifier = Modifier.fillMaxWidth()
+            ) { Text(stringResource(R.string.ui_pridat_zadane_misto)) }
         }
         // Výsledek akce dole ve Snackbaru, ne v kartě mimo dohled (bod 38).
         SettingsNotice(msg) { msg = null }

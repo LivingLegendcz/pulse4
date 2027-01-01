@@ -10,7 +10,6 @@ import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.material3.Button
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -38,7 +37,7 @@ internal fun WidgetSettingsCard(settings: Settings, canAdd: Boolean = true) {
     val chosen by settings.widgetDetailFlow.collectAsStateWithLifecycle()
     val context = LocalContext.current
     SettingsCard(stringResource(R.string.widget_settings_title)) {
-        Text(stringResource(R.string.widget_settings_how), style = MaterialTheme.typography.bodySmall, color = SettingsSoft)
+        CardLead(stringResource(R.string.widget_settings_how))
         WidgetDetail.entries.forEach { d ->
             val (title, body) = when (d) {
                 WidgetDetail.NUMBERS -> R.string.widget_numbers to R.string.widget_numbers_body
@@ -67,7 +66,7 @@ class WidgetSetupActivity : ComponentActivity() {
         applyAppLanguage()
         enableDarkEdgeToEdge()
         val id = intent?.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID) ?: AppWidgetManager.INVALID_APPWIDGET_ID
-        // Platí i po stisku Zpět: výchozí podoba čísla neukazuje a volba se ukládá hned.
+        // Platí i po stisku Zpět: widget už na ploše je a volba se ukládá hned.
         setResult(RESULT_OK, Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id))
         val sl = (application as Pulse4App).services
         setContent {

@@ -693,6 +693,7 @@ class ServiceLocator internal constructor(
     val exportService by lazy { ExportService(this) }
     val watchWorkouts by lazy { WatchWorkouts(this) }
     val withings by lazy { WithingsService(context, this) }
+    val weightToGarmin by lazy { WeightToGarmin.of(this) }
     /** Vlastníkův pohled na váhu a složení těla – jediný zdroj pro obrazovky i sdílení. */
     val bodyComposition by lazy {
         BodyCompositionRepository(
@@ -1898,6 +1899,9 @@ class ImportService(private val context: Context, private val sl: ServiceLocator
                 withingsLostToNetwork = false
                 runCatchingCancellable { withingsLostToNetwork = sl.withings.lostToNetwork(sl.withings.runImport(nowMs)) }
                 runCatchingCancellable { sl.withings.syncAndForwardChildWeights(nowMs) }
+            } else {
+                // Ověření dřív odeslaných vážení a to, co se minule nepovedlo; po importu Withings běží samo.
+                sl.weightToGarmin.run(nowMs)
             }
         }
     }
@@ -3220,6 +3224,21 @@ class ShareService internal constructor(
 
     /** Child: withdraws a pending outgoing request. */
     fun withdrawConsentRequest(requestId: String): Boolean = consent.withdrawRequest(requestId)
+
+    /** Child: the sharing its guardians have not answered yet; empty for an adult. */
+    fun waitingForGuardian(nowMs: Long = System.currentTimeMillis()): List<ShareGrant> = consent.waitingProposals(nowMs)
+
+    fun withdrawGuardianRequests(grantIds: Collection<String>, nowMs: Long = System.currentTimeMillis()) = consent.withdrawRequestsFor(grantIds, nowMs)
+
+    /**
+     * Guardian: the answers to requests shown together as one question, `requestId` to approve or refuse. Each one is
+     * signed on its own. Returns the first failure, if any; the other answers stay given.
+     */
+    fun decideConsents(answers: Map<String, Boolean>, nowMs: Long = System.currentTimeMillis()): Result<Unit> {
+        val results = answers.map { (id, approve) -> consent.decideConsent(id, approve, nowMs) }
+        if (results.any { it.isSuccess }) scheduleUrgentShare()
+        return results.firstNotNullOfOrNull { it.exceptionOrNull() }?.let { Result.failure(it) } ?: Result.success(Unit)
+    }
 
     /** Guardian: signed decision on an incoming request; the first valid decision at the child wins. */
     fun decideConsent(requestId: String, approve: Boolean, nowMs: Long = System.currentTimeMillis()): Result<GuardianDecision> =

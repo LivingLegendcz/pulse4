@@ -62,8 +62,8 @@ internal object PrivacyDocsCatalog {
         DataFlow(
             name = "Garmin Connect sign-in (unofficial) and workout export",
             destination = "Garmin (the user's own account)",
-            leaves = "e-mail, password, one-time code, tokens; a workout the user chooses to export; name, type, note, effort, feel and length of an activity the user edits",
-            trigger = "user signs in, exports or saves an edit; off by default",
+            leaves = "e-mail, password, one-time code, tokens; a workout the user chooses to export; name, type, note, effort, feel and length of an activity the user edits; weigh-ins and body composition from Withings, when the user turns their sending on",
+            trigger = "user signs in, exports, saves an edit or turns weigh-in sending on; off by default",
             policySection = "5.1",
             playClass = PlayClass.DECIDE,
             declared = listOf(Declared(EMAIL, collected = true, shared = "exempt (user-initiated)", optional = true, purpose = FUNCTIONALITY)),

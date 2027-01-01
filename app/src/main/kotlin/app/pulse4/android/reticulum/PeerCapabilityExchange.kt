@@ -108,11 +108,11 @@ internal class PeerCapabilityExchange(
         /** Klíč nastavení s evidencí schopností kontaktů (obsahuje identity kontaktů). */
         const val KEY = "peer.capabilities"
 
-        /** Počty pro zprávu o stavu, bez identit; čte databázi, proto mimo hlavní vlákno. */
+        /** Počty a druhy čekajících zpráv pro zprávu o stavu, bez identit; čte databázi, proto mimo hlavní vlákno. */
         fun status(db: AppDatabase, settings: Settings): ProtocolStatus {
             val contacts = db.contacts().allNow().map { it.identity }
             val summary = PeerCapabilityBook(load = { settings.getRaw(KEY) }, save = {}).summary(contacts)
-            return ProtocolStatus(contacts.size, summary.announced, summary.legacy, db.outbox().countAwaitingPeerUpgrade())
+            return ProtocolStatus(contacts.size, summary.announced, summary.legacy, db.outbox().kindsAwaitingPeerUpgrade().groupingBy { it }.eachCount())
         }
     }
 }

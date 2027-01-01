@@ -18,14 +18,14 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.builtins.ListSerializer
 import java.util.concurrent.ConcurrentHashMap
 
+/** Co widget na ploše ukáže: i čísla, jen slovní shrnutí, nebo jen dnešní trénink bez zmínky o zdraví. */
+enum class WidgetDetail { NUMBERS, WORDS, TRAINING }
+
 /**
  * Způsob připojení ke kruhům. `OWN_NODE` = jen uzel, který si uživatel vybral (bez ohlašování a hledání na místní
  * Wi-Fi); `MANUAL` = síť vypnutá, odesílá se jen ruční synchronizací (v UI se nenabízí). Uložené hodnoty viz
  * [NetworkModeStorage].
  */
-/** Co widget na ploše ukáže: i čísla, jen slovní shrnutí, nebo jen dnešní trénink bez zmínky o zdraví. */
-enum class WidgetDetail { NUMBERS, WORDS, TRAINING }
-
 enum class NetworkMode { AUTO, LOCAL_ONLY, MANUAL, OWN_NODE }
 
 /**
@@ -242,7 +242,7 @@ class Settings(private val dbProvider: () -> AppDatabase) {
     private val _widgetDetailFlow = MutableStateFlow(WidgetDetail.NUMBERS)
     val widgetDetailFlow: StateFlow<WidgetDetail> get() = _widgetDetailFlow
 
-    /** Kolik toho prozradí widget na ploše; dokud si člověk nevybere, nejsou na něm čísla. */
+    /** Kolik toho prozradí widget na ploše; dokud si člověk nevybere, ukazuje i čísla (rozhodl uživatel). */
     var widgetDetail: WidgetDetail
         get() = (WidgetDetail.entries.firstOrNull { it.name == getRaw(KEY_WIDGET_DETAIL) } ?: WidgetDetail.NUMBERS).also { _widgetDetailFlow.value = it }
         set(v) {
@@ -552,6 +552,9 @@ class Settings(private val dbProvider: () -> AppDatabase) {
     var healthConnectTokenTypes: String get() = get("hcTokenTypes", ""); set(v) = put("hcTokenTypes", v)
     /** Kam došlo čtení spánku, tepu, HRV, kroků a aktivit z Health Connect (JSON). */
     var healthConnectDailyState: String? get() = getRaw("hcDaily")?.takeIf { it.isNotBlank() }; set(v) = put("hcDaily", v ?: "")
+
+    /** Posílání vážení z Withings do účtu Garmin: volba a co už bylo odesláno (JSON, čte [app.pulse4.android.di.WeightToGarmin]). */
+    var weightToGarmin: String? get() = getRaw("weightToGarmin"); set(v) = put("weightToGarmin", v ?: "")
 
     /** Uživatelem definované pořadí widgetů na obrazovce Dnes. */
     var todayWidgetOrder: List<String>

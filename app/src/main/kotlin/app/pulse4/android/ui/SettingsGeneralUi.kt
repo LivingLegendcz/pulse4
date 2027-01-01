@@ -36,7 +36,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -110,13 +109,13 @@ internal fun DisplaySettings(sl: ServiceLocator) {
                 }
             }
             Text(currentMapProvider.title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, color = Color.White)
-            Text(currentMapProvider.subtitle, style = MaterialTheme.typography.bodySmall, color = SettingsSoft)
-            Text(tr(
-                "Zdroj mapy: ${currentMapProvider.attribution}",
-                "Map source: ${currentMapProvider.attribution}",
-            ), style = MaterialTheme.typography.labelSmall, color = SettingsMuted)
+            CardLead(currentMapProvider.subtitle)
             if (currentMapProvider == MapProvider.CUSTOM_URL) CustomMapSourceEditor(sl) { feedback = it }
-            Text(stringResource(R.string.ui_zvolte_mapovy_podklad_pro_vykreslovani_gps), style = MaterialTheme.typography.labelSmall, color = SettingsMuted)
+            ButtonNote(stringResource(R.string.map_privacy_lead))
+            MoreInfo(
+                stringResource(R.string.ui_zvolte_mapovy_podklad_pro_vykreslovani_gps) + "\n\n" +
+                    tr("Zdroj mapy: ${currentMapProvider.attribution}", "Map source: ${currentMapProvider.attribution}"),
+            )
         }
         OfflineMapSettings(sl)
         EsriKeyCard(sl) { feedback = it }
@@ -290,35 +289,23 @@ internal fun ProfileSettings(sl: ServiceLocator) {
     }
 }
 
-/** Verze, právní poznámky, zpráva pro vývojáře, experimentální funkce a licence. */
+/** Verze, právní poznámky, experimentální funkce a licence. */
 @Composable
 internal fun AboutSettings(sl: ServiceLocator) {
-    val ctx = LocalContext.current
-    var feedback by remember { mutableStateOf<String?>(null) }
     var showLicensesDialog by remember { mutableStateOf(false) }
 
     SettingsPageColumn {
         SettingsCard("Pulse4 ${BuildConfig.VERSION_NAME}") {
-            Text(stringResource(R.string.ui_pulse4_sovereign_biometrics), style = MaterialTheme.typography.bodySmall, color = SettingsSoft)
-            LabeledRow(tr("Číslo sestavení", "Build number"), "${BuildConfig.VERSION_CODE}")
-            LabeledRow(tr("Verze Androidu", "Android version"), "${android.os.Build.VERSION.RELEASE} (API ${android.os.Build.VERSION.SDK_INT})")
-            LabeledRow(tr("Typ verze", "Build type"), if (BuildConfig.DEBUG) tr("Vývojová", "Development") else "Google Play")
-            TextButton(onClick = {
-                val info = "Pulse4 v${BuildConfig.VERSION_NAME} (build ${BuildConfig.VERSION_CODE}) · SDK ${android.os.Build.VERSION.SDK_INT}"
-                copyPlainText(ctx, info)
-            }) { Text(stringResource(R.string.settings_copy_version)) }
+            CardLead(stringResource(R.string.ui_pulse4_sovereign_biometrics))
             AboutLegalNotes()
-            SupportReportRow(sl) { feedback = it }
         }
         SettingsCard { ExperimentalToolsSwitch(sl) }
         SettingsCard(stringResource(R.string.ui_open_source_licence_treti_strany)) {
-            Text(stringResource(R.string.ui_pulse4_je_licencovan_pod_apache_license), style = MaterialTheme.typography.bodySmall, color = SettingsMuted)
+            CardLead(stringResource(R.string.ui_pulse4_je_licencovan_pod_apache_license))
             OutlinedButton(onClick = { showLicensesDialog = true }, modifier = Modifier.fillMaxWidth()) {
                 Text(stringResource(R.string.ui_zobrazit_licence_a_upozorneni))
             }
         }
-        // Výsledek akce dole ve Snackbaru, ne v kartě mimo dohled (bod 38).
-        SettingsNotice(feedback) { feedback = null }
     }
 
     if (showLicensesDialog) LicensesDialog { showLicensesDialog = false }

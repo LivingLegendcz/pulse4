@@ -2,9 +2,7 @@
 
 package app.pulse4.android.ui
 
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,24 +11,17 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Switch
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -42,19 +33,14 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.pulse4.android.R
 import app.pulse4.android.di.ServiceLocator
-import app.pulse4.android.ui.theme.JetBrainsMonoFamily
-import app.pulse4.android.ui.theme.MutedText
 import app.pulse4.domain.runCatchingCancellable
 import app.pulse4.domain.tr
 import app.pulse4.sharing.Category
@@ -172,10 +158,7 @@ internal fun GlobalSharingSection(
             contacts.forEach { c -> ContactSendingRow(c.displayName, sending?.let { app.pulse4.ui.ContactSharing.grantsTo(it, groupsById, c.identity) }) { onOpenContactSharing(c.identity) } }
         }
         SettingsCard(stringResource(R.string.ui_globalni_nastaveni_sdileni_po_sekcich), "${enabledCategories.size}/${Category.entries.size}") {
-            Text(stringResource(R.string.ui_zapnete_biometricke_domeny_ktere_chcete_automaticky),
-                style = MaterialTheme.typography.bodySmall,
-                color = Color(0xFFCBD5E1)
-            )
+            CardLead(stringResource(R.string.ui_zapnete_biometricke_domeny_ktere_chcete_automaticky))
             AllOrNothing { all ->
                 enabledCategoryNames = all.categories.map { it.name }.toSet()
                 extraActFieldNames = all.extras.map { it.name }.toSet()
@@ -232,20 +215,7 @@ internal fun GlobalSharingSection(
             }
 
             if (incompatibleDirectGrants) {
-                Spacer(Modifier.height(8.dp))
-                Card(
-                    shape = RoundedCornerShape(12.dp),
-                    border = BorderStroke(1.dp, Color(0xFFF59E0B).copy(alpha = 0.55f)),
-                    colors = CardDefaults.cardColors(containerColor = Color(0xFF1F1607)),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text(stringResource(R.string.ui_mate_vice_samostatnych_primych_opravneni_s),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = Color(0xFFFDE68A)
-                        )
-                    }
-                }
+                Text(stringResource(R.string.ui_mate_vice_samostatnych_primych_opravneni_s), style = MaterialTheme.typography.bodySmall, color = SettingsWarn)
             }
 
             if (showConfirmSaveDialog && grantRows != null) {
@@ -445,54 +415,33 @@ internal fun GlobalSharingSection(
                 )
             }
 
-            if (onOpenSharingOverview != null) {
-                Spacer(Modifier.height(6.dp))
-                OutlinedButton(
-                    onClick = onOpenSharingOverview,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text(stringResource(R.string.ui_otevrit_sdileni_a_opravneni))
-                }
-                ButtonNote(stringResource(R.string.note_share_overview))
-            }
         }
 
         // Výsledek akce dole ve Snackbaru, ne v kartě mimo dohled (bod 38).
         SettingsNotice(notice) { notice = null }
 
-        SectionTitle(tr("Přehled aktivních oprávnění (${activeGrants.size})", "Active permissions (${activeGrants.size})"))
-        if (activeGrants.isEmpty()) {
-            Text(stringResource(R.string.ui_momentalne_nejsou_aktivni_zadna_opravneni_ke), style = MaterialTheme.typography.bodySmall, color = Color(0xFF94A3B8))
-        }
-        activeGrants.forEach { g ->
-            Card(
-                shape = RoundedCornerShape(16.dp),
-                border = BorderStroke(1.dp, Color(0xFF2DD4BF).copy(alpha = 0.35f)),
-                colors = CardDefaults.cardColors(containerColor = Color(0xFF0A101B)),
-                modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)
-            ) {
-                Column(Modifier.padding(14.dp)) {
-                    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, itemVerticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            tr(
-                                "Sdílím · ${pluralStringResource(R.plurals.ui2_recipients, g.recipients.size, g.recipients.size)} · ",
-                                "I share · ${pluralStringResource(R.plurals.ui2_recipients, g.recipients.size, g.recipients.size)} · ",
-                            ) +
-                                "${pluralStringResource(R.plurals.ui2_fields, g.fields.size, g.fields.size)}",
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.ExtraBold,
-                            color = Color.White
-                        )
-                        TextButton(onClick = { pendingRevokeGrantId = g.id }) {
-                            Text(stringResource(R.string.ui_odvolat), color = MaterialTheme.colorScheme.error)
-                        }
-                    }
-                    Text(g.fields.joinToString { app.pulse4.ui.Labels.field(it) }, style = MaterialTheme.typography.labelSmall, color = Color(0xFF94A3B8))
-                    grantConsentStates[g.id]?.let { st ->
-                        Spacer(Modifier.height(6.dp))
-                        ConsentStateChip(st)
-                    }
+        SettingsExpandableCard(
+            tr("Přehled aktivních oprávnění", "Active permissions"),
+            if (activeGrants.isEmpty()) stringResource(R.string.settings_sharing_none) else stringResource(R.string.settings_sharing_some, activeGrants.size),
+            if (activeGrants.isEmpty()) SettingsMuted else SettingsGood,
+        ) {
+            if (activeGrants.isEmpty()) CardLead(stringResource(R.string.ui_momentalne_nejsou_aktivni_zadna_opravneni_ke))
+            activeGrants.forEachIndexed { i, g ->
+                if (i > 0) HorizontalDivider(color = Color(0xFF1E293B))
+                ContentWithActions(
+                    Modifier.fillMaxWidth(),
+                    actions = { TextButton(onClick = { pendingRevokeGrantId = g.id }) { Text(stringResource(R.string.ui_odvolat), color = MaterialTheme.colorScheme.error) } },
+                ) {
+                    CardTitle(
+                        pluralStringResource(R.plurals.ui2_recipients, g.recipients.size, g.recipients.size) + " · " +
+                            pluralStringResource(R.plurals.ui2_fields, g.fields.size, g.fields.size),
+                    )
                 }
+                Text(g.fields.joinToString { app.pulse4.ui.Labels.field(it) }, style = MaterialTheme.typography.bodySmall, color = SettingsMuted)
+                grantConsentStates[g.id]?.let { ConsentStateChip(it) }
+            }
+            if (onOpenSharingOverview != null) WithNote(stringResource(R.string.note_share_overview)) {
+                OutlinedButton(onClick = onOpenSharingOverview, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.ui_otevrit_sdileni_a_opravneni)) }
             }
         }
 

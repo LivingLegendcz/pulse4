@@ -33,8 +33,11 @@ data class CircleSharingPlan(
     val newExtras: Set<Field>,
     /** Od kterého dne uvidí noví příjemci starší data. */
     val historyFrom: LocalDate?,
+    /** Žádosti, na které rodič ještě neodpověděl a které už výběr nechce (id sdílení), a jejich druhy. */
+    val withdraw: List<String> = emptyList(),
+    val withdrawn: Set<Category> = emptySet(),
 ) {
-    val isEmpty: Boolean get() = narrow.isEmpty() && revoke.isEmpty() && widen.isEmpty()
+    val isEmpty: Boolean get() = narrow.isEmpty() && revoke.isEmpty() && widen.isEmpty() && withdraw.isEmpty()
 }
 
 /** Co uživatel posílá do jednoho kruhu, jako jeden výběr místo jednotlivých sdílení. */
@@ -53,6 +56,9 @@ object CircleSharingEditor {
     /**
      * Uložení výběru [choice]: ponechaným druhům zůstanou jejich pole, nové začnou jen denní hodnotou, jedno sdílení
      * na druh. Všechna sdílení kruhu pak platí pro [targets], tedy i pro členy, kteří přibyli později.
+     *
+     * [waiting] jsou u dítěte návrhy, na které rodič ještě neodpověděl. Co v nich už je, se nežádá podruhé; co se
+     * v nich mění, nahradí tutéž žádost; co výběr nechce, se stáhne.
      */
     @Suppress("LongParameterList")
     fun plan(
@@ -63,6 +69,7 @@ object CircleSharingEditor {
         ownerId: String,
         today: LocalDate,
         nowMs: Long,
+        waiting: List<ShareGrant> = emptyList(),
         newId: () -> String,
     ): CircleSharingPlan {
         val narrow = ArrayList<ShareGrant>()
@@ -79,8 +86,11 @@ object CircleSharingEditor {
             if (kept != grant) narrow += kept
             if (wanted != kept) widen += wanted
         }
-        val held = choiceOf(circleGrants).categories
+        val stored = circleGrants.mapTo(HashSet()) { it.id }
+        val asked = waiting.filter { it.id !in stored }.map { it.copy(fields = fieldsAfter(it.fields, choice), recipients = targets) }.filter { it.fields.isNotEmpty() }
+        val held = choiceOf(circleGrants + asked).categories
         if (targets.isNotEmpty()) {
+            widen += asked
             (choice.categories - held).sorted().mapTo(widen) { category ->
                 ShareGrant(
                     id = newId(), ownerId = ownerId, recipients = targets,
@@ -89,9 +99,12 @@ object CircleSharingEditor {
                 )
             }
         }
+        val wantedIds = widen.mapTo(HashSet()) { it.id }
+        val withdraw = waiting.filter { it.id !in wantedIds }
+        widen.removeAll(waiting.toSet())
         val replaced = (narrow + widen).mapTo(HashSet()) { it.id } + revoke
         val after = circleGrants.filter { it.id !in replaced } + narrow.filter { n -> widen.none { it.id == n.id } } + widen
-        return describe(CircleSharingPlan(narrow, revoke, widen, emptyMap(), emptyMap(), emptySet(), null), circleGrants, after)
+        return describe(CircleSharingPlan(narrow, revoke, widen, emptyMap(), emptyMap(), emptySet(), null, withdraw.map { it.id }, choiceOf(withdraw).categories), circleGrants, after)
     }
 
     private fun fieldsAfter(fields: Set<Field>, choice: SharingChoice): Set<Field> {

@@ -96,7 +96,7 @@ class WidgetContentTest {
     }
 
     @Test
-    fun `the chosen detail survives a restart and starts without numbers`() = withJdbcRoomDb { db ->
+    fun `the chosen detail survives a restart and starts with numbers`() = withJdbcRoomDb { db ->
         assertEquals(WidgetDetail.NUMBERS, Settings(db).widgetDetail)
         Settings(db).widgetDetail = WidgetDetail.TRAINING
         assertEquals(WidgetDetail.TRAINING, Settings(db).widgetDetail)

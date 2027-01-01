@@ -106,15 +106,41 @@ internal fun SettingsCard(
     content()
 }
 
-/** Karta s podrobnostmi, které většina lidí nepotřebuje: ukazuje jen nadpis se stavem a rozbalí se klepnutím. */
+/** Hlavní věta karty: co z ní plyne. Víc než dvě krátké věty patří do [MoreInfo]. */
+@Composable
+internal fun CardLead(text: String, color: Color = SettingsSoft) = Text(text, style = MaterialTheme.typography.bodyMedium, color = color)
+
+/** Stav nahoře na stránce, barevně: funguje to, nebo co s tím. */
+@Composable
+internal fun StateHeading(text: String, color: Color) =
+    Text(text, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.ExtraBold, color = color)
+
+/** Delší vysvětlení, které se ukáže až po klepnutí na „Podrobnosti“. */
+@Composable
+internal fun MoreInfo(text: String) {
+    var open by rememberSaveable { mutableStateOf(false) }
+    Text(
+        stringResource(if (open) R.string.settings_details_hide else R.string.settings_details),
+        Modifier.clickable(role = Role.Button) { open = !open }.padding(vertical = 6.dp),
+        style = MaterialTheme.typography.labelMedium,
+        color = SettingsAccent,
+    )
+    if (open) Text(text, style = MaterialTheme.typography.bodySmall, color = SettingsMuted)
+}
+
+/**
+ * Karta s podrobnostmi, které většina lidí nepotřebuje: ukazuje jen nadpis se stavem a rozbalí se klepnutím.
+ * [startOpen] = rozbalená rovnou, protože na ní teď něco chce pozornost.
+ */
 @Composable
 internal fun SettingsExpandableCard(
     title: String,
     summary: String,
     summaryColor: Color = SettingsMuted,
+    startOpen: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    var expanded by rememberSaveable { mutableStateOf(false) }
+    var expanded by rememberSaveable(startOpen) { mutableStateOf(startOpen) }
     CardFrame {
         Row(
             Modifier.fillMaxWidth().clickable(role = Role.Button) { expanded = !expanded },
@@ -236,8 +262,13 @@ internal fun SyncIntervalCard(provider: SyncProvider, sl: ServiceLocator) {
     LaunchedEffect(provider) {
         minutes = withContext(Dispatchers.IO) { runCatchingCancellable { sl.settings.syncIntervalMinutes(provider) }.getOrNull() }
     }
-    SettingsCard(stringResource(R.string.settings_interval_title)) {
-        val current = minutes
+    val current = minutes
+    val summary = when (current) {
+        null -> ""
+        SyncSchedule.OFF -> stringResource(R.string.play_web_off)
+        else -> stringResource(R.string.play_web_every, SyncSchedule.label(current))
+    }
+    SettingsExpandableCard(stringResource(R.string.settings_interval_title), summary) {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             SyncSchedule.OPTIONS.forEach { option ->
                 FilterChip(

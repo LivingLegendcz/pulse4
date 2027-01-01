@@ -7,7 +7,6 @@ import android.content.pm.PackageManager
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -15,10 +14,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RadioButton
@@ -96,22 +91,10 @@ internal fun BackgroundWorkCard(sl: ServiceLocator, onOpen: (SettingsPage) -> Un
         refresh++
         onPauseOrDispose { }
     }
-    Card(
-        shape = RoundedCornerShape(16.dp),
-        border = BorderStroke(1.dp, CardBorder),
-        colors = CardDefaults.cardColors(containerColor = CardBackground),
-        modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
-    ) {
-        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            CardTitle(stringResource(R.string.play_bg_title))
-            CardNote(stringResource(R.string.play_bg_body))
-            WebDownloadSection(sl, onOpen)
-            HorizontalDivider(color = CardBorder)
-            BackgroundModeSection(sl, refresh, onRefresh = { refresh++ }, onFeedback = onFeedback)
-            MissingMailboxSection(sl, refresh, onOpen)
-            UnusedAppSection(refresh, onRefresh = { refresh++ })
-        }
-    }
+    MissingMailboxSection(sl, refresh, onOpen)
+    BackgroundModeSection(sl, refresh, onRefresh = { refresh++ }, onFeedback = onFeedback)
+    WebDownloadSection(sl, onOpen)
+    UnusedAppSection(refresh, onRefresh = { refresh++ })
 }
 
 @Composable
@@ -129,13 +112,13 @@ private fun CardNote(text: String, color: Color = MutedText) {
 private fun WebDownloadSection(sl: ServiceLocator, onOpen: (SettingsPage) -> Unit) {
     val sources = webSources(sl).filter { it.health != SourceHealth.OFF }
     if (sources.isEmpty()) return
-    HorizontalDivider(color = CardBorder)
-    CardTitle(stringResource(R.string.play_web_title))
-    CardNote(stringResource(R.string.play_web_body))
-    sources.forEach { source ->
-        val texts = source.page.texts() ?: return@forEach
-        val every = if (source.minutes == SyncSchedule.OFF) stringResource(R.string.play_web_off) else stringResource(R.string.play_web_every, SyncSchedule.label(source.minutes))
-        PageRow(texts.icon, stringResource(texts.title), source.health.text(source.lastSuccessMs), source.health.color(), inset = 0.dp, note = every) { onOpen(source.page) }
+    SettingsCard(stringResource(R.string.play_web_title)) {
+        sources.forEach { source ->
+            val texts = source.page.texts() ?: return@forEach
+            val every = if (source.minutes == SyncSchedule.OFF) stringResource(R.string.play_web_off) else stringResource(R.string.play_web_every, SyncSchedule.label(source.minutes))
+            PageRow(texts.icon, stringResource(texts.title), source.health.text(source.lastSuccessMs), source.health.color(), inset = 0.dp, note = every) { onOpen(source.page) }
+        }
+        CardNote(stringResource(R.string.play_web_body))
     }
 }
 
@@ -168,31 +151,33 @@ private fun BackgroundModeSection(sl: ServiceLocator, refresh: Int, onRefresh: (
     val gate = rememberBluetoothGate(onFeedback)
     val w = watch
     val selected = w?.let { BackgroundMode.of(it.quiet) }
-    CardTitle(stringResource(R.string.play_mode_title))
-    Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        BackgroundMode.entries.forEach { mode ->
-            val supported = mode != BackgroundMode.QUIET || w?.supported != false
-            val body = if (supported) mode.body() else R.string.play_mode_quiet_unsupported
-            val setup = if (mode == BackgroundMode.QUIET && supported && w?.quiet == false) " " + stringResource(R.string.play_mode_quiet_setup) else ""
-            ModeRow(stringResource(mode.title()), stringResource(body) + setup, mode == selected, enabled = selected != null && supported) {
-                if (mode != selected) if (mode == BackgroundMode.QUIET) turnOnQuietly() else stopReading()
+    SettingsCard(stringResource(R.string.play_mode_title)) {
+        CardLead(stringResource(R.string.play_bg_body))
+        Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            BackgroundMode.entries.forEach { mode ->
+                val supported = mode != BackgroundMode.QUIET || w?.supported != false
+                val body = if (supported) mode.body() else R.string.play_mode_quiet_unsupported
+                val setup = if (mode == BackgroundMode.QUIET && supported && w?.quiet == false) " " + stringResource(R.string.play_mode_quiet_setup) else ""
+                ModeRow(stringResource(mode.title()), stringResource(body) + setup, mode == selected, enabled = selected != null && supported) {
+                    if (mode != selected) if (mode == BackgroundMode.QUIET) turnOnQuietly() else stopReading()
+                }
             }
         }
-    }
-    val note = when {
-        selected == BackgroundMode.QUIET -> R.string.play_mode_quiet_note
-        w?.listening == true -> R.string.play_mode_watch_service_note
-        else -> null
-    }
-    note?.let { CardNote(stringResource(it), color = Color.White) }
-    if (w?.blocked == true) {
-        CardNote(stringResource(R.string.play_mode_blocked), color = SettingsWarn)
-        OutlinedButton(onClick = { gate.ready { BleSessions.startListening(ctx); onRefresh() } }, modifier = Modifier.fillMaxWidth()) {
-            Text(stringResource(R.string.play_mode_unblock))
+        val note = when {
+            selected == BackgroundMode.QUIET -> R.string.play_mode_quiet_note
+            w?.listening == true -> R.string.play_mode_watch_service_note
+            else -> null
         }
-    }
-    if (w?.listening == true && !w.quiet) {
-        OutlinedButton(onClick = ::stopReading, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.play_mode_stop_reading)) }
+        note?.let { CardNote(stringResource(it), color = Color.White) }
+        if (w?.blocked == true) {
+            CardNote(stringResource(R.string.play_mode_blocked), color = SettingsWarn)
+            OutlinedButton(onClick = { gate.ready { BleSessions.startListening(ctx); onRefresh() } }, modifier = Modifier.fillMaxWidth()) {
+                Text(stringResource(R.string.play_mode_unblock))
+            }
+        }
+        if (w?.listening == true && !w.quiet) {
+            OutlinedButton(onClick = ::stopReading, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.play_mode_stop_reading)) }
+        }
     }
 }
 
@@ -209,10 +194,11 @@ private fun MissingMailboxSection(sl: ServiceLocator, refresh: Int, onOpen: (Set
     var choosing by rememberSaveable { mutableStateOf(false) }
     if (choosing) MissingMailboxDialog(sl) { choosing = false }
     if (missing != true) return
-    HorizontalDivider(color = CardBorder)
-    CardTitle(stringResource(R.string.play_mailbox_title))
-    CardNote(stringResource(R.string.play_mailbox_missing))
-    OutlinedButton(onClick = { choosing = true }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.play_mailbox_open)) }
+    SettingsCard {
+        StateHeading(stringResource(R.string.play_mailbox_title), SettingsWarn)
+        CardLead(stringResource(R.string.play_mailbox_missing))
+        OutlinedButton(onClick = { choosing = true }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.play_mailbox_open)) }
+    }
 }
 
 @Composable
@@ -246,19 +232,15 @@ private fun UnusedAppSection(refresh: Int, onRefresh: () -> Unit) {
     val restrictions by produceState<UnusedAppRestrictions?>(null, refresh) { value = readUnusedAppRestrictions(ctx) }
     val settingsLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { onRefresh() }
     when (restrictions) {
-        UnusedAppRestrictions.ENABLED -> {
-            HorizontalDivider(color = CardBorder)
-            CardTitle(stringResource(R.string.play_unused_title))
-            CardNote(stringResource(R.string.play_unused_enabled) + " " + stringResource(R.string.play_unused_hint))
+        UnusedAppRestrictions.ENABLED -> SettingsCard(stringResource(R.string.play_unused_title)) {
+            CardLead(stringResource(R.string.play_unused_enabled))
+            CardNote(stringResource(R.string.play_unused_hint))
             OutlinedButton(
                 onClick = { runCatchingCancellable { settingsLauncher.launch(unusedAppSettingsIntent(ctx)) } },
                 modifier = Modifier.fillMaxWidth(),
             ) { Text(stringResource(R.string.play_unused_open_settings)) }
         }
-        UnusedAppRestrictions.DISABLED -> {
-            HorizontalDivider(color = CardBorder)
-            CardNote(stringResource(R.string.play_unused_disabled))
-        }
+        UnusedAppRestrictions.DISABLED -> SettingsCard(stringResource(R.string.play_unused_title)) { CardLead(stringResource(R.string.play_unused_disabled)) }
         UnusedAppRestrictions.UNAVAILABLE, null -> Unit
     }
 }

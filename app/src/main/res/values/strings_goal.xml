@@ -10,11 +10,11 @@
     <string name="goal_reached">Splněno</string>
     <string name="goal_last_day">Dnes je poslední den</string>
     <string name="goal_set">Nastavit společný cíl</string>
-    <string name="goal_set_hint">Třeba dohromady 100 km za týden. Každý přispívá tím, co v kruhu sdílí.</string>
+    <string name="goal_set_hint">Třeba dohromady 100 km nebo 100 000 kroků za týden. Každý přispívá tím, co v kruhu sdílí.</string>
     <string name="goal_change">Změnit</string>
     <string name="goal_end">Ukončit cíl</string>
     <string name="goal_end_title">Ukončit společný cíl?</string>
-    <string name="goal_end_text">Cíl zmizí všem členům kruhu. Aktivity ani sdílení se tím nezmění.</string>
+    <string name="goal_end_text">Cíl zmizí všem členům kruhu. Data ani sdílení se tím nezmění.</string>
     <string name="goal_close">Zavřít</string>
     <string name="goal_save">Uložit</string>
     <string name="goal_cancel">Zrušit</string>
@@ -22,10 +22,10 @@
     <string name="goal_nothing_yet">zatím nic</string>
     <string name="goal_not_sharing">žádná sdílená aktivita</string>
     <string name="goal_not_sharing_me">nesdílíte aktivity</string>
-    <string name="goal_not_sharing_hint">Vaše aktivity se nepočítají, protože je v tomto kruhu nesdílíte. Sdílení nastavíte v kruhu na kartě členů.</string>
+    <string name="goal_not_sharing_hint">Vaše aktivity se nepočítají, protože je do tohoto kruhu neposíláte. Zapněte je v kruhu u „Co sdílím do kruhu“.</string>
     <string name="goal_previous_week">Minulý týden: %1$s</string>
     <string name="goal_previous_month">Minulý měsíc: %1$s</string>
-    <string name="goal_privacy">Počítá se jen z aktivit, které s vámi členové sdílejí. Kvůli cíli se nic dalšího neposílá, proto můžou mít ostatní součet trochu jiný.</string>
+    <string name="goal_privacy">Počítá se jen z toho, co s vámi členové sdílejí, proto můžou mít ostatní součet trochu jiný.</string>
     <string name="goal_what">Co se sčítá</string>
     <string name="goal_metric_distance">Vzdálenost</string>
     <string name="goal_metric_time">Čas</string>
@@ -62,5 +62,21 @@
         <item quantity="few">%1$d aktivit</item>
         <item quantity="many">%1$d aktivity</item>
         <item quantity="other">%1$d aktivit</item>
+    </plurals>
+    <string name="goal_metric_steps">Kroky</string>
+    <string name="goal_metric_ascent">Převýšení</string>
+    <string name="goal_target_steps">kroků</string>
+    <string name="goal_steps_per_day">Asi %1$s kroků denně na člena, je vás %2$d.</string>
+    <string name="goal_counts_steps">Počítají se všechny kroky za den, nejen ze sportu. Kdo je do kruhu neposílá, dostane žádost a potvrdí ji sám.</string>
+    <string name="goal_counts_activities">Počítají se aktivity. Kdo je do kruhu neposílá, dostane žádost a potvrdí ji sám.</string>
+    <string name="goal_not_sending_steps">neposílá kroky</string>
+    <string name="goal_not_sending_steps_me">neposíláte kroky</string>
+    <string name="goal_not_sending_steps_hint">Vaše kroky se nepočítají, protože je do tohoto kruhu neposíláte. Zapněte je v kruhu u „Co sdílím do kruhu“.</string>
+    <string name="goal_steps_missing">Komu kroky chybí, ten je do kruhu neposílá, nebo má starší verzi aplikace.</string>
+    <plurals name="goal_steps">
+        <item quantity="one">%1$s krok</item>
+        <item quantity="few">%1$s kroky</item>
+        <item quantity="many">%1$s kroku</item>
+        <item quantity="other">%1$s kroků</item>
     </plurals>
 </resources>

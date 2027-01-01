@@ -36,6 +36,7 @@ class SharingCategoryTextTest {
             Category.HRV to "Noční HRV (rMSSD)",
             Category.ACTIVITY to "Souhrn aktivit",
             Category.BODY_COMPOSITION to "Hmotnost",
+            Category.STEPS to "Počet kroků za den",
         )
         for (category in Category.entries) {
             assertEquals(GrantEditor.defaultFieldsFor(category), SharingCategoryText.fields(emptySet(), category))

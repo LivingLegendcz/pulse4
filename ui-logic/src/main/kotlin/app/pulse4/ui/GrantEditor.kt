@@ -37,6 +37,7 @@ object GrantEditor {
         Category.HRV -> setOf(Field.HRV_DAILY)
         Category.ACTIVITY -> setOf(Field.ACT_SUMMARY)
         Category.BODY_COMPOSITION -> setOf(Field.WEIGHT)
+        Category.STEPS -> setOf(Field.STEPS_DAILY)
     }
 
     /** Podrobnosti aktivit, které editory nabízejí jako zaškrtávací volby (nad rámec souhrnu). */

@@ -43,8 +43,9 @@ private val Amber = Color(0xFFF59E0B)
 private val DialogBackground = Color(0xFF0A101B)
 private val BodyText = Color(0xFFE2E8F0)
 private val Muted = Color(0xFF94A3B8)
-private const val DEFAULT_KM = "100"
-private const val MAX_TARGET_CHARS = 9
+private const val MAX_TARGET_CHARS = 11
+private const val DAYS_IN_WEEK = 7
+private const val DAYS_IN_MONTH = 30
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -60,11 +61,11 @@ private fun <T> Choice(title: String, options: List<Pair<T, Int>>, selected: T, 
 }
 
 @Composable
-internal fun GoalEditorDialog(sl: ServiceLocator, circleId: String, current: CircleGoal?, onDismiss: () -> Unit) {
+internal fun GoalEditorDialog(sl: ServiceLocator, circleId: String, current: CircleGoal?, members: Int, onDismiss: () -> Unit) {
     var metric by rememberSaveable { mutableStateOf(current?.metric ?: CircleGoalMetric.DISTANCE) }
     var sport by rememberSaveable { mutableStateOf(current?.sport ?: CircleGoalSport.ALL) }
     var period by rememberSaveable { mutableStateOf(current?.period ?: CircleGoalPeriod.WEEK) }
-    var text by rememberSaveable { mutableStateOf(current?.let { CircleGoalText.editable(it.metric, it.target, fmt) } ?: DEFAULT_KM) }
+    var text by rememberSaveable { mutableStateOf(current?.let { CircleGoalText.editable(it.metric, it.target, fmt) } ?: CircleGoalText.suggested(metric)) }
     var saving by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
@@ -87,10 +88,18 @@ internal fun GoalEditorDialog(sl: ServiceLocator, circleId: String, current: Cir
         title = { Text(stringResource(R.string.goal_title), fontWeight = FontWeight.ExtraBold) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Choice(stringResource(R.string.goal_what), METRICS, metric) { metric = it }
-                TargetField(metric, text, valid = target != null) { text = it }
+                Choice(stringResource(R.string.goal_what), METRICS, metric) {
+                    if (it != metric) text = current?.takeIf { c -> c.metric == it }?.let { c -> CircleGoalText.editable(it, c.target, fmt) } ?: CircleGoalText.suggested(it)
+                    metric = it
+                    if (sport !in sportsFor(it)) sport = CircleGoalSport.ALL
+                }
+                TargetField(metric, text, target, period, members) { text = it }
                 Choice(stringResource(R.string.goal_period), PERIODS, period) { period = it }
-                Choice(stringResource(R.string.goal_sport), SPORTS, sport) { sport = it }
+                if (metric.bySport) Choice(stringResource(R.string.goal_sport), SPORTS.filter { it.first in sportsFor(metric) }, sport) { sport = it }
+                Text(
+                    stringResource(if (metric == CircleGoalMetric.STEPS) R.string.goal_counts_steps else R.string.goal_counts_activities),
+                    style = MaterialTheme.typography.bodySmall, color = Muted,
+                )
                 Text(stringResource(R.string.goal_repeats), style = MaterialTheme.typography.bodySmall, color = Muted)
                 if (failed) Text(stringResource(R.string.goal_failed), style = MaterialTheme.typography.bodySmall, color = Amber)
             }
@@ -103,23 +112,27 @@ internal fun GoalEditorDialog(sl: ServiceLocator, circleId: String, current: Cir
 }
 
 @Composable
-private fun TargetField(metric: CircleGoalMetric, text: String, valid: Boolean, onChange: (String) -> Unit) {
+private fun TargetField(metric: CircleGoalMetric, text: String, target: Long?, period: CircleGoalPeriod, members: Int, onChange: (String) -> Unit) {
     val unit = when (metric) {
         CircleGoalMetric.DISTANCE -> fmt.distanceUnit()
         CircleGoalMetric.TIME -> stringResource(R.string.goal_target_hours)
         CircleGoalMetric.COUNT -> stringResource(R.string.goal_target_count)
+        CircleGoalMetric.ASCENT -> fmt.elevationUnit()
+        CircleGoalMetric.STEPS -> stringResource(R.string.goal_target_steps)
     }
-    val problem = stringResource(
-        R.string.goal_target_invalid,
-        CircleGoalText.editable(metric, metric.range.first, fmt), CircleGoalText.editable(metric, metric.range.last, fmt),
-    )
+    val days = if (period == CircleGoalPeriod.WEEK) DAYS_IN_WEEK else DAYS_IN_MONTH
+    val note = when {
+        target == null -> stringResource(R.string.goal_target_invalid, CircleGoalText.limit(metric, metric.range.first, fmt), CircleGoalText.limit(metric, metric.range.last, fmt))
+        metric == CircleGoalMetric.STEPS && members > 1 -> stringResource(R.string.goal_steps_per_day, fmt.grouped(CircleGoalText.stepsPerDay(target, days, members)), members)
+        else -> null
+    }
     OutlinedTextField(
         value = text,
         onValueChange = { onChange(it.take(MAX_TARGET_CHARS)) },
         label = { Text(stringResource(R.string.goal_target)) },
         suffix = { Text(unit) },
-        isError = !valid,
-        supportingText = if (valid) null else ({ Text(problem) }),
+        isError = target == null,
+        supportingText = note?.let { { Text(it) } },
         singleLine = true,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
         modifier = Modifier.fillMaxWidth(),
@@ -128,6 +141,8 @@ private fun TargetField(metric: CircleGoalMetric, text: String, valid: Boolean, 
 
 private val METRICS = listOf(
     CircleGoalMetric.DISTANCE to R.string.goal_metric_distance,
+    CircleGoalMetric.STEPS to R.string.goal_metric_steps,
+    CircleGoalMetric.ASCENT to R.string.goal_metric_ascent,
     CircleGoalMetric.TIME to R.string.goal_metric_time,
     CircleGoalMetric.COUNT to R.string.goal_metric_count,
 )
@@ -139,3 +154,10 @@ private val SPORTS = listOf(
     CircleGoalSport.ON_FOOT to R.string.goal_sport_on_foot,
     CircleGoalSport.SWIMMING to R.string.goal_sport_swimming,
 )
+
+/** Převýšení plavání nemá, kroky se na sporty nedělí. */
+private fun sportsFor(metric: CircleGoalMetric): Set<CircleGoalSport> = when {
+    !metric.bySport -> setOf(CircleGoalSport.ALL)
+    metric == CircleGoalMetric.ASCENT -> CircleGoalSport.entries.toSet() - CircleGoalSport.SWIMMING
+    else -> CircleGoalSport.entries.toSet()
+}

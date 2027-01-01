@@ -386,6 +386,12 @@ fun TrainingScreen(sl: ServiceLocator, onOpenActivity: (String) -> Unit) {
             Spacer(Modifier.height(14.dp))
         }
 
+        val runs by vm.runs.collectAsStateWithLifecycle()
+        if (runs.isNotEmpty()) {
+            RunRecordsCard(runs, thresholds.pace, onOpenActivity)
+            Spacer(Modifier.height(14.dp))
+        }
+
         // 2. Fotografické rychlé šablony (1-Tap Presets)
         Row(
             Modifier.fillMaxWidth(),

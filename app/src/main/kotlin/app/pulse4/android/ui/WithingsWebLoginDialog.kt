@@ -122,16 +122,22 @@ internal fun WithingsLoginResult.toFeedback(): WithingsFeedback = when (this) {
     is WithingsLoginResult.Error -> WithingsFeedback(message, WithingsFeedbackKind.Error)
 }
 
-internal val WITHINGS_PASSWORD_INFO_TEXT get() =
+private val WITHINGS_LOGIN_LEAD get() =
     tr(
-        "Pulse4 se přihlašuje jako webový prohlížeč. Heslo se ukládá šifrovaně a jen v telefonu a slouží k automatickému obnovení spojení, když přihlášení vyprší; lze vypnout.",
-        "Pulse4 signs in as a web browser. The password is stored encrypted on the phone only and is used to restore the connection automatically when the sign-in expires; you can turn this off.",
+        "Zadejte stejný e-mail a heslo jako v aplikaci Withings. U koho e-mail máte, je jedno.",
+        "Enter the same email and password as in the Withings app. It does not matter who provides the email.",
     )
 
-private val WITHINGS_PASSWORD_LEAD get() =
+private val WITHINGS_PASSWORD_INFO_TEXT get() =
     tr(
-        "Přihlašujete se přes Google nebo Apple? Založte si nejdřív heslo přes „Zapomenuté heslo“ na account.withings.com.",
-        "Do you sign in with Google or Apple? First create a password with “Forgot password” at account.withings.com.",
+        "Pulse4 se s heslem přihlásí přímo u Withings. Když ho necháte pamatovat, uloží se zašifrované jen v tomto telefonu a přihlášení se po vypršení samo obnoví.",
+        "Pulse4 uses the password to sign in directly with Withings. If you let it be remembered, it is stored encrypted on this phone only and an expired sign-in renews by itself.",
+    )
+
+private val WITHINGS_NO_PASSWORD_TEXT get() =
+    tr(
+        "Pulse4 potřebuje heslo přímo k Withings. Vytvoříte si ho na account.withings.com přes „Zapomenuté heslo“ a pak ho zadáte tady.",
+        "Pulse4 needs a password for Withings itself. Create one at account.withings.com with “Forgot password”, then enter it here.",
     )
 
 /** „Očičko“ pro zobrazení / skrytí hesla v poli hesla Withings. */
@@ -298,6 +304,11 @@ internal fun WithingsPasswordSection(
         }
     }
     WithingsRememberPasswordRow(rememberPassword, enabled = !busy, onChange = onRememberChange)
+    MoreInfo(WITHINGS_PASSWORD_INFO_TEXT, tr("Jak Pulse4 zachází s heslem", "How Pulse4 handles the password"))
+    // Kdo už má heslo uložené, nepotřebuje radu, jak si ho založit.
+    if (!state.hasStoredPassword) {
+        MoreInfo(WITHINGS_NO_PASSWORD_TEXT, tr("Přihlašujete se k Withings přes Google nebo Apple?", "Do you sign in to Withings with Google or Apple?"))
+    }
 }
 
 /**
@@ -351,7 +362,7 @@ internal fun WithingsInlineFeedback(feedback: WithingsFeedback?, tag: String) {
 
 /**
  * Nativní přihlašovací formulář Withings: Jméno (e-mail) a heslo.
- * U účtů Google / Apple je zobrazena poznámka o jednorázovém vytvoření hesla přes web Withings.
+ * Návod pro účty Google / Apple (bez hesla) se rozbalí až klepnutím, ostatních se netýká.
  */
 @Composable
 fun WithingsNativeLoginForm(
@@ -413,12 +424,13 @@ fun WithingsNativeLoginForm(
 
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         WithingsPausedNotice(pausedMsg)
+        CardLead(WITHINGS_LOGIN_LEAD)
         // E-mail účtu Withings
         OutlinedTextField(
             value = email,
             onValueChange = { email = it },
             label = { Text(stringResource(R.string.ui_e_mail_uctu_withings)) },
-            placeholder = { Text(stringResource(R.string.ui_napr_jmeno_gmail_com)) },
+            placeholder = { Text(stringResource(R.string.ui_napr_jmeno_e_mail)) },
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Next),
             singleLine = true,
             enabled = !busy,
@@ -499,9 +511,6 @@ fun WithingsNativeLoginForm(
             busy = busy,
             onDone = doLogin,
         )
-
-        // Důležitá poznámka pro účty Google / Apple
-        WithingsAccountNote()
 
         WithingsSubmitButton(
             enabled = !busy && pwState.canSubmit,
@@ -595,39 +604,6 @@ private fun WithingsPausedNotice(pausedMsg: String?) {
                 color = Color(0xFFFCA5A5),
                 modifier = Modifier.padding(12.dp)
             )
-        }
-    }
-}
-
-/** Poznámka pro účty Google / Apple: k Withings je potřeba heslo. */
-@Composable
-private fun WithingsAccountNote() {
-    Card(
-        shape = RoundedCornerShape(12.dp),
-        colors = CardDefaults.cardColors(containerColor = Color(0xFF0F1E2E)),
-        border = BorderStroke(1.dp, Color(0xFF0284C7).copy(alpha = 0.45f)),
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Row(
-            modifier = Modifier.padding(12.dp),
-            verticalAlignment = Alignment.Top,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Icon(
-                imageVector = Icons.Outlined.Info,
-                contentDescription = null,
-                tint = Color(0xFF38BDF8),
-                modifier = Modifier.size(20.dp).padding(top = 2.dp)
-            )
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(stringResource(R.string.ui_k_uctu_withings_je_nutne_mit),
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = Color(0xFF38BDF8)
-                )
-                Text(WITHINGS_PASSWORD_LEAD, style = MaterialTheme.typography.bodySmall, color = Color(0xFFCBD5E1))
-                MoreInfo(WITHINGS_PASSWORD_INFO_TEXT)
-            }
         }
     }
 }
@@ -821,16 +797,13 @@ fun WithingsReconnectForm(
             value = email,
             onValueChange = { email = it },
             label = { Text(stringResource(R.string.ui_e_mail_uctu_withings)) },
-            placeholder = { Text(stringResource(R.string.ui_napr_jmeno_gmail_com)) },
+            placeholder = { Text(stringResource(R.string.ui_napr_jmeno_e_mail)) },
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Next),
             singleLine = true,
             enabled = !busy,
             isError = email.isNotEmpty() && !isPlausibleEmail(email),
             modifier = Modifier.fillMaxWidth()
         )
-
-        // Informační poznámka pro účty Google / Apple
-        WithingsAccountNote()
 
         val doPasswordLogin: () -> Unit = doLogin@{
             if (busy || !pwState.canSubmit) return@doLogin

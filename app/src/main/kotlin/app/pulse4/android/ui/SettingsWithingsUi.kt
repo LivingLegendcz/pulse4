@@ -181,7 +181,7 @@ internal fun WithingsSettings(sl: ServiceLocator) {
                 }
             }
         } else {
-            SettingsCard(tr("Přihlášení Withings účtem", "Sign in with a Withings account")) {
+            SettingsCard(tr("E-mail a heslo k Withings", "Withings email and password")) {
                 WithingsNativeLoginForm(
                     sl = sl,
                     onLoggedIn = { res ->

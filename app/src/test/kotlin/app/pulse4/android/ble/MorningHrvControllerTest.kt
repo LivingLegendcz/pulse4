@@ -2,6 +2,8 @@ package app.pulse4.android.ble
 
 import app.pulse4.garmin.ble.WatchBeat
 import app.pulse4.physio.HeartRateMeasurement
+import app.pulse4.physio.HrRecoveryOutcome
+import app.pulse4.physio.HrRecoverySession
 import app.pulse4.physio.MorningHrvConfig
 import app.pulse4.physio.MorningHrvOutcome
 import app.pulse4.physio.MorningHrvPhase
@@ -38,7 +40,7 @@ class MorningHrvControllerTest {
         }
         override fun close() { state.value = HrConnectionState.Idle }
         override fun failWithReason(reason: String) { state.value = HrConnectionState.Failed(reason) }
-        fun beat(rr: List<Double> = emptyList()) = measurements.tryEmit(HeartRateMeasurement(78, SensorContact.NOT_SUPPORTED, null, rr))
+        fun beat(rr: List<Double> = emptyList(), bpm: Int = 78) = measurements.tryEmit(HeartRateMeasurement(bpm, SensorContact.NOT_SUPPORTED, null, rr))
     }
 
     private class Watch(val supported: Boolean, val block: suspend (ready: () -> Unit, beat: (WatchBeat) -> Unit) -> Unit = { _, _ -> }) : WatchBeats {
@@ -139,5 +141,20 @@ class MorningHrvControllerTest {
 
     private companion object {
         const val SYNC_MS = 25_000L
+    }
+
+    @Test
+    fun recoveryAfterTheButtonNeedsNoBeatTimesAndDisconnectsAtTheEnd() = runTest {
+        val scope = CoroutineScope(backgroundScope.coroutineContext + UnconfinedTestDispatcher(testScheduler))
+        val standard = Standard()
+        val controller = HrRecoveryController(standard, scope) { testScheduler.currentTime }
+        controller.start(device, HrRecoverySession())
+        standard.state.value = HrConnectionState.Connected("pás")
+        repeat(60) { delay(1_000); standard.beat(bpm = minOf(150, 90 + 2 * it)) }
+        controller.markStop()
+        repeat(130) { delay(1_000); standard.beat(bpm = 150 - it / 2) }
+        val result = assertIs<HrRecoveryOutcome.Accepted>(controller.snapshot.value!!.outcome).recovery
+        assertEquals(29, result.drop, "$result")
+        assertEquals(HrConnectionState.Idle, standard.state.value)
     }
 }

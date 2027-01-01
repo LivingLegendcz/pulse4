@@ -1,8 +1,6 @@
 package app.pulse4.android.ui
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -13,15 +11,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Bluetooth
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
@@ -66,8 +60,6 @@ import java.time.LocalDate
 import java.time.ZoneId
 import java.util.Locale
 
-private val CardBg = Color(0xFF131722)
-private val CardBorder = Color(0xFF232A3B)
 private val Muted = Color(0xFF94A3B8)
 private val Accent = Color(0xFF38BDF8)
 private val Good = Color(0xFF10B981)
@@ -433,30 +425,12 @@ fun MorningHrvTodayEntry(sl: ServiceLocator, dateKey: String, revision: Any?, on
             }
     }
     val t = today
-    Card(
-        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
-        shape = RoundedCornerShape(16.dp),
-        border = BorderStroke(1.dp, CardBorder),
-        colors = CardDefaults.cardColors(containerColor = CardBg),
-    ) {
-        Row(Modifier.padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Outlined.Bluetooth, contentDescription = null, tint = Accent, modifier = Modifier.size(20.dp))
-            Spacer(Modifier.width(10.dp))
-            Column(Modifier.weight(1f)) {
-                Text(tr("Ranní HRV", "Morning HRV"), fontWeight = FontWeight.Bold, color = Color.White)
-                Text(
-                    if (t != null) tr("Dnes změřeno", "Measured today") + (if (t.quality != Quality.OK) " · ${qualityLabel(t.quality)}" else "")
-                    else tr("Změřit vleže hrudním pásem nebo hodinkami (2–5 min)", "Measure lying down with a chest strap or watch (2–5 min)"),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = Muted,
-                )
-            }
-            if (t != null) {
-                Text("${fmt0(t.value)} ms", fontWeight = FontWeight.ExtraBold, color = Color.White, fontSize = 20.sp)
-            } else {
-                Text(tr("Změřit", "Measure"), fontWeight = FontWeight.Bold, color = Accent)
-            }
-        }
-    }
+    MeasurementEntryCard(
+        icon = { Icon(Icons.Outlined.Bluetooth, contentDescription = null, tint = Accent, modifier = Modifier.size(20.dp)) },
+        title = tr("Ranní HRV", "Morning HRV"),
+        subtitle = if (t != null) tr("Dnes změřeno", "Measured today") + (if (t.quality != Quality.OK) " · ${qualityLabel(t.quality)}" else "")
+        else tr("Změřit vleže hrudním pásem nebo hodinkami (2–5 min)", "Measure lying down with a chest strap or watch (2–5 min)"),
+        value = t?.let { "${fmt0(it.value)} ms" },
+        onClick = onClick,
+    )
 }
-

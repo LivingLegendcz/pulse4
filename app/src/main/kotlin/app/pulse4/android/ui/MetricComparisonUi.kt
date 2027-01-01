@@ -109,7 +109,7 @@ private fun loadMetricComparison(sl: ServiceLocator, type: MetricType, days: Int
     } else {
         sl.db.observations().forTypeInRange(type.name, today.minusDays(2L * days).toString(), today.toString()).map { it.toDomain() }
     }
-    val main = MetricComparisons.of(type, rows, today, days, measuredDaily = !body && type != MetricType.HRV_MORNING) ?: return null
+    val main = MetricComparisons.of(type, rows, today, days, measuredDaily = !body && type != MetricType.HRV_MORNING && type != MetricType.HR_RECOVERY) ?: return null
     val fat = if (type == MetricType.WEIGHT) MetricComparisons.fatMass(rows, sl.withings.trend(MetricType.BODY_FAT, 2 * days), today, days) else null
     return MetricComparisonState(main, fat)
 }

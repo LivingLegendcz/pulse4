@@ -15,6 +15,7 @@ object FitRecovery {
     private const val MAX_BPM = 240L
 
     /** `null`, když událost v souboru není (uživatel aktivitu uložil dřív) nebo soubor nejde přečíst. */
+    @Suppress("ReturnCount") // jedna podmínka na řádek se čte líp než vnořené větve
     fun read(bytes: ByteArray): FitRecoveryHr? {
         if (bytes.isEmpty() || bytes.size > FitImporter.MAX_BYTES) return null
         var start: Long? = null

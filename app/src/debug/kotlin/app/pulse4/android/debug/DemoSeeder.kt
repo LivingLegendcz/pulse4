@@ -22,6 +22,9 @@ import app.pulse4.sharing.Group
 import app.pulse4.sharing.RoutePoint
 import app.pulse4.sharing.SharedProjection
 import app.pulse4.sync.Wire
+import app.pulse4.physio.HrRecovery
+import app.pulse4.physio.HrRecoveryRecord
+import app.pulse4.physio.RecoverySource
 import java.time.LocalDate
 import java.time.ZoneId
 import kotlin.math.cos
@@ -261,6 +264,15 @@ object DemoSeeder {
                     origin = HealthSnapshots.origin("Demo", snapshot),
                 ).toRow(),
             )
+        }
+
+        // Pokles tepu po zátěži: pomalu se lepší, poslední tři týdny už je znát.
+        listOf(118 to 24, 109 to 27, 97 to 23, 88 to 26, 74 to 28, 61 to 25, 52 to 27, 40 to 29, 31 to 31, 19 to 33, 8 to 32, 1 to 35).forEachIndexed { i, (daysAgo, drop) ->
+            val at = nowMs - daysAgo * 86_400_000L - 7_200_000L
+            val start = 150 + i * 5 % 11
+            val curve = (-20..120 step 5).map { s -> if (s <= 0) start + s / 5 else (start - drop * 1.5 * (1 - Math.exp(-s / 54.6))).toInt() }
+            val day = java.time.Instant.ofEpochMilli(at).atZone(java.time.ZoneId.of(sl.settings.zoneId)).toLocalDate().toString()
+            obsList.add(HrRecoveryRecord.observation(HrRecovery(at, RecoverySource.TEST, start, drop, drop * 13 / 10, curve = curve), "Demo", sl.settings.zoneId, day).toRow())
         }
 
         sl.db.observations().upsert(obsList)

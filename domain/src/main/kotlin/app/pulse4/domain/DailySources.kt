@@ -28,6 +28,7 @@ object DailySources {
         MetricType.RESTING_HEART_RATE,
         MetricType.BODY_BATTERY,
         MetricType.HRV_MORNING,
+        MetricType.HR_RECOVERY,
         MetricType.SLEEP_SCORE,
         MetricType.SLEEP_DEEP,
         MetricType.SLEEP_LIGHT,

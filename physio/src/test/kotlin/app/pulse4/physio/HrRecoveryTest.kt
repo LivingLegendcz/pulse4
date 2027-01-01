@@ -165,6 +165,9 @@ class HrRecoveryTest {
         assertEquals(HrRecoveryTrend.Evaluation(HrRecoveryTrend.Status.USUAL, 4, 26..38), status(38))
         assertEquals(HrRecoveryTrend.Status.FASTER, status(39).status)
         assertEquals(HrRecoveryTrend.Status.SLOWER, status(25).status)
+        // Obvyklá křivka klesá z tepu tohoto měření; kde srovnání chybí, chybí i ona.
+        val withCurve = all.map { it.copy(curve = listOf(it.startBpm, it.startBpm - it.drop, null)) }
+        assertEquals(listOf(160, 128, null), HrRecoveryTrend.usualCurve(past(0, 30, start = 160).copy(curve = listOf(160, 130, 120)), withCurve))
     }
 
     @Test

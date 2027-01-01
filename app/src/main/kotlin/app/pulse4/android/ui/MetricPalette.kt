@@ -39,6 +39,8 @@ object MetricPalette {
     val RestingHeartRate = Color(0xFFFB7185)
     val HeartRate = Color(0xFFFDA4AF)
     val HealthSnapshot = Color(0xFFF472B6)
+    /** Pokles tepu po zátěži. */
+    val HrRecovery = Color(0xFFD6AB00)
     val Ecg = Color(0xFFBE2020)
     val EcgHr = Color(0xFFFDBA74)
     val EcgQtc = Color(0xFFBF8AD9)
@@ -85,6 +87,7 @@ object MetricPalette {
         MetricType.RESTING_HEART_RATE -> RestingHeartRate
         MetricType.HEART_RATE -> HeartRate
         MetricType.HEALTH_SNAPSHOT -> HealthSnapshot
+        MetricType.HR_RECOVERY -> HrRecovery
         MetricType.ECG -> Ecg
         MetricType.ECG_HR -> EcgHr
         MetricType.ECG_QTC -> EcgQtc
@@ -121,7 +124,7 @@ object MetricPalette {
         MetricType.METABOLIC_AGE,
     )
     val CARDIO: List<MetricType> = listOf(
-        MetricType.HRV, MetricType.HRV_MORNING, MetricType.RESTING_HEART_RATE, MetricType.ECG, MetricType.ECG_HR,
+        MetricType.HRV, MetricType.HRV_MORNING, MetricType.RESTING_HEART_RATE, MetricType.HR_RECOVERY, MetricType.ECG, MetricType.ECG_HR,
         MetricType.ECG_QTC, MetricType.ECG_QRS, MetricType.ECG_AFIB, MetricType.PULSE_WAVE_VELOCITY,
         MetricType.VASCULAR_AGE, MetricType.SPO2, MetricType.RESPIRATION, MetricType.TEMPERATURE,
     )

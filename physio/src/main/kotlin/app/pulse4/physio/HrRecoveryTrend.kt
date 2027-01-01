@@ -50,7 +50,14 @@ object HrRecoveryTrend {
         return Evaluation(status, similar.size, usual)
     }
 
+    /** Jak tep klesá obvykle: střed starších srovnatelných měření posunutý na tep, ze kterého klesal v [r]. */
+    fun usualCurve(r: HrRecovery, all: List<HrRecovery>): List<Int?> {
+        val similar = comparable(all, r.source, r.startBpm.toDouble(), r.atMs - HISTORY_DAYS * DAY_MS, r.atMs).filter { it.curve.size == r.curve.size }
+        return r.curve.indices.map { i -> similar.mapNotNull { s -> s.curve[i]?.let { s.startBpm - it } }.takeIf { it.size >= MIN_SIMILAR }?.let { r.startBpm - it.median().roundToInt() } }
+    }
+
     /** Posledních [RECENT_DAYS] dní proti době před nimi, jen po podobně náročné zátěži; `null`, dokud není z čeho. */
+    @Suppress("ReturnCount") // jedna podmínka na řádek se čte líp než vnořené větve
     fun trend(all: List<HrRecovery>, source: RecoverySource, nowMs: Long): Trend? {
         val edge = nowMs - RECENT_DAYS * DAY_MS
         val latest = all.filter { it.source == source && it.atMs in edge..nowMs }

@@ -35,6 +35,7 @@ data class HrRecoverySnapshot(
  *
  * Vydrží-li člověk v klidu jen minutu, platí pokles za minutu a dvouminutový chybí.
  */
+@Suppress("ReturnCount", "TooManyFunctions") // stavový automat: každá událost měření je jedna krátká funkce
 class HrRecoverySession : HrSession<HrRecoverySnapshot> {
     override val signal = SignalWatch(MorningHrvConfig(noRrTimeoutMs = Long.MAX_VALUE, noRrWarningMs = Long.MAX_VALUE))
     private var phase = HrRecoveryPhase.WAITING_FOR_SIGNAL

@@ -294,6 +294,17 @@ fun getMetricUiConfig(type: MetricType): MetricUiConfig = when (type) {
             "A two-minute measurement at rest that you start on the watch. The number is the average heart rate during it.",
         )
     )
+    MetricType.HR_RECOVERY -> MetricUiConfig(
+        icon = PulseIcons.HeartRate,
+        title = tr("Pokles tepu po zátěži", "Heart rate recovery"),
+        shortLabel = tr("Pokles tepu", "HR recovery"),
+        unit = "bpm",
+        color = MetricPalette.of(type),
+        explanation = tr(
+            "O kolik tep klesne za první minutu po zátěži. Rychlejší pokles než dřív po podobně náročné zátěži obvykle znamená lepší kondici.",
+            "How far your heart rate falls in the first minute after effort. A faster fall than before, after a similar effort, usually means better fitness.",
+        )
+    )
     MetricType.RESTING_HEART_RATE, MetricType.HEART_RATE -> MetricUiConfig(
         icon = PulseIcons.HeartRate,
         title = if (type == MetricType.HEART_RATE) tr("Srdeční frekvence", "Heart rate") else tr("Klidový tep (RHR)", "Resting heart rate (RHR)"),
@@ -1093,7 +1104,7 @@ fun TodayScreen(
         MetricType.SLEEP_DURATION -> fmt.sleep(value)
         MetricType.BODY_BATTERY -> fmt.number(value, 0)
         MetricType.HRV, MetricType.HRV_MORNING -> "${fmt.number(value, 0)} ms"
-        MetricType.RESTING_HEART_RATE -> "${fmt.number(value, 0)} bpm"
+        MetricType.RESTING_HEART_RATE, MetricType.HR_RECOVERY -> "${fmt.number(value, 0)} bpm"
         MetricType.STRESS, MetricType.STEPS, MetricType.FLOORS -> fmt.number(value, 0)
         MetricType.SPO2 -> "${fmt.number(value, 0)} %"
         MetricType.RESPIRATION -> "${fmt.number(value, 1)} d/min"
@@ -1843,7 +1854,7 @@ internal fun formatMetricValue(type: MetricType, v: Double): String {
     return when (type) {
         MetricType.SLEEP_DURATION -> fmt.sleep(v)
         MetricType.HRV, MetricType.HRV_MORNING -> "${fmt.number(v, 0)} ms"
-        MetricType.RESTING_HEART_RATE, MetricType.HEALTH_SNAPSHOT -> "${fmt.number(v, 0)} bpm"
+        MetricType.RESTING_HEART_RATE, MetricType.HEALTH_SNAPSHOT, MetricType.HR_RECOVERY -> "${fmt.number(v, 0)} bpm"
         MetricType.BODY_BATTERY -> fmt.number(v, 0)
         MetricType.STRESS -> fmt.number(v, 0)
         MetricType.STEPS -> "${fmt.number(v, 0)} ${app.pulse4.ui.CzechPlural.word(kotlin.math.round(v).toLong(), "krok", "kroky", "kroků", "step", "steps")}"
@@ -4470,6 +4481,7 @@ fun MetricsScreen(sl: ServiceLocator, initialType: MetricType? = null, onOpenRes
         MetricType.HRV,
         MetricType.HRV_MORNING,
         MetricType.RESTING_HEART_RATE,
+        MetricType.HR_RECOVERY,
         MetricType.SLEEP_DURATION,
         MetricType.BODY_BATTERY,
         MetricType.STRESS,

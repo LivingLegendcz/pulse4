@@ -10,6 +10,7 @@ import app.pulse4.domain.TrackPoint
 import kotlin.math.roundToInt
 
 /** Jak pokles tepu vznikl. Čísla různého původu se mezi sebou nesrovnávají: liší se doba i to, co člověk po zátěži dělal. */
+@Suppress("MagicNumber") // čísla jsou přímo definicí položek
 enum class RecoverySource(val afterS: Int) {
     /** Měření spuštěné v aplikaci; pokles za minutu. */
     TEST(60),
@@ -102,6 +103,7 @@ object HrRecoveryRecord {
     )
 
     /** `null` pro smazaný nebo cizí řádek. */
+    @Suppress("ReturnCount") // jedna podmínka na řádek se čte líp než vnořené větve
     fun parse(o: MetricObservation): HrRecovery? {
         if (o.type != MetricType.HR_RECOVERY || o.deleted) return null
         val fields = o.origin?.takeIf { it.startsWith(PREFIX) }?.removePrefix(PREFIX)?.split(';').orEmpty()
@@ -170,6 +172,7 @@ object ActivityRecovery {
         last?.let { close(it.tMs) }
     }
 
+    @Suppress("ReturnCount") // jedna podmínka na řádek se čte líp než vnořené větve
     private fun speed(a: TrackPoint, b: TrackPoint): Double? {
         b.speedMps?.let { return it }
         val from = a.distanceM ?: return null
@@ -186,6 +189,7 @@ object ActivityRecovery {
      * číslo znamená, veřejný popis souboru neříká. Kdyby to byl rovnou pokles, vyšlo by pod polovinou tepu na konci
      * zátěže, a takové se zahodí.
      */
+    @Suppress("ReturnCount") // jedna podmínka na řádek se čte líp než vnořené větve
     fun ofWatch(activityId: String, endBpm: List<Pair<Long, Int>>, measuredAtMs: Long, bpm: Int): HrRecovery? {
         val stop = endBpm.lastOrNull { it.first <= measuredAtMs }?.first?.takeIf { measuredAtMs - it <= WATCH_TO_MS } ?: return null
         val start = HrTimeline(endBpm).between(stop - END_MS, stop)?.roundToInt()?.takeIf { it >= MIN_START_BPM } ?: return null

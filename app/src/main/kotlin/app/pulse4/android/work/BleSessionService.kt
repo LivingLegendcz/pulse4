@@ -52,7 +52,7 @@ import kotlinx.coroutines.withContext
  * hodinek a vypíná tam nebo tlačítkem v oznámení. Procesor nedrží, probouzí ho až data z hodinek.
  */
 internal object BleSessions {
-    enum class Kind { WATCH_SYNC, WATCH_UPLOAD, MORNING_HRV, WATCH_LISTEN }
+    enum class Kind { WATCH_SYNC, WATCH_UPLOAD, MORNING_HRV, HR_RECOVERY, WATCH_LISTEN }
 
     private const val TAG = "BleSessions"
     private val lock = Any()
@@ -338,6 +338,7 @@ class BleSessionService : Service() {
     private fun buildNotification(kinds: Set<BleSessions.Kind>): Notification {
         val text = when {
             BleSessions.Kind.MORNING_HRV in kinds -> getString(R.string.play_ble_session_hrv)
+            BleSessions.Kind.HR_RECOVERY in kinds -> getString(R.string.play_ble_session_hr_recovery)
             BleSessions.Kind.WATCH_UPLOAD in kinds -> getString(R.string.play_ble_session_upload)
             kinds == setOf(BleSessions.Kind.WATCH_LISTEN) -> getString(R.string.play_ble_session_listen)
             else -> getString(R.string.play_ble_session_watch)

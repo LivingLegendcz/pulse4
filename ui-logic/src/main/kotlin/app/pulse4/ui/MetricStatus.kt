@@ -33,7 +33,7 @@ data class MetricStatus(val direction: MetricDirection, val position: PersonalBa
 /** Jediné místo, kde se rozhoduje stav metriky a tón odchylky; obrazovky podle něj jen volí text a barvu. */
 object MetricStatuses {
     fun direction(type: MetricType): MetricDirection = when (type) {
-        MetricType.HRV, MetricType.HRV_MORNING, MetricType.BODY_BATTERY, MetricType.STEPS, MetricType.SPO2,
+        MetricType.HRV, MetricType.HRV_MORNING, MetricType.HR_RECOVERY, MetricType.BODY_BATTERY, MetricType.STEPS, MetricType.SPO2,
         MetricType.FLOORS, MetricType.ACTIVE_CALORIES, MetricType.DISTANCE, MetricType.ASCENT,
         MetricType.SLEEP_SCORE, MetricType.SLEEP_DURATION, MetricType.SLEEP_DEEP, MetricType.SLEEP_REM,
         MetricType.MUSCLE_MASS, MetricType.FAT_FREE_MASS, MetricType.BONE_MASS -> MetricDirection.HIGHER_BETTER

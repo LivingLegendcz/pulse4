@@ -3,9 +3,11 @@ package app.pulse4.android.ble
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import app.pulse4.android.Pulse4App
 import app.pulse4.android.data.toRow
 import app.pulse4.android.di.GarminWatchBeats
 import app.pulse4.android.work.BleSessions
+import app.pulse4.domain.MetricObservation
 import app.pulse4.domain.PLog
 import app.pulse4.domain.runCatchingCancellable
 import app.pulse4.physio.MorningHrvConfig
@@ -29,23 +31,15 @@ import kotlinx.coroutines.withContext
  */
 class MorningHrvViewModel(application: Application) : AndroidViewModel(application) {
     val client = HeartRateBleClient(application)
-    val source = WatchFirstHrSource(client, GarminWatchBeats { services().garminDirect }, viewModelScope)
+    val source = WatchFirstHrSource(client, GarminWatchBeats { (application as Pulse4App).services.garminDirect }, viewModelScope)
     val controller = MorningHrvController(source, viewModelScope)
 
     /** Název zařízení posledního spuštěného měření (do původu uloženého záznamu). */
     private var deviceName: String? = null
 
-    private fun services() = (getApplication<Application>() as app.pulse4.android.Pulse4App).services
-
-    val result = MorningHrvResultKeeper(
-        record = { accepted: MorningHrvOutcome.Accepted ->
-            val zone = runCatchingCancellable { ZoneId.of(services().settings.zoneId) }.getOrDefault(ZoneId.systemDefault())
-            val localDate = Instant.ofEpochMilli(accepted.startUtcMs).atZone(zone).toLocalDate().toString()
-            MorningHrvRecord.observation(accepted, deviceName, zone.id, localDate)
-        },
-        save = { obs -> withContext(Dispatchers.IO) { services().db.observations().upsert(listOf(obs.toRow())) } },
-        delete = { id -> withContext(Dispatchers.IO) { services().db.observations().markDeleted(listOf(id)) } },
-    )
+    val result = observationKeeper<MorningHrvOutcome.Accepted>(application, { it.startUtcMs }) { accepted, zone, date ->
+        MorningHrvRecord.observation(accepted, deviceName, zone, date)
+    }
 
     fun start(device: PickedHrDevice, config: MorningHrvConfig) {
         deviceName = device.name
@@ -69,6 +63,19 @@ class MorningHrvViewModel(application: Application) : AndroidViewModel(applicati
         BleSessions.end(BleSessions.Kind.MORNING_HRV)
         controller.dispose()
     }
+}
+
+/** Výsledek měření nad živým tepem uložený do databáze; [record] dostane i časové pásmo a místní den podle [startMs]. */
+internal fun <T : Any> observationKeeper(app: Application, startMs: (T) -> Long, record: (T, zoneId: String, localDate: String) -> MetricObservation): MorningHrvResultKeeper<T> {
+    fun services() = (app as Pulse4App).services
+    return MorningHrvResultKeeper(
+        record = {
+            val zone = runCatchingCancellable { ZoneId.of(services().settings.zoneId) }.getOrDefault(ZoneId.systemDefault())
+            record(it, zone.id, Instant.ofEpochMilli(startMs(it)).atZone(zone).toLocalDate().toString())
+        },
+        save = { obs -> withContext(Dispatchers.IO) { services().db.observations().upsert(listOf(obs.toRow())) } },
+        delete = { id -> withContext(Dispatchers.IO) { services().db.observations().markDeleted(listOf(id)) } },
+    )
 }
 
 /** Ranní měření HRV; průběh řídí [MorningHrvSession]. */

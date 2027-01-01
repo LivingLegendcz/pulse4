@@ -2,6 +2,7 @@ package app.pulse4.android.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -177,5 +178,25 @@ internal fun MeasurementHeader(title: String, subtitle: String, onBack: () -> Un
             Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold, color = Color.White)
             Text(subtitle, style = MaterialTheme.typography.labelSmall, color = Muted)
         }
+    }
+}
+
+/** Karta, která otevře měření: název, poslední výsledek, nebo výzva „Změřit“. */
+@Suppress("FunctionNaming") // Composable funkce se píší s velkým písmenem
+@Composable
+internal fun MeasurementEntryCard(icon: @Composable () -> Unit, title: String, subtitle: String, value: String?, onClick: () -> Unit) = Card(
+    modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
+    shape = RoundedCornerShape(16.dp),
+    border = BorderStroke(1.dp, CardBorder),
+    colors = CardDefaults.cardColors(containerColor = CardBg),
+) {
+    Row(Modifier.padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        icon()
+        Spacer(Modifier.width(10.dp))
+        Column(Modifier.weight(1f)) {
+            Text(title, fontWeight = FontWeight.Bold, color = Color.White)
+            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = Muted)
+        }
+        if (value != null) Text(value, fontWeight = FontWeight.ExtraBold, color = Color.White, fontSize = 20.sp) else Text(tr("Změřit", "Measure"), fontWeight = FontWeight.Bold, color = Accent)
     }
 }

@@ -59,7 +59,7 @@
         <item quantity="other">%d záznamů</item>
     </plurals>
     <string name="activities_load">Načíst</string>
-    <string name="activities_no_source">Není připojený žádný zdroj dat. Připojíte ho v Nastavení, nebo načtěte soubor FIT.</string>
+    <string name="activities_no_source">Není připojený žádný zdroj dat. Připojte ho, nebo načtěte soubor FIT.</string>
     <plurals name="ui2_activities_downloaded">
         <item quantity="one">Stažena %d aktivita.</item>
         <item quantity="few">Staženy %d aktivity.</item>

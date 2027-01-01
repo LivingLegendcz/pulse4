@@ -70,10 +70,10 @@
     <string name="sharing_edit_applies_to">Změna platí pro všechny, kdo toto sdílení dostávají: %1$s.</string>
     <string name="sharing_pick_recipient">Nejdřív výše vyberte, s kým chcete sdílet. Zatím se nic neposílá.</string>
     <string name="sharing_now_title">Komu teď co posíláte</string>
-    <string name="sharing_now_no_contact">Nikomu nic neposíláte. Nejdřív přidejte kontakt v Kruzích.</string>
+    <string name="sharing_now_no_contact">Nikomu nic neposíláte. Nejdřív přidejte kontakt.</string>
     <string name="sharing_unsaved">Neuložené změny. Dokud je neuložíte, nic se nemění.</string>
     <string name="sharing_save_separate">Kontaktům posíláte každému něco jiného. Upravte je jednotlivě nahoře.</string>
-    <string name="sharing_save_no_contact">Není komu posílat. Nejdřív přidejte kontakt v Kruzích.</string>
+    <string name="sharing_save_no_contact">Není komu posílat. Nejdřív nahoře přidejte kontakt.</string>
     <string name="sharing_pick_data">Zapněte aspoň jeden druh dat, který se má posílat.</string>
     <string name="sharing_no_change">Tato volba na posílání nic nemění.</string>
     <string name="sharing_discard">Zahodit změny</string>

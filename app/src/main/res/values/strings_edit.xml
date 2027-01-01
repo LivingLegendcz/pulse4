@@ -25,7 +25,7 @@
     <string name="edit_goes_later">Změna se uloží tady. Do účtu Garmin se pošle, až tam aktivita bude a až se přihlásíte ke Garmin Connect.</string>
     <string name="edit_stays_here">Změna se uloží jen v Pulse4, protože aktivita nepochází z Garminu.</string>
     <string name="edit_state_waiting">Úprava čeká na odeslání do účtu Garmin. Odešle se při příštím stažení.</string>
-    <string name="edit_state_sign_in">Úprava platí v Pulse4. Do účtu Garmin se pošle po přihlášení ke Garmin Connect v Nastavení.</string>
+    <string name="edit_state_sign_in">Úprava platí v Pulse4. Do účtu Garmin se pošle po přihlášení ke Garmin Connect.</string>
     <string name="edit_state_watch">Úprava platí v Pulse4. Do účtu Garmin se pošle, jakmile tam aktivita dorazí z hodinek.</string>
     <string name="edit_state_refused">Garmin tuto změnu nepřijal: %1$s. V Pulse4 platí dál.</string>
     <string name="edit_state_trimmed">Aktivita je oříznutá.</string>

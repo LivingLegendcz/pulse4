@@ -44,6 +44,7 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import app.pulse4.android.ui.theme.MutedText
 import app.pulse4.android.R
 import app.pulse4.android.ble.CompanionPairing
+import app.pulse4.android.ble.NearbyBluetooth
 import app.pulse4.android.data.NetworkMode
 import app.pulse4.android.di.ServiceLocator
 import app.pulse4.android.work.BleSessions
@@ -138,8 +139,8 @@ private fun WebDownloadSection(sl: ServiceLocator, onOpen: (SettingsPage) -> Uni
     }
 }
 
-/** Hodinky pro volbu režimu: adresa, jen když tichý režim jde na tomto telefonu zapnout. */
-private class QuietWatch(val address: String?, val supported: Boolean, val quiet: Boolean, val listening: Boolean)
+/** Hodinky pro volbu režimu. [blocked] = čtení je zapnuté, ale chybí mu oprávnění nebo Bluetooth. */
+private class QuietWatch(val supported: Boolean, val quiet: Boolean, val listening: Boolean, val blocked: Boolean)
 
 /**
  * Volba, co běží při zavřené aplikaci ([BackgroundMode]): nic stálého, nebo tiché čtení hodinek. Spojení s kontakty
@@ -151,36 +152,30 @@ private fun BackgroundModeSection(sl: ServiceLocator, refresh: Int, onRefresh: (
     val scope = rememberCoroutineScope()
     val watch by io(refresh) {
         val s = sl.garminDirect.status()
-        QuietWatch(s.address?.takeIf { s.permissionGranted }, CompanionPairing.canObservePresence(ctx), s.quiet && s.listen.enabled, s.listen.enabled)
+        val on = s.listen.enabled
+        QuietWatch(CompanionPairing.canObservePresence(ctx), s.quiet && on, on, blocked = on && !(s.permissionGranted && NearbyBluetooth.isEnabled(ctx)))
     }
-    val done = BackgroundMode.entries.associateWith { stringResource(it.done()) }
+    val savingDone = stringResource(R.string.play_mode_saving_done)
 
-    fun switchTo(mode: BackgroundMode) {
-        scope.launch(Dispatchers.IO) {
-            val switched = mode != BackgroundMode.QUIET || BleSessions.startQuiet(ctx)
-            if (mode == BackgroundMode.SAVING && watch?.quiet == true) BleSessions.stopListening(ctx).join()
-            onFeedback(if (switched) done.getValue(mode) else GarminDirectTexts.QUIET_REFUSED)
+    fun stopReading() {
+        scope.launch {
+            withContext(Dispatchers.IO) { BleSessions.stopListening(ctx).join() }
+            onFeedback(savingDone)
             onRefresh()
         }
     }
-    val askForQuiet = rememberQuietConsent(onGranted = { switchTo(BackgroundMode.QUIET) }, onMessage = onFeedback)
+    val turnOnQuietly = rememberQuietSetup(sl, onMessage = onFeedback, onChange = onRefresh)
+    val gate = rememberBluetoothGate(onFeedback)
     val w = watch
     val selected = w?.let { BackgroundMode.of(it.quiet) }
     CardTitle(stringResource(R.string.play_mode_title))
     Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         BackgroundMode.entries.forEach { mode ->
-            val body = when {
-                mode != BackgroundMode.QUIET || w == null -> mode.body()
-                !w.supported -> R.string.play_mode_quiet_unsupported
-                w.address == null -> R.string.play_mode_quiet_no_watch
-                else -> mode.body()
-            }
-            ModeRow(stringResource(mode.title()), stringResource(body), mode == selected, enabled = selected != null && body == mode.body()) {
-                when {
-                    mode == selected -> Unit
-                    mode == BackgroundMode.QUIET && w?.quiet != true -> w?.address?.let(askForQuiet)
-                    else -> switchTo(mode)
-                }
+            val supported = mode != BackgroundMode.QUIET || w?.supported != false
+            val body = if (supported) mode.body() else R.string.play_mode_quiet_unsupported
+            val setup = if (mode == BackgroundMode.QUIET && supported && w?.quiet == false) " " + stringResource(R.string.play_mode_quiet_setup) else ""
+            ModeRow(stringResource(mode.title()), stringResource(body) + setup, mode == selected, enabled = selected != null && supported) {
+                if (mode != selected) if (mode == BackgroundMode.QUIET) turnOnQuietly() else stopReading()
             }
         }
     }
@@ -190,6 +185,15 @@ private fun BackgroundModeSection(sl: ServiceLocator, refresh: Int, onRefresh: (
         else -> null
     }
     note?.let { CardNote(stringResource(it), color = Color.White) }
+    if (w?.blocked == true) {
+        CardNote(stringResource(R.string.play_mode_blocked), color = SettingsWarn)
+        OutlinedButton(onClick = { gate.ready { BleSessions.startListening(ctx); onRefresh() } }, modifier = Modifier.fillMaxWidth()) {
+            Text(stringResource(R.string.play_mode_unblock))
+        }
+    }
+    if (w?.listening == true && !w.quiet) {
+        OutlinedButton(onClick = ::stopReading, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.play_mode_stop_reading)) }
+    }
 }
 
 internal fun mailboxMissing(sl: ServiceLocator): Boolean = BackgroundChangePolicy.mailboxMissing(
@@ -233,11 +237,6 @@ private fun BackgroundMode.title(): Int = when (this) {
 private fun BackgroundMode.body(): Int = when (this) {
     BackgroundMode.SAVING -> R.string.play_mode_saving_body
     BackgroundMode.QUIET -> R.string.play_mode_quiet_body
-}
-
-private fun BackgroundMode.done(): Int = when (this) {
-    BackgroundMode.SAVING -> R.string.play_mode_saving_done
-    BackgroundMode.QUIET -> R.string.play_mode_quiet_done
 }
 
 /** Stav uspávání nepoužívané aplikace s tlačítkem do nastavení systému (G-V03). */

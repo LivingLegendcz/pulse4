@@ -70,6 +70,7 @@ fun HrDevicePickerDialog(
     }
     DisposableEffect(scanner) { onDispose { scanner.stop() } }
 
+    val gate = rememberBluetoothGate { bluetoothOn = scanner.isBluetoothOn() }
     val tips = HrDeviceSearch.tips(HrSearchState(bluetoothOn, finished, anyDevice, candidates.size, Build.VERSION.SDK_INT))
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -87,7 +88,9 @@ fun HrDevicePickerDialog(
                 }
             }
         },
-        confirmButton = { TextButton(onClick = { round++ }, enabled = finished) { Text(tr("Hledat znovu", "Search again")) } },
+        confirmButton = { TextButton(onClick = { gate.ready(HeartRateScanner.permissions) { round++ } }, enabled = finished) {
+                Text(if (bluetoothOn) tr("Hledat znovu", "Search again") else tr("Zapnout Bluetooth", "Turn on Bluetooth"))
+            } },
         dismissButton = {
             Row {
                 TextButton(onClick = onSystemPicker) { Text(tr("Systémový výběr", "System picker")) }

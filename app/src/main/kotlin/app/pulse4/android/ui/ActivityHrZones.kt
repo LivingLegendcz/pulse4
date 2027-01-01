@@ -1,5 +1,7 @@
 package app.pulse4.android.ui
 
+import app.pulse4.domain.tr
+import app.pulse4.ui.SettingsPage
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
@@ -68,6 +70,7 @@ internal fun HrZonesEstimateNote(estimate: HrMaxReference, place: HrEstimatePlac
         color = EstimateNoteColor,
         modifier = Modifier.padding(top = EstimateNoteTopPadding),
     )
+    if (estimate.source != HrMaxSource.USER) PlaceButton(tr("Zadat maximální tep", "Enter maximum heart rate")) { openSettings(SettingsPage.PROFILE) }
 }
 
 private val EstimateNoteColor = Color(0xFFCBD5E1)

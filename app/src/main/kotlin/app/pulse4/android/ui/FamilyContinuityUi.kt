@@ -317,6 +317,7 @@ private fun SuccessionChoices(
         Spacer(Modifier.height(8.dp))
         if (news.isEmpty()) {
             Text(stringResource(R.string.identity_inperson_none), style = MaterialTheme.typography.bodySmall, color = FcWarn)
+            AddContactButton()
         } else {
             IdChoice(R.string.succession_new, news, newId, onNew)
         }

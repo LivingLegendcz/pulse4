@@ -1,5 +1,9 @@
 package app.pulse4.android.ui
 
+import app.pulse4.android.R
+import androidx.compose.ui.res.stringResource
+import android.os.Build
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.provider.Settings
@@ -50,8 +54,8 @@ internal object WatchCompanionTexts {
     ) +
         tr("a můžete na ně posílat upozornění. Zkušební funkce.", "and send notifications to it. Trial feature.")
     val BEFORE get() = tr(
-        "Než spojení zapnete: otevřete Garmin Connect a nechte ho stáhnout data z hodinek, ať je máte i v účtu. Pak mu v nastavení telefonu vezměte oprávnění „Zařízení v okolí“ a vypněte a zapněte Bluetooth. ",
-        "Before you turn the connection on: open Garmin Connect and let it download data from the watch, so that you have it in your account too. Then take away its “Nearby devices” permission in the phone settings and turn Bluetooth off and on. ",
+        "Než spojení zapnete: otevřete Garmin Connect a nechte ho stáhnout data z hodinek, ať je máte i v účtu. Pak mu vezměte oprávnění „Zařízení v okolí“ a vypněte a zapněte Bluetooth. ",
+        "Before you turn the connection on: open Garmin Connect and let it download data from the watch, so that you have it in your account too. Then take away its “Nearby devices” permission and turn Bluetooth off and on. ",
     ) +
         tr(
             "Hodinky z Garmin Connect neodebírejte. Až budete chtít zpět, oprávnění mu vraťte a tady spojení vypněte.",
@@ -66,12 +70,12 @@ internal object WatchCompanionTexts {
         "The watch is not asking for notifications from Pulse4 yet. If this does not go away within a minute, Garmin Connect is still holding it: take away its “Nearby devices” permission and turn Bluetooth off and on.",
     )
     val ACCESS get() = tr(
-        "Pulse4 pošle na hodinky jen upozornění aplikací, které vyberete. Neukládá je a nikam jinam neposílá. Přístup k upozorněním povolíte v nastavení telefonu.",
-        "Pulse4 sends to the watch only notifications from the apps you choose. It does not store them or send them anywhere else. You allow access to notifications in the phone settings.",
+        "Pulse4 pošle na hodinky jen upozornění aplikací, které vyberete. Neukládá je a nikam jinam neposílá.",
+        "Pulse4 sends to the watch only notifications from the apps you choose. It does not store them or send them anywhere else.",
     )
     val RESTRICTED get() = tr(
-        "Když je přepínač šedý („omezené nastavení“), otevřete v telefonu Nastavení, Aplikace, Pulse4, nabídku se třemi tečkami a zvolte „Povolit omezená nastavení“.",
-        "If the switch is grey (“restricted setting”), open Settings, Apps, Pulse4 on the phone, then the three-dot menu, and choose “Allow restricted settings”.",
+        "Když je přepínač šedý („omezené nastavení“), otevřete nastavení aplikace, nabídku se třemi tečkami a zvolte „Povolit omezená nastavení“.",
+        "If the switch is grey (“restricted setting”), open the app settings, then the three-dot menu, and choose “Allow restricted settings”.",
     )
     val NO_APPS get() = tr("Zatím není vybraná žádná aplikace, na hodinky nic nechodí.", "No app is selected yet, nothing is sent to the watch.")
     val SAMPLE get() = tr("Zkušební upozornění. Zkuste ho na hodinkách otevřít a smazat.", "Test notification. Try opening and deleting it on the watch.")
@@ -93,6 +97,7 @@ internal fun WatchCompanionSection(sl: ServiceLocator, enabled: Boolean, canTurn
     val connected = phase == WatchLinkPhase.CONNECTED
     if (!enabled) Note(WatchCompanionTexts.INTRO)
     if (!enabled) Note(WatchCompanionTexts.BEFORE)
+    if (!enabled || phase == WatchLinkPhase.BUSY) ReleaseFromConnect()
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Button(onClick = { onSwitch(!enabled) }, enabled = canTurnOn) { Text(if (enabled) tr("Vypnout stálé spojení", "Turn off the permanent connection") else tr("Zapnout stálé spojení", "Turn on the permanent connection")) }
         if (connected) OutlinedButton(onClick = { companion.ringWatch(!ringing) }) { Text(if (ringing) tr("Utišit hodinky", "Silence the watch") else tr("Najít hodinky", "Find the watch")) }
@@ -116,12 +121,16 @@ private fun PhoneNotificationsSection(sl: ServiceLocator, connected: Boolean) {
         onPauseOrDispose {}
     }
     Text(tr("Upozornění z telefonu", "Phone notifications"), style = MaterialTheme.typography.bodySmall, color = Color.White)
-    if (connected && !wanted) Note(WatchCompanionTexts.NOT_WANTED)
+    if (connected && !wanted) {
+        Note(WatchCompanionTexts.NOT_WANTED)
+        ReleaseFromConnect()
+    }
     if (granted) Note(WatchCompanionTexts.apps(apps.orEmpty().size)) else Note(WatchCompanionTexts.ACCESS + " " + WatchCompanionTexts.RESTRICTED)
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         OutlinedButton(onClick = {
-            if (granted) picking = true else runCatchingCancellable { ctx.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
+            if (granted) picking = true else openNotificationAccess(ctx)
         }) { Text(if (granted) tr("Vybrat aplikace", "Choose apps") else tr("Povolit přístup k upozorněním", "Allow access to notifications")) }
+        if (!granted) TextButton(onClick = { ctx.startActivity(appSettingsIntent(ctx)) }) { Text(stringResource(R.string.nearby_open_settings)) }
         if (connected && wanted) TextButton(onClick = { companion.notify(sample(ctx)) }) { Text(tr("Poslat zkušební upozornění", "Send a test notification")) }
     }
     if (!picking) return
@@ -131,6 +140,27 @@ private fun PhoneNotificationsSection(sl: ServiceLocator, connected: Boolean) {
             withContext(Dispatchers.IO) { companion.notifiedApps = chosen }
             refresh++
         }
+    }
+}
+
+/** Přístup k upozorněním rovnou u Pulse4 (Android 11+); starší telefon otevře seznam všech aplikací. */
+private fun openNotificationAccess(ctx: Context) {
+    val list = Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
+    val own = if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) list else Intent(Settings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS)
+        .putExtra(Settings.EXTRA_NOTIFICATION_LISTENER_COMPONENT_NAME, ComponentName(ctx, PhoneNotificationService::class.java).flattenToString())
+    runCatchingCancellable { ctx.startActivity(own) }.onFailure { runCatchingCancellable { ctx.startActivity(list) } }
+}
+
+/** Kroky, kterými hodinky pustí Garmin Connect: jeho oprávnění a Bluetooth telefonu, každé jedním klepnutím. */
+@Composable
+private fun ReleaseFromConnect() {
+    val ctx = LocalContext.current
+    fun open(intent: Intent) = runCatchingCancellable { ctx.startActivity(intent) }
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (ctx.packageManager.getLaunchIntentForPackage(GARMIN_CONNECT) != null) {
+            OutlinedButton(onClick = { open(appSettingsIntent(ctx, GARMIN_CONNECT)) }) { Text(tr("Oprávnění Garmin Connect", "Garmin Connect permissions")) }
+        }
+        OutlinedButton(onClick = { open(Intent(Settings.ACTION_BLUETOOTH_SETTINGS)) }) { Text(tr("Bluetooth v telefonu", "Phone Bluetooth")) }
     }
 }
 

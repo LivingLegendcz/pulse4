@@ -2,7 +2,7 @@
   "lines": {
     "analytics:main": 1313,
     "analytics:test": 908,
-    "app:main": 83099,
+    "app:main": 83986,
     "app:test": 42739,
     "backup:main": 577,
     "backup:test": 378,
@@ -92,10 +92,9 @@
     "training/src/main/kotlin/app/pulse4/training/Plan.kt:headRevision"
   ],
   "last_raise": {
-    "reason": "žádost kruhu o sdílení a jeden výběr s jedním potvrzením (CircleSharingEditor)",
+    "reason": "zapnutí na místě: společná příprava Bluetooth, tiché čtení jedním klepnutím a tlačítka přímo k chybějící věci",
     "limits": [
-      "lines app:test",
-      "lines ui-logic:main"
+      "lines app:main"
     ]
   }
 }

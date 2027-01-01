@@ -195,6 +195,7 @@ internal fun ChildWeightCard(
                     style = MaterialTheme.typography.bodySmall,
                     color = Color(0xFF94A3B8)
                 )
+                AddChildButton()
             } else {
                 var addChildFor by remember { mutableStateOf<app.pulse4.android.data.ContactRow?>(null) }
                 var addChildCandidates by remember {
@@ -283,6 +284,7 @@ internal fun ChildWeightCard(
                             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                 if (addChildCandidates.isEmpty()) {
                                     Text(stringResource(R.string.ui_na_uctu_withings_neni_zadny_detsky))
+                                    PlaceButton(tr("Otevřít Withings", "Open Withings"), leave = { addChildFor = null }) { openSettings(app.pulse4.ui.SettingsPage.WITHINGS) }
                                 } else {
                                     Text(stringResource(R.string.ui_ktery_detsky_profil_withings_patri_tomuto))
                                     addChildCandidates.forEach { p ->

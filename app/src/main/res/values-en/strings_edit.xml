@@ -25,7 +25,7 @@
     <string name="edit_goes_later">The change is saved here. It goes to your Garmin account once the activity is there and you sign in to Garmin Connect.</string>
     <string name="edit_stays_here">The change is saved only in Pulse4, because the activity does not come from Garmin.</string>
     <string name="edit_state_waiting">The edit is waiting to be sent to your Garmin account. It will go with the next sync.</string>
-    <string name="edit_state_sign_in">The edit applies in Pulse4. It will be sent to your Garmin account after you sign in to Garmin Connect in Settings.</string>
+    <string name="edit_state_sign_in">The edit applies in Pulse4. It will be sent to your Garmin account after you sign in to Garmin Connect.</string>
     <string name="edit_state_watch">The edit applies in Pulse4. It will be sent to your Garmin account once the activity arrives there from the watch.</string>
     <string name="edit_state_refused">Garmin did not accept this change: %1$s. It still applies in Pulse4.</string>
     <string name="edit_state_trimmed">The activity is trimmed.</string>

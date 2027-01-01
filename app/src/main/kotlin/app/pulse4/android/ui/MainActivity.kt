@@ -497,8 +497,9 @@ private fun MainScreens(sl: app.pulse4.android.di.ServiceLocator, onCompletePlay
     }
 
     val snackbarHostState = remember { androidx.compose.material3.SnackbarHostState() }
+    val places = rememberAppPlaces(sl) { page -> drafts.leave { nav.openOver(page.route) } }
     // Společný Snackbar pro celé UI (bod 38); odsazení obsahu ponecháno kvůli menším konfliktům.
-    androidx.compose.runtime.CompositionLocalProvider(LocalPulseSnackbar provides snackbarHostState, LocalUnsavedDrafts provides drafts) {
+    androidx.compose.runtime.CompositionLocalProvider(LocalPulseSnackbar provides snackbarHostState, LocalUnsavedDrafts provides drafts, LocalAppPlaces provides places) {
     Scaffold(
         snackbarHost = { androidx.compose.material3.SnackbarHost(snackbarHostState) },
         bottomBar = {

@@ -6,6 +6,7 @@ import app.pulse4.android.data.effectiveDurationS
 import app.pulse4.android.ui.DiagnosticsTexts
 import app.pulse4.android.ui.GarminDirectTexts
 import app.pulse4.android.ui.WatchState
+import app.pulse4.android.ui.onlyGarmin
 import app.pulse4.android.testContext
 import app.pulse4.android.withJdbcRoomDb
 import app.pulse4.android.work.BleSessions
@@ -189,6 +190,15 @@ class GarminDirectStoreTest {
     }
 
     @Test
+    fun `the only Garmin on the phone is chosen without asking`() {
+        val fenix = BondedWatchCandidate("AA", "fenix 7", looksLikeGarmin = true)
+        val headset = BondedWatchCandidate("BB", "Sluchátka", looksLikeGarmin = false)
+        assertEquals(fenix, onlyGarmin(listOf(headset, fenix)))
+        assertEquals(null, onlyGarmin(listOf(fenix, fenix.copy(address = "CC"))), "ze dvou vybírá uživatel")
+        assertEquals(null, onlyGarmin(listOf(headset)), "neznámé zařízení se samo nepoužije")
+    }
+
+    @Test
     fun `card tells apart waiting, silence and data really heard from the watch`() {
         val time = { ms: Long -> "v $ms" }
         val nothing = WatchListenStatus(enabled = true, lastHeardMs = null, lastFileMs = null, files = 0, incomplete = 0)
@@ -204,6 +214,13 @@ class GarminDirectStoreTest {
         assertEquals("Čtu data z hodinek…", label(status.copy(running = true), WatchListenPhase.WAITING))
         assertEquals("Čtení je vypnuté", label(status.copy(listen = heard.copy(enabled = false))), "vypnuté čtení se nesmí tvářit jako čekání na hodinky")
         assertEquals("Chybí oprávnění", label(status.copy(permissionGranted = false), WatchListenPhase.CONNECTED))
+        val fixes = listOf(
+            WatchState.of(status.copy(permissionGranted = false), WatchListenPhase.OFF, WatchLinkPhase.OFF),
+            WatchState.of(status, WatchListenPhase.RADIO_OFF, WatchLinkPhase.OFF),
+            WatchState.of(status, WatchListenPhase.OFF, WatchLinkPhase.OFF),
+            WatchState.of(status, WatchListenPhase.CONNECTED, WatchLinkPhase.OFF),
+        ).map { it.fix }
+        assertEquals(listOf("Povolit „Zařízení v okolí“", "Zapnout Bluetooth", "Spustit čtení", null), fixes, "co brání čtení, jde spravit na místě")
         assertTrue("teď z hodinek nechodí" in GarminDirectTexts.LISTEN_OFF, "vypnuté čtení nesmí slibovat spánek a aktivity")
         assertTrue("v 15" in GarminDirectTexts.lastHeard(heard, time)!!)
         assertTrue("nic neposlaly" in GarminDirectTexts.lastHeard(nothing, time)!!)

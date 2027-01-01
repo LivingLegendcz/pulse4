@@ -62,10 +62,10 @@
     <string name="sharing_edit_applies_to">The change applies to everyone who gets this sharing: %1$s.</string>
     <string name="sharing_pick_recipient">First choose above whom to share with. Nothing is sent yet.</string>
     <string name="sharing_now_title">What you send now and to whom</string>
-    <string name="sharing_now_no_contact">You send nothing to anyone. Add a contact in Circles first.</string>
+    <string name="sharing_now_no_contact">You send nothing to anyone. Add a contact first.</string>
     <string name="sharing_unsaved">Unsaved changes. Nothing changes until you save them.</string>
     <string name="sharing_save_separate">You send something different to each contact. Edit them one by one at the top.</string>
-    <string name="sharing_save_no_contact">There is nobody to send to. Add a contact in Circles first.</string>
+    <string name="sharing_save_no_contact">There is nobody to send to. Add a contact at the top first.</string>
     <string name="sharing_pick_data">Turn on at least one kind of data to send.</string>
     <string name="sharing_no_change">This choice does not change what is sent.</string>
     <string name="sharing_discard">Discard changes</string>

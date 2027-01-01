@@ -57,7 +57,7 @@ Všechno je „co nejdřív, jak Android dovolí“ a texty v Nastavení to tak 
 
 ## 3a. Tichý režim čtení vedle Garmin Connect (zkušební)
 
-Zapíná se na kartě hodinek, od Androidu 12. Na jednom telefonu Samsung vyzkoušený včetně noci a zavření v seznamu spuštěných aplikací (2026-12-28). Níže popsané chování je ze zdrojového kódu Androidu 16, jiné telefony se mohou lišit.
+Zapíná se volbou Tiše s hodinkami (oddíl 4) nebo na kartě hodinek, od Androidu 12. Obě místa používají `rememberQuietSetup`, které vyřeší všechno najednou: oprávnění „Zařízení v okolí“, zapnutí Bluetooth, výběr hodinek (jediné hodinky Garmin v telefonu vybere samo) a souhlas telefonu. Ptá se jen na to, co chybí; nově vybrané hodinky po odmítnutí zase zapomene. Na jednom telefonu Samsung vyzkoušený včetně noci a zavření v seznamu spuštěných aplikací (2026-12-28). Níže popsané chování je ze zdrojového kódu Androidu 16, jiné telefony se mohou lišit.
 
 - Uživatel v systémovém dialogu potvrdí přidružení hodinek (`CompanionPairing.requestBonded`). Spárování s telefonem ani s Garmin Connect se tím nemění.
 - Aplikace požádá o hlídání přítomnosti hodinek (`startObservingDevicePresence`). Když se hodinky spojí s telefonem, Android připojí `QuietWatchService`, proces drží nad úrovní běžných aplikací na pozadí a dává mu výjimku z úspory baterie (`REQUEST_COMPANION_RUN_IN_BACKGROUND`). Po odpojení hodinek obojí skončí.
@@ -70,7 +70,7 @@ Zapíná se na kartě hodinek, od Androidu 12. Na jednom telefonu Samsung vyzkou
 
 ## 4. Volba režimu a výměna s kontakty
 
-- Karta „Práce na pozadí“ nabízí dvě volby (`BackgroundMode`): Úsporně (jen WorkManager) a Tiše s hodinkami (oddíl 3a). Čtení hodinek se službou a oznámením se tu nemění, karta na něj jen upozorní.
+- Karta „Práce na pozadí“ nabízí dvě volby (`BackgroundMode`): Úsporně (jen WorkManager) a Tiše s hodinkami (oddíl 3a). Běží-li čtení hodinek se službou a oznámením, karta na něj upozorní a nabídne ho vypnout. Když zapnutému čtení chybí oprávnění nebo Bluetooth, nabídne „Obnovit čtení“.
 - Nad volbou karta ukazuje připojené účty Garmin a Withings: nastavený odstup stahování a poslední úspěšné stažení. Klepnutí otevře stránku zdroje. Stahování na volbě nezávisí.
 - S kontakty se vyměňuje stejně v obou režimech: úloha po 15 minutách (`ShareWorker`) a po změně dat. Mezi tím je síť Reticula vypnutá (`BridgeNetworkUsage`), i když proces kvůli hodinkám žije.
 - Bez vlastní schránky dorazí zpráva jen tehdy, když jsou oba telefony připojené ve stejnou chvíli. Dřív aplikace u takových kontaktů spojení po svém spuštění nezastavovala; teď ho zastaví vždy. Kdo má kontakt a nemá schránku, vidí to na kartě s tlačítkem do nastavení Připojení (`BackgroundChangePolicy.mailboxMissing`). Neodeslané zprávy zůstávají ve frontě a zkoušejí se znovu.

@@ -30,11 +30,13 @@
     <string name="play_mode_saving_done">Battery saving is on. Nothing runs all the time.</string>
     <string name="play_mode_quiet_title">Quietly with a watch (experimental)</string>
     <string name="play_mode_quiet_body">While the watch is connected to the phone, Pulse4 keeps saving its data without a permanent notification. Data from contacts does not arrive faster, it works as with Battery saving.</string>
-    <string name="play_mode_quiet_no_watch">Continuous reading of a watch without a permanent notification. First add a watch and allow nearby devices: Settings → Garmin.</string>
+    <string name="play_mode_quiet_setup">After you tap, Pulse4 asks for whatever is missing and finds the watch by itself.</string>
     <string name="play_mode_quiet_unsupported">Continuous reading of a watch without a permanent notification. This phone does not support it, it needs Android 12 or newer.</string>
-    <string name="play_mode_quiet_done">Quiet watch reading is on.</string>
     <string name="play_mode_quiet_note">Quiet watch reading is on. Battery saving turns it off.</string>
-    <string name="play_mode_watch_service_note">The watch is being read continuously with its own notification. Turn it off in Settings → Garmin.</string>
+    <string name="play_mode_watch_service_note">The watch is being read continuously with its own notification. Choosing Quietly with a watch removes the notification.</string>
+    <string name="play_mode_blocked">Reading has stopped, a permission or Bluetooth is missing.</string>
+    <string name="play_mode_unblock">Resume reading</string>
+    <string name="play_mode_stop_reading">Turn off watch reading</string>
     <string name="play_mailbox_title">Messages have nowhere to wait for you</string>
     <string name="play_mailbox_missing">Data from people close to you and consent requests now arrive only while both phones are connected at once, most likely with the app open. A mailbox keeps them until your phone can collect them.</string>
     <string name="play_mailbox_open">Set up a mailbox</string>
@@ -58,7 +60,7 @@
     <!-- Map background: attribution inside the map, source choice and custom source (I-V01) -->
     <string name="play_map_attribution_custom">Custom source: %1$s</string>
     <string name="play_map_attribution_open">Open the map background licence</string>
-    <string name="play_map_notice_retired">The Esri background you used before now needs your own key. You can add it in Settings, on the Units, charts and maps page.</string>
+    <string name="play_map_notice_retired">The Esri background you used before now needs your own key.</string>
     <string name="play_map_notice_body">The map comes from OpenStreetMap. Its server sees the phone\'s IP address and the area you are viewing, not the route or any health data. Change the background in the switch above the route or in Settings.</string>
     <string name="play_map_notice_turn_off">Turn off the map</string>
     <string name="play_map_notice_ok">Got it</string>

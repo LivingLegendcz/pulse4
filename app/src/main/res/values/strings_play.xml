@@ -30,11 +30,13 @@
     <string name="play_mode_saving_done">Zapnuto: Úsporně. Stále neběží nic.</string>
     <string name="play_mode_quiet_title">Tiše s hodinkami (zkušební)</string>
     <string name="play_mode_quiet_body">Dokud jsou hodinky připojené k telefonu, Pulse4 z nich průběžně ukládá data, bez stálého oznámení. Data od kontaktů tím nezrychlí, chodí jako u volby Úsporně.</string>
-    <string name="play_mode_quiet_no_watch">Průběžné čtení hodinek bez stálého oznámení. Nejdřív přidejte hodinky a povolte zařízení v okolí: Nastavení → Garmin.</string>
+    <string name="play_mode_quiet_setup">Co k tomu chybí, si Pulse4 po klepnutí vyžádá a hodinky najde samo.</string>
     <string name="play_mode_quiet_unsupported">Průběžné čtení hodinek bez stálého oznámení. Tento telefon ho neumí, potřebuje Android 12 nebo novější.</string>
-    <string name="play_mode_quiet_done">Zapnuto: Tiše s hodinkami.</string>
     <string name="play_mode_quiet_note">Tiché čtení hodinek je zapnuté. Volba Úsporně ho vypne.</string>
-    <string name="play_mode_watch_service_note">Hodinky se teď čtou průběžně s vlastním oznámením. Vypnete to v Nastavení → Garmin.</string>
+    <string name="play_mode_watch_service_note">Hodinky se teď čtou průběžně s vlastním oznámením. Volba Tiše s hodinkami ho odstraní.</string>
+    <string name="play_mode_blocked">Čtení teď stojí, chybí mu oprávnění nebo Bluetooth.</string>
+    <string name="play_mode_unblock">Obnovit čtení</string>
+    <string name="play_mode_stop_reading">Vypnout čtení hodinek</string>
     <string name="play_mailbox_title">Zprávy pro vás nemají kde počkat</string>
     <string name="play_mailbox_missing">Data od blízkých a žádosti o souhlas teď dorazí, jen když jsou oba telefony připojené zároveň, nejspíš při otevřené aplikaci. Schránka je uloží a telefon si je vyzvedne, až bude moct.</string>
     <string name="play_mailbox_open">Nastavit schránku</string>
@@ -58,7 +60,7 @@
     <!-- Mapovy podklad: atribuce v mape, volba zdroje a vlastni zdroj (I-V01) -->
     <string name="play_map_attribution_custom">Vlastní zdroj: %1$s</string>
     <string name="play_map_attribution_open">Otevřít licenci mapového podkladu</string>
-    <string name="play_map_notice_retired">Dřívější podklad Esri dnes vyžaduje vlastní klíč. Přidáte ho v Nastavení na stránce Jednotky, grafy a mapy.</string>
+    <string name="play_map_notice_retired">Dřívější podklad Esri dnes vyžaduje vlastní klíč.</string>
     <string name="play_map_notice_body">Mapu dodává OpenStreetMap. Její server uvidí IP adresu telefonu a oblast, kterou si prohlížíte, trasu ani zdravotní údaje ne. Podklad změníte v přepínači nad trasou nebo v Nastavení.</string>
     <string name="play_map_notice_turn_off">Vypnout mapu</string>
     <string name="play_map_notice_ok">Rozumím</string>

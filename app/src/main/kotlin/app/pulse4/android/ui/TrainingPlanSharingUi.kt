@@ -175,7 +175,10 @@ private fun SharePlanDialog(
                 }
                 Spacer(Modifier.height(6.dp))
                 if (!toCircle) {
-                    if (contacts.isEmpty()) Text(stringResource(R.string.plans_share_no_contacts), style = MaterialTheme.typography.bodySmall, color = PlanMuted)
+                    if (contacts.isEmpty()) {
+                        Text(stringResource(R.string.plans_share_no_contacts), style = MaterialTheme.typography.bodySmall, color = PlanMuted)
+                        AddContactButton()
+                    }
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         contacts.forEach { c ->
                             val on = c.identity in picked

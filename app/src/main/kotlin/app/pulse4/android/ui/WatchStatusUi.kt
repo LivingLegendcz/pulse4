@@ -31,8 +31,8 @@ import app.pulse4.android.di.WatchLinkPhase
 import app.pulse4.android.di.WatchListenPhase
 import app.pulse4.domain.tr
 
-/** Stav vybraných hodinek: krátce, jestli teď komunikují, a pod tím případně proč ne. */
-internal data class WatchState(val label: String, val color: Color, val detail: String? = null) {
+/** Stav vybraných hodinek: krátce, jestli teď komunikují, a pod tím případně proč ne. [fix] = tlačítko, které to spraví. */
+internal data class WatchState(val label: String, val color: Color, val detail: String? = null, val fix: String? = null) {
     companion object {
         private val CONNECTED get() = tr("Připojeno", "Connected")
 
@@ -41,6 +41,7 @@ internal data class WatchState(val label: String, val color: Color, val detail: 
                 !s.permissionGranted -> WatchState(
                     tr("Chybí oprávnění", "Permission missing"), SettingsWarn,
                     tr("Bez oprávnění „Zařízení v okolí“ se k hodinkám nelze připojit.", "Connecting to the watch is not possible without the “Nearby devices” permission."),
+                    fix = tr("Povolit „Zařízení v okolí“", "Allow “Nearby devices”"),
                 )
                 s.coexistenceMode -> ofListening(s.listen.enabled, listen)
                 else -> ofLink(s.listen.enabled, link)
@@ -75,11 +76,13 @@ internal data class WatchState(val label: String, val color: Color, val detail: 
         private fun away(radioOff: Boolean, stopped: Boolean) = when {
             radioOff -> WatchState(
                 tr("Bluetooth je vypnutý", "Bluetooth is off"), SettingsWarn,
-                tr("Zapněte ho v telefonu, hodinky se pak připojí samy.", "Turn it on on the phone, the watch then connects by itself."),
+                tr("Jakmile bude zapnutý, hodinky se připojí samy.", "Once it is on, the watch connects by itself."),
+                fix = tr("Zapnout Bluetooth", "Turn on Bluetooth"),
             )
             stopped -> WatchState(
                 tr("Nepřipojeno", "Not connected"), SettingsWarn,
-                tr("Čtení je zapnuté, ale teď neběží. Když to tak zůstane, vypněte ho a znovu zapněte.", "Reading is turned on but not running now. If it stays this way, turn it off and on again."),
+                tr("Čtení je zapnuté, ale teď neběží.", "Reading is turned on but not running now."),
+                fix = tr("Spustit čtení", "Start reading"),
             )
             else -> WatchState(
                 tr("Čekám na hodinky", "Waiting for the watch"), SettingsWarn,
@@ -91,7 +94,7 @@ internal data class WatchState(val label: String, val color: Color, val detail: 
 
 /** První karta hodinek: které to jsou a jestli zrovna komunikují. Volby a vysvětlení patří do karet pod ní. */
 @Composable
-internal fun WatchStatusCard(s: GarminDirectStatus, state: WatchState, onAllow: () -> Unit) {
+internal fun WatchStatusCard(s: GarminDirectStatus, state: WatchState, onFix: () -> Unit) {
     Card(
         shape = RoundedCornerShape(22.dp),
         border = BorderStroke(1.5.dp, state.color.copy(alpha = 0.7f)),
@@ -121,7 +124,7 @@ internal fun WatchStatusCard(s: GarminDirectStatus, state: WatchState, onAllow: 
             if (lines.isNotEmpty()) Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 lines.forEach { Text(it, style = MaterialTheme.typography.bodySmall, color = SettingsSoft) }
             }
-            if (!s.permissionGranted) OutlinedButton(onClick = onAllow) { Text(tr("Povolit „Zařízení v okolí“", "Allow “Nearby devices”")) }
+            state.fix?.let { OutlinedButton(onClick = onFix) { Text(it) } }
         }
     }
 }

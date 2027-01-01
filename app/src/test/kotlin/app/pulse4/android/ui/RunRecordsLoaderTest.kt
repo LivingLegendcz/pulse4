@@ -1,5 +1,6 @@
 package app.pulse4.android.ui
 
+import app.pulse4.analytics.RunEffort
 import app.pulse4.analytics.RunRecords
 import app.pulse4.android.data.AppDatabase
 import app.pulse4.android.data.Settings
@@ -55,5 +56,6 @@ class RunRecordsLoaderTest {
         db.activities().delete("a")
         db.save("b", 1000.0, 360.0)
         assertEquals(mapOf("b" to -360.0, "c" to -200.0), db.load(settings, emptySet()).last())
+        assertEquals(mapOf("b" to listOf(RunEffort(1000.0, 360.0, average = true)), "c" to listOf(RunEffort(1000.0, 200.0, average = true))), RunRecordsLoader.remembered(settings))
     }
 }

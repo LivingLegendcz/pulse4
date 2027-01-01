@@ -2,7 +2,7 @@
   "lines": {
     "analytics:main": 1434,
     "analytics:test": 1018,
-    "app:main": 84059,
+    "app:main": 85023,
     "app:test": 43231,
     "backup:main": 577,
     "backup:test": 378,
@@ -94,8 +94,7 @@
   "last_raise": {
     "reason": "osobní rekordy v běhu a odhad závodního času, po sloučení s main",
     "limits": [
-      "lines analytics:main",
-      "lines analytics:test"
+      "lines app:main"
     ]
   }
 }

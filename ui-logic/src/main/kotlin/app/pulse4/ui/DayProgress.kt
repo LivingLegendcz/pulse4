@@ -55,6 +55,14 @@ data class DayProgress(
         /** Starší vzorek Body Battery už není „teď“ a v jiném dni už není „ve stejnou dobu“. */
         private const val FRESH_MS = 2 * 3_600_000L
 
+        /** Kdy začne karta mluvit o něčem jiném, i když nová data nepřijdou: v poledne, večer a o půlnoci. */
+        fun nextStageMs(nowMs: Long, zone: ZoneId): Long {
+            val now = Instant.ofEpochMilli(nowMs).atZone(zone)
+            val today = now.toLocalDate()
+            return listOf(today.atTime(NOON), today.atTime(EVENING), today.plusDays(1).atStartOfDay())
+                .map { it.atZone(zone) }.first { it > now }.toInstant().toEpochMilli()
+        }
+
         /** [stepsSyncedMs] je poslední úspěšné stažení kroků; bez čerstvých dat by večer „méně kroků“ nemusela být pravda. */
         fun of(rows: List<MetricObservation>, activities: List<RatedSession>, nowMs: Long, zone: ZoneId, stepsSyncedMs: Long? = null): DayProgress {
             val now = Instant.ofEpochMilli(nowMs).atZone(zone)

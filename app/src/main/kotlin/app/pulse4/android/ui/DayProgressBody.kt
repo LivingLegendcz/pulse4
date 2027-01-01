@@ -1,10 +1,13 @@
 package app.pulse4.android.ui
 
+import android.content.res.Resources
+import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import app.pulse4.analytics.NightDeviation
 import app.pulse4.analytics.RatedSession
@@ -21,29 +24,30 @@ private const val MAX_ACTIVITIES = 3
 @Suppress("FunctionNaming")
 @Composable
 internal fun ProgressBody(progress: DayProgress, night: NightDeviation.Result<MetricType>, readinessLowered: Boolean) {
-    DayHeadline(
-        stringResource(
-            when (progress.verdict) {
-                DayVerdict.MORE_STEPS -> R.string.day_more_steps
-                DayVerdict.FEWER_STEPS -> R.string.day_fewer_steps
-                DayVerdict.USUAL_STEPS -> R.string.day_as_usual
-                DayVerdict.TRAINED -> R.string.day_trained
-                DayVerdict.UNDERWAY -> R.string.day_so_far
-            }
-        )
-    )
+    val res = LocalResources.current
+    DayHeadline(stringResource(progressHeadline(progress.verdict)))
     progress.activities.takeLast(MAX_ACTIVITIES).forEach { DayDetail(activityText(it)) }
-    DayFacts(
-        listOfNotNull(
-            progress.steps?.let { stringResource(R.string.day_fact_steps) to fmt.grouped(it.toLong()) },
-            progress.battery?.let { stringResource(R.string.day_battery) to fmt.number(it.value, 0) },
-            progress.stress?.let { stringResource(R.string.day_fact_stress) to fmt.number(it.value, 0) },
-        )
-    )
+    DayFacts(progressFacts(res, progress))
     progress.usualSteps?.takeIf { progress.steps != null }?.let { DayNote(stringResource(R.string.day_usual_steps, UsualValue.steps(it, fmt))) }
-    DayDetail(nightText(night, readinessLowered))
+    DayDetail(nightText(res, night, readinessLowered))
     ProgressExplanation(progress, (night as? NightDeviation.Result.Day)?.compared.orEmpty())
 }
+
+/** Nadpis a čísla během dne; stejné má i widget na ploše. */
+@StringRes
+internal fun progressHeadline(verdict: DayVerdict): Int = when (verdict) {
+    DayVerdict.MORE_STEPS -> R.string.day_more_steps
+    DayVerdict.FEWER_STEPS -> R.string.day_fewer_steps
+    DayVerdict.USUAL_STEPS -> R.string.day_as_usual
+    DayVerdict.TRAINED -> R.string.day_trained
+    DayVerdict.UNDERWAY -> R.string.day_so_far
+}
+
+internal fun progressFacts(res: Resources, progress: DayProgress): List<Pair<String, String>> = listOfNotNull(
+    progress.steps?.let { res.getString(R.string.day_fact_steps) to fmt.grouped(it.toLong()) },
+    progress.battery?.let { res.getString(R.string.day_battery) to fmt.number(it.value, 0) },
+    progress.stress?.let { res.getString(R.string.day_fact_stress) to fmt.number(it.value, 0) },
+)
 
 @Composable
 private fun activityText(s: RatedSession): String = listOfNotNull(
@@ -52,19 +56,18 @@ private fun activityText(s: RatedSession): String = listOfNotNull(
     s.distanceM?.takeIf { it > 0.0 }?.let { "${fmt.number(fmt.convertDistanceKm(it), 1)} ${fmt.distanceUnit()}" },
 ).joinToString(" · ")
 
-@Composable
-private fun nightText(night: NightDeviation.Result<MetricType>, readinessLowered: Boolean): String = when (night) {
+internal fun nightText(res: Resources, night: NightDeviation.Result<MetricType>, readinessLowered: Boolean): String = when (night) {
     is NightDeviation.Result.Day -> {
         val near = night.nearWorse
         when {
-            night.below -> stringResource(R.string.day_night_below, names(night.differing))
-            night.differing.isNotEmpty() -> stringResource(R.string.day_night_differs, names(night.differing))
-            near != null -> stringResource(R.string.day_night_near, names(listOf(near)))
-            else -> stringResource(if (readinessLowered) R.string.day_night_lowered else R.string.day_night_usual)
+            night.below -> res.getString(R.string.day_night_below, names(res, night.differing))
+            night.differing.isNotEmpty() -> res.getString(R.string.day_night_differs, names(res, night.differing))
+            near != null -> res.getString(R.string.day_night_near, names(res, listOf(near)))
+            else -> res.getString(if (readinessLowered) R.string.day_night_lowered else R.string.day_night_usual)
         }
     }
-    is NightDeviation.Result.Learning -> stringResource(R.string.day_night_learning, night.days, NightDeviation.MIN_HISTORY)
-    NightDeviation.Result.WaitingForNight, NightDeviation.Result.NoData -> stringResource(R.string.day_night_missing)
+    is NightDeviation.Result.Learning -> res.getString(R.string.day_night_learning, night.days, NightDeviation.MIN_HISTORY)
+    NightDeviation.Result.WaitingForNight, NightDeviation.Result.NoData -> res.getString(R.string.day_night_missing)
 }
 
 @Suppress("FunctionNaming")

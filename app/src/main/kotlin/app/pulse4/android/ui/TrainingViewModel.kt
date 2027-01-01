@@ -308,7 +308,8 @@ class TrainingViewModel(private val sl: ServiceLocator) : ViewModel() {
     }
 }
 
-private fun ActivitySummaryRow.toThresholdSession(efforts: List<RunEffort>) = ThresholdEstimate.Session(
+/** [efforts] jsou nejlepší úseky uvnitř běhu z [RunRecordsLoader]; bez nich by prahové tempo jinde v aplikaci vyšlo jinak. */
+internal fun ActivitySummaryRow.toThresholdSession(efforts: List<RunEffort>) = ThresholdEstimate.Session(
     sport = Sport.entries.firstOrNull { it.name == sport } ?: Sport.OTHER,
     startUtcMs = startUtcMs,
     distanceM = distanceM,

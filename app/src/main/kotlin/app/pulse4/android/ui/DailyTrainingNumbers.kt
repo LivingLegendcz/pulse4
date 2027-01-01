@@ -1,5 +1,6 @@
 package app.pulse4.android.ui
 
+import android.content.res.Resources
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import app.pulse4.analytics.RatedSession
@@ -34,9 +35,11 @@ internal fun shareText(share: Double): String {
 private const val S_PER_MIN = 60
 private const val M_PER_KM = 1000.0
 
+private fun distance(m: Double): String = "${fmt.number(fmt.convertDistanceKm(m), 1)} ${fmt.distanceUnit()}"
+
 @Composable
 private fun distanceFact(m: Double, about: Boolean): Pair<String, String> {
-    val km = "${fmt.number(fmt.convertDistanceKm(m), 1)} ${fmt.distanceUnit()}"
+    val km = distance(m)
     return stringResource(R.string.daily_fact_distance) to if (about) stringResource(R.string.daily_about, km) else km
 }
 
@@ -50,14 +53,13 @@ private fun paceRange(fast: Int, slow: Int): String = "${fmt.pace(fast.toDouble(
 private fun lengthFact(minutes: Int): Pair<String, String> = stringResource(R.string.daily_fact_length) to "$minutes min"
 
 /** Délka, vzdálenost a tempo návrhu do jednoho řádku sbalené karty; bez vlastních čísel prázdné. */
-@Composable
-internal fun guideLine(o: TrainingOption): List<String> {
+internal fun guideLine(res: Resources, o: TrainingOption): List<String> {
     val g = o.guide ?: return emptyList()
     val fast = g.paceFast
     val slow = g.paceSlow
     return listOfNotNull(
-        o.minutes?.let { lengthFact(it).second },
-        g.distanceM?.let { distanceFact(it, about = true).second },
+        o.minutes?.let { "$it min" },
+        g.distanceM?.let { res.getString(R.string.daily_about, distance(it)) },
         if (fast != null && slow != null) TextFit.unbroken(paceRange(fast, slow)) else null,
     )
 }
@@ -140,5 +142,5 @@ private fun recoveryValue(kind: RecoveryKind, value: Double): String = dayMetric
 private fun recoveryName(kind: RecoveryKind): String = when (kind) {
     RecoveryKind.SLEEP_THREE_NIGHTS -> stringResource(R.string.daily_sleep_three)
     RecoveryKind.STRESS_YESTERDAY -> stringResource(R.string.daily_stress_yesterday)
-    else -> dayMetricName(METRIC_OF.getValue(kind))
+    else -> stringResource(dayMetricName(METRIC_OF.getValue(kind)))
 }

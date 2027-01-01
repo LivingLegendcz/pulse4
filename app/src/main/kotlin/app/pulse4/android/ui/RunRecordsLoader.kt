@@ -49,7 +49,7 @@ internal object RunRecordsLoader {
     private fun counts(row: ActivitySummaryRow) = RunRecords.counts(Sport.entries.firstOrNull { it.name == row.sport } ?: Sport.OTHER, row.garminType)
 
     suspend fun load(db: AppDatabase, settings: Settings, rows: List<ActivitySummaryRow>, tracks: Set<String>, emit: suspend (List<RunRecords.Run>) -> Unit) {
-        val stored = settings.getRaw(KEY)?.let { runCatchingCancellable { Wire.json.decodeFromString(codec, it) }.getOrNull() }.orEmpty()
+        val stored = stored(settings)
         val stamps = rows.associate { it.id to "${it.startUtcMs}|${it.distanceM}|${it.durationS}|${it.id in tracks}" }
         val known = stored.filterTo(HashMap()) { (id, k) -> stamps[id] == k.stamp }
         fun save() = settings.put(KEY, Wire.json.encodeToString(codec, known))
@@ -65,6 +65,12 @@ internal object RunRecordsLoader {
         if (missing.isNotEmpty() || known.size != stored.size) save()
         emit(runs())
     }
+
+    private fun stored(settings: Settings): Map<String, Known> =
+        settings.getRaw(KEY)?.let { runCatchingCancellable { Wire.json.decodeFromString(codec, it) }.getOrNull() }.orEmpty()
+
+    /** Už spočítané úseky podle aktivity, bez čtení tras: pro widget, který musí ukázat stejné tempo jako Tréninky. */
+    fun remembered(settings: Settings): Map<String, List<RunEffort>> = stored(settings).mapValues { (_, k) -> k.efforts() }
 
     private fun times(db: AppDatabase, id: String): List<Double?> {
         val activity = db.activities().get(id)?.let { runCatchingCancellable { Wire.json.decodeFromString(Activity.serializer(), it.json) }.getOrNull() }

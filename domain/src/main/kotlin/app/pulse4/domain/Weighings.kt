@@ -61,6 +61,9 @@ object Weighings {
     internal const val CSV_ACCOUNT = "withings-csv"
     private val WITHINGS_GROUP_ID = Regex("""^(WITHINGS_API\|[^|]+\|id:\d+):\d+$""")
 
+    /** Táž váha opsaná ručně na jedno desetinné místo. */
+    const val RETYPED_KG = 0.101
+
     enum class Status {
         /** Platné měření: vstupuje do trendu, karet i sdílení. */
         SHOWN,
@@ -253,13 +256,26 @@ object Weighings {
     }
 }
 
-/** Řádky, které se vlastníkovi počítají: jeho profil, neskryté aplikace, bez syntetické zálohy vedle skutečných vah. */
+/**
+ * Řádky, které se vlastníkovi počítají: jeho profil, neskryté aplikace, bez syntetické zálohy vedle skutečných vah a bez
+ * vážení z Withings, které je v účtu Garmin opsané (ručně bývá zapsané v jinou hodinu, takže ho čas nespojí).
+ */
 private fun usableRows(rows: List<MetricObservation>, view: Weighings.View): List<MetricObservation> {
     val owned = rows.filter { isOwned(it, view) }
     val hasRealWeights = view.withingsConnected ||
         owned.any { it.type == MetricType.WEIGHT && !it.deleted && !isSynthetic(it) }
-    return if (hasRealWeights) owned.filterNot { it.type == MetricType.WEIGHT && isSynthetic(it) } else owned
+    val real = if (hasRealWeights) owned.filterNot { it.type == MetricType.WEIGHT && isSynthetic(it) } else owned
+    val weights = real.filter { it.type == MetricType.WEIGHT && !it.deleted }
+    val scale = weights.filter { it.provider == Provider.WITHINGS_API && it.quality != Quality.SUSPECT }.groupBy(::localDay)
+    // Kopii ze stejné chvíle spojí shlukování, a ta pak sdílí i rozhodnutí „Cizí“.
+    val retyped = weights.filter { w ->
+        val same = if (w.provider == Provider.GARMIN_PERSONAL) scale[localDay(w)].orEmpty().filter { abs(it.value - w.value) <= Weighings.RETYPED_KG } else emptyList()
+        same.isNotEmpty() && same.none { abs(it.startUtcMs - w.startUtcMs) <= Weighings.LINK_WINDOW_MS }
+    }.mapTo(HashSet()) { it.startUtcMs }
+    return if (retyped.isEmpty()) real else real.filterNot { it.provider == Provider.GARMIN_PERSONAL && it.type in Weighings.BODY_TYPES && it.startUtcMs in retyped }
 }
+
+private fun localDay(o: MetricObservation): String = o.localDate ?: TimeRules.localDate(o.startUtcMs, o.zoneId).toString()
 
 /** Váhy (kotvy vážení) dohledatelné podle ID, skupiny zdroje a času v rámci téhož zdroje. */
 private class AnchorIndex(val all: List<MetricObservation>) {

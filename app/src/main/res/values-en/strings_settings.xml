@@ -53,7 +53,7 @@
     <string name="settings_garmin_find">Garmin Connect sign-in|Personal API key|How often to download from Garmin|Garmin download status|Garmin watch|Pair the watch over Bluetooth|Reading alongside Garmin Connect|Quiet watch reading|Load the watch over a USB cable</string>
     <string name="settings_withings_title">Withings</string>
     <string name="settings_withings_body">Withings account and data from your devices of this brand</string>
-    <string name="settings_withings_find">Withings sign-in|How often to download from Withings|CSV import from the Withings app</string>
+    <string name="settings_withings_find">Withings sign-in|How often to download from Withings|CSV import from the Withings app|Send weight to Garmin</string>
     <string name="settings_health_connect_title">Health Connect</string>
     <string name="settings_health_connect_body">Weight, sleep, heart rate, steps and activities from other apps</string>
     <string name="settings_health_connect_find">Weight, body fat, sleep, heart rate, resting heart rate, HRV, steps and activities from other apps</string>
@@ -121,4 +121,15 @@
     <string name="map_privacy_lead">The map downloads only when you open a route. The provider sees the phone\'s IP address and the place in view.</string>
     <string name="backup_lead">Saves your data into one encrypted file, for example before moving to a new phone.</string>
     <string name="hc_origins_lead">Switch off the apps whose data you do not want in your overviews.</string>
+    <string name="garmin_weight_title">Sending to Garmin</string>
+    <string name="garmin_weight_switch">Send new weigh-ins</string>
+    <string name="garmin_weight_body">Written to your Garmin Connect account, including fat, water, muscle and bone.</string>
+    <string name="garmin_weight_note">Turning it on also adds the last 30 days. What Garmin already has is not added twice.</string>
+    <string name="garmin_weight_sign_in">Sign in to Garmin Connect first. A personal key can only read data.</string>
+    <string name="garmin_weight_sign_in_button">Sign in to Garmin</string>
+    <string name="garmin_weight_last">Last sent: %1$s</string>
+    <string name="garmin_weight_none">Nothing to send yet.</string>
+    <string name="garmin_weight_failed">Sending failed, it will be tried again automatically. %1$s</string>
+    <string name="garmin_weight_sent">Weigh-ins sent to Garmin: %1$d</string>
+    <string name="garmin_weight_nothing">Garmin has everything. The next weigh-in will be sent automatically.</string>
 </resources>

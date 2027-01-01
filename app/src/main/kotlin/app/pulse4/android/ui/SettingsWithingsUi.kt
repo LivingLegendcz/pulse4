@@ -200,6 +200,8 @@ internal fun WithingsSettings(sl: ServiceLocator) {
             }
         }
 
+        if (wConnected) WeightToGarminCard(sl, refreshKey = tick) { notice = it }
+
         SyncIntervalCard(SyncProvider.WITHINGS, sl)
 
         SettingsExpandableCard(stringResource(R.string.settings_withings_csv_title), stringResource(R.string.settings_withings_csv_body)) {

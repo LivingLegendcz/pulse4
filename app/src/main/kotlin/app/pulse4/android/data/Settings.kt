@@ -18,6 +18,9 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.builtins.ListSerializer
 import java.util.concurrent.ConcurrentHashMap
 
+/** Co widget na ploše ukáže: i čísla, jen slovní shrnutí, nebo jen dnešní trénink bez zmínky o zdraví. */
+enum class WidgetDetail { NUMBERS, WORDS, TRAINING }
+
 /**
  * Způsob připojení ke kruhům. `OWN_NODE` = jen uzel, který si uživatel vybral (bez ohlašování a hledání na místní
  * Wi-Fi); `MANUAL` = síť vypnutá, odesílá se jen ruční synchronizací (v UI se nenabízí). Uložené hodnoty viz
@@ -234,6 +237,17 @@ class Settings(private val dbProvider: () -> AppDatabase) {
         set(v) {
             put(KEY_ILLNESS, v?.toString().orEmpty())
             _illnessFlow.value = v
+        }
+
+    private val _widgetDetailFlow = MutableStateFlow(WidgetDetail.NUMBERS)
+    val widgetDetailFlow: StateFlow<WidgetDetail> get() = _widgetDetailFlow
+
+    /** Kolik toho prozradí widget na ploše; dokud si člověk nevybere, ukazuje i čísla (rozhodl uživatel). */
+    var widgetDetail: WidgetDetail
+        get() = (WidgetDetail.entries.firstOrNull { it.name == getRaw(KEY_WIDGET_DETAIL) } ?: WidgetDetail.NUMBERS).also { _widgetDetailFlow.value = it }
+        set(v) {
+            put(KEY_WIDGET_DETAIL, v.name)
+            _widgetDetailFlow.value = v
         }
 
     var unitSystem: UnitSystem
@@ -572,6 +586,7 @@ class Settings(private val dbProvider: () -> AppDatabase) {
         internal const val KEY_FTP = "training.ftpW"
         internal const val KEY_CHOICE_ORDER = "training.choiceOrder"
         internal const val KEY_ILLNESS = "training.illness"
+        internal const val KEY_WIDGET_DETAIL = "widget.detail"
 
         const val KEY_RELAY_SERVERS = "connection.relayServers"
         const val KEY_MAILBOXES = "connection.mailboxes"

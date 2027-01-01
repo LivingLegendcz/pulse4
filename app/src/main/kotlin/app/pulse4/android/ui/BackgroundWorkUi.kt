@@ -202,7 +202,7 @@ private fun MissingMailboxSection(sl: ServiceLocator, refresh: Int, onOpen: (Set
 }
 
 @Composable
-private fun ModeRow(title: String, body: String, selected: Boolean, enabled: Boolean, onClick: () -> Unit) {
+internal fun ModeRow(title: String, body: String, selected: Boolean, enabled: Boolean = true, onClick: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().selectable(selected, enabled = enabled, role = Role.RadioButton, onClick = onClick)
             .alpha(if (enabled) 1f else 0.6f).padding(vertical = 6.dp),

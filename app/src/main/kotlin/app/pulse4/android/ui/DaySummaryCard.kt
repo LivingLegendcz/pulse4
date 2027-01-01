@@ -1,5 +1,7 @@
 package app.pulse4.android.ui
 
+import android.content.res.Resources
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -15,6 +17,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -42,28 +45,38 @@ private const val MAX_ROWS = 2
 @Composable
 internal fun DaySummaryCard(summary: DaySummary, progress: DayProgress?, readinessLowered: Boolean, lastSyncMs: Long?, onOpenMetric: (MetricType) -> Unit) {
     val night = summary.night
-    val accent = when {
-        night is NightDeviation.Result.Day && night.below -> DAY_BELOW
-        night is NightDeviation.Result.Day -> DAY_CALM
-        else -> DAY_QUIET
-    }
-    DayCard(stringResource(R.string.day_title), accent) {
+    DayCard(stringResource(R.string.day_title), nightAccent(night)) {
         if (progress != null) return@DayCard ProgressBody(progress, night, readinessLowered)
+        DayHeadline(stringResource(nightHeadline(night, readinessLowered)))
         when (night) {
             is NightDeviation.Result.Day -> DayBody(night, summary.busyYesterday, readinessLowered, onOpenMetric)
-            is NightDeviation.Result.Learning -> {
-                DayHeadline(stringResource(R.string.day_learning))
+            is NightDeviation.Result.Learning ->
                 DayDetail(stringResource(R.string.day_learning_detail, night.days, NightDeviation.MIN_HISTORY))
-            }
-            NightDeviation.Result.WaitingForNight, NightDeviation.Result.NoData -> {
-                DayHeadline(stringResource(R.string.day_waiting))
+            NightDeviation.Result.WaitingForNight, NightDeviation.Result.NoData ->
                 DayDetail(
                     if (lastSyncMs != null) stringResource(R.string.day_waiting_detail, fmt.time(lastSyncMs))
                     else stringResource(R.string.day_waiting_never)
                 )
-            }
         }
     }
+}
+
+internal fun nightAccent(night: NightDeviation.Result<MetricType>): Color = when {
+    night !is NightDeviation.Result.Day -> DAY_QUIET
+    night.below -> DAY_BELOW
+    else -> DAY_CALM
+}
+
+/** Nadpis o noci; stejný má i widget na ploše. */
+@StringRes
+internal fun nightHeadline(night: NightDeviation.Result<MetricType>, readinessLowered: Boolean): Int = when (night) {
+    is NightDeviation.Result.Day -> when {
+        night.below -> R.string.day_below
+        night.differing.isEmpty() && !readinessLowered -> R.string.day_usual
+        else -> R.string.day_mostly
+    }
+    is NightDeviation.Result.Learning -> R.string.day_learning
+    NightDeviation.Result.WaitingForNight, NightDeviation.Result.NoData -> R.string.day_waiting
 }
 
 @Suppress("FunctionNaming")
@@ -76,19 +89,11 @@ private fun DayBody(
 ) {
     val shown = day.differing.take(MAX_ROWS)
     val hidden = day.differing.drop(MAX_ROWS)
-    DayHeadline(
-        stringResource(
-            when {
-                day.below -> R.string.day_below
-                shown.isEmpty() && !readinessLowered -> R.string.day_usual
-                else -> R.string.day_mostly
-            }
-        )
-    )
+    val res = LocalResources.current
     shown.forEach { DifferingRow(it, onOpenMetric) }
-    if (hidden.isNotEmpty()) DayDetail(stringResource(R.string.day_more, names(hidden)))
+    if (hidden.isNotEmpty()) DayDetail(stringResource(R.string.day_more, names(res, hidden)))
     DayContext(day, readinessLowered)
-    day.nearWorse?.let { DayDetail(nearText(it)) }
+    day.nearWorse?.let { DayDetail(nearText(res, it)) }
     if (day.below && busyYesterday != null) {
         DayDetail(stringResource(R.string.day_busy, UsualValue.steps(busyYesterday.steps, fmt), UsualValue.steps(busyYesterday.usual, fmt)))
     }
@@ -104,15 +109,14 @@ private fun DayContext(day: NightDeviation.Result.Day<MetricType>, readinessLowe
         day.differing.isEmpty() ->
             DayDetail(stringResource(if (readinessLowered) R.string.day_slightly_worse else R.string.day_usual_detail))
         !day.below && day.differing.size == 1 -> DayDetail(stringResource(R.string.day_single))
-        rest.isNotEmpty() -> DayDetail(stringResource(R.string.day_rest, names(rest)))
+        rest.isNotEmpty() -> DayDetail(stringResource(R.string.day_rest, names(LocalResources.current, rest)))
     }
 }
 
 /** „Blízko horní hranice: dechová frekvence 18,4 d/min, obvykle do 19,0 d/min.“ */
-@Composable
-private fun nearText(item: Compared<MetricType>): String = stringResource(
+internal fun nearText(res: Resources, item: Compared<MetricType>): String = res.getString(
     if (item.aboveUsual) R.string.day_near_high else R.string.day_near_low,
-    names(listOf(item)),
+    names(res, listOf(item)),
     dayMetricValue(item.key, item.today),
     if (item.aboveUsual) highText(item) else lowText(item),
 )
@@ -124,7 +128,7 @@ private fun highText(c: Compared<MetricType>) = dayMetricValue(c.key, if (c.key 
 @Suppress("FunctionNaming")
 @Composable
 private fun DifferingRow(item: Compared<MetricType>, onOpenMetric: (MetricType) -> Unit) =
-    DayRow(dayMetricName(item.key), stringResource(R.string.day_row, dayMetricValue(item.key, item.today), dayMetricValue(item.key, item.usual))) {
+    DayRow(stringResource(dayMetricName(item.key)), stringResource(R.string.day_row, dayMetricValue(item.key, item.today), dayMetricValue(item.key, item.usual))) {
         onOpenMetric(item.key)
     }
 
@@ -137,7 +141,7 @@ private fun MeasuredRow(c: Compared<MetricType>, days: Int) {
         if (c.nearEdge) stringResource(if (c.aboveUsual) R.string.day_how_near_high else R.string.day_how_near_low) else null,
         if (c.days < days) stringResource(R.string.day_how_days, c.days) else null,
     )
-    val name = if (c.key == MetricType.BODY_BATTERY) stringResource(R.string.day_battery_peak) else dayMetricName(c.key)
+    val name = if (c.key == MetricType.BODY_BATTERY) stringResource(R.string.day_battery_peak) else stringResource(dayMetricName(c.key))
     ValueRow(name, dayMetricValue(c.key, c.today), notes, if (c.nearEdge && c.towardBetter < 0) DAY_BELOW else DAY_QUIET)
 }
 
@@ -177,25 +181,22 @@ internal fun NightRows(compared: List<Compared<MetricType>>) {
 }
 
 /** Názvy uprostřed věty: první s velkým písmenem jen tam, kde ho má i zkratka nebo značka. */
-@Composable
-internal fun names(items: List<Compared<MetricType>>): String {
+internal fun names(res: Resources, items: List<Compared<MetricType>>): String {
     val all = items.map { item ->
-        dayMetricName(item.key).let { if (item.key == MetricType.BODY_BATTERY) it else it.replaceFirstChar(Char::lowercaseChar) }
+        res.getString(dayMetricName(item.key)).let { if (item.key == MetricType.BODY_BATTERY) it else it.replaceFirstChar(Char::lowercaseChar) }
     }
     return all.joinToString(", ")
 }
 
-@Composable
-internal fun dayMetricName(type: MetricType): String = stringResource(
-    when (type) {
-        MetricType.SLEEP_DURATION -> R.string.day_sleep
-        MetricType.HRV -> R.string.day_hrv
-        MetricType.RESTING_HEART_RATE -> R.string.day_rhr
-        MetricType.BODY_BATTERY -> R.string.day_battery
-        MetricType.RESPIRATION -> R.string.day_respiration
-        else -> error("$type is not part of the day summary")
-    }
-)
+@StringRes
+internal fun dayMetricName(type: MetricType): Int = when (type) {
+    MetricType.SLEEP_DURATION -> R.string.day_sleep
+    MetricType.HRV -> R.string.day_hrv
+    MetricType.RESTING_HEART_RATE -> R.string.day_rhr
+    MetricType.BODY_BATTERY -> R.string.day_battery
+    MetricType.RESPIRATION -> R.string.day_respiration
+    else -> error("$type is not part of the day summary")
+}
 
 internal fun dayMetricValue(type: MetricType, value: Double): String = when (type) {
     MetricType.SLEEP_DURATION -> fmt.sleep(value)

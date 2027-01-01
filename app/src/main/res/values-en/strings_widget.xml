@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_description">How last night went, how the day is going and what to train today</string>
+    <string name="widget_preview_day">Your day\nLast night was as usual</string>
+    <string name="widget_preview_training">Today\'s training\nRegular training today</string>
+    <string name="widget_setup">Open Pulse4</string>
+    <string name="widget_setup_detail">The widget fills in once the app is set up.</string>
+    <string name="widget_planned">You have a workout in your plan.</string>
+    <string name="widget_settings_title">Home screen widget</string>
+    <string name="widget_settings_how">Shows the same as the Your day and Today’s training cards without opening the app. People around you can see your home screen too, so choose what it may show.</string>
+    <string name="widget_numbers">Everything with numbers</string>
+    <string name="widget_numbers_body">Sleep, heart rate, steps and so on, workout length and pace, reasons to rest and a marked illness.</string>
+    <string name="widget_words">Words only</string>
+    <string name="widget_words_body">Whether last night was as usual, how the day is going and what to train. No numbers, reasons or mention of illness.</string>
+    <string name="widget_training">Training only</string>
+    <string name="widget_training_body">Only what to train today, in words. Nothing about the night or the day.</string>
+    <string name="widget_add">Add the widget to the home screen</string>
+    <string name="widget_add_note">The phone asks you to confirm. To resize the widget, touch and hold it on the home screen.</string>
+    <string name="widget_add_by_hand">Touch and hold an empty spot on the home screen, choose Widgets and pick Pulse4.</string>
+    <string name="widget_done">Done</string>
+</resources>

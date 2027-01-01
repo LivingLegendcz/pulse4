@@ -301,7 +301,7 @@ class TrainingViewModel(private val sl: ServiceLocator) : ViewModel() {
     }
 }
 
-private fun ActivitySummaryRow.toThresholdSession() = ThresholdEstimate.Session(
+internal fun ActivitySummaryRow.toThresholdSession() = ThresholdEstimate.Session(
     sport = Sport.entries.firstOrNull { it.name == sport } ?: Sport.OTHER,
     startUtcMs = startUtcMs,
     distanceM = distanceM,

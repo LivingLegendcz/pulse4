@@ -107,6 +107,7 @@ internal fun metricArtworkRes(type: MetricType): Int = when (type) {
     MetricType.ALTITUDE -> R.drawable.img_metric_altitude
     MetricType.INTENSITY_MINUTES -> R.drawable.img_metric_intensity
     MetricType.SPO2 -> R.drawable.img_metric_spo2
+    MetricType.TEMPERATURE -> R.drawable.img_metric_temperature
     MetricType.RESPIRATION -> R.drawable.img_metric_respiration
     MetricType.WEIGHT -> R.drawable.img_motif_body_silhouette
     MetricType.MUSCLE_MASS -> R.drawable.img_motif_running_stride

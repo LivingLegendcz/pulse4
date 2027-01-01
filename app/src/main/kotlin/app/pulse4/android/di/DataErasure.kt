@@ -145,6 +145,7 @@ class DataErasure internal constructor(
             File(noBackupDir, "garmin-ble/fit"),
             File(noBackupDir, "garmin-ble/logs"),
             File(noBackupDir, "garmin-ble/partial"), // rozpracovaná stažení z hodinek (začátky FIT souborů)
+            File(noBackupDir, WithingsWatchService.DIR), // surové záznamy z hodinek Withings
             OfflineMaps.dir(noBackupDir), // uložené oblasti prozrazují, kde uživatel sportuje
             File(cacheDir, "backup"),
             File(cacheDir, "diagnostics"),

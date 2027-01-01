@@ -22,6 +22,8 @@ import app.pulse4.provider.HttpResponse
 import app.pulse4.provider.PARTIAL_PREFIX
 import app.pulse4.provider.ProviderError
 import app.pulse4.provider.SyncArea
+import app.pulse4.withings.watch.WithingsKeyLookup
+import app.pulse4.withings.watch.WithingsWatchKeys
 import java.io.IOException
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -428,6 +430,22 @@ class WithingsWebClient(
     ): Result<Pair<List<WithingsSleepSummary>, List<WithingsWorkout>>> = runCatchingCancellable {
         val bodies = pages("v2/activity", "getbyuserid", cookies, userId, sessionToken, ymdRange(startDateYmd, endDateYmd))
         bodies.flatMap(WithingsWatchParser::parseSleepSummaries) to bodies.flatMap(WithingsWatchParser::parseWorkouts)
+    }
+
+    /**
+     * Klíče zařízení, která má účet přidaná (`association?action=getbyaccountid`); s nimi jdou hodinky číst přímo přes
+     * Bluetooth. Používá stávající relaci, nikdy se kvůli tomu nepřihlašuje. U vah postup popisují dva nezávislé projekty,
+     * u hodinek a webové relace zatím není ověřený (docs/withings-ble.md).
+     */
+    fun getDeviceKeys(s: WithingsWebSession): WithingsKeyLookup {
+        fun ask(endpoint: String, action: String, extra: Map<String, String>): Wire.Envelope =
+            Wire.parse(post(endpoint, baseForm(action, s.cookies, s.sessionToken).apply { putAll(extra) }, s.cookies, s.sessionToken).body)
+
+        val account = ask("account", "get", mapOf("enrich" to "t"))
+        val ids = account.body?.let(WithingsWatchKeys::accountIds).orEmpty()
+            .ifEmpty { s.allProfiles.firstOrNull { it.id == s.primaryUserId }?.parentAccountId?.let(::listOf) }.orEmpty()
+        val answers = ids.map { ask("association", "getbyaccountid", mapOf("accountid" to "$it", "type" to "-1", "enrich" to "t")) }
+        return WithingsWatchKeys.parse(answers.mapNotNull { it.body }, "account=${account.status},list=${answers.joinToString("/") { "${it.status}" }}")
     }
 
     private fun ymdRange(startYmd: String, endYmd: String) = mapOf("startdateymd" to startYmd, "enddateymd" to endYmd)

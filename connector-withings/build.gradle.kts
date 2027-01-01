@@ -6,4 +6,5 @@ plugins {
 dependencies {
     api(project(":domain"))
     api(project(":provider-router"))
+    api(libs.coroutines.core)
 }

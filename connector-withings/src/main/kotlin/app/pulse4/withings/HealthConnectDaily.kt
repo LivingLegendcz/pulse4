@@ -63,14 +63,16 @@ data class HcExercise(
     val pausedMs: Long = 0,
 )
 
-/** Tep po čtvrthodinách: vzorků bývají tisíce denně, proto se průměrují už při čtení. */
-class HcHeartWindows {
+/** Tep (nebo jiná průběžná hodnota) po čtvrthodinách: vzorků bývají tisíce denně, proto se průměrují už při čtení. */
+class HcHeartWindows internal constructor(private val type: MetricType, private val key: String, private val valid: ClosedFloatingPointRange<Double>) {
+    constructor() : this(MetricType.HEART_RATE, "hr", BPM)
+
     private class Window(var sum: Double = 0.0, var count: Int = 0, var firstMs: Long = Long.MAX_VALUE, var lastMs: Long = Long.MIN_VALUE, var last: Double = 0.0)
 
     private val windows = LinkedHashMap<Pair<String, Long>, Window>()
 
     fun add(origin: String, timeMs: Long, bpm: Double) {
-        if (bpm !in BPM) return
+        if (bpm !in valid) return
         val w = windows.getOrPut(origin to Math.floorDiv(timeMs, WINDOW_MS)) { Window() }
         w.sum += bpm
         w.count++
@@ -81,7 +83,7 @@ class HcHeartWindows {
     internal fun rows(zone: String): List<MetricObservation> = windows.map { (key, w) ->
         val (origin, index) = key
         HealthConnectDaily.row(
-            origin, "hr:$index", MetricType.HEART_RATE, w.sum / w.count, w.firstMs, w.lastMs,
+            origin, "$key:$index", type, w.sum / w.count, w.firstMs, w.lastMs,
             TimeRules.localDate(index * WINDOW_MS, zone), zone,
         ).copy(origin = WatchWindows.tag(origin, w.last, w.lastMs))
     }

@@ -68,6 +68,7 @@ import androidx.compose.material.icons.outlined.Star
 import androidx.compose.material.icons.outlined.Straighten
 import androidx.compose.material.icons.outlined.Sync
 import androidx.compose.material.icons.outlined.Terrain
+import androidx.compose.material.icons.outlined.Thermostat
 import androidx.compose.material.icons.outlined.Timeline
 import androidx.compose.material.icons.outlined.Timer
 import androidx.compose.material.icons.outlined.Warning
@@ -581,6 +582,17 @@ fun getMetricUiConfig(type: MetricType): MetricUiConfig = when (type) {
         color = MetricPalette.of(type),
         explanation = tr("Průměrná dechová frekvence za minutu během spánku a klidového režimu.", "Average breaths per minute during sleep and rest.")
     )
+    MetricType.TEMPERATURE -> MetricUiConfig(
+        icon = Icons.Outlined.Thermostat,
+        title = tr("Teplota na zápěstí", "Wrist temperature"),
+        shortLabel = tr("Teplota", "Temperature"),
+        unit = type.unit,
+        color = MetricPalette.of(type),
+        explanation = tr(
+            "Teplota, kterou hodinky měří na zápěstí. Mění se i podle okolí a oblečení, proto sledujte hlavně, jak se liší od vašich obvyklých hodnot. Teploměr nenahrazuje.",
+            "The temperature your watch measures on the wrist. It also changes with your surroundings and clothing, so look mainly at how it differs from your usual values. It does not replace a thermometer.",
+        )
+    )
     MetricType.ECG -> MetricUiConfig(
         icon = PulseIcons.Ecg,
         title = tr("Elektrokardiogram (ECG)", "Electrocardiogram (ECG)"),
@@ -620,6 +632,7 @@ internal val TODAY_SERIES_TYPES = listOf(
     MetricType.ALTITUDE,
     MetricType.SPO2,
     MetricType.RESPIRATION,
+    MetricType.TEMPERATURE,
 )
 
 internal val EXTENDED_BODY_WIDGET_TYPES: Map<String, MetricType> = linkedMapOf(
@@ -635,7 +648,7 @@ internal val EXTENDED_BODY_WIDGET_TYPES: Map<String, MetricType> = linkedMapOf(
 )
 
 internal val DEFAULT_TODAY_WIDGET_ORDER: List<String> = listOf(
-    "sleep", "bb", "hrv", "rhr", "stress", "steps", "distance", "calories", "active_calories", "floors", "ascent", "intensity", "spo2", "respiration", "altitude",
+    "sleep", "bb", "hrv", "rhr", "stress", "steps", "distance", "calories", "active_calories", "floors", "ascent", "intensity", "spo2", "respiration", "temperature", "altitude",
     "weight", "body_fat", "muscle", "body_water", "bone", "visceral_fat",
     "pwv", "vascular_age", "bmr", "metabolic_age", "ecg",
 )
@@ -668,6 +681,7 @@ internal fun todayWidgetMetricType(key: String): MetricType = when (key) {
     "intensity" -> MetricType.INTENSITY_MINUTES
     "spo2" -> MetricType.SPO2
     "respiration" -> MetricType.RESPIRATION
+    "temperature" -> MetricType.TEMPERATURE
     "weight" -> MetricType.WEIGHT
     "body_fat" -> MetricType.BODY_FAT
     "muscle" -> MetricType.MUSCLE_MASS
@@ -1083,6 +1097,7 @@ fun TodayScreen(
         MetricType.STRESS, MetricType.STEPS, MetricType.FLOORS -> fmt.number(value, 0)
         MetricType.SPO2 -> "${fmt.number(value, 0)} %"
         MetricType.RESPIRATION -> "${fmt.number(value, 1)} d/min"
+        MetricType.TEMPERATURE -> "${fmt.number(value, 1)} °C"
         MetricType.WEIGHT -> fmt.weight(value)
         MetricType.BODY_FAT, MetricType.BODY_WATER -> "${fmt.number(value, 1)} %"
         MetricType.MUSCLE_MASS, MetricType.BONE_MASS, MetricType.FAT_FREE_MASS -> fmt.weight(value, 1)
@@ -4483,7 +4498,8 @@ fun MetricsScreen(sl: ServiceLocator, initialType: MetricType? = null, onOpenRes
         MetricType.ECG_AFIB,
         MetricType.ECG,
         MetricType.SPO2,
-        MetricType.RESPIRATION
+        MetricType.RESPIRATION,
+        MetricType.TEMPERATURE,
     )
 
     val correlationPresets = remember {

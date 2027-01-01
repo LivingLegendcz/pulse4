@@ -200,6 +200,8 @@ internal fun WithingsSettings(sl: ServiceLocator) {
             }
         }
 
+        WithingsWatchCard(sl, connected = wConnected)
+
         if (wConnected) WeightToGarminCard(sl, refreshKey = tick) { notice = it }
 
         SyncIntervalCard(SyncProvider.WITHINGS, sl)

@@ -28,7 +28,7 @@ Play counts data as **collected** when the app, or a library in it, sends it off
 | QR code scanner (camera) | stays on the phone | nothing: camera frames are decoded in memory (CameraX, ZXing) and discarded | user taps the scanner to pair a contact or add a Reticulum node; camera permission asked then | 5.6, 13 | on device: not collected |
 | Pairing hello | a contact the user added (from its QR code or by accepting its pairing request) | the user's display name and public key and, when the contact was added from its code, the invitation taken from that code | user adds a contact | 5.5 | end-to-end encrypted: exempt |
 | Google Play in-app update | Google Play | device metadata, app version | every time the app is opened or returned to | 5.6 | owner decides (conservative answer listed) |
-| Health Connect, Bluetooth watch and heart-rate strap | stays on the phone | nothing | user connects the source | 5.1, 5.3, 5.3a | on device: not collected |
+| Health Connect, Bluetooth watch (Garmin, Withings) and heart-rate strap | stays on the phone | nothing | user connects the source | 5.1, 5.2, 5.3, 5.3a | on device: not collected |
 | Links opened in the browser | the linked website, in the user's browser | nothing from the app; the browser makes the request | user taps a link (privacy policy, map copyright, Garmin developer page, Reticulum directories, Health Connect in Play) | - | on device: not collected |
 <!-- END GENERATED: data-flows -->
 
@@ -84,7 +84,7 @@ Live delivery (`PulseSyncService`) and `FOREGROUND_SERVICE_SPECIAL_USE` were rem
 
 ### 2.3 Bluetooth handover between phones: no foreground service
 
-The handover ("Předat přes Bluetooth") runs only while its screen is visible and stops when the user leaves the app, so it needs no foreground service. `BLUETOOTH_SCAN` is declared with `neverForLocation`: scan results are matched against the app's own service identifier and used only to connect to a paired contact. `BLUETOOTH_ADVERTISE` makes the phone findable while the screen is open. On Android 10 and 11 the app does not scan by itself (that would require location); the user picks the phone in Android's companion-device dialog.
+The handover ("Předat přes Bluetooth") runs only while its screen is visible and stops when the user leaves the app, so it needs no foreground service. `BLUETOOTH_SCAN` is declared with `neverForLocation`: scan results are matched against the app's own service identifier (the optional reading of a Withings watch, which also scans briefly in the background, matches them against Withings devices and the key of the added watch) and used only to connect to a paired contact. `BLUETOOTH_ADVERTISE` makes the phone findable while the screen is open. On Android 10 and 11 the app does not scan by itself (that would require location); the user picks the phone in Android's companion-device dialog.
 
 ### 2.4 Notification access (`PhoneNotificationService`) and app list
 

@@ -66,7 +66,7 @@ class WithingsService internal constructor(
         selfIdProvider = { sl.bridge.ensureStarted().deliveryHash },
     )
 
-    private val webClient by lazy { WithingsWebClient(http) }
+    internal val webClient by lazy { WithingsWebClient(http) }
 
     fun loadWebSession(): WithingsWebSession? = storedWebSession(sl.secrets)
 
@@ -197,6 +197,8 @@ class WithingsService internal constructor(
         val interval = app.pulse4.ui.SyncSchedule.label(sl.settings.syncIntervalMinutes(app.pulse4.ui.SyncProvider.WITHINGS))
         return authDiagnostics.export(statusLine = status?.let { "$it, interval=$interval" })
     }
+
+    internal fun markWatch(step: String) = authDiagnostics.mark(WithingsAuthDiagnostics.Flow.WATCH, step)
 
     fun clearAuthDiagnostics() = authDiagnostics.clear()
 
@@ -528,6 +530,7 @@ class WithingsService internal constructor(
     /** Odpojí Withings (R4-5: volat z IO, nikdy z UI vlákna). `false` = obnova na pozadí nepustila zámek včas. */
     fun disconnect(): Boolean {
         if (!clearWebSession()) return false
+        runCatchingCancellable { sl.withingsWatch.forget() } // klíč hodinek patří k účtu
         runCatchingCancellable { RoomAreaStateStore(sl.db, "withings.").put(SyncArea.WEIGHT, app.pulse4.provider.AreaState()) }
         _state.value = WithingsUiState.Idle
         return true

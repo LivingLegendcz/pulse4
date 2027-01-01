@@ -1,0 +1,218 @@
+package app.pulse4.android.di
+
+import android.annotation.SuppressLint
+import android.bluetooth.BluetoothDevice
+import android.content.Context
+import app.pulse4.android.R
+import app.pulse4.android.ble.BleException
+import app.pulse4.android.ble.BleGattClient
+import app.pulse4.android.ble.HeartRateScanner
+import app.pulse4.android.ble.WithingsWatchLink
+import app.pulse4.android.ble.WithingsWatchScanner
+import app.pulse4.android.data.AppDatabase
+import app.pulse4.android.data.WithingsWatchPrecedence
+import app.pulse4.android.data.toRow
+import app.pulse4.android.work.WithingsWatchSyncWorker
+import app.pulse4.domain.MetricObservation
+import app.pulse4.domain.MetricType
+import app.pulse4.domain.PLog
+import app.pulse4.domain.Provider
+import app.pulse4.domain.TimeRules
+import app.pulse4.domain.runCatchingCancellable
+import app.pulse4.sync.Wire
+import app.pulse4.withings.HcKind
+import app.pulse4.withings.watch.WithingsWatchDirectMapper
+import app.pulse4.withings.watch.WithingsWatchKey
+import app.pulse4.withings.watch.WithingsWatchReader
+import app.pulse4.withings.watch.WithingsWatchSamples
+import app.pulse4.withings.watch.WppException
+import app.pulse4.withings.watch.WppSession
+import app.pulse4.withings.watch.WppWrongKeyException
+import java.io.File
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancelChildren
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.serialization.Serializable
+
+/** Uložené hodinky. [account] = profil Withings, ke kterému data patří. */
+@Serializable
+internal data class WithingsWatchState(
+    val key: WithingsWatchKey? = null,
+    val account: String = "",
+    val name: String = "",
+    val lastReadMs: Long? = null,
+    val lastTryMs: Long = 0,
+    val problem: WithingsWatchProblem? = null,
+)
+
+internal enum class WithingsWatchProblem(val text: Int) {
+    NO_KEY(R.string.withings_watch_no_key),
+    ACCOUNT(R.string.withings_watch_account),
+    OTHER_WATCH(R.string.withings_watch_other),
+    NOT_FOUND(R.string.withings_watch_not_found),
+    WRONG_KEY(R.string.withings_watch_wrong_key),
+    FAILED(R.string.withings_watch_failed),
+}
+
+/**
+ * Přímé čtení hodinek Withings přes Bluetooth vedle aplikace Withings. Vypnuté, dokud si uživatel hodinky nepřidá.
+ * Z hodinek se jen čte; klíč k nim je zašifrovaný v úložišti tajemství a do diagnostiky ani zálohy nejde.
+ */
+class WithingsWatchService internal constructor(private val context: Context, private val sl: ServiceLocator) {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val mutex = Mutex()
+    private val _running = MutableStateFlow(false)
+    val running: StateFlow<Boolean> get() = _running
+    private val file get() = File(context.noBackupFilesDir, "$DIR/samples.enc")
+
+    internal fun state(): WithingsWatchState = sl.secrets.getString(KEY)
+        ?.let { runCatchingCancellable { Wire.json.decodeFromString(WithingsWatchState.serializer(), it) }.getOrNull() } ?: WithingsWatchState()
+
+    private fun save(s: WithingsWatchState) = sl.secrets.putString(KEY, Wire.json.encodeToString(WithingsWatchState.serializer(), s))
+
+    /** Zapomene hodinky i surové záznamy; načtené hodnoty zůstanou. */
+    fun forget() {
+        sl.secrets.delete(KEY)
+        file.delete()
+        WithingsWatchSyncWorker.schedule(context, enabled = false)
+    }
+
+    /** Najde hodinky v okolí a poprvé je přečte. Běží i po odchodu z obrazovky. [typed] = klíč opsaný uživatelem. */
+    fun add(typed: WithingsWatchKey? = null) = launchRead {
+        val keys = typed?.let(::listOf) ?: deviceKeys()
+        when {
+            keys == null -> save(state().copy(problem = WithingsWatchProblem.ACCOUNT))
+            keys.isEmpty() -> save(state().copy(problem = WithingsWatchProblem.NO_KEY))
+            else -> read(keys, fast = true)
+        }
+    }
+
+    /** Klíče zařízení z účtu, jen se stávající relací; `null` = bez přihlášení nebo výpadek. Do diagnostiky jdou počty a stavy. */
+    private fun deviceKeys(): List<WithingsWatchKey>? {
+        val session = sl.withings.loadWebSession()?.takeIf { it.isConnected() } ?: return null
+        return runCatchingCancellable { sl.withings.webClient.getDeviceKeys(session) }
+            .onSuccess { sl.withings.markWatch(it.trace) }
+            .onFailure { sl.withings.markWatch("KEYS failed(${it.javaClass.simpleName})") }
+            .getOrNull()?.keys
+    }
+
+    fun readNow() = launchRead { state().key?.let { read(listOf(it), fast = true) } }
+
+    private fun launchRead(block: suspend () -> Unit) = scope.launch { exclusively(block) }
+
+    suspend fun syncScheduled() {
+        val key = state().key ?: return
+        exclusively { read(listOf(key), fast = false) }
+    }
+
+    /** Otevření aplikace; volat i opakovaně, odstup se hlídá tady. */
+    suspend fun syncOnOpen(nowMs: Long = System.currentTimeMillis()) {
+        if (nowMs - state().lastTryMs !in 0 until OPEN_SPACING_MS) syncScheduled()
+    }
+
+    /** Jedno spojení naráz; kdo přijde během čtení, nemusí ho opakovat. */
+    private suspend fun exclusively(block: suspend () -> Unit) {
+        if (!mutex.tryLock()) return
+        _running.value = true
+        try {
+            // Nezletilý čekající na souhlas zákonného zástupce nic nestahuje, stejně jako u ostatních zdrojů.
+            if (HeartRateScanner.canScan(context) && !runCatchingCancellable { sl.shareService.isAppGatedForGuardian() }.getOrDefault(true)) block()
+        } finally {
+            _running.value = false
+            mutex.unlock()
+        }
+    }
+
+    private suspend fun read(keys: List<WithingsWatchKey>, fast: Boolean) {
+        val nowMs = System.currentTimeMillis()
+        val before = state()
+        val problem = runCatchingCancellable { connect(keys, fast, nowMs) }.getOrElse { e ->
+            PLog.w(TAG, e) { "Withings watch read failed" }
+            sl.withings.markWatch("read failed(${(e as? WppException)?.message ?: e.javaClass.simpleName})")
+            if (e is WppWrongKeyException) WithingsWatchProblem.WRONG_KEY else if (e is BleException && !fast) WithingsWatchProblem.NOT_FOUND else WithingsWatchProblem.FAILED
+        }
+        // Odebrané hodinky (i odpojením účtu během čtení) se nesmí vrátit.
+        // Hodinky mimo dosah jsou na pozadí běžné; upozorní se až na klíč, který přestal platit.
+        val shown = if (fast || problem == WithingsWatchProblem.WRONG_KEY) problem else before.problem
+        if (problem != null && (before.key == null || state().key != null)) save(state().copy(lastTryMs = nowMs, problem = shown))
+    }
+
+    @SuppressLint("MissingPermission") // ověřuje exclusively()
+    private suspend fun connect(keys: List<WithingsWatchKey>, fast: Boolean, nowMs: Long): WithingsWatchProblem? = coroutineScope {
+        val added = state().key
+        val found = WithingsWatchScanner.find(context, keys, fast)
+        val device = found.device
+        val key = found.key
+        if (device == null || key == null) {
+            if (fast) sl.withings.markWatch("scan none,others=${found.others},linked=${WithingsWatchScanner.linked(context)}")
+            return@coroutineScope if (found.others > 0) WithingsWatchProblem.OTHER_WATCH else WithingsWatchProblem.NOT_FOUND
+        }
+        val client = BleGattClient(context, device)
+        try {
+            val session = WppSession(WithingsWatchLink.open(client, device.bondState == BluetoothDevice.BOND_BONDED, this))
+            val name = session.authenticate(key.secret)
+            val account = state().account.ifEmpty { sl.withings.loadWebSession()?.primaryUserId?.toString().orEmpty() }
+            val read = WithingsWatchReader.read(session, loadSamples(nowMs), nowMs)
+            runCatchingCancellable { session.finish() } // data už jsou v telefonu
+            if (state().key != added) return@coroutineScope null
+            store(read.samples, account, name, nowMs)
+            save(WithingsWatchState(key, account, name, lastReadMs = nowMs, lastTryMs = nowMs))
+            if (added == null) WithingsWatchSyncWorker.schedule(context, enabled = true)
+            if (fast) sl.withings.markWatch("read ok(${read.samples.series.entries.joinToString(",") { "${it.key}=${it.value.size}" }},refused=${read.failed.size})")
+            null
+        } finally {
+            client.close()
+            coroutineContext.cancelChildren()
+        }
+    }
+
+    private fun loadSamples(nowMs: Long): WithingsWatchSamples =
+        runCatchingCancellable { Wire.json.decodeFromString(WithingsWatchSamples.serializer(), sl.sealedFiles.open(file.readBytes()).decodeToString()) }.getOrNull()
+            ?: WithingsWatchSamples(WithingsWatchDirectMapper.startFor(TimeRules.localDate(nowMs, sl.settings.zoneId).minusDays(FIRST_DAYS), sl.settings.zoneId))
+
+    private suspend fun store(samples: WithingsWatchSamples, account: String, name: String, nowMs: Long) {
+        val zone = sl.settings.zoneId
+        WithingsWatchPrecedence.install(sl.db)
+        store(sl.db, WithingsWatchDirectMapper.map(samples, account, zone, name, nowMs), account, WithingsWatchDirectMapper.firstDay(samples, zone).toString())
+        val kept = samples.keepFrom(WithingsWatchDirectMapper.startFor(TimeRules.localDate(nowMs, zone).minusDays(KEPT_DAYS), zone))
+        file.parentFile?.mkdirs()
+        file.writeBytes(sl.sealedFiles.seal(Wire.json.encodeToString(WithingsWatchSamples.serializer(), kept).encodeToByteArray()))
+    }
+
+    companion object {
+        const val DIR = "withings-watch"
+        private const val KEY = "withings.watch"
+        private const val TAG = "WithingsWatch"
+        private const val OPEN_SPACING_MS = 5 * 60_000L
+
+        /** Hodinky drží asi týden dat; surová se v telefonu nechávají jen kvůli dopočítání posledních dnů. */
+        private const val FIRST_DAYS = 6L
+        private const val KEPT_DAYS = 1L
+        private val TYPES = HcKind.SLEEP.types + setOf(
+            MetricType.STEPS, MetricType.DISTANCE, MetricType.HEART_RATE, MetricType.RESTING_HEART_RATE, MetricType.HRV, MetricType.RESPIRATION,
+            MetricType.SPO2, MetricType.TEMPERATURE,
+        )
+
+        /**
+         * Nahradí řádky z hodinek ode dne [firstDay]. Zapisuje jen změny: řádek přebitý údajem z účtu tak zůstane skrytý
+         * a beze změny se nic nepřepočítává ani nesdílí.
+         */
+        internal fun store(db: AppDatabase, rows: List<MetricObservation>, account: String, firstDay: String) = db.runInTransaction {
+            val dao = db.observations()
+            val stored = dao.ofProvider(Provider.WITHINGS_DIRECT.name, TYPES.map { it.name }, firstDay, LAST_DAY).filter { it.accountId == account }.associateBy { it.id }
+            val excluded = db.exclusions().allIds().toSet()
+            val fresh = rows.filter { it.id !in excluded }.map { it.toRow() }
+            (stored.keys - fresh.mapTo(HashSet()) { it.id } - excluded).chunked(ID_BATCH).forEach(dao::remove)
+            fresh.filter { it != stored[it.id]?.copy(deleted = false) }.let { if (it.isNotEmpty()) dao.upsert(it) }
+        }
+
+        private const val ID_BATCH = 500
+        private const val LAST_DAY = "9999-12-31"
+    }
+}

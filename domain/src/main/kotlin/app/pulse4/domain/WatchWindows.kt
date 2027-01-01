@@ -4,7 +4,7 @@ import java.time.Instant
 import java.time.ZoneId
 
 /**
- * Měření přímo z hodinek ([Provider.GARMIN_DIRECT]) a tep z Health Connect se ukládají jako 15minutové průměry. Průměr je správný pro grafy,
+ * Měření přímo z hodinek ([Provider.GARMIN_DIRECT], [Provider.WITHINGS_DIRECT]) a tep z Health Connect se ukládají jako 15minutové průměry. Průměr je správný pro grafy,
  * ale „poslední hodnota“ musí být ta, kterou ukazují hodinky a Garmin Connect. Poslední vzorek okna je proto uložený
  * v `origin` za původem řádku: `Fenix 7 #1|last=98.0@1700000000000`.
  */
@@ -12,13 +12,15 @@ object WatchWindows {
     /** Typy, u kterých má smysl ukázat poslední vzorek. Kroky a klidový tep jsou denní hodnoty samy o sobě. */
     val TYPES: Set<MetricType> = setOf(
         MetricType.HEART_RATE, MetricType.STRESS, MetricType.BODY_BATTERY, MetricType.RESPIRATION, MetricType.SPO2,
-        MetricType.ALTITUDE,
+        MetricType.ALTITUDE, MetricType.TEMPERATURE,
     )
     private const val TAG = "|last="
     private const val NOON = 12
 
     fun isWindow(obs: MetricObservation): Boolean = (obs.provider == Provider.GARMIN_DIRECT && obs.type in TYPES) ||
-        (obs.provider == Provider.HEALTH_CONNECT && obs.type == MetricType.HEART_RATE)
+        (obs.provider == Provider.HEALTH_CONNECT && obs.type == MetricType.HEART_RATE) ||
+        // Dech je u Withings průměr za noc, ne okno.
+        (obs.provider == Provider.WITHINGS_DIRECT && obs.type in TYPES && obs.type != MetricType.RESPIRATION)
 
     /** Původ řádku bez přidaného posledního vzorku. */
     fun source(origin: String?): String = origin.orEmpty().substringBefore(TAG)

@@ -15,6 +15,7 @@ object DailySources {
         Provider.GARMIN_EXTENDED,
         Provider.GARMIN_DIRECT,
         Provider.WITHINGS_API,
+        Provider.WITHINGS_DIRECT,
         Provider.HEALTH_CONNECT,
         Provider.MANUAL,
     )

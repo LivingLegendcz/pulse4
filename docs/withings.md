@@ -395,6 +395,10 @@ levně ověřuje a po zániku se obnoví sama.
 | Čtení přímo z váhy přes Bluetooth | Uzavřený protokol, váha je spárovaná s aplikací Withings. |
 | Výměnná služba se Secretem na serveru | Porušuje princip Zero Cloud. |
 
+## Hodinky přímo přes Bluetooth
+
+Volitelné, experimentální, viz [withings-ble.md](withings-ble.md).
+
 ---
 
 ## Historické úkoly OAuth — nyní se neprovádějí

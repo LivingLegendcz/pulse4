@@ -90,6 +90,7 @@ class GarminPersonalFetcher(
             val chain = group.filter { !it.fallback } + group.filter { it.fallback }
             var items: List<MetricObservation> = emptyList()
             var metricError: ProviderError? = null
+            val skippedBefore = skippedItems
             for (spec in chain) {
                 try {
                     val r = fetchSpec(spec, window.from(spec), now, responseCache)
@@ -118,9 +119,7 @@ class GarminPersonalFetcher(
                 }
                 else -> {
                     healthyMetrics++
-                    // Prázdné okno je zdravé, pokud metrika dříve data neměla nebo jsou čerstvá; jinak je to diagnostika.
-                    val latest = latestObservationMs(metric)
-                    if (latest != null && now - latest > STALE_EMPTY_MS) warnings += "${metric.name}=$EMPTY_RESPONSE"
+                    emptyWarning(metric, unreadable = skippedItems > skippedBefore, now)?.let { warnings += "${metric.name}=$it" }
                 }
             }
         }
@@ -136,6 +135,18 @@ class GarminPersonalFetcher(
         }
         val nextCursor = if (holdCursor) maxOf(since, now - initialDays * DAY) else now
         return Batch(deduped.values.toList(), nextCursor, warnings = warnings)
+    }
+
+    /**
+     * Kód diagnostiky pro metriku bez jediné hodnoty; `null` = v pořádku. Prázdné okno je zdravé, pokud metrika dříve
+     * data neměla nebo jsou čerstvá. Váží se, kdo chce a kdy chce (a třeba jen na váze jiné značky), takže u váhy
+     * prázdné okno chybou není nikdy; chybou jsou záznamy, které přišly, ale nejdou přečíst. Tělesný tuk u ručně
+     * zapsané váhy chybí běžně, o nečitelné odpovědi proto vypovídá jen váha.
+     */
+    private fun emptyWarning(metric: MetricType, unreadable: Boolean, now: Long): String? = when (metric) {
+        MetricType.WEIGHT -> UNREADABLE.takeIf { unreadable }
+        MetricType.BODY_FAT -> null
+        else -> EMPTY_RESPONSE.takeIf { latestObservationMs(metric)?.let { now - it > STALE_EMPTY_MS } == true }
     }
 
     /** Stáhne celé okno jedné specifikace po kalendářních dnech v zóně uživatele; chyby se předávají jako [ProviderError]. */
@@ -235,6 +246,8 @@ class GarminPersonalFetcher(
     companion object {
         /** Kód diagnostiky: celé stažené okno metriky vyšlo prázdné (404/204/prázdné tělo/nic mapovatelného). */
         const val EMPTY_RESPONSE = "EmptyResponse"
+        /** Kód diagnostiky: záznamy přišly, ale žádný nejde přečíst (jiný tvar odpovědi). */
+        const val UNREADABLE = "Unreadable"
         /**
          * Pravidlo pro [EMPTY_RESPONSE]: jen když okno nevrátilo nic, metrika má uložená dřívější data a poslední z nich je
          * starší než tento práh. Prázdný den ani prázdné okno u metriky, která nikdy neměla data, chybou není.

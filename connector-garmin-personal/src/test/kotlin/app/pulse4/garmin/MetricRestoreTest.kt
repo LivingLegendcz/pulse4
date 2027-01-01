@@ -188,6 +188,18 @@ class MetricRestoreTest {
         assertEquals(listOf("STEPS=${GarminPersonalFetcher.EMPTY_RESPONSE}"), batch.warnings)
     }
 
+    @Test fun `weight entered only now and then is no error when empty, but records nobody can read are`() {
+        fun fetch(summaries: String) = fetcher(Routing { ok("""{"dailyWeightSummaries":[$summaries]}""") }, latest = { now - 60 * day }).fetch(SyncArea.WEIGHT, now - day)
+        fun warnings(summaries: String) = fetch(summaries).warnings
+        assertEquals(emptyList(), warnings(""))
+        val manual = """{"summaryDate":"2025-01-15","latestWeight":{"timestampGMT":"2025-01-15T07:00:00.0","weight":80000,"bodyFat":null}}"""
+        assertEquals(emptyList(), warnings(manual), "ručně zapsaná váha nemá tělesný tuk")
+        // Přihlášený účet posílá čas číslem v milisekundách, osobní API textem: je to totéž vážení.
+        assertEquals(fetch(manual).items, fetch(manual.replace("\"2025-01-15T07:00:00.0\"", "1736924400000")).items.also { assertEquals(80.0, it.single().value) })
+        assertEquals(listOf("WEIGHT=${GarminPersonalFetcher.UNREADABLE}"), warnings("""{"summaryDate":"2025-01-15","jinyTvar":{}}"""))
+        assertFailsWith<ProviderError.Forbidden>("odmítnutí služby zůstává chybou") { fetcher(Routing { http(403) }).fetch(SyncArea.WEIGHT, null) }
+    }
+
     @Test fun `EmptyResponse becomes a visible lastError but the area is still a success and the cursor advances`() {
         val states = States()
         val f = fetcher(allEmpty(), latest = { now - 30 * day })

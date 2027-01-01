@@ -210,7 +210,7 @@ class PeerCapabilityExchangeTest {
         assertEquals(setOf("waiting", "too-old"), db.outbox().all().map { it.eventId }.toSet())
         db.outbox().purgeParked(now - OutboxManager.PEER_UPGRADE_WAIT_MS)
         assertEquals(listOf("waiting"), db.outbox().all().map { it.eventId })
-        assertEquals(1, db.outbox().countAwaitingPeerUpgrade())
+        assertEquals(listOf(newKind), db.outbox().kindsAwaitingPeerUpgrade())
     }
 
     @Test
@@ -222,6 +222,6 @@ class PeerCapabilityExchangeTest {
         exchange.book.onReceived("bob", PeerCapabilities(1, listOf(newKind)), 1, CapabilityExchange.own(setOf(newKind)), now)
         exchange.book.onAck("carol", Ack("c1", Ack.Status.REJECTED, RejectReason.UNKNOWN_SCHEMA.name), CapabilityExchange.outboxItem(MessageBuilder("alice") { "c1" }, "carol", CapabilityExchange.own(setOf(newKind)), null, now))
         store.insert(item("waiting", newKind, DeliveryState.REJECTED_BY_PEER, RejectReason.UNKNOWN_SCHEMA.name, now, recipient = "carol"))
-        assertEquals(ProtocolStatus(contacts = 3, announced = 1, legacy = 1, waitingForUpgrade = 1), PeerCapabilityExchange.status(db, settings))
+        assertEquals(ProtocolStatus(contacts = 3, announced = 1, legacy = 1, waitingForUpgrade = mapOf(newKind to 1)), PeerCapabilityExchange.status(db, settings))
     }
 }

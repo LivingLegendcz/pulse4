@@ -113,7 +113,7 @@ internal class TrainingOptions(private val input: DailyTraining.Input, private v
     }
 
     private fun moving(choice: TrainingChoice, sport: Sport): TrainingOption {
-        planned?.takeIf { choice == TrainingChoice.RUN && it.kind != RunKind.FAST }?.let { return fromPlan(it) }
+        planned?.takeIf { choice == TrainingChoice.RUN && it.kind != RunKind.FAST }?.let { return fromPlan(it, level, SessionGuide.of(input, sessions, TrainingLevel.LIGHT, TrainingTarget(Sport.RUNNING, null, null))) }
         val new = choice != first && times(sport) < FAMILIAR
         val own = if (new) TrainingLevel.LIGHT else level
         val target = target(own, sport)
@@ -122,19 +122,6 @@ internal class TrainingOptions(private val input: DailyTraining.Input, private v
             SessionGuide.of(input, sessions, own, target), why = TrainingOption.Why.NewToYou.takeIf { new },
             styles = if (choice != TrainingChoice.RUN || own != TrainingLevel.HARD) emptyList() else RunStyle.entries.filter { it != RunStyle.SPRINTS || times(sport) >= FAMILIAR }.sortedByDescending { it == planned?.style },
             planned = planned.takeIf { choice == TrainingChoice.RUN },
-        )
-    }
-
-    /** Volný nebo dlouhý běh přesně podle plánu: vzdálenost z plánu, tempo a z něj minuty z vlastních běhů. */
-    private fun fromPlan(run: PlannedRun): TrainingOption {
-        val meters = checkNotNull(run.meters).toDouble()
-        val guide = SessionGuide.of(input, sessions, TrainingLevel.LIGHT, TrainingTarget(Sport.RUNNING, null, null))
-        val fast = guide?.paceFast
-        val slow = guide?.paceSlow
-        val perKm = if (fast != null && slow != null) (fast + slow) / 2.0 else UNKNOWN_PACE_S
-        return TrainingOption(
-            TrainingChoice.RUN, level, Sport.RUNNING, (meters / M_PER_KM * perKm / S_PER_MIN).roundToInt().takeIf { run.kind != RunKind.RACE },
-            guide = (guide ?: SessionGuide()).copy(distanceM = meters).takeIf { run.kind != RunKind.RACE }, planned = run,
         )
     }
 
@@ -178,11 +165,6 @@ internal class TrainingOptions(private val input: DailyTraining.Input, private v
         /** Kolikrát za [DailyTraining.HISTORY_DAYS] dní stačí, aby pohyb nebyl nový. */
         const val FAMILIAR = 3
         const val WALK_MIN = 30
-        const val M_PER_KM = 1000.0
-        const val S_PER_MIN = 60
-
-        /** Opatrné volné tempo, dokud ho neznáme z vlastních běhů (7:00 na kilometr). */
-        const val UNKNOWN_PACE_S = 420.0
 
         /** Kolik dnešek musí snést, aby běh z plánu prošel celý. */
         val NEEDS = mapOf(
@@ -202,4 +184,22 @@ internal class TrainingOptions(private val input: DailyTraining.Input, private v
             else -> SPORTS.entries.first { it.value == sport }.key
         }
     }
+}
+
+private const val M_PER_KM = 1000.0
+private const val S_PER_MIN = 60
+
+/** Opatrné volné tempo, dokud ho neznáme z vlastních běhů (7:00 na kilometr). */
+private const val UNKNOWN_PACE_S = 420.0
+
+/** Volný nebo dlouhý běh přesně podle plánu: vzdálenost z plánu, tempo a z něj minuty z vlastních běhů. */
+private fun fromPlan(run: PlannedRun, level: TrainingLevel, easy: SessionGuide?): TrainingOption {
+    val meters = checkNotNull(run.meters).toDouble()
+    val fast = easy?.paceFast
+    val slow = easy?.paceSlow
+    val perKm = if (fast != null && slow != null) (fast + slow) / 2.0 else UNKNOWN_PACE_S
+    return TrainingOption(
+        TrainingChoice.RUN, level, Sport.RUNNING, (meters / M_PER_KM * perKm / S_PER_MIN).roundToInt().takeIf { run.kind != RunKind.RACE },
+        guide = (easy ?: SessionGuide()).copy(distanceM = meters).takeIf { run.kind != RunKind.RACE }, planned = run,
+    )
 }

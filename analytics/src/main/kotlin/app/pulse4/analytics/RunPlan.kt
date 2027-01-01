@@ -9,6 +9,14 @@ import java.time.temporal.ChronoUnit
 import java.time.temporal.TemporalAdjusters
 
 private const val WEEK = 7L
+private const val HISTORY_WEEKS = 4
+private const val K5 = 5_000
+private const val K10 = 10_000
+private const val HALF = 21_098
+private const val MARATHON = 42_195
+
+/** Svižný běh i s rozklusáním; jen pro součet týdne. */
+private const val FAST_M = 7_000.0
 
 /** Cíl, na který se člověk připravuje. [from] je den zadání: dřívější dny plán nemá, a nejdou tedy ani vynechat. */
 data class RunGoal(val distanceM: Int, val date: LocalDate, val runsPerWeek: Int, val from: LocalDate) {
@@ -51,43 +59,11 @@ data class PlanWeek(val monday: LocalDate, val phase: WeekPhase, val runs: List<
 object RunPlan {
     const val MIN_WEEKS = 2
     const val MAX_WEEKS = 52
-    private const val HISTORY_WEEKS = 4
-
-    private const val K5 = 5_000
-    private const val K10 = 10_000
-    private const val HALF = 21_098
-    private const val MARATHON = 42_195
+    private const val BREAK_DAYS = 10L
 
     /** Tratě na výběr; od půlmaratonu výš jen dospělým. */
     val DISTANCES = listOf(K5, K10, HALF, MARATHON)
     fun distances(adult: Boolean): List<Int> = DISTANCES.filter { adult || it <= K10 }
-
-    private const val GROWTH = 1.1
-    private const val AFTER_BREAK = 0.7
-    private const val BREAK_DAYS = 10L
-    private const val LIGHT_EVERY = 4
-    private const val START_M = 3_000.0
-    private const val EASY_SHARE = 0.6
-    private const val MAX_EASY_M = 10_000.0
-
-    /** Svižný běh i s rozklusáním; jen pro součet týdne. */
-    private const val FAST_M = 7_000.0
-    private const val FAST_RUNS_BEFORE = 8
-    private const val FAST_MIN_RUNS = 3
-    private const val LAST_EASY_M = 5_000.0
-
-    /** Nejdelší běh, ke kterému plán míří, kolik stačí mít za sebou a kolik týdnů před týdnem s cílem ubírat. */
-    private class Aim(val peakM: Double, val enoughM: Double, val taperWeeks: Int)
-
-    private fun aim(distanceM: Int): Aim = when {
-        distanceM <= K5 -> Aim(8_000.0, 4_000.0, 0)
-        distanceM <= K10 -> Aim(12_000.0, 8_000.0, 0)
-        distanceM <= HALF -> Aim(18_000.0, 15_000.0, 1)
-        else -> Aim(30_000.0, 26_000.0, 2)
-    }
-
-    /** Co je v jednom týdnu naběháno nebo naplánováno. */
-    private class Load(val meters: Double, val longest: Double, val runs: Int)
 
     data class Result(
         val goal: RunGoal,
@@ -119,11 +95,11 @@ object RunPlan {
         fun plan(g: RunGoal) = simulate(g, history, paused, monday, adult)
         val weeks = plan(goal)
         val reached = longest(weeks, history)
-        val enough = reached >= aim(goal.distanceM).enoughM
+        val enough = reached >= Aim.of(goal.distanceM).enoughM
         return Result(
             goal, weeks, reached.toInt(), enough,
             earliest = if (enough) null else (1L..MAX_WEEKS).map { goal.copy(date = goal.date.plusWeeks(it)) }
-                .firstOrNull { longest(plan(it), history) >= aim(goal.distanceM).enoughM }?.date,
+                .firstOrNull { longest(plan(it), history) >= Aim.of(goal.distanceM).enoughM }?.date,
             done = match(weeks.first().runs, runs.filter { (day, _) -> day in monday..today }),
         )
     }
@@ -139,86 +115,17 @@ object RunPlan {
 
     private fun simulate(goal: RunGoal, history: List<Load>, paused: Boolean, monday: LocalDate, adult: Boolean): List<PlanWeek> {
         val loads = history.toMutableList()
+        val weeks = WeekPlanner(goal, adult)
         val last = goal.date.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
         return generateSequence(monday) { it.plusWeeks(1) }.takeWhile { !it.isAfter(last) }.mapIndexed { i, start ->
             val recent = loads.takeLast(HISTORY_WEEKS)
-            val runs = week(goal, start, recent, paused && i == 0, adult)
+            val runs = weeks.week(start, recent, paused && i == 0)
             // Zkrácený první týden doplní, co už je v něm za člověkem; odhad dalších týdnů tím neklesne.
             val planned = Load(runs.sumOf { it.meters?.toDouble() ?: FAST_M }, runs.filter { it.kind == RunKind.LONG }.maxOfOrNull { it.meters ?: 0 }?.toDouble() ?: 0.0, runs.size)
             loads += if (i == 0 && goal.from > start) Load(maxOf(planned.meters, recent.sumOf { it.meters } / HISTORY_WEEKS), planned.longest, planned.runs) else planned
-            PlanWeek(start, phase(goal, start), runs)
+            PlanWeek(start, weeks.phase(start), runs)
         }.toList()
     }
-
-    /** Když je cíl začátkem týdne, má být lehčí už celý týden před ním. */
-    private fun phase(goal: RunGoal, monday: LocalDate): WeekPhase {
-        val raceMonday = goal.date.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
-        val left = ChronoUnit.DAYS.between(monday, raceMonday) / WEEK
-        val taper = aim(goal.distanceM).taperWeeks + if (goal.date.dayOfWeek <= DayOfWeek.WEDNESDAY) 1 else 0
-        return when {
-            left == 0L -> WeekPhase.RACE
-            left <= taper -> WeekPhase.TAPER
-            // Lehčí týdny se počítají od cíle: poslední těžký týden tak nikdy nevyjde na lehčí. První týden plánu lehčí není.
-            (left - taper) % LIGHT_EVERY == 0L && monday > goal.from -> WeekPhase.LIGHT
-            else -> WeekPhase.BUILD
-        }
-    }
-
-    private fun week(goal: RunGoal, monday: LocalDate, recent: List<Load>, paused: Boolean, adult: Boolean): List<PlannedRun> {
-        val phase = phase(goal, monday)
-        val days = DAYS.getValue(goal.runsPerWeek).map { monday.plusDays(it.value - 1L) }
-        val best = recent.maxOf { it.longest }
-        if (phase == WeekPhase.RACE) {
-            // Den před cílem volno; poslední běhy jen krátce.
-            val easy = halves(minOf(LAST_EASY_M, maxOf(START_M, best / 2)))
-            return days.filter { it < goal.date.minusDays(1) && it >= goal.from }.map { PlannedRun(it, RunKind.EASY, easy) } + PlannedRun(goal.date, RunKind.RACE, goal.distanceM)
-        }
-        val long = long(best, phase, paused, aim(goal.distanceM).peakM)
-        val fast = phase == WeekPhase.BUILD && !paused && adult && goal.runsPerWeek >= FAST_MIN_RUNS && recent.sumOf { it.runs } >= FAST_RUNS_BEFORE && long * GROWTH >= FAST_M
-        val others = days.size - 1 - if (fast) 1 else 0
-        val budget = recent.sumOf { it.meters } / HISTORY_WEEKS * VOLUME.getValue(phase) - long - if (fast) FAST_M else 0.0
-        val floor = minOf(START_M, long)
-        val easy = halves(if (others == 0) 0.0 else (budget / others).coerceIn(floor, maxOf(floor, minOf(long * EASY_SHARE, MAX_EASY_M))))
-        return days.mapIndexed { i, day ->
-            when {
-                i == days.lastIndex -> PlannedRun(day, RunKind.LONG, rounded(long))
-                i == 0 && fast -> PlannedRun(day, RunKind.FAST, style = style(goal, monday))
-                else -> PlannedRun(day, RunKind.EASY, easy)
-            }
-        }.filter { it.date >= goal.from }
-    }
-
-    private fun long(best: Double, phase: WeekPhase, paused: Boolean, peak: Double): Double = when {
-        paused -> minOf(peak, maxOf(START_M, best * AFTER_BREAK))
-        phase == WeekPhase.BUILD -> minOf(peak, maxOf(START_M, best * GROWTH))
-        else -> maxOf(START_M, minOf(peak, best) * LONG_SHARE.getValue(phase))
-    }
-
-    /** Na kratší tratě se střídají intervaly a tempo, na delší je závodnímu úsilí bližší běh v tempu. */
-    private fun style(goal: RunGoal, monday: LocalDate): RunStyle {
-        val weeks = ChronoUnit.DAYS.between(monday, goal.date) / WEEK
-        return if (goal.distanceM <= K10 && weeks % 2 == 0L) RunStyle.INTERVALS else RunStyle.TEMPO
-    }
-
-    /** Dolů, aby zaokrouhlení nepřekročilo povolený růst: po 100 m do pěti kilometrů, dál po půl kilometru. */
-    private fun rounded(m: Double): Int = (if (m < K5) STEP_SHORT else STEP).let { (m + ROUNDING_SLACK).toInt() / it * it }
-
-    private fun halves(m: Double): Int = (m + ROUNDING_SLACK).toInt() / STEP * STEP
-
-    private const val STEP_SHORT = 100
-    private const val STEP = 500
-    private const val ROUNDING_SLACK = 0.001
-
-    /** Svižný běh je první v týdnu, dva dny po dlouhém; dlouhý je v neděli. */
-    private val DAYS = mapOf(
-        2 to listOf(DayOfWeek.WEDNESDAY, DayOfWeek.SUNDAY),
-        3 to listOf(DayOfWeek.TUESDAY, DayOfWeek.THURSDAY, DayOfWeek.SUNDAY),
-        4 to listOf(DayOfWeek.TUESDAY, DayOfWeek.THURSDAY, DayOfWeek.SATURDAY, DayOfWeek.SUNDAY),
-    )
-
-    /** Týden proti průměru posledních čtyř. */
-    private val VOLUME = mapOf(WeekPhase.BUILD to 1.3, WeekPhase.LIGHT to 0.8, WeekPhase.TAPER to 0.6)
-    private val LONG_SHARE = mapOf(WeekPhase.LIGHT to 0.7, WeekPhase.TAPER to 0.6)
 
     /** Běh ve stejný den má přednost; běh v jiný den nahradí nejstarší vynechaný, aby plán nenutil běhat podle kalendáře. */
     private fun match(planned: List<PlannedRun>, actual: List<Pair<LocalDate, RatedSession>>): Map<PlannedRun, RatedSession> {
@@ -230,5 +137,111 @@ object RunPlan {
         }
         extra.forEach { (day, s) -> planned.firstOrNull { it !in out && it.date < day && it.kind != RunKind.RACE }?.let { out[it] = s } }
         return out
+    }
+}
+
+/** Nejdelší běh, ke kterému plán míří, kolik stačí mít za sebou a kolik týdnů před týdnem s cílem ubírat. */
+private class Aim(val peakM: Double, val enoughM: Double, val taperWeeks: Int) {
+    companion object {
+        fun of(distanceM: Int): Aim = when {
+            distanceM <= K5 -> Aim(peakM = 8_000.0, enoughM = 4_000.0, taperWeeks = 0)
+            distanceM <= K10 -> Aim(peakM = 12_000.0, enoughM = 8_000.0, taperWeeks = 0)
+            distanceM <= HALF -> Aim(peakM = 18_000.0, enoughM = 15_000.0, taperWeeks = 1)
+            else -> Aim(peakM = 30_000.0, enoughM = 26_000.0, taperWeeks = 2)
+        }
+    }
+}
+
+/** Co je v jednom týdnu naběháno nebo naplánováno. */
+private class Load(val meters: Double, val longest: Double, val runs: Int)
+
+/** Běhy v jednom týdnu podle toho, co bylo ve čtyřech předchozích. */
+private class WeekPlanner(private val goal: RunGoal, private val adult: Boolean) {
+    private val aim = Aim.of(goal.distanceM)
+
+    /** Když je cíl začátkem týdne, má být lehčí už celý týden před ním. */
+    fun phase(monday: LocalDate): WeekPhase {
+        val raceMonday = goal.date.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
+        val left = ChronoUnit.DAYS.between(monday, raceMonday) / WEEK
+        val taper = aim.taperWeeks + if (goal.date.dayOfWeek <= DayOfWeek.WEDNESDAY) 1 else 0
+        return when {
+            left == 0L -> WeekPhase.RACE
+            left <= taper -> WeekPhase.TAPER
+            // Lehčí týdny se počítají od cíle: poslední těžký týden tak nikdy nevyjde na lehčí. První týden plánu lehčí není.
+            (left - taper) % LIGHT_EVERY == 0L && monday > goal.from -> WeekPhase.LIGHT
+            else -> WeekPhase.BUILD
+        }
+    }
+
+    fun week(monday: LocalDate, recent: List<Load>, paused: Boolean): List<PlannedRun> {
+        val phase = phase(monday)
+        val days = DAYS.getValue(goal.runsPerWeek).map { monday.plusDays(it.value - 1L) }
+        val best = recent.maxOf { it.longest }
+        if (phase == WeekPhase.RACE) return raceWeek(days, best)
+        val long = long(best, phase, paused, aim.peakM)
+        val used = adult && goal.runsPerWeek >= FAST_MIN_RUNS && recent.sumOf { it.runs } >= FAST_RUNS_BEFORE
+        val fast = phase == WeekPhase.BUILD && !paused && used && long * GROWTH >= FAST_M
+        val others = days.size - 1 - if (fast) 1 else 0
+        val budget = recent.sumOf { it.meters } / HISTORY_WEEKS * VOLUME.getValue(phase) - long - if (fast) FAST_M else 0.0
+        val floor = minOf(START_M, long)
+        val easy = halves(if (others == 0) 0.0 else (budget / others).coerceIn(floor, maxOf(floor, minOf(long * EASY_SHARE, MAX_EASY_M))))
+        return days.mapIndexed { i, day ->
+            when {
+                i == days.lastIndex -> PlannedRun(day, RunKind.LONG, rounded(long))
+                i == 0 && fast -> PlannedRun(day, RunKind.FAST, style = style(monday))
+                else -> PlannedRun(day, RunKind.EASY, easy)
+            }
+        }.filter { it.date >= goal.from }
+    }
+
+    /** Den před cílem volno; poslední běhy jen krátce. */
+    private fun raceWeek(days: List<LocalDate>, best: Double): List<PlannedRun> {
+        val easy = halves(minOf(LAST_EASY_M, maxOf(START_M, best / 2)))
+        return days.filter { it < goal.date.minusDays(1) && it >= goal.from }.map { PlannedRun(it, RunKind.EASY, easy) } + PlannedRun(goal.date, RunKind.RACE, goal.distanceM)
+    }
+
+    private fun long(best: Double, phase: WeekPhase, paused: Boolean, peak: Double): Double = when {
+        paused -> minOf(peak, maxOf(START_M, best * AFTER_BREAK))
+        phase == WeekPhase.BUILD -> minOf(peak, maxOf(START_M, best * GROWTH))
+        else -> maxOf(START_M, minOf(peak, best) * LONG_SHARE.getValue(phase))
+    }
+
+    /** Na kratší tratě se střídají intervaly a tempo, na delší je závodnímu úsilí bližší běh v tempu. */
+    private fun style(monday: LocalDate): RunStyle {
+        val weeks = ChronoUnit.DAYS.between(monday, goal.date) / WEEK
+        return if (goal.distanceM <= K10 && weeks % 2 == 0L) RunStyle.INTERVALS else RunStyle.TEMPO
+    }
+
+    /** Dolů, aby zaokrouhlení nepřekročilo povolený růst: po 100 m do pěti kilometrů, dál po půl kilometru. */
+    private fun rounded(m: Double): Int = (if (m < K5) STEP_SHORT else STEP).let { (m + ROUNDING_SLACK).toInt() / it * it }
+
+    private fun halves(m: Double): Int = (m + ROUNDING_SLACK).toInt() / STEP * STEP
+
+    private companion object {
+        const val GROWTH = 1.1
+        const val AFTER_BREAK = 0.7
+        const val LIGHT_EVERY = 4
+        const val START_M = 3_000.0
+        const val EASY_SHARE = 0.6
+        const val MAX_EASY_M = 10_000.0
+
+        const val FAST_RUNS_BEFORE = 8
+        const val FAST_MIN_RUNS = 3
+        const val LAST_EASY_M = 5_000.0
+
+        const val STEP_SHORT = 100
+        const val STEP = 500
+        const val ROUNDING_SLACK = 0.001
+
+        /** Svižný běh je první v týdnu, dva dny po dlouhém; dlouhý je v neděli. */
+        val DAYS = mapOf(
+            2 to listOf(DayOfWeek.WEDNESDAY, DayOfWeek.SUNDAY),
+            3 to listOf(DayOfWeek.TUESDAY, DayOfWeek.THURSDAY, DayOfWeek.SUNDAY),
+            4 to listOf(DayOfWeek.TUESDAY, DayOfWeek.THURSDAY, DayOfWeek.SATURDAY, DayOfWeek.SUNDAY),
+        )
+
+        /** Týden proti průměru posledních čtyř. */
+        val VOLUME = mapOf(WeekPhase.BUILD to 1.3, WeekPhase.LIGHT to 0.8, WeekPhase.TAPER to 0.6)
+        val LONG_SHARE = mapOf(WeekPhase.LIGHT to 0.7, WeekPhase.TAPER to 0.6)
     }
 }

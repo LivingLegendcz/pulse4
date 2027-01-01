@@ -45,7 +45,7 @@ class MorningHrvViewModel(application: Application) : AndroidViewModel(applicati
     private fun services() = (getApplication<Application>() as app.pulse4.android.Pulse4App).services
 
     val result = MorningHrvResultKeeper(
-        record = { accepted ->
+        record = { accepted: MorningHrvOutcome.Accepted ->
             val zone = runCatchingCancellable { ZoneId.of(services().settings.zoneId) }.getOrDefault(ZoneId.systemDefault())
             val localDate = Instant.ofEpochMilli(accepted.startUtcMs).atZone(zone).toLocalDate().toString()
             MorningHrvRecord.observation(accepted, deviceName, zone.id, localDate)

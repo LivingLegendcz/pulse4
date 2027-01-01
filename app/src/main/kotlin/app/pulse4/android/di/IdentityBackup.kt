@@ -125,6 +125,7 @@ internal object IdentityBackupContent {
         CircleMemberKeys.KEY,
         ContactMailboxService.KEY,
         ContactServerService.KEY,
+        IntroductionService.KEY,
         CircleGoalService.KEY,
         CircleSharingService.KEY,
         CircleSharingService.LOCAL_KEY,

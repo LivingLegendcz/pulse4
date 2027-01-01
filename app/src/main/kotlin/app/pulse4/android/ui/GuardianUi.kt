@@ -63,6 +63,8 @@ import app.pulse4.android.di.ConsentItem
 import app.pulse4.android.di.ConsentRole
 import app.pulse4.android.di.ConsentUiState
 import app.pulse4.android.di.ServiceLocator
+import app.pulse4.android.di.UNCHECKED_CONTACT
+import app.pulse4.android.di.unchecked
 import app.pulse4.domain.tr
 import app.pulse4.sharing.AgeProfile
 import app.pulse4.sharing.AgeState
@@ -547,7 +549,9 @@ internal fun ParentLinksPanel(sl: ServiceLocator, gated: Boolean, onNotice: ((St
                             onClick = {
                                 scope.launch {
                                     val res = withContext(Dispatchers.IO) { sl.shareService.respondFamilyLink(link.id, accept = true) }
-                                    say(if (res != null) tr("Rodič byl potvrzen.", "The parent was confirmed.") else tr("Žádost se nepodařilo potvrdit.", "The request could not be confirmed."))
+                                    say(if (res != null) tr("Rodič byl potvrzen.", "The parent was confirmed.")
+                                        else if (contacts.any { it.identity == link.parentId && it.unchecked }) UNCHECKED_CONTACT
+                                        else tr("Žádost se nepodařilo potvrdit.", "The request could not be confirmed."))
                                 }
                             },
                             colors = ButtonDefaults.buttonColors(containerColor = Green),

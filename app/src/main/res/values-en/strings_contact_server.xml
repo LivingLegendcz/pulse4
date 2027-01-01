@@ -81,4 +81,8 @@
     <string name="mailbox_later">You can change the mailbox at any time: Settings → Connection, advanced options.</string>
     <string name="notify_contact_server_title">Offer of another server</string>
     <string name="notify_contact_server_text">%1$s wants to use a different relay server with you. Nothing changes without your consent.</string>
+    <string name="notify_introduction_title">Introduction</string>
+    <string name="notify_introduction_text">%1$s wants to introduce you to %2$s. Nothing is passed on without your consent.</string>
+    <string name="notify_introduced_title">New contact</string>
+    <string name="notify_introduced_text">%1$s is now in your contacts. Compare the check code together to know it is really that person.</string>
 </resources>

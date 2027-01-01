@@ -3,6 +3,7 @@ package app.pulse4.android.ble
 import android.os.SystemClock
 import app.pulse4.domain.PLog
 import app.pulse4.domain.runCatchingCancellable
+import app.pulse4.garmin.ble.WatchBeat
 import app.pulse4.physio.HeartRateMeasurement
 import app.pulse4.physio.SensorContact
 import kotlin.math.roundToInt
@@ -21,7 +22,7 @@ interface WatchBeats {
     fun supports(address: String): Boolean
 
     /** Čte, dokud ho volající nezruší; konec spojení nebo odmítnutí hlásí výjimkou. */
-    suspend fun read(address: String, onState: (HrConnectionState) -> Unit, onBeat: (rrMs: Double, bpm: Int?) -> Unit)
+    suspend fun read(address: String, onState: (HrConnectionState) -> Unit, onBeat: (WatchBeat) -> Unit)
 }
 
 /**
@@ -67,10 +68,10 @@ class WatchFirstHrSource(
                 watch.read(
                     device.address,
                     onState = { _state.value = if (it is HrConnectionState.Connected) it.copy(deviceName = device.name) else it },
-                ) { rr, bpm ->
+                ) { beat ->
                     beats++
-                    val rate = bpm ?: (MS_PER_MINUTE / rr).roundToInt()
-                    _measurements.tryEmit(HeartRateMeasurement(rate, SensorContact.NOT_SUPPORTED, null, listOf(rr), clock()))
+                    val rate = beat.bpm ?: (MS_PER_MINUTE / beat.rrMs).roundToInt()
+                    _measurements.tryEmit(HeartRateMeasurement(rate, SensorContact.NOT_SUPPORTED, null, listOf(beat.rrMs), clock(), beat.lostBefore))
                 }
             }.exceptionOrNull()
             // Údery už chodily: přerušené měření se druhou cestou nenavazuje, vyhodnotí se, co je.

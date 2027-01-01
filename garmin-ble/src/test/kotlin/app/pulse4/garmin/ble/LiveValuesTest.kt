@@ -63,7 +63,7 @@ class LiveValuesTest {
         val w = watch(mapOf(MlService.REALTIME_HR to byteArrayOf(0, 58, 48), MlService.REALTIME_HRV to LeWriter().u16(1_034).toByteArray()))
         val beats = ArrayList<Pair<Double, Int?>>()
         var ready = false
-        val reading = launch { WatchBeatReader(w, clientId = 77).read(onReady = { ready = true }) { rr, bpm -> beats += rr to bpm } }
+        val reading = launch { WatchBeatReader(w, clientId = 77).read(onReady = { ready = true }) { beats += it.rrMs to it.bpm } }
         delay(2_000)
         assertTrue(ready)
         assertEquals(setOf(MlService.REALTIME_HR, MlService.REALTIME_HRV), w.liveChannels.values.toSet())
@@ -74,9 +74,24 @@ class LiveValuesTest {
         assertEquals(emptyList(), w.violations)
     }
 
+    @Test fun `beats the watch left out are counted from its own clock`() = runTest {
+        // Hodiny úderu běží 4096× za sekundu a po 2^32 začnou znovu od nuly.
+        fun packet(rrMs: Int, atMs: Long) = LeWriter().u16(rrMs).u32((0xFFFF_F000L + atMs * 4096 / 1000) and 0xFFFF_FFFFL).toByteArray()
+        val w = watch(mapOf(MlService.REALTIME_HR to byteArrayOf(0, 58, 48), MlService.REALTIME_HRV to packet(900, 0)))
+        val lost = ArrayList<Int?>()
+        val reading = launch { WatchBeatReader(w, clientId = 77).read { lost += it.lostBefore } }
+        delay(1_000)
+        val handle = w.liveChannels.entries.first { it.value == MlService.REALTIME_HRV }.key.toByte()
+        // Navazující úder, jeden vynechaný, pět vynechaných, paket bez času.
+        for (p in listOf(packet(950, 950), packet(900, 2_750), packet(880, 8_030), LeWriter().u16(900).toByteArray())) w.notifyRaw(byteArrayOf(handle) + p)
+        delay(1_000)
+        reading.cancelAndJoin()
+        assertEquals(listOf(null, 0, 1, 5, null), lost)
+    }
+
     @Test fun `watch that refuses or stays silent says so`() = runTest {
         suspend fun reason(live: Map<MlService, ByteArray>) = watch(live).let { w ->
-            assertFailsWith<WatchBeatsUnavailableException> { WatchBeatReader(w, clientId = 77).read { _, _ -> } }.message!!.also { assertTrue(w.liveChannels.isEmpty()) }
+            assertFailsWith<WatchBeatsUnavailableException> { WatchBeatReader(w, clientId = 77).read { } }.message!!.also { assertTrue(w.liveChannels.isEmpty()) }
         }
         assertTrue("nepovolily" in reason(emptyMap()))
         // Nula není úder.

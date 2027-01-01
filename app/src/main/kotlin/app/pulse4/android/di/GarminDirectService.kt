@@ -28,6 +28,7 @@ import app.pulse4.garmin.ble.HostCapabilities
 import app.pulse4.garmin.ble.LiveSnapshot
 import app.pulse4.garmin.ble.LiveValueReader
 import app.pulse4.garmin.ble.TrafficRecorder
+import app.pulse4.garmin.ble.WatchBeat
 import app.pulse4.garmin.ble.WatchBeatReader
 import app.pulse4.garmin.ble.WatchBeatsUnavailableException
 import app.pulse4.garmin.ble.WatchUpload
@@ -78,7 +79,7 @@ data class GarminDirectStatus(
 /** Údery srdce pro ranní měření HRV z hodinek Garmin. */
 class GarminWatchBeats(private val garmin: () -> GarminDirectService) : WatchBeats {
     override fun supports(address: String) = garmin().isWatch(address)
-    override suspend fun read(address: String, onState: (HrConnectionState) -> Unit, onBeat: (rrMs: Double, bpm: Int?) -> Unit) =
+    override suspend fun read(address: String, onState: (HrConnectionState) -> Unit, onBeat: (WatchBeat) -> Unit) =
         garmin().readBeats(address, onState, onBeat)
 }
 
@@ -288,7 +289,7 @@ class GarminDirectService(private val context: Context, private val sl: ServiceL
      * celou dobu: druhé spojení se stejným ID klienta by kanály zavřelo. Trvalé spojení bez Garmin Connect zámek nemá,
      * vedle něj proto měření vystupuje pod jiným ID.
      */
-    suspend fun readBeats(addr: String, onState: (HrConnectionState) -> Unit, onBeat: (rrMs: Double, bpm: Int?) -> Unit): Unit = withContext(Dispatchers.IO) {
+    suspend fun readBeats(addr: String, onState: (HrConnectionState) -> Unit, onBeat: (WatchBeat) -> Unit): Unit = withContext(Dispatchers.IO) {
         val id = if (!coexistenceMode && listening) clientId.inv() else clientId
         suspend fun attempt(nowMs: Long, busy: Set<UUID>): Unit = withWatch(addr, nowMs) { client, recorder ->
             onState(HrConnectionState.Connecting)

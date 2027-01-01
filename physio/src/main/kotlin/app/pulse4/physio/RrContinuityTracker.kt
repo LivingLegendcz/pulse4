@@ -22,6 +22,15 @@ internal class RrContinuityTracker(private val toleranceMs: Double = DEFAULT_TOL
     private var deliveredMs = 0.0
 
     /**
+     * Kolik úderů chybí před zprávou [m]: přesně, když to zdroj ví, jinak odhad. Měří se časem příchodu zprávy, ne
+     * zpracování: dávka zpráv zpracovaná po zdržení není výpadek úderů.
+     */
+    fun lostBefore(m: HeartRateMeasurement, nowMs: Long): Int {
+        val estimated = onIntervals(m.receivedAtMs ?: nowMs, m.rrIntervalsMs)
+        return m.lostBeats ?: estimated
+    }
+
+    /**
      * Zaznamená zprávu s RR intervaly doručenou v čase [nowMs].
      * @return odhad počtu úderů, které chybí před intervaly této zprávy (0 = řada navazuje).
      */

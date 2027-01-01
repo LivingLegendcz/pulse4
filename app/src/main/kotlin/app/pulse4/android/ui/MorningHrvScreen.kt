@@ -116,7 +116,7 @@ internal val BROADCAST_OFF_NOTE get() = tr(
 )
 
 /**
- * Ranní měření HRV přes standardní Bluetooth Heart Rate profil (hrudní pás, hodinky ve vysílání tepu).
+ * Ranní měření HRV přes Bluetooth: přímo z hodinek Garmin, jinak standardní profil tepu (hrudní pás, hodinky ve vysílání).
  * Výběr zařízení jde přes CompanionDeviceManager, výpočet a stavový automat jsou v modulu `:physio`.
  */
 @Composable
@@ -215,8 +215,8 @@ fun MorningHrvScreen(sl: ServiceLocator, onBack: () -> Unit) {
             Column {
                 Text(tr("Ranní měření HRV", "Morning HRV measurement"), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold, color = Color.White)
                 Text(tr(
-                    "Bluetooth pás nebo hodinky ve vysílání tepu",
-                    "Bluetooth strap or a watch broadcasting heart rate",
+                    "Hrudní pás nebo hodinky přes Bluetooth",
+                    "Chest strap or watch over Bluetooth",
                 ), style = MaterialTheme.typography.labelSmall, color = Muted)
             }
         }
@@ -487,7 +487,9 @@ private fun ResultCard(
             LabeledRow(tr("Průměrný tep", "Average heart rate"), "${fmt0(m.meanHrBpm)} bpm")
             LabeledRow("SDNN", "${fmt0(m.sdnnMs)} ms")
             LabeledRow("pNN50", fmtPct(m.pnn50))
-            LabeledRow(tr("Platné údery", "Valid beats"), "${m.acceptedBeats} z ${m.totalBeats}")
+            LabeledRow(tr("Platné údery", "Valid beats"), tr("${m.acceptedBeats} z ${m.totalBeats} přijatých", "${m.acceptedBeats} of ${m.totalBeats} received"))
+            // Údery, které nedorazily, v počtu přijatých nejsou; bez řádku by „119 z 119“ nesedělo k podílu výpadků.
+            if (m.missingBeats > 0) LabeledRow(tr("Nedorazilo", "Not received"), tr("asi ${m.missingBeats}", "about ${m.missingBeats}"))
             LabeledRow(stringResource(R.string.physio_hrv_artifacts_and_dropouts), fmtPct(m.artifactRatio))
             LabeledRow(tr("Délka", "Duration"), formatMmSs(outcome.endUtcMs - outcome.startUtcMs))
             outcome.warnings.forEach { WarningLine(warningText(it)) }
@@ -657,7 +659,7 @@ fun MorningHrvTodayEntry(sl: ServiceLocator, dateKey: String, revision: Any?, on
                 Text(tr("Ranní HRV", "Morning HRV"), fontWeight = FontWeight.Bold, color = Color.White)
                 Text(
                     if (t != null) tr("Dnes změřeno", "Measured today") + (if (t.quality != Quality.OK) " · ${qualityLabel(t.quality)}" else "")
-                    else tr("Změřit vleže přes Bluetooth pás (2–5 min)", "Measure lying down with a Bluetooth strap (2–5 min)"),
+                    else tr("Změřit vleže hrudním pásem nebo hodinkami (2–5 min)", "Measure lying down with a chest strap or watch (2–5 min)"),
                     style = MaterialTheme.typography.bodySmall,
                     color = Muted,
                 )

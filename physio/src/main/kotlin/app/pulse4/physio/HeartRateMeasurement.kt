@@ -21,6 +21,8 @@ data class HeartRateMeasurement(
      * (parser, testy); pak platí čas zpracování. Všechny zprávy jednoho záznamu mají čas ze stejných hodin.
      */
     val receivedAtMs: Long? = null,
+    /** Kolik úderů před touto zprávou chybí, když to zdroj ví přesně; `null` = odhadne se z času příchodu. */
+    val lostBeats: Int? = null,
 )
 
 /** UUID z Bluetooth SIG Assigned Numbers (16bitové hodnoty v základním UUID). */

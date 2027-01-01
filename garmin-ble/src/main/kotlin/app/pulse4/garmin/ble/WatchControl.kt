@@ -53,6 +53,7 @@ internal class ProtobufParts {
     fun takes(pb: ProtobufPacket): Boolean = if (pb.dataOffset == 0L) pb.service in SERVICES else pb.requestId in open
 
     /** @return celá zpráva; `null` = chybí další části */
+    @Suppress("ReturnCount") // každý důvod, proč celek ještě není, končí zvlášť
     fun add(pb: ProtobufPacket): ProtobufPacket? {
         if (pb.dataOffset == 0L) {
             open.remove(pb.requestId)
@@ -90,6 +91,7 @@ internal class ProtobufParts {
  * Ovládání hodinek na přání uživatele: hledání, stav baterie a jejich vlastní nastavení. Mluví přes relaci, kterou
  * dostane v [serve]: trvalou, nebo krátkou vlastní vedle Garmin Connect. Najednou běží jeden dotaz.
  */
+@Suppress("TooManyFunctions") // jedna malá funkce na druh příkazu
 class WatchControl(private val recorder: TrafficRecorder = TrafficRecorder.None) {
     private class Question(val service: Int, val id: Int, val read: (Proto) -> Any?) {
         val answer = CompletableDeferred<Any>()
@@ -129,6 +131,7 @@ class WatchControl(private val recorder: TrafficRecorder = TrafficRecorder.None)
     }
 
     /** Zpráva z relace ([GfdiSession] ji už potvrdila a složila z částí). */
+    @Suppress("ReturnCount")
     internal fun onMessage(msg: GfdiMessage) {
         val asked = question
         if (msg.id == GfdiId.RESPONSE) {
@@ -148,6 +151,7 @@ class WatchControl(private val recorder: TrafficRecorder = TrafficRecorder.None)
     }
 
     /** Potvrzení žádosti: `číslo u16 | posun u32 | zahozeno u8 | důvod u8`. Zahozená žádost už odpověď nedostane. */
+    @Suppress("ReturnCount")
     private fun refuses(r: GfdiResponse, id: Int): Boolean {
         if (!r.ack) return true
         if (r.extra.size < 8) return false

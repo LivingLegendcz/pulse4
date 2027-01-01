@@ -51,6 +51,7 @@ data class WatchEntry(val id: Int, val title: String, val summary: String?, val 
         private const val HIDDEN = 1
         private const val DISABLED = 2
 
+        @Suppress("CyclomaticComplexMethod", "ReturnCount") // výčet míst, kde hodinky píšou popisek
         internal fun of(e: Proto, state: Proto?): WatchEntry? {
             if (state?.int(2) == HIDDEN) return null
             val summary = state?.message(4)
@@ -61,6 +62,7 @@ data class WatchEntry(val id: Int, val title: String, val summary: String?, val 
             return WatchEntry(e.int(1) ?: 0, title, text?.takeIf { it.isNotBlank() }, state?.int(2) != DISABLED && kind != Kind.Elsewhere, kind)
         }
 
+        @Suppress("CyclomaticComplexMethod") // výčet druhů cíle podle protokolu
         private fun target(t: Proto, s: Proto?): Kind? = when (t.int(1) ?: 0) {
             0, 9 -> t.int(2)?.let(Kind::Open) ?: Kind.Elsewhere
             1 -> Kind.Choice(t.message(4)?.messages(1).orEmpty().map { label(it, 3).orEmpty() }, s?.message(2)?.let { it.int(1) ?: 0 })

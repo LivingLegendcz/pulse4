@@ -133,7 +133,7 @@ Bez Garmin Connect nejdou Garmin Pay (přidání karty), aktualizace hodinek, sa
 
 ## Trénink rovnou do hodinek
 
-Tlačítko „Poslat do hodinek na dnešek“ v Trénincích pošle trénink přes Bluetooth, bez čekání na synchronizaci Garmin Connect
+Šipka do hodinek v Trénincích (dnešní trénink, naplánované tréninky i stránka jednoho tréninku) pošle trénink na dnešek až 6 dní dopředu přes Bluetooth, bez čekání na synchronizaci Garmin Connect
 (`WatchWorkouts` → `GarminDirectService.upload` → `FileUpload`). S připojeným účtem Garmin se trénink zapíše i do něj,
 ale až ve chvíli, kdy hodinky odpoví.
 
@@ -270,6 +270,6 @@ a výsledek zapsat do deníku v `docs/garmin-ble-provenance.md`.
 | 15 | Stálé spojení bez Garmin Connect vydrží a stahuje soubory | vzít Garmin Connect oprávnění „Zařízení v okolí“, vypnout a zapnout Bluetooth, zapnout stálé spojení | stav „spojené s jinou aplikací“, nebo opakované odpojování v záznamu |
 | 16 | Upozornění jde na hodinkách smazat a zmizí i po zavření v telefonu | vybrat aplikaci, poslat si zprávu | v záznamu chybí 5034 s příkazem 128 nebo odpověď na 5033 s druhem 2 |
 | 17 | Hledání telefonu i hodinek | ovládací prvek na hodinkách; „Najít hodinky“ na kartě | v záznamu chybí 5039, nebo odpověď na 5043 hlásí odmítnutí |
-| 18 | Trénink poslaný přímo se ukáže v kalendáři na dnešek, i vedle Garmin Connect | „Poslat do hodinek na dnešek“ s hodinkami u telefonu, Garmin Connect nesynchronizovat | karta hlásí důvod; nebo hodinky soubory převezmou a trénink je jen v seznamu tréninků, či nikde |
+| 18 | Trénink poslaný přímo se ukáže v kalendáři na dnešek, i vedle Garmin Connect | šipka do hodinek s hodinkami u telefonu, Garmin Connect nesynchronizovat | karta hlásí důvod; nebo hodinky soubory převezmou a trénink je jen v seznamu tréninků, či nikde |
 | 19 | Pozdější synchronizace Garmin Connect trénink nezdvojí | po bodu 18 synchronizovat v Garmin Connect a podívat se do kalendáře i do seznamu tréninků | tentýž trénink dvakrát v seznamu |
 | 20 | Silový a kardio trénink s cviky projde na hodinkách celý | poslat jeden silový (série, opakování, váha, pauzy) a jeden kardio trénink, spustit je a projít kroky; totéž přes účet Garmin | hodinky trénink odmítnou, cvik má jiný název nebo chybí opakování, váha či pauza |

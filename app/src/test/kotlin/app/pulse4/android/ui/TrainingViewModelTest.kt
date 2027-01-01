@@ -7,6 +7,9 @@ import app.pulse4.training.DurationSpec
 import app.pulse4.training.StepType
 import app.pulse4.training.Workout
 import app.pulse4.training.WorkoutNode
+import app.pulse4.ui.AthleteThresholds
+import app.pulse4.ui.WorkoutPreset
+import java.time.LocalDate
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -34,5 +37,27 @@ class TrainingViewModelTest {
         assertEquals("Untitled", row.name)
         assertEquals(w.copy(id = "tpl-1", name = "Untitled", ownerId = ""), TrainingViewModel.templateWorkout(row))
         assertFalse(row.json.contains("owner-hash"))
+    }
+
+    @Test
+    fun `an opened workout takes new thresholds until it is edited and knows about the edit`() {
+        val known = AthleteThresholds(AthleteThresholds.Value(330, 8))
+        val preset = WorkoutPreset.THRESHOLD_RUN.build(AthleteThresholds.NONE)
+        val opened = OpenedWorkout(preset, preset, "2027-01-02")
+        val retargeted = opened.retarget(AthleteThresholds.NONE, known)
+        assertEquals(WorkoutPreset.THRESHOLD_RUN.build(known).workout.nodes, retargeted.workout.nodes)
+        assertFalse(retargeted.edited, "nové cíle nejsou úprava, na zahození se nikdo neptá")
+        val renamed = opened.copy(workout = preset.rename("Můj").workout)
+        assertEquals(renamed, renamed.retarget(AthleteThresholds.NONE, known))
+        assertEquals(true, renamed.edited)
+    }
+
+    @Test
+    fun `the watch takes the nearest days directly and later ones only through the account`() {
+        val today = LocalDate.parse("2027-01-01")
+        fun days(link: WatchLink) = listOf(-1L, 0, 6, 7).map { link.reaches(today.plusDays(it), today) }
+        assertEquals(listOf(false, true, true, false), days(WatchLink(account = false, direct = true)))
+        assertEquals(listOf(false, true, true, true), days(WatchLink(account = true, direct = false)))
+        assertEquals(List(4) { false }, days(WatchLink(account = false, direct = false)))
     }
 }

@@ -50,12 +50,10 @@
     <string name="ui_dynamika_data">Form and data</string>
     <string name="ui_e_mail">Email</string>
     <string name="ui_e_mail_uctu_withings">Withings account email</string>
-    <string name="ui_editor_struktury_jednotky">EDIT WORKOUT</string>
     <string name="ui_elasticita_odrazu">Push-off springiness</string>
     <string name="ui_energeticky_vydej_metabolismus_hydratace">ENERGY, CALORIES AND FLUIDS</string>
     <string name="ui_energie">ENERGY</string>
     <string name="ui_energie_pro_tempo_a_sprinty">Energy for pace and sprints</string>
-    <string name="ui_exportovat_do_garmin_connect_experimentalni">Export to Garmin Connect (experimental)</string>
     <string name="ui_faze_spanku_a_probuzeni_garmin">SLEEP AND WAKE PHASES (GARMIN)</string>
     <string name="ui_fit">FIT</string>
     <string name="ui_gap_tempo_ekvivalent_roviny">Pace adjusted to flat ground</string>
@@ -110,7 +108,6 @@
     <string name="ui_kosti">Bone</string>
     <string name="ui_kotlin_kotlinx_coroutines_kotlinx_serialization_androidx">• Kotlin, kotlinx.coroutines, kotlinx.serialization, AndroidX (Compose, Room, WorkManager, Security, Health Connect), OkHttp, ZXing, Apache Commons Compress — Apache License 2.0</string>
     <string name="ui_krivky_z1z5">Curves &amp; Z1–Z5</string>
-    <string name="ui_kroky_v_editoru">WORKOUT STEPS</string>
     <string name="ui_kruh_bude_rozpusten_a_vsechna_aktivni">The circle will be dissolved and all active sharing tied to this circle will be revoked.</string>
     <string name="ui_kruh_duvery_reticulum_p2p">MY PEOPLE · SHARED DATA</string>
     <string name="ui_kruh_se_zalozi_az_po_souhlasu">The circle is created only after a parent consents. Until the parent approves, nobody else gets a message about the circle.</string>
@@ -288,7 +285,7 @@
     <string name="ui_sdileni_odvolano">Sharing revoked</string>
     <string name="ui_sdileni_v_kruzich_a_rodinnych_vazbach">Sharing in circles and in the family stays unchanged. The period recipients can see is kept too (last 7 days for new sharing).</string>
     <string name="ui_sdilet_pripojeni">Share connection</string>
-    <string name="ui_sestavte_strukturovany_trenink_s_intervaly_a">Build a run, strength, cardio or other workout and send it to your Garmin watch or to a plan shared with others.</string>
+    <string name="ui_sestavte_strukturovany_trenink_s_intervaly_a">Today is right below. Tap any other workout to open it and save it to the day you want.</string>
     <string name="ui_sifrovana_relace_ulozena_v_keystore">Your sign-in is stored encrypted on the phone</string>
     <string name="ui_sifrovany_trezor_zaloha_dat_p4bk">Encrypted data backup</string>
     <string name="ui_sirka_lat">Latitude (lat)</string>
@@ -371,7 +368,7 @@
     <string name="ui_ulozit_profily_a_synchronizovat_data">Save profiles and sync data</string>
     <string name="ui_ulozit_vlastni_url_mapy">Save custom map URL</string>
     <string name="ui_ulozit_zalohu">Save backup</string>
-    <string name="ui_ulozte_pripravenou_sablonu_vyse_do_kalendare">Save a prepared template above to the calendar. Direct export to Garmin Connect is experimental.</string>
+    <string name="ui_ulozte_pripravenou_sablonu_vyse_do_kalendare">Open a ready-made workout below and save it to the day you want.</string>
     <string name="ui_upravit">Edit</string>
     <string name="ui_uvolnit_na_dospeleho">Release to adult</string>
     <string name="ui_v_kalendari">IN CALENDAR</string>

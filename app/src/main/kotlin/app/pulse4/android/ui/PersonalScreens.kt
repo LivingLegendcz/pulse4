@@ -46,7 +46,6 @@ import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.CompareArrows
 import androidx.compose.material.icons.automirrored.outlined.ShowChart
 import androidx.compose.material.icons.automirrored.outlined.TrendingUp
-import androidx.compose.material.icons.outlined.Assessment
 import androidx.compose.material.icons.outlined.Bedtime
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.CheckCircle
@@ -257,7 +256,6 @@ data class MetricUiConfig(
     val shortLabel: String,
     val unit: String,
     val color: Color,
-    val explanation: String
 )
 
 fun getMetricUiConfig(type: MetricType): MetricUiConfig = when (type) {
@@ -267,10 +265,6 @@ fun getMetricUiConfig(type: MetricType): MetricUiConfig = when (type) {
         shortLabel = "HRV",
         unit = "ms",
         color = MetricPalette.of(type),
-        explanation = tr(
-            "Noční HRV (proměnlivost tepu) odráží rovnováhu autonomního nervového systému. Vyšší hodnoty v rámci vašeho pásma značí vysokou připravenost na zátěž a efektivní regeneraci.",
-            "Nightly HRV (heart rate variability) reflects the balance of the autonomic nervous system. Higher values within your range mean high readiness for load and effective recovery.",
-        )
     )
     MetricType.HRV_MORNING -> MetricUiConfig(
         icon = PulseIcons.Hrv,
@@ -278,10 +272,6 @@ fun getMetricUiConfig(type: MetricType): MetricUiConfig = when (type) {
         shortLabel = tr("Ranní HRV", "Morning HRV"),
         unit = "ms",
         color = MetricPalette.of(type),
-        explanation = tr(
-            "Krátký ranní test vleže (2–5 min) z RR intervalů hrudního pásu nebo hodinek. Hodnotí se 7denní průměr RMSSD vůči osobnímu pásmu z posledních 60 dní, jedno ráno je jen orientační; s noční HRV ho přímo nesrovnávejte.",
-            "A short morning test lying down (2–5 min) from the RR intervals of a chest strap or a watch. The 7-day RMSSD average is compared with your personal range from the last 60 days, a single morning is only approximate; do not compare it directly with nightly HRV.",
-        )
     )
     MetricType.HEALTH_SNAPSHOT -> MetricUiConfig(
         icon = PulseIcons.HeartRate,
@@ -289,10 +279,6 @@ fun getMetricUiConfig(type: MetricType): MetricUiConfig = when (type) {
         shortLabel = tr("Snímek", "Snapshot"),
         unit = "bpm",
         color = MetricPalette.of(type),
-        explanation = tr(
-            "Dvouminutové měření v klidu, které spustíte na hodinkách. Číslo je průměrný tep během měření.",
-            "A two-minute measurement at rest that you start on the watch. The number is the average heart rate during it.",
-        )
     )
     MetricType.RESTING_HEART_RATE, MetricType.HEART_RATE -> MetricUiConfig(
         icon = PulseIcons.HeartRate,
@@ -300,10 +286,6 @@ fun getMetricUiConfig(type: MetricType): MetricUiConfig = when (type) {
         shortLabel = if (type == MetricType.HEART_RATE) tr("Tep", "Heart rate") else tr("Klidový tep", "Resting heart rate"),
         unit = "bpm",
         color = MetricPalette.of(type),
-        explanation = tr(
-            "Klidová srdeční frekvence tak, jak ji určil zdroj (u Garminu nejnižší klidový průměr dne). Dlouhodobý pokles obvykle provází růst aerobní kondice; výrazný vzestup proti vašemu pásmu může souviset s únavou, nemocí či alkoholem.",
-            "Resting heart rate as determined by the source (for Garmin the lowest resting average of the day). A long-term drop usually goes with growing aerobic fitness; a marked rise above your range may be related to fatigue, illness or alcohol.",
-        )
     )
     MetricType.SLEEP_DURATION, MetricType.SLEEP_SCORE,
     MetricType.SLEEP_DEEP, MetricType.SLEEP_LIGHT, MetricType.SLEEP_REM,
@@ -327,13 +309,9 @@ fun getMetricUiConfig(type: MetricType): MetricUiConfig = when (type) {
         unit = when (type) {
             MetricType.SLEEP_SCORE -> "/ 100"
             MetricType.SLEEP_AWAKE_COUNT -> "×"
-            else -> "hod"
+            else -> tr("hod", "h")
         },
         color = MetricPalette.of(type),
-        explanation = tr(
-            "Celková doba nočního spánku. Dlouhodobý spánek 7–9 hodin je klíčový pro buněčnou a svalovou obnovu, syntézu růstového hormonu a konsolidaci paměti.",
-            "Total length of night sleep. Sleeping 7–9 hours in the long term is key to cell and muscle repair, growth hormone synthesis and memory consolidation.",
-        )
     )
     MetricType.BODY_BATTERY -> MetricUiConfig(
         icon = PulseIcons.BodyBattery,
@@ -341,10 +319,6 @@ fun getMetricUiConfig(type: MetricType): MetricUiConfig = when (type) {
         shortLabel = "B.Battery",
         unit = "/ 100",
         color = MetricPalette.of(type),
-        explanation = tr(
-            "Energetické skóre Garminu (0–100) počítané z HRV, stresu, spánku a aktivity. Jako hodnota dne se ukládá denní maximum, obvykle nabití po nočním spánku; graf i obvyklé pásmo tedy srovnávají rána, ne zbytek energie před usnutím.",
-            "Garmin's energy score (0–100) calculated from HRV, stress, sleep and activity. The daily maximum is stored as the value of the day, usually the charge after a night's sleep; the chart and the usual range therefore compare mornings, not the energy left before you fall asleep.",
-        )
     )
     MetricType.STRESS -> MetricUiConfig(
         icon = PulseIcons.Stress,
@@ -352,10 +326,6 @@ fun getMetricUiConfig(type: MetricType): MetricUiConfig = when (type) {
         shortLabel = tr("Stres", "Stress"),
         unit = "/ 100",
         color = MetricPalette.of(type),
-        explanation = tr(
-            "Fyziologický stres měřený z odchylek intervalů tepu (0–25 odpočinek, 26–50 mírný, 51–75 střední, 76–100 vysoký stres). Zobrazuje aktivaci sympatiku.",
-            "Physiological stress measured from variations in heartbeat intervals (0–25 rest, 26–50 mild, 51–75 medium, 76–100 high stress). Shows sympathetic activation.",
-        )
     )
     MetricType.STEPS -> MetricUiConfig(
         icon = PulseIcons.Steps,
@@ -363,10 +333,6 @@ fun getMetricUiConfig(type: MetricType): MetricUiConfig = when (type) {
         shortLabel = tr("Kroky", "Steps"),
         unit = tr("kroků", "steps"),
         color = MetricPalette.of(type),
-        explanation = tr(
-            "Počet kroků za den jako ukazatel spontánní neúmyslné fyzické aktivity (NEAT). Pravidelný pohyb podporuje kardiovaskulární zdraví a inzulinovou senzitivitu.",
-            "Number of steps per day as an indicator of spontaneous everyday activity (NEAT). Regular movement supports cardiovascular health and insulin sensitivity.",
-        )
     )
     MetricType.CALORIES -> MetricUiConfig(
         icon = Icons.Outlined.LocalFireDepartment,
@@ -374,10 +340,6 @@ fun getMetricUiConfig(type: MetricType): MetricUiConfig = when (type) {
         shortLabel = tr("Kalorie", "Calories"),
         unit = "kcal",
         color = MetricPalette.of(type),
-        explanation = tr(
-            "Celkový výdej energie od půlnoci: klidový výdej i pohyb. Je to odhad hodinek podle tepu, pohybu a údajů o vašem těle.",
-            "Total energy burned since midnight: at rest and by moving. It is the watch's estimate based on heart rate, movement and your body details.",
-        )
     )
     MetricType.ACTIVE_CALORIES -> MetricUiConfig(
         icon = Icons.Outlined.FitnessCenter,
@@ -385,10 +347,6 @@ fun getMetricUiConfig(type: MetricType): MetricUiConfig = when (type) {
         shortLabel = tr("Aktivní kcal", "Active kcal"),
         unit = "kcal",
         color = MetricPalette.of(type),
-        explanation = tr(
-            "Energie spálená pohybem od půlnoci, bez klidového výdeje. Je to odhad hodinek podle tepu, pohybu a údajů o vašem těle.",
-            "Energy burned by moving since midnight, without resting burn. It is the watch's estimate based on heart rate, movement and your body details.",
-        )
     )
     MetricType.DISTANCE -> MetricUiConfig(
         icon = Icons.Outlined.Straighten,
@@ -396,10 +354,6 @@ fun getMetricUiConfig(type: MetricType): MetricUiConfig = when (type) {
         shortLabel = tr("Vzdálenost", "Distance"),
         unit = fmt.distanceUnit(),
         color = MetricPalette.of(type),
-        explanation = tr(
-            "Kolik jste od půlnoci ušli a uběhli. Zařízení ji počítá z kroků, délky kroku a z tréninků s GPS.",
-            "How far you have walked and run since midnight. The device calculates it from steps, stride length and GPS workouts.",
-        )
     )
     MetricType.ASCENT -> MetricUiConfig(
         icon = Icons.AutoMirrored.Outlined.TrendingUp,
@@ -407,10 +361,6 @@ fun getMetricUiConfig(type: MetricType): MetricUiConfig = when (type) {
         shortLabel = tr("Nastoupáno", "Climbed"),
         unit = fmt.elevationUnit(),
         color = MetricPalette.of(type),
-        explanation = tr(
-            "Součet výškových metrů, které jste od půlnoci vystoupali, podle výškoměru hodinek.",
-            "Total metres climbed since midnight according to the watch altimeter.",
-        )
     )
     MetricType.ALTITUDE -> MetricUiConfig(
         icon = Icons.Outlined.Terrain,
@@ -418,10 +368,6 @@ fun getMetricUiConfig(type: MetricType): MetricUiConfig = when (type) {
         shortLabel = tr("Výška", "Elevation"),
         unit = fmt.elevationUnit(),
         color = MetricPalette.of(type),
-        explanation = tr(
-            "Nadmořská výška podle výškoměru hodinek. Vychází z tlaku vzduchu, a tak se může trochu měnit i s počasím.",
-            "Elevation above sea level according to the watch altimeter. It is based on air pressure, so it may change a little with the weather.",
-        )
     )
     MetricType.FLOORS -> MetricUiConfig(
         icon = Icons.Outlined.Stairs,
@@ -429,10 +375,6 @@ fun getMetricUiConfig(type: MetricType): MetricUiConfig = when (type) {
         shortLabel = tr("Patra", "Floors"),
         unit = "",
         color = MetricPalette.of(type),
-        explanation = tr(
-            "Kolik pater jste od půlnoci vyšli. Zařízení je počítá z výškoměru, jedno patro jsou asi 3 metry chůze nahoru.",
-            "How many floors you have climbed since midnight. The device counts them with its altimeter, one floor is about 3 metres of walking up.",
-        )
     )
     MetricType.INTENSITY_MINUTES -> MetricUiConfig(
         icon = Icons.Outlined.Timer,
@@ -440,10 +382,6 @@ fun getMetricUiConfig(type: MetricType): MetricUiConfig = when (type) {
         shortLabel = tr("Minuty intenzity", "Intensity minutes"),
         unit = "min",
         color = MetricPalette.of(type),
-        explanation = tr(
-            "Součet minut s vyšší zátěží od pondělí, jak ho ukazuje vaše zařízení. V grafu proto během týdne roste a v pondělí začíná znovu od nuly.",
-            "Total minutes of higher load since Monday as shown by your device. In the chart it therefore grows during the week and starts from zero again on Monday.",
-        )
     )
     MetricType.WEIGHT -> MetricUiConfig(
         icon = PulseIcons.Weight,
@@ -451,10 +389,6 @@ fun getMetricUiConfig(type: MetricType): MetricUiConfig = when (type) {
         shortLabel = tr("Váha", "Weight"),
         unit = fmt.weightUnit(),
         color = MetricPalette.of(type),
-        explanation = tr(
-            "Dlouhodobý trend tělesné hmotnosti sloučený ze všech připojených zdrojů a ručních zápisů. Jednotlivá vážení se nevyhlazují, krátkodobé výkyvy vody jsou v grafu vidět.",
-            "Long-term body weight trend merged from all connected sources and manual entries. Individual weigh-ins are not smoothed, short-term water swings are visible in the chart.",
-        )
     )
     MetricType.BODY_FAT -> MetricUiConfig(
         icon = PulseIcons.BodyFat,
@@ -462,10 +396,6 @@ fun getMetricUiConfig(type: MetricType): MetricUiConfig = when (type) {
         shortLabel = tr("Tuk", "Fat"),
         unit = "%",
         color = MetricPalette.of(type),
-        explanation = tr(
-            "Procentuální podíl tělesné tukové tkáně. Pro sledování sportovní formy a složení těla je spolehlivějším ukazatelem než samotné BMI.",
-            "Percentage of body fat. A more reliable indicator than BMI alone for following athletic form and body composition.",
-        )
     )
     MetricType.MUSCLE_MASS -> MetricUiConfig(
         icon = PulseIcons.Muscle,
@@ -473,10 +403,6 @@ fun getMetricUiConfig(type: MetricType): MetricUiConfig = when (type) {
         shortLabel = tr("Svaly", "Muscle"),
         unit = fmt.weightUnit(),
         color = MetricPalette.of(type),
-        explanation = tr(
-            "Svalová hmota podle Withings (odhad z bioimpedance: beztuková hmota bez kostí). Vhodná ke sledování vlastního dlouhodobého trendu.",
-            "Muscle mass according to Withings (bioimpedance estimate: fat-free mass without bone). Suitable for following your own long-term trend.",
-        )
     )
     MetricType.BODY_WATER -> MetricUiConfig(
         icon = PulseIcons.BodyWater,
@@ -484,10 +410,6 @@ fun getMetricUiConfig(type: MetricType): MetricUiConfig = when (type) {
         shortLabel = tr("Voda", "Water"),
         unit = "%",
         color = MetricPalette.of(type),
-        explanation = tr(
-            "Procentuální podíl vody v těle odrážející celkovou hydrataci organismu. Zdravé rozmezí u dospělých je obvykle 50–65 %.",
-            "Percentage of water in the body, reflecting overall hydration. The healthy range for adults is usually 50–65 %.",
-        )
     )
     MetricType.BONE_MASS -> MetricUiConfig(
         icon = PulseIcons.BoneMass,
@@ -495,10 +417,6 @@ fun getMetricUiConfig(type: MetricType): MetricUiConfig = when (type) {
         shortLabel = tr("Kosti", "Bone"),
         unit = fmt.weightUnit(),
         color = MetricPalette.of(type),
-        explanation = tr(
-            "Minerální hmotnost kosterní soustavy. Pomáhá sledovat stabilitu a denzitu kostní tkáně v průběhu času.",
-            "Mineral mass of the skeleton. Helps follow the stability and density of bone tissue over time.",
-        )
     )
     MetricType.FAT_FREE_MASS -> MetricUiConfig(
         icon = PulseIcons.FatFreeMass,
@@ -506,10 +424,6 @@ fun getMetricUiConfig(type: MetricType): MetricUiConfig = when (type) {
         shortLabel = "FFM",
         unit = fmt.weightUnit(),
         color = MetricPalette.of(type),
-        explanation = tr(
-            "Celková beztuková tělesná hmota (Lean Body Mass) zahrnující svalstvo, vnitřní orgány, kosti a tělesnou tekutinu.",
-            "Total fat-free body mass (Lean Body Mass) including muscles, internal organs, bones and body fluids.",
-        )
     )
     MetricType.VISCERAL_FAT -> MetricUiConfig(
         icon = PulseIcons.VisceralFat,
@@ -517,21 +431,13 @@ fun getMetricUiConfig(type: MetricType): MetricUiConfig = when (type) {
         shortLabel = tr("Viscerální tuk", "Visceral fat"),
         unit = "index",
         color = MetricPalette.of(type),
-        explanation = tr(
-            "Tuk obklopující vnitřní orgány v dutině břišní. Withings jej udává jako index 0–20 a hodnoty 0–5 včetně označuje za normální, vyšší za vysoké. Jde o odhad z bioimpedance, ne o lékařskou diagnózu.",
-            "Fat surrounding the internal organs in the abdominal cavity. Withings gives it as an index of 0–20 and calls values of 0–5 inclusive normal and higher ones high. It is a bioimpedance estimate, not a medical diagnosis.",
-        )
     )
     MetricType.VASCULAR_AGE -> MetricUiConfig(
         icon = PulseIcons.VascularAge,
         title = tr("Cévní věk", "Vascular age"),
         shortLabel = tr("Cévní věk", "Vascular age"),
-        unit = "let",
+        unit = tr("let", "years"),
         color = MetricPalette.of(type),
-        explanation = tr(
-            "Orientační biologické stáří tepen vypočtené z rychlosti pulzní vlny v porovnání s vaší věkovou skupinou.",
-            "Approximate biological age of your arteries calculated from pulse wave velocity compared with your age group.",
-        )
     )
     MetricType.PULSE_WAVE_VELOCITY -> MetricUiConfig(
         icon = PulseIcons.PulseWaveVelocity,
@@ -539,10 +445,6 @@ fun getMetricUiConfig(type: MetricType): MetricUiConfig = when (type) {
         shortLabel = "PWV",
         unit = "m/s",
         color = MetricPalette.of(type),
-        explanation = tr(
-            "Rychlost šíření pulzní vlny v cévách (m/s). Nižší hodnoty ukazují na pružné, zdravé cévy.",
-            "The speed at which the pulse wave travels through the arteries (m/s). Lower values point to elastic, healthy arteries.",
-        )
     )
     MetricType.BMR -> MetricUiConfig(
         icon = PulseIcons.Bmr,
@@ -550,18 +452,13 @@ fun getMetricUiConfig(type: MetricType): MetricUiConfig = when (type) {
         shortLabel = "BMR",
         unit = "kcal",
         color = MetricPalette.of(type),
-        explanation = tr("Denní energetický výdej organismu v úplném klidovém stavu.", "The body's daily energy expenditure at complete rest.")
     )
     MetricType.METABOLIC_AGE -> MetricUiConfig(
         icon = PulseIcons.MetabolicAge,
         title = tr("Metabolický věk", "Metabolic age"),
         shortLabel = tr("Metab. věk", "Metab. age"),
-        unit = "let",
+        unit = tr("let", "years"),
         color = MetricPalette.of(type),
-        explanation = tr(
-            "Srovnání vašeho bazálního metabolismu s průměrnými hodnotami populace stejného věku.",
-            "Your basal metabolism compared with the average values of people of the same age.",
-        )
     )
     MetricType.SPO2 -> MetricUiConfig(
         icon = PulseIcons.SpO2,
@@ -569,18 +466,13 @@ fun getMetricUiConfig(type: MetricType): MetricUiConfig = when (type) {
         shortLabel = "SpO2",
         unit = "%",
         color = MetricPalette.of(type),
-        explanation = tr(
-            "Procento nasycení periferní krve kyslíkem. Běžné noční hodnoty u zdravého člověka se pohybují v rozmezí 95–100 %.",
-            "Percentage of oxygen saturation in peripheral blood. Normal nightly values in a healthy person are 95–100 %.",
-        )
     )
     MetricType.RESPIRATION -> MetricUiConfig(
         icon = PulseIcons.Respiration,
         title = tr("Dechová frekvence", "Respiration rate"),
         shortLabel = tr("Dech", "Breathing"),
-        unit = "d/min",
+        unit = tr("d/min", "br/min"),
         color = MetricPalette.of(type),
-        explanation = tr("Průměrná dechová frekvence za minutu během spánku a klidového režimu.", "Average breaths per minute during sleep and rest.")
     )
     MetricType.TEMPERATURE -> MetricUiConfig(
         icon = Icons.Outlined.Thermostat,
@@ -588,21 +480,19 @@ fun getMetricUiConfig(type: MetricType): MetricUiConfig = when (type) {
         shortLabel = tr("Teplota", "Temperature"),
         unit = type.unit,
         color = MetricPalette.of(type),
-        explanation = tr(
-            "Teplota, kterou hodinky měří na zápěstí. Mění se i podle okolí a oblečení, proto sledujte hlavně, jak se liší od vašich obvyklých hodnot. Teploměr nenahrazuje.",
-            "The temperature your watch measures on the wrist. It also changes with your surroundings and clothing, so look mainly at how it differs from your usual values. It does not replace a thermometer.",
-        )
     )
-    MetricType.ECG -> MetricUiConfig(
+    MetricType.ECG, MetricType.ECG_HR, MetricType.ECG_QTC, MetricType.ECG_QRS, MetricType.ECG_AFIB -> MetricUiConfig(
         icon = PulseIcons.Ecg,
-        title = tr("Elektrokardiogram (ECG)", "Electrocardiogram (ECG)"),
-        shortLabel = "ECG",
-        unit = "ms",
+        title = when (type) {
+            MetricType.ECG_HR -> tr("Tep při EKG", "ECG heart rate")
+            MetricType.ECG_QTC -> tr("EKG: interval QTc", "ECG: QTc interval")
+            MetricType.ECG_QRS -> tr("EKG: délka QRS", "ECG: QRS duration")
+            MetricType.ECG_AFIB -> tr("EKG: fibrilace síní", "ECG: atrial fibrillation")
+            else -> tr("Elektrokardiogram (EKG)", "Electrocardiogram (ECG)")
+        },
+        shortLabel = tr("EKG", "ECG"),
+        unit = if (type == MetricType.ECG_AFIB) "" else type.unit,
         color = MetricPalette.of(type),
-        explanation = tr(
-            "Orientační záznam elektrické aktivity srdce ze zařízení, které umí EKG (některé váhy a hodinky). Sleduje rytmus, může upozornit na podezření na fibrilaci síní (AFib) a měří korigovaný interval QTc. Aplikace ukazuje klasifikaci a hodnoty přístroje a sama je neposuzuje. Nevylučuje arytmie ani srdeční onemocnění a nenahrazuje lékařské vyšetření.",
-            "An indicative recording of the heart's electrical activity from a device that can do ECG (some scales and watches). It follows the rhythm, can flag suspected atrial fibrillation (AFib) and measures the corrected QTc interval. The app shows the device's classification and values and does not assess them itself. It does not rule out arrhythmia or heart disease and does not replace a medical examination.",
-        )
     )
     else -> MetricUiConfig(
         icon = Icons.Outlined.Timeline,
@@ -610,7 +500,6 @@ fun getMetricUiConfig(type: MetricType): MetricUiConfig = when (type) {
         shortLabel = type.name.lowercase().replace('_', ' '),
         unit = type.unit,
         color = MetricPalette.of(type),
-        explanation = tr("Hodnota naměřená vaším zařízením.", "A value measured by your device.")
     )
 }
 
@@ -717,7 +606,7 @@ private fun WidgetOrderReorderDialog(
     onDismiss: () -> Unit
 ) {
     val widgetMeta = mapOf(
-        "sleep" to (tr("Spánek", "Sleep") to tr("Doba spánku a noční skóre regenerace", "Sleep duration and nightly recovery score")),
+        "sleep" to (tr("Spánek", "Sleep") to tr("Doba a skóre spánku", "Sleep duration and score")),
         "bb" to ("Body Battery" to tr("Denní maximum tělesné energie (nabití po spánku)", "Daily maximum of body energy (charge after sleep)")),
         "hrv" to ("HRV Status" to tr("Noční proměnlivost tepu", "Nightly heart rate variability")),
         "rhr" to (tr("Klidový tep", "Resting heart rate") to tr("Klidová tepová frekvence (RHR)", "Resting heart rate (RHR)")),
@@ -734,14 +623,14 @@ private fun WidgetOrderReorderDialog(
         "respiration" to (tr("Dechová frekvence", "Respiration rate") to tr("Průměrný počet dechů za minutu", "Average number of breaths per minute")),
         "weight" to (tr("Hmotnost & Tělo", "Weight & Body") to tr("Váha a složení tělesných tkání", "Weight and body tissue composition")),
         "body_fat" to (tr("Tělesný tuk", "Body fat") to tr("Procentuální podíl tukové tkáně", "Percentage of fat tissue")),
-        "muscle" to (tr("Svalová hmota", "Muscle mass") to tr("Hmotnost kosterního svalstva", "Skeletal muscle mass")),
+        "muscle" to (tr("Svalová hmota", "Muscle mass") to tr("Kolik váží všechny svaly v těle", "How much all your muscles weigh")),
         "body_water" to (tr("Tělesná voda", "Body water") to tr("Kolik vody je v těle", "How much water is in the body")),
-        "bone" to (tr("Kostní hmota", "Bone mass") to tr("Minerální hmotnost kostí", "Mineral mass of bones")),
+        "bone" to (tr("Kostní hmota", "Bone mass") to tr("Kolik váží samotné kosti", "How much the bones alone weigh")),
         "visceral_fat" to (tr("Viscerální tuk", "Visceral fat") to tr("Tuk kolem vnitřních orgánů", "Fat around internal organs")),
-        "pwv" to (tr("Rychlost pulzní vlny (PWV)", "Pulse wave velocity (PWV)") to tr("Pružnost tepen a cévní zdraví", "Artery elasticity and vascular health")),
-        "vascular_age" to (tr("Cévní věk", "Vascular age") to tr("Biologické stáří cév", "Biological age of the arteries")),
+        "pwv" to (tr("Rychlost pulzní vlny (PWV)", "Pulse wave velocity (PWV)") to tr("Jak rychle běží tepová vlna tepnami", "How fast the pulse wave travels through arteries")),
+        "vascular_age" to (tr("Cévní věk", "Vascular age") to tr("Jakému věku odpovídá pružnost tepen", "What age your artery elasticity corresponds to")),
         "bmr" to (tr("Bazální metabolismus (BMR)", "Basal metabolic rate (BMR)") to tr("Klidový denní energetický výdej", "Resting daily energy expenditure")),
-        "metabolic_age" to (tr("Metabolický věk", "Metabolic age") to tr("Věk podle klidového výdeje energie", "Age based on resting energy expenditure")),
+        "metabolic_age" to (tr("Metabolický věk", "Metabolic age") to tr("Jakému věku odpovídá klidový výdej energie", "What age your resting energy burn corresponds to")),
         "ecg" to ("EKG" to tr("Srdeční rytmus ze záznamu EKG", "Heart rhythm from an ECG recording"))
     )
     var currentOrder by remember {
@@ -1096,14 +985,14 @@ fun TodayScreen(
         MetricType.RESTING_HEART_RATE -> "${fmt.number(value, 0)} bpm"
         MetricType.STRESS, MetricType.STEPS, MetricType.FLOORS -> fmt.number(value, 0)
         MetricType.SPO2 -> "${fmt.number(value, 0)} %"
-        MetricType.RESPIRATION -> "${fmt.number(value, 1)} d/min"
+        MetricType.RESPIRATION -> "${fmt.number(value, 1)} ${tr("d/min", "br/min")}"
         MetricType.TEMPERATURE -> "${fmt.number(value, 1)} °C"
         MetricType.WEIGHT -> fmt.weight(value)
         MetricType.BODY_FAT, MetricType.BODY_WATER -> "${fmt.number(value, 1)} %"
         MetricType.MUSCLE_MASS, MetricType.BONE_MASS, MetricType.FAT_FREE_MASS -> fmt.weight(value, 1)
         MetricType.VISCERAL_FAT -> fmt.number(value, 0)
         MetricType.PULSE_WAVE_VELOCITY -> "${fmt.number(value, 1)} m/s"
-        MetricType.VASCULAR_AGE, MetricType.METABOLIC_AGE -> "${fmt.number(value, 0)} let"
+        MetricType.VASCULAR_AGE, MetricType.METABOLIC_AGE -> "${fmt.number(value, 0)} ${tr("let", "years")}"
         MetricType.BMR, MetricType.CALORIES, MetricType.ACTIVE_CALORIES -> "${fmt.number(value, 0)} kcal"
         MetricType.DISTANCE -> fmt.km(value)
         MetricType.ASCENT, MetricType.ALTITUDE -> fmt.elevation(value)
@@ -1655,97 +1544,15 @@ fun MetricInfoPopupDialog(
             }
         },
         text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(
-                    cfg.explanation,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = Color(0xFFCBD5E1),
-                    lineHeight = 20.sp
-                )
-                Card(
-                    colors = CardDefaults.cardColors(containerColor = Color(0xFF1E293B)),
-                    shape = RoundedCornerShape(12.dp)
-                ) {
-                    Column(Modifier.padding(12.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Outlined.Assessment, contentDescription = null, tint = Color(0xFF38BDF8), modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text(stringResource(R.string.ui_jednotka_interpretace), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = Color(0xFF38BDF8))
-                        }
-                        Spacer(Modifier.height(4.dp))
-                        Text(
-                            when (type.name) {
-                                "ECG", "ECG_HR", "ECG_QTC", "ECG_QRS", "ECG_AFIB" -> tr(
-                                    "Klasifikace přístroje (AFib nezjištěna / AFib detekována / Neprůkazný záznam). Hodnoty QTc a QRS jsou zobrazeny tak, jak je přístroj změřil; aplikace je neposuzuje. Není lékařská diagnóza, výsledek případně proberte s lékařem.",
-                                    "Device classification (No AFib detected / AFib detected / Inconclusive recording). QTc and QRS values are shown as the device measured them; the app does not assess them. Not a medical diagnosis, discuss the result with a doctor if needed.",
-                                )
-                                "VISCERAL_FAT" -> tr(
-                                    "Index viscerálního tuku 0–20 (bioimpedance Withings). Zařazení výrobce: 0–5 včetně normální, nad 5 vysoký. Není lékařská diagnóza.",
-                                    "Visceral fat index 0–20 (Withings bioimpedance). Manufacturer's classification: 0–5 inclusive normal, above 5 high. Not a medical diagnosis.",
-                                )
-                                else -> when (type) {
-                                MetricType.HRV -> tr(
-                                    "Proměnlivost tepu v milisekundách. Stav se hodnotí vůči vašemu osobnímu pásmu z posledních 60 dní; v grafu je vyznačeno běžné rozmezí (P25–P75) zobrazeného období.",
-                                    "Heart rate variability in milliseconds. The state is assessed against your personal range from the last 60 days; the chart marks the usual range (P25–P75) of the period shown.",
-                                )
-                                MetricType.RESTING_HEART_RATE -> tr(
-                                    "Klidový tep v bpm tak, jak jej určil zdroj (Garmin: nejnižší klidový průměr dne; jiné zdroje se mohou lišit). Sledujte hlavně vlastní trend.",
-                                    "Resting heart rate in bpm as determined by the source (Garmin: the lowest resting average of the day; other sources may differ). Follow mainly your own trend.",
-                                )
-                                MetricType.SLEEP_DURATION -> tr(
-                                    "Doporučené rozmezí pro dospělého je 7 až 9 hodin kvalitního spánku za noc.",
-                                    "The recommended range for an adult is 7 to 9 hours of good sleep per night.",
-                                )
-                                MetricType.BODY_BATTERY -> tr(
-                                    "Skóre 0–100, v grafech je hodnotou dne denní maximum. Pásma Garminu: 76–100 vysoká rezerva, 51–75 střední, 26–50 nízká, 0–25 velmi nízká.",
-                                    "Score 0–100, in charts the value of the day is the daily maximum. Garmin ranges: 76–100 high reserve, 51–75 medium, 26–50 low, 0–25 very low.",
-                                )
-                                MetricType.STRESS -> tr(
-                                    "Skóre 0–100 z variability tepu. 0–25 klid/regenerace, 26–50 nízký stres, 51–75 střední, 76–100 vysoký stres.",
-                                    "Score 0–100 from heart rate variability. 0–25 calm/recovery, 26–50 low stress, 51–75 medium, 76–100 high stress.",
-                                )
-                                MetricType.BODY_FAT -> tr(
-                                    "Podíl tuku v těle (%), odhad z bioimpedance. Mezi dny kolísá s hydratací; sledujte hlavně vlastní dlouhodobý trend.",
-                                    "Share of body fat (%), a bioimpedance estimate. It varies between days with hydration; follow mainly your own long-term trend.",
-                                )
-                                MetricType.MUSCLE_MASS -> tr(
-                                    "Svalová hmota podle Withings (odhad z bioimpedance: beztuková hmota bez kostí). Sledujte hlavně vlastní dlouhodobý trend.",
-                                    "Muscle mass according to Withings (bioimpedance estimate: fat-free mass without bone). Follow mainly your own long-term trend.",
-                                )
-                                MetricType.BODY_WATER -> tr(
-                                    "Celková tělesná voda. Zdravé referenční rozmezí je přibližně 50–65 % tělesné hmotnosti.",
-                                    "Total body water. The healthy reference range is about 50–65 % of body weight.",
-                                )
-                                MetricType.BONE_MASS -> tr(
-                                    "Minerální kostní hmota. Obvykle 2,5–4,0 kg u dospělého člověka.",
-                                    "Mineral bone mass. Usually 2.5–4.0 kg in an adult.",
-                                )
-                                MetricType.VASCULAR_AGE -> tr(
-                                    "Cévní věk odvozený z rychlosti pulzní vlny (PWV). Ideální stav je cévní věk nižší nebo rovný chronologickému věku.",
-                                    "Vascular age derived from pulse wave velocity (PWV). Ideally it is lower than or equal to your actual age.",
-                                )
-                                MetricType.PULSE_WAVE_VELOCITY -> tr(
-                                    "Rychlost šíření pulzní vlny v m/s. S věkem přirozeně roste a Withings ji hodnotí vůči věku; nižší hodnota znamená pružnější tepny. Sledujte hlavně vlastní trend.",
-                                    "Pulse wave velocity in m/s. It naturally rises with age and Withings rates it relative to age; a lower value means more elastic arteries. Follow mainly your own trend.",
-                                )
-                                MetricType.BMR -> tr(
-                                    "Klidový energetický výdej v kcal bez započtení fyzické aktivity. Závisí přímo na množství svalové tkáně.",
-                                    "Resting energy expenditure in kcal without physical activity. It depends directly on the amount of muscle tissue.",
-                                )
-                                MetricType.SPO2 -> tr(
-                                    "Nasycení krve kyslíkem v %. Normální hodnoty jsou 95–100 %.",
-                                    "Blood oxygen saturation in %. Normal values are 95–100 %.",
-                                )
-                                else -> tr(
-                                    "Jednotka: ${cfg.unit.ifBlank { "bezrozměrná" }}. Sledováno v kontextu dlouhodobých trendů a osobního optima.",
-                                    "Unit: ${cfg.unit.ifBlank { "unitless" }}. Followed in the context of long-term trends and your personal optimum.",
-                                )
-                            }
-                            },
-                            style = MaterialTheme.typography.bodySmall,
-                            color = Color(0xFF94A3B8)
-                        )
-                    }
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                val info = metricInfo(type)
+                listOf(
+                    R.string.metric_info_what to info.what,
+                    R.string.metric_info_source to info.source,
+                    R.string.metric_info_reading to info.reading,
+                ).forEach { (title, text) ->
+                    DaySection(stringResource(title))
+                    DayDetail(text)
                 }
             }
         }
@@ -1852,14 +1659,14 @@ internal fun formatMetricValue(type: MetricType, v: Double): String {
         MetricType.BODY_FAT, MetricType.BODY_WATER -> "${fmt.number(v, 1)} %"
         MetricType.SPO2 -> "${fmt.number(v, 0)} %"
         MetricType.VISCERAL_FAT -> fmt.number(v, 1)
-        MetricType.VASCULAR_AGE, MetricType.METABOLIC_AGE -> "${fmt.number(v, 0)} let"
+        MetricType.VASCULAR_AGE, MetricType.METABOLIC_AGE -> "${fmt.number(v, 0)} ${tr("let", "years")}"
         MetricType.PULSE_WAVE_VELOCITY -> "${fmt.number(v, 1)} m/s"
         MetricType.BMR, MetricType.CALORIES, MetricType.ACTIVE_CALORIES -> "${fmt.number(v, 0)} kcal"
         MetricType.DISTANCE -> fmt.km(v)
         MetricType.ASCENT, MetricType.ALTITUDE -> fmt.elevation(v)
         MetricType.INTENSITY_MINUTES -> "${fmt.number(v, 0)} min"
         MetricType.FLOORS -> "${fmt.number(v, 0)} ${app.pulse4.ui.CzechPlural.word(kotlin.math.round(v).toLong(), "patro", "patra", "pater", "floor", "floors")}"
-        MetricType.RESPIRATION -> "${fmt.number(v, 1)} brpm"
+        MetricType.RESPIRATION -> "${fmt.number(v, 1)} ${tr("d/min", "br/min")}"
         else -> when (type.name) {
             "ECG_HR" -> "${fmt.number(v, 0)} bpm"
             "ECG_QTC" -> "${fmt.number(v, 0)} ms (QTc)"
@@ -4725,7 +4532,7 @@ fun MetricsScreen(sl: ServiceLocator, initialType: MetricType? = null, onOpenRes
                                 text = when {
                                     matchingPreset != null -> tr("Srovnání: ${matchingPreset.subtitle}", "Comparison: ${matchingPreset.subtitle}")
                                     selectedTypes.size > 1 -> selectedTypes.joinToString(" · ") { getMetricUiConfig(it).shortLabel }
-                                    else -> primaryCfg.explanation.substringBefore(". ").removeSuffix(".") + "."
+                                    else -> metricInfo(primarySelectedType).what
                                 },
                                 style = MaterialTheme.typography.labelSmall,
                                 color = Color(0xFFE2E8F0),

@@ -81,7 +81,9 @@
     <string name="ui_indoor_stacionarni_aktivita_bez_gps_krivky">Indoor or stationary activity, no route on the map</string>
     <string name="ui_intenzivni_minuty">Intensity minutes</string>
     <string name="ui_jakmile_clenove_tohoto_kruhu_nasdili_sve">Once members of this circle share their activities, they will appear here.</string>
-    <string name="ui_jednotka_interpretace">Unit and meaning</string>
+    <string name="metric_info_what">What it is</string>
+    <string name="metric_info_source">Where it comes from</string>
+    <string name="metric_info_reading">How to read it</string>
     <string name="ui_jednotlive_metriky_klepnutim_vyberete">INDIVIDUAL VALUES (TAP TO SELECT)</string>
     <string name="ui_jiny_ucet">Another account</string>
     <string name="ui_jmenovat_spravcem">Make admin</string>

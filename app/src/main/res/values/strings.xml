@@ -82,7 +82,9 @@
     <string name="ui_indoor_stacionarni_aktivita_bez_gps_krivky">Aktivita uvnitř nebo na místě, bez trasy na mapě</string>
     <string name="ui_intenzivni_minuty">Intenzivní minuty</string>
     <string name="ui_jakmile_clenove_tohoto_kruhu_nasdili_sve">Jakmile členové tohoto kruhu nasdílí své aktivity, objeví se zde.</string>
-    <string name="ui_jednotka_interpretace">Jednotka a význam</string>
+    <string name="metric_info_what">Co to je</string>
+    <string name="metric_info_source">Odkud se bere</string>
+    <string name="metric_info_reading">Jak to číst</string>
     <string name="ui_jednotlive_metriky_klepnutim_vyberete">JEDNOTLIVÉ HODNOTY (KLEPNUTÍM VYBERETE)</string>
     <string name="ui_jiny_ucet">Jiný účet</string>
     <string name="ui_jmenovat_spravcem">Jmenovat správcem</string>

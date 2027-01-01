@@ -12,6 +12,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotEquals
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 class MetricStatusDisplayTest {
     private val green = toneColor(StatusTone.FAVOURABLE)
@@ -54,11 +55,14 @@ class MetricStatusDisplayTest {
     }
 
     @Test
-    fun `metric explanations carry no clinical thresholds or risk statements`() {
+    fun `metric explanations are short and carry no clinical thresholds or risk statements`() {
         val banned = listOf("350–450", "kardiovaskulární riziko", "riziko úmrtí", "pod 12")
         for (type in MetricType.entries) {
-            val text = getMetricUiConfig(type).explanation
+            val info = metricInfo(type)
+            val text = "${info.what} ${info.source} ${info.reading}"
+            for (part in listOf(info.what, info.source, info.reading)) assertTrue(part.length <= 190 && Regex("[.!?]( |$)").findAll(part).count() <= 2, "$type: $part")
             for (b in banned) assertFalse(text.contains(b, ignoreCase = true), "$type: $b")
         }
+        assertEquals(MetricType.entries.size, MetricType.entries.distinctBy { metricInfo(it).what }.size, "every metric has its own text")
     }
 }

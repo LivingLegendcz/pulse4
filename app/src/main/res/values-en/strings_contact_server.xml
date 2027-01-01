@@ -27,8 +27,7 @@
     <string name="server_use_main_now_note">Only when the present server stopped working. You connect at a distance once the other side sets it too.</string>
     <string name="server_offer_other">Offer another server</string>
     <string name="server_offer_other_note">You choose a server and %1$s gets an offer. Until they agree and a test succeeds, data go the old way.</string>
-    <string name="server_others_title">Contacts on another server</string>
-    <string name="server_others_note">With these people you send through a server other than your main one. The phone visits all servers in one check.</string>
+    <string name="server_others_note">One server for everyone is usually enough. A different one is useful only when you share someone else’s with them.</string>
     <string name="server_others_offer">Offer them the main server</string>
     <string name="server_others_offer_note">Everyone gets an offer. With those who do not accept, the present server stays.</string>
     <string name="server_leaving_title">Really remove the server?</string>
@@ -37,7 +36,7 @@
     <string name="server_leaving_keep">Keep</string>
     <string name="mailbox_title">A mailbox for messages</string>
     <string name="mailbox_why">When your phone is off or has no internet, the mailbox keeps messages from people close to you until the phone collects them. Whoever runs it sees when and how many arrive, but cannot read them.</string>
-    <string name="mailbox_searching">Connecting to the server and looking for a mailbox. This takes about 15 seconds…</string>
+    <string name="mailbox_searching">Connecting to the server, finding a mailbox and trying it. This can take up to a minute…</string>
     <string name="mailbox_none">None answered on the server %1$s just now. Either it has none, or the mailbox has not announced itself yet, which may happen only every six hours. Try again later. If you know its address, enter it right here.</string>
     <string name="mailbox_none_title">No mailbox found yet</string>
     <string name="mailbox_offline_title">Could not connect to the server</string>
@@ -64,7 +63,6 @@
     <string name="mailbox_numbered">Mailbox %1$d</string>
     <string name="mailbox_distance">It answered. Distance on the network: %1$d</string>
     <string name="mailbox_use">Use this mailbox</string>
-    <string name="mailbox_understood">I understand that without a mailbox messages arrive only while both phones are connected at the same moment.</string>
     <string name="mailbox_continue_without">Continue without a mailbox</string>
     <string name="mailbox_check_running">Testing the mailbox: sending myself a short message through it and deleting it right away. This can take half a minute…</string>
     <string name="mailbox_check_works">The mailbox works</string>
@@ -78,9 +76,14 @@
     <string name="mailbox_check_again">Test again</string>
     <string name="mailbox_check_other">Choose another mailbox</string>
     <string name="mailbox_check_done">Done</string>
-    <string name="mailbox_later">You can change the mailbox at any time: Settings → Connection, advanced options.</string>
+    <string name="mailbox_later">You can change the mailbox any time in Settings → Connection.</string>
     <string name="notify_contact_server_title">Offer of another server</string>
     <string name="notify_contact_server_text">%1$s wants to use a different relay server with you. Nothing changes without your consent.</string>
+    <string name="server_contacts_title">Servers for individual contacts</string>
+    <string name="server_contacts_same">The same server with everyone</string>
+    <string name="server_contacts_other">On a different server: %1$s</string>
+    <string name="mailbox_in_use">You use this one</string>
+    <string name="mailbox_continue_note">Once the mailbox on the server announces itself, the app tries it and starts using it by itself. Until then messages arrive only while both phones are connected at the same moment.</string>
     <string name="notify_introduction_title">Introduction</string>
     <string name="notify_introduction_text">%1$s wants to introduce you to %2$s. Nothing is passed on without your consent.</string>
     <string name="notify_introduced_title">New contact</string>

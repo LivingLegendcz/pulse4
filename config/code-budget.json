@@ -30,7 +30,7 @@
     "training:main": 1601,
     "training:test": 1714,
     "ui-logic:main": 5877,
-    "ui-logic:test": 5693
+    "ui-logic:test": 5761
   },
   "duplicated": {
     "main": 618,

@@ -239,12 +239,12 @@ class Settings(private val dbProvider: () -> AppDatabase) {
             _illnessFlow.value = v
         }
 
-    private val _widgetDetailFlow = MutableStateFlow(WidgetDetail.WORDS)
+    private val _widgetDetailFlow = MutableStateFlow(WidgetDetail.NUMBERS)
     val widgetDetailFlow: StateFlow<WidgetDetail> get() = _widgetDetailFlow
 
     /** Kolik toho prozradí widget na ploše; dokud si člověk nevybere, nejsou na něm čísla. */
     var widgetDetail: WidgetDetail
-        get() = (WidgetDetail.entries.firstOrNull { it.name == getRaw(KEY_WIDGET_DETAIL) } ?: WidgetDetail.WORDS).also { _widgetDetailFlow.value = it }
+        get() = (WidgetDetail.entries.firstOrNull { it.name == getRaw(KEY_WIDGET_DETAIL) } ?: WidgetDetail.NUMBERS).also { _widgetDetailFlow.value = it }
         set(v) {
             put(KEY_WIDGET_DETAIL, v.name)
             _widgetDetailFlow.value = v

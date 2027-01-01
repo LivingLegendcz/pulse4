@@ -102,6 +102,8 @@ If you pair the watch directly (experimental "Garmin directly from the watch" fe
 
 When you use the watch without Garmin Connect, you can turn on **passing phone notifications to the watch**. It is off by default. You grant notification access yourself in the phone settings and pick the apps it applies to. The text of a notification is held only in the phone's memory, goes to the watch over encrypted Bluetooth, and the app does not store it, write it to diagnostics or send it to the internet.
 
+You can also let **Do Not Disturb on the watch follow the phone**. It is off by default. The app then reads from Android only whether notifications are being limited right now, not which mode is on, and switches Do Not Disturb on the watch over encrypted Bluetooth. Nothing is sent to the internet.
+
 ### 5.2 Withings
 
 If you connect Withings, the app contacts Withings servers directly (`account.withings.com`, `scalews.withings.com`, `app.withings.com`) to download measurements, including body composition, heart rate and ECG, and the list of profiles on your account.

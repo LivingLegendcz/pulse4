@@ -70,6 +70,9 @@ class WatchSettingsSession(private val scope: CoroutineScope, private val contro
         }
     }
 
+    /** Jiná práce přes totéž spojení; druhé by na něj muselo čekat. */
+    fun alongside(job: suspend (WatchControl) -> Unit) = enqueue(job)
+
     private suspend fun load(control: WatchControl) {
         val id = path.last()
         val screen = control.screen(id, language)

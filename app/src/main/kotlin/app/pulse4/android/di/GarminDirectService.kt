@@ -140,6 +140,9 @@ class GarminDirectService(private val context: Context, private val sl: ServiceL
     /** Hledání hodinek podle signálu a zvonění. */
     val finder by lazy { WatchFinder(this) }
 
+    /** Nerušit na hodinkách podle režimu telefonu. */
+    val phoneMode by lazy { PhoneModeToWatch(context, sl, this) }
+
     /** Trvalé spojení bez Garmin Connect. */
     val companion by lazy { WatchCompanion(context, sl, this) }
 
@@ -214,6 +217,7 @@ class GarminDirectService(private val context: Context, private val sl: ServiceL
         listener.clearStatus()
         sl.settings.put(K_LAST_RESULT, "")
         sl.settings.put(K_BATTERY, "")
+        phoneMode.forget()
         app.pulse4.android.work.GarminBleSyncWorker.schedule(context, enabled = false)
     }
 

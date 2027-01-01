@@ -29,6 +29,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Switch
@@ -37,6 +38,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -52,14 +54,22 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.pulse4.android.ble.CompanionPairing
+import app.pulse4.garmin.ble.PhoneModeProblem
+import app.pulse4.garmin.ble.PhoneModeState
 import app.pulse4.android.di.ServiceLocator
 import app.pulse4.android.di.WatchSettingsSession
 import app.pulse4.android.di.WatchSettingsState
+import app.pulse4.android.work.BleSessions
 import app.pulse4.domain.tr
 import app.pulse4.garmin.ble.WatchChange
+import app.pulse4.garmin.ble.WatchControl
 import app.pulse4.garmin.ble.WatchEntry
 import app.pulse4.garmin.ble.WatchEntry.Kind
 import java.time.LocalDate
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** Nastavení hodinek v telefonu. Nabídku i popisky posílají hodinky, proto se u každého modelu liší. */
 @Composable
@@ -71,8 +81,75 @@ internal fun WatchSettingsDialog(sl: ServiceLocator, onDismiss: () -> Unit) {
     LaunchedEffect(session) { session.reload() }
     val title = state.screen?.title?.takeIf { depth > 0 && it.isNotBlank() } ?: tr("Nastavení hodinek", "Watch settings")
     FullScreenDialog(title, nested = depth > 0, onBack = { if (session.back()) depth-- else onDismiss() }) {
+        if (depth == 0) PhoneModeRow(sl, session::alongside)
         WatchSettingsContent(state, onOpen = { depth++; session.open(it) }, onRetry = session::reload, onChange = session::change)
     }
+}
+
+/** Volba telefonu, ne hodinek: je vidět i bez spojení. [verify] hned po zapnutí zjistí, jestli ji hodinky umožňují. */
+@Composable
+private fun PhoneModeRow(sl: ServiceLocator, verify: (suspend (WatchControl) -> Unit) -> Unit) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val mode = sl.garminDirect.phoneMode
+    val state by mode.state.collectAsStateWithLifecycle()
+    var refresh by remember { mutableIntStateOf(0) }
+    var notice by remember { mutableStateOf<String?>(null) }
+    val reading by io(refresh) { sl.garminDirect.listening to sl.garminDirect.coexistenceMode }
+    fun enable(on: Boolean) {
+        scope.launch {
+            withContext(Dispatchers.IO) { mode.enable(on) }
+            if (on || mode.state.value?.byPhone == true) verify(mode::apply)
+        }
+    }
+    fun readingOn() {
+        refresh++
+        scope.launch { if (withContext(Dispatchers.IO) { sl.garminDirect.listening }) enable(true) }
+    }
+    val turnOnQuietly = rememberQuietSetup(sl, onMessage = { notice = it }, onChange = ::readingOn)
+    val s = state ?: return
+    val (listening, alongside) = reading ?: return
+    PhoneModeContent(s, listening, notice) { on ->
+        notice = null
+        when {
+            !on || listening -> enable(on)
+            alongside && CompanionPairing.canObservePresence(ctx) -> turnOnQuietly()
+            else -> scope.launch {
+                withContext(Dispatchers.IO) { sl.garminDirect.listening = true }
+                BleSessions.startListening(ctx)
+                readingOn()
+            }
+        }
+    }
+}
+
+@Composable
+internal fun PhoneModeContent(s: PhoneModeState, listening: Boolean, notice: String?, onChange: (Boolean) -> Unit) {
+    Column(Modifier.padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        SettingsSwitch(
+            tr("Nerušit podle telefonu", "Do Not Disturb follows the phone"),
+            tr(
+                "Když v telefonu začne Spánek, Nerušit nebo jiný režim, který tlumí upozornění, zapne se Nerušit i na hodinkách. S koncem režimu se zase vypne.",
+                "When Sleep, Do Not Disturb or another mode that mutes notifications starts on the phone, Do Not Disturb turns on on the watch too. It turns off again when the mode ends.",
+            ),
+            s.enabled, onChange = onChange,
+        )
+        phoneModeLine(s, listening)?.let { (text, color) -> Text(text, style = MaterialTheme.typography.bodySmall, color = color) }
+        if (s.enabled && !listening) OutlinedButton(onClick = { onChange(true) }, modifier = Modifier.fillMaxWidth()) { Text(tr("Zapnout čtení hodinek", "Turn on watch reading")) }
+        notice?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = Color.White) }
+    }
+    HorizontalDivider(color = Color(0xFF1E293B))
+}
+
+/** Co se s volbou právě děje, a barva; `null` = je vypnutá. */
+internal fun phoneModeLine(s: PhoneModeState, listening: Boolean): Pair<String, Color>? = when {
+    !s.enabled -> null
+    !listening -> tr("Čtení hodinek je vypnuté, režim se teď nepřenáší.", "Watch reading is off, the mode is not passed on now.") to SettingsWarn
+    s.problem == PhoneModeProblem.NOT_OFFERED -> tr("Tyhle hodinky přepnout Nerušit z telefonu neumožňují.", "This watch does not allow switching Do Not Disturb from the phone.") to SettingsWarn
+    s.problem == PhoneModeProblem.REFUSED -> tr("Hodinky poslední přepnutí nepřijaly. Zkusí se to znovu.", "The watch did not accept the last switch. It will be tried again.") to SettingsWarn
+    s.byPhone -> tr("Nerušit na hodinkách teď zapnul telefon.", "The phone has turned on Do Not Disturb on the watch.") to SettingsGood
+    s.ready -> tr("Připraveno.", "Ready.") to SettingsGood
+    else -> tr("Ověří se, jakmile budou hodinky připojené.", "Will be checked once the watch is connected.") to SettingsMuted
 }
 
 @Composable

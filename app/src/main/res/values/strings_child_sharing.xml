@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Sdílení dítěte: žádosti, odpověď rodiče a čekání na něj. -->
+    <string name="child_waits_for_parent">Čeká na rodiče: %1$s</string>
+    <string name="child_request_withdrawn">Stáhne se žádost rodiči: %1$s</string>
+    <string name="child_wants_share_circle">%1$s chce sdílet do kruhu %2$s</string>
+    <string name="child_wants_share_some_circle">%1$s chce sdílet do kruhu</string>
+    <string name="child_wants_share_person">%1$s chce sdílet. Příjemce: %2$s</string>
+    <string name="child_request_seen_by">Uvidí to: %1$s</string>
+    <string name="child_request_period">Období: %1$s</string>
+    <string name="child_request_sources">Jen ze zdrojů: %1$s</string>
+    <string name="child_request_choose">Co povolit nechcete, vypněte.</string>
+    <string name="child_approve_all">Schválit vše</string>
+    <string name="child_approve_chosen">Schválit vybrané</string>
+    <string name="child_refuse_all">Zamítnout vše</string>
+    <string name="child_decide_note">Schválíte jen to, co je zapnuté. Vypnuté se zamítne a dítě o to může požádat znovu.</string>
+    <string name="child_request_valid">Odpovědět můžete do %1$s.</string>
+    <string name="child_answer_sent_approved">Schváleno. Dítě se to dozví, jakmile se telefony spojí.</string>
+    <string name="child_answer_sent_part">Vybrané je schválené, ostatní zamítnuté.</string>
+    <string name="child_answer_sent_refused">Žádost byla zamítnuta.</string>
+    <string name="child_answer_failed">Odpověď se nepodařilo uložit. Zkuste to znovu.</string>
+    <string name="child_revoke_text">Dítě to přestane sdílet a bude muset požádat znovu.</string>
+    <string name="child_gate_text">Aplikace se odemkne, až propojení potvrdí rodič nebo zákonný zástupce.</string>
+    <string name="child_gate_step_pair">Spárujte se s telefonem rodiče.</string>
+    <string name="child_gate_step_send">Pošlete rodiči žádost.</string>
+    <string name="child_gate_step_confirm">Rodič ji potvrdí ve svém telefonu.</string>
+    <string name="notify_guardian_answer_title">Rodič odpověděl</string>
+    <string name="notify_guardian_answer_text">%1$s. Klepnutím uvidíte, jak to dopadlo.</string>
+</resources>

@@ -6,7 +6,7 @@ enum class RequestChannel { FAMILY, CONTACTS, CIRCLES }
 /** Karta „Čekající žádosti“ (Sdílení a oprávnění), kam vede banner i většina oznámení. */
 const val REQUESTS_ROUTE = "guardian_requests"
 
-/** Nastavení → Rodina: náhrada zástupce, konec dohledu a noví členové kruhů dětí. */
+/** Nastavení → Rodina: odpovědi rodiče, náhrada zástupce, konec dohledu a noví členové kruhů dětí. */
 const val FAMILY_ROUTE = "settings/5"
 
 /**
@@ -35,6 +35,9 @@ enum class RequestKind(val route: String, val channel: RequestChannel, val asksF
 
     /** Dítě žádá zákonného zástupce o souhlas (sdílení, kruh, další rodič). */
     GUARDIAN_CONSENT(REQUESTS_ROUTE, RequestChannel.FAMILY),
+
+    /** Dítě: rodič odpověděl na žádost, nebo souhlas odvolal. Zpráva na vědomí, zmizí sama po dni. */
+    GUARDIAN_ANSWER(FAMILY_ROUTE, RequestChannel.FAMILY, asksForDecision = false),
 
     /** Pozvánka do kruhu, která čeká na rozhodnutí (u nezletilého na žádost o souhlas rodiče). */
     CIRCLE_INVITATION("groups", RequestChannel.CIRCLES),

@@ -47,6 +47,7 @@ import app.pulse4.training.ChangeProposal
 import app.pulse4.training.PlanRevision
 import app.pulse4.training.ProposalStatus
 import app.pulse4.training.ScheduledWorkout
+import app.pulse4.training.Workout
 import app.pulse4.ui.PlanChanges
 import app.pulse4.ui.PlanPeople
 import app.pulse4.ui.PlanRightActions
@@ -378,7 +379,7 @@ internal fun TrainingCollaboration(
     proposals: List<ProposalRow>,
     busy: Boolean,
     today: LocalDate,
-    draft: app.pulse4.training.Workout?,
+    onNew: () -> Unit,
     onDecide: (String, Boolean) -> Unit,
 ) {
     val contacts by collab.contacts.collectAsStateWithLifecycle()
@@ -388,19 +389,7 @@ internal fun TrainingCollaboration(
     val outgoing by collab.outgoing.collectAsStateWithLifecycle()
     val collabBusy by collab.busy.collectAsStateWithLifecycle()
     val notice by collab.notice.collectAsStateWithLifecycle()
-    val circleMembers by collab.circleMemberNames.collectAsStateWithLifecycle()
-    val names = remember(contacts) { contacts.associate { it.identity to it.displayName } }
-    val resources = LocalResources.current
-    // Jméno jen u vlastního kontaktu; člen kruhu, kterého známe jen přes správce, se jménem od správce a s poznámkou;
-    // neznámá identita se ukáže celá, ne zkrácená (audit 37).
-    val labelOf: (String) -> PlanPeople.Label = { id -> PlanPeople.label(id, names, circleMembers) }
-    val nameOf: (String) -> String = { id ->
-        when (val label = labelOf(id)) {
-            is PlanPeople.Contact -> label.name
-            is PlanPeople.CircleMember -> resources.getString(R.string.plans_person_circle_member, label.name)
-            is PlanPeople.Unknown -> resources.getString(R.string.plans_incoming_unknown_author, label.id)
-        }
-    }
+    val (labelOf, nameOf) = planNames(collab)
 
     IncomingProposalsSection(proposals, head, busy, labelOf, onDecide)
     Spacer(Modifier.height(16.dp))
@@ -415,7 +404,38 @@ internal fun TrainingCollaboration(
         onChangeRight = collab::changeRight,
         onStop = collab::stopSharing,
     )
-    SharedPlansSection(sharedPlans, today, collabBusy, nameOf, draft, onPropose = collab::propose, onCopy = collab::copyToOwnPlan)
+    SharedPlansSection(sharedPlans, today, collabBusy, nameOf, onNew, onPropose = collab::propose, onCopy = collab::copyToOwnPlan)
     OutgoingProposalsSection(outgoing, sharedPlans, nameOf, onDismiss = collab::dismiss, onDismissFinished = collab::dismissFinished)
+    PlanNoticeSnackbar(notice, collab::clearNotice)
+}
+
+/** Jména lidí kolem plánů: štítek pro návrhy a věta pro ostatní místa. */
+@Composable
+private fun planNames(collab: PlanCollaborationViewModel): Pair<(String) -> PlanPeople.Label, (String) -> String> {
+    val contacts by collab.contacts.collectAsStateWithLifecycle()
+    val circleMembers by collab.circleMemberNames.collectAsStateWithLifecycle()
+    val names = remember(contacts) { contacts.associate { it.identity to it.displayName } }
+    val resources = LocalResources.current
+    // Jméno jen u vlastního kontaktu; člen kruhu, kterého známe jen přes správce, se jménem od správce a s poznámkou;
+    // neznámá identita se ukáže celá, ne zkrácená (audit 37).
+    val labelOf: (String) -> PlanPeople.Label = { id -> PlanPeople.label(id, names, circleMembers) }
+    val nameOf: (String) -> String = { id ->
+        when (val label = labelOf(id)) {
+            is PlanPeople.Contact -> label.name
+            is PlanPeople.CircleMember -> resources.getString(R.string.plans_person_circle_member, label.name)
+            is PlanPeople.Unknown -> resources.getString(R.string.plans_incoming_unknown_author, label.id)
+        }
+    }
+    return labelOf to nameOf
+}
+
+/** Stejný trénink jako návrh do plánu, který s námi někdo sdílí a dovolil do něj navrhovat; jinak se neukáže nic. */
+@Suppress("FunctionNaming")
+@Composable
+internal fun ProposeWorkout(collab: PlanCollaborationViewModel, workout: Workout?, day: LocalDate) {
+    val plans by collab.sharedPlans.collectAsStateWithLifecycle()
+    val busy by collab.busy.collectAsStateWithLifecycle()
+    val notice by collab.notice.collectAsStateWithLifecycle()
+    ProposeToPlans(plans, workout, day, busy, planNames(collab).second, collab::propose)
     PlanNoticeSnackbar(notice, collab::clearNotice)
 }

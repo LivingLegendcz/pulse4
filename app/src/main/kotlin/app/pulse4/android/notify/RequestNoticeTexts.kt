@@ -35,6 +35,7 @@ internal object RequestNoticeTexts {
             RequestKind.FAMILY_LINK -> RequestNoticeText(R.string.notify_family_link_title, R.string.notify_family_link_text, listOf(from))
             RequestKind.GUARDIAN_CONSENT ->
                 RequestNoticeText(R.string.notify_guardian_consent_title, R.string.notify_guardian_consent_text, listOf(from))
+            RequestKind.GUARDIAN_ANSWER -> RequestNoticeText(R.string.notify_guardian_answer_title, R.string.notify_guardian_answer_text, listOf(subject))
             RequestKind.CIRCLE_INVITATION ->
                 RequestNoticeText(R.string.notify_circle_invitation_title, R.string.notify_circle_invitation_text, listOf(subject))
             RequestKind.CIRCLE_MEMBER ->

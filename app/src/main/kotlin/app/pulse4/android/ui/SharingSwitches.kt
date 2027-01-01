@@ -2,7 +2,6 @@
 
 package app.pulse4.android.ui
 
-import androidx.annotation.DrawableRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -37,6 +36,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import app.pulse4.android.R
 import app.pulse4.android.ui.theme.MutedText
+import app.pulse4.domain.MetricType
 import app.pulse4.sharing.Category
 import app.pulse4.sharing.Field
 import app.pulse4.ui.SharingChoice
@@ -78,15 +78,14 @@ internal fun ActivityDetailsLine(extras: Set<Field>) {
     if (named.isNotEmpty()) Text(stringResource(R.string.sharing_details_too) + "\n" + named, style = MaterialTheme.typography.bodySmall, color = Warm)
 }
 
-@DrawableRes
-internal fun sharingArtwork(category: Category): Int = when (category) {
-    Category.SLEEP -> R.drawable.img_motif_sleep_night
-    Category.HRV -> R.drawable.img_motif_hrv_autonomic
-    Category.BODY_BATTERY -> R.drawable.img_motif_body_battery
-    Category.HEART_RATE -> R.drawable.img_motif_heart_pulse
-    Category.ACTIVITY -> R.drawable.img_alpine_trail_hero
-    Category.BODY_COMPOSITION -> R.drawable.img_motif_body_silhouette
-    Category.STEPS -> R.drawable.img_motif_steps_trail
+internal fun sharingArtwork(category: Category): Artwork = when (category) {
+    Category.SLEEP -> metricArtwork(MetricType.SLEEP_DURATION)
+    Category.HRV -> metricArtwork(MetricType.HRV)
+    Category.BODY_BATTERY -> metricArtwork(MetricType.BODY_BATTERY)
+    Category.HEART_RATE -> metricArtwork(MetricType.RESTING_HEART_RATE)
+    Category.ACTIVITY -> Artwork(R.drawable.img_alpine_trail_hero)
+    Category.BODY_COMPOSITION -> Artwork(R.drawable.img_motif_body_silhouette, category.unifiedColor())
+    Category.STEPS -> metricArtwork(MetricType.STEPS)
 }
 
 /** Přepínač jednoho druhu dat; klepnout jde na celý řádek. [subtitle] říká, co přesně se posílá. */

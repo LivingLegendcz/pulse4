@@ -45,6 +45,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.CompareArrows
 import androidx.compose.material.icons.automirrored.outlined.ShowChart
+import androidx.compose.material.icons.automirrored.outlined.TrendingUp
 import androidx.compose.material.icons.outlined.Assessment
 import androidx.compose.material.icons.outlined.Bedtime
 import androidx.compose.material.icons.outlined.Check
@@ -56,7 +57,6 @@ import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.FormatListBulleted
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Info
-import androidx.compose.material.icons.outlined.Landscape
 import androidx.compose.material.icons.outlined.LocalFireDepartment
 import androidx.compose.material.icons.outlined.Map
 import androidx.compose.material.icons.outlined.MonitorHeart
@@ -74,7 +74,6 @@ import androidx.compose.material.icons.outlined.Warning
 import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material.icons.outlined.WaterDrop
 import androidx.compose.material.icons.outlined.WbSunny
-import androidx.compose.material.icons.outlined.Whatshot
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.IconButton
@@ -83,13 +82,11 @@ import androidx.compose.material.icons.outlined.ArrowUpward
 import androidx.compose.material.icons.outlined.ArrowDownward
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.FitnessCenter
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.graphics.Brush
 import app.pulse4.android.R
 import app.pulse4.android.ui.theme.MutedText
-import app.pulse4.android.ui.theme.MetricMotifKind
-import app.pulse4.android.ui.theme.MetricAtmosphereCatalog
-import app.pulse4.android.ui.theme.drawMetricMotifIllustration
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -164,6 +161,7 @@ import app.pulse4.ui.Axis
 import app.pulse4.ui.Channel
 import app.pulse4.ui.ChartInfoTexts
 import app.pulse4.ui.ChartKey
+import app.pulse4.ui.MetricDelta
 import app.pulse4.ui.MetricDirection
 import app.pulse4.ui.MetricSeries
 import app.pulse4.ui.MetricStatuses
@@ -381,7 +379,7 @@ fun getMetricUiConfig(type: MetricType): MetricUiConfig = when (type) {
         )
     )
     MetricType.ACTIVE_CALORIES -> MetricUiConfig(
-        icon = Icons.Outlined.Whatshot,
+        icon = Icons.Outlined.FitnessCenter,
         title = tr("Aktivní kalorie", "Active calories"),
         shortLabel = tr("Aktivní kcal", "Active kcal"),
         unit = "kcal",
@@ -403,7 +401,7 @@ fun getMetricUiConfig(type: MetricType): MetricUiConfig = when (type) {
         )
     )
     MetricType.ASCENT -> MetricUiConfig(
-        icon = Icons.Outlined.Landscape,
+        icon = Icons.AutoMirrored.Outlined.TrendingUp,
         title = tr("Nastoupané metry", "Metres climbed"),
         shortLabel = tr("Nastoupáno", "Climbed"),
         unit = fmt.elevationUnit(),
@@ -1119,23 +1117,6 @@ fun TodayScreen(
         else -> loaded.garminLastSyncMs
     }
 
-    fun atmosphereFor(type: MetricType) = when (type) {
-        MetricType.SLEEP_DURATION -> MetricAtmosphereCatalog.Sleep
-        MetricType.BODY_BATTERY -> MetricAtmosphereCatalog.BodyBattery
-        MetricType.HRV, MetricType.HRV_MORNING -> MetricAtmosphereCatalog.Hrv
-        MetricType.RESTING_HEART_RATE -> MetricAtmosphereCatalog.RestingHr
-        MetricType.STRESS -> MetricAtmosphereCatalog.Stress
-        MetricType.STEPS, MetricType.ALTITUDE, in WatchWindows.RUNNING_TOTALS -> MetricAtmosphereCatalog.Steps
-        MetricType.SPO2, MetricType.RESPIRATION -> MetricAtmosphereCatalog.Sleep
-        MetricType.WEIGHT, MetricType.VISCERAL_FAT, MetricType.BMR, MetricType.METABOLIC_AGE, MetricType.MUSCLE_MASS -> MetricAtmosphereCatalog.Weight
-        MetricType.BODY_FAT -> MetricAtmosphereCatalog.BodyFat
-        MetricType.BODY_WATER -> MetricAtmosphereCatalog.BodyWater
-        MetricType.BONE_MASS -> MetricAtmosphereCatalog.BoneMass
-        MetricType.PULSE_WAVE_VELOCITY, MetricType.VASCULAR_AGE -> MetricAtmosphereCatalog.RestingHr
-        MetricType.ECG -> MetricAtmosphereCatalog.Ecg
-        else -> MetricAtmosphereCatalog.Hrv
-    }
-
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
@@ -1452,7 +1433,6 @@ fun TodayScreen(
             when (key) {
                 "ecg" -> {
                     val ecgCfg = getMetricUiConfig(MetricType.ECG)
-                    val atmo = MetricAtmosphereCatalog.Ecg
                     val latestEcg = loaded.latestEcgObs
                     val syncMs = syncTimeFor(MetricType.ECG)
                     if (latestEcg != null) {
@@ -1499,9 +1479,7 @@ fun TodayScreen(
                             reading = ecgReading,
                             historyValues = emptyList(),
                             accentColor = ecgCfg.color,
-                            artworkRes = atmo.artworkRes,
-                            motifKind = atmo.motifKind,
-                            heroTopColor = atmo.heroTopColor,
+                            artwork = metricArtwork(MetricType.ECG),
                             lastSyncMs = syncMs,
                             windowLabel = "${bgWindowDays}d",
                             deltaLabel = null,
@@ -1520,9 +1498,7 @@ fun TodayScreen(
                             reading = if (syncMs != null) Reading.DeviceDoesNotMeasure else Reading.NotSyncedYet,
                             historyValues = emptyList(),
                             accentColor = ecgCfg.color,
-                            artworkRes = atmo.artworkRes,
-                            motifKind = atmo.motifKind,
-                            heroTopColor = atmo.heroTopColor,
+                            artwork = metricArtwork(MetricType.ECG),
                             lastSyncMs = syncMs,
                             windowLabel = "${bgWindowDays}d",
                             deltaLabel = null,
@@ -1534,7 +1510,6 @@ fun TodayScreen(
                 else -> {
                     val mType = todayWidgetMetricType(key)
                     val cfg = getMetricUiConfig(mType)
-                    val atmo = atmosphereFor(mType)
                     val s = seriesByType[mType]
                     val rawVals = s?.values ?: emptyList()
                     val isWeightUnitMetric = mType in setOf(
@@ -1583,9 +1558,8 @@ fun TodayScreen(
                         reading = reading,
                         historyValues = chartVals,
                         accentColor = cfg.color,
-                        artworkRes = atmo.artworkRes,
-                        motifKind = atmo.motifKind,
-                        heroTopColor = atmo.heroTopColor,
+                        artwork = metricArtwork(mType),
+                        rangeLabel = { lo, hi -> MetricDelta.rangeLabel(mType, lo, hi) },
                         lastSyncMs = syncMs,
                         measuredLabel = if (todayReading != null) card.measuredLabel else latestObs?.let { app.pulse4.ui.MeasuredAt.label(it, fmt) },
                         windowLabel = "${bgWindowDays}d",
@@ -3231,12 +3205,13 @@ fun DedicatedMetricDetailScreen(
                                     Modifier
                                         .fillMaxWidth()
                                         .height(10.dp)
-                                        .clip(RoundedCornerShape(5.dp))
+                                        .clip(RoundedCornerShape(5.dp)),
+                                    horizontalArrangement = Arrangement.spacedBy(2.dp)
                                 ) {
-                                    if (deepS > 0.0) Box(Modifier.weight((deepS / totalStageS).toFloat()).height(10.dp).background(Color(0xFF6366F1)))
-                                    if (remS > 0.0) Box(Modifier.weight((remS / totalStageS).toFloat()).height(10.dp).background(Color(0xFFA855F7)))
-                                    if (lightS > 0.0) Box(Modifier.weight((lightS / totalStageS).toFloat()).height(10.dp).background(Color(0xFF38BDF8)))
-                                    if (awakeS > 0.0) Box(Modifier.weight((awakeS / totalStageS).toFloat()).height(10.dp).background(Color(0xFFF59E0B)))
+                                    if (deepS > 0.0) Box(Modifier.weight((deepS / totalStageS).toFloat()).height(10.dp).background(MetricPalette.SleepDeep))
+                                    if (remS > 0.0) Box(Modifier.weight((remS / totalStageS).toFloat()).height(10.dp).background(MetricPalette.SleepRem))
+                                    if (lightS > 0.0) Box(Modifier.weight((lightS / totalStageS).toFloat()).height(10.dp).background(MetricPalette.SleepLight))
+                                    if (awakeS > 0.0) Box(Modifier.weight((awakeS / totalStageS).toFloat()).height(10.dp).background(MetricPalette.SleepAwake))
                                 }
                             }
                             Spacer(Modifier.height(10.dp))
@@ -3298,7 +3273,8 @@ fun DedicatedMetricDetailScreen(
                     band = series.usual?.let { (it.low / 3600.0)..(it.high / 3600.0) },
                     color = cfg.color,
                     unit = "h",
-                    xLabels = series.dates.map { it.toString().takeLast(5) }
+                    xLabels = series.dates.map { it.toString().takeLast(5) },
+                    artwork = metricArtwork(type),
                 )
 
                 // Graf 2: Skóre spánku (pokud existuje)
@@ -3308,9 +3284,10 @@ fun DedicatedMetricDetailScreen(
                     LineChart(
                         values = scSeries.values,
                         band = scSeries.usual?.let { it.low..it.high },
-                        color = Color(0xFFA855F7),
+                        color = MetricPalette.SleepScore,
                         unit = "b.",
-                        xLabels = scSeries.dates.map { it.toString().takeLast(5) }
+                        xLabels = scSeries.dates.map { it.toString().takeLast(5) },
+                        artwork = metricArtwork(MetricType.SLEEP_SCORE),
                     )
                 }
 
@@ -3468,7 +3445,8 @@ fun DedicatedMetricDetailScreen(
                     band = series.usual?.let { fmt.convertWeight(it.low)..fmt.convertWeight(it.high) },
                     color = cfg.color,
                     unit = fmt.weightUnit(),
-                    xLabels = series.dates.map { it.toString().takeLast(5) }
+                    xLabels = series.dates.map { it.toString().takeLast(5) },
+                    artwork = metricArtwork(type),
                 )
 
                 val bfSeries = b.bodyFatSeries
@@ -3477,9 +3455,10 @@ fun DedicatedMetricDetailScreen(
                     LineChart(
                         values = bfSeries.values,
                         band = bfSeries.usual?.let { it.low..it.high },
-                        color = Color(0xFF06B6D4),
+                        color = MetricPalette.Fat,
                         unit = "%",
-                        xLabels = bfSeries.dates.map { it.toString().takeLast(5) }
+                        xLabels = bfSeries.dates.map { it.toString().takeLast(5) },
+                        artwork = metricArtwork(MetricType.BODY_FAT),
                     )
                 }
 
@@ -3590,8 +3569,7 @@ fun DedicatedMetricDetailScreen(
 
                 val (statusText, statusColor) = metricStatusChip(rememberMetricStatus(sl, type, latestObs, refreshTick))
 
-                val dedArt = getMetricArtworkRes(type)
-                val dedMotif = getMetricMotifKind(type)
+                val dedArt = metricArtwork(type)
 
                 Card(
                     modifier = Modifier.fillMaxWidth(),
@@ -3606,7 +3584,7 @@ fun DedicatedMetricDetailScreen(
                 ) {
                     Box(Modifier.fillMaxWidth()) {
                         ArtworkImage(
-                            res = dedArt,
+                            artwork = dedArt,
                             contentDescription = null,
                             contentScale = ContentScale.Crop,
                             modifier = Modifier.matchParentSize(),
@@ -3617,12 +3595,6 @@ fun DedicatedMetricDetailScreen(
                                 brush = Brush.verticalGradient(
                                     listOf(Color(0xCC040811), Color(0x88040811), Color(0xE6040811))
                                 )
-                            )
-                            drawMetricMotifIllustration(
-                                motifKind = dedMotif,
-                                primaryColor = cfg.color,
-                                secondaryColor = Color.White,
-                                alphaMultiplier = 0.85f
                             )
                         }
                         Column(Modifier.padding(16.dp)) {
@@ -3713,7 +3685,7 @@ fun DedicatedMetricDetailScreen(
                         }
                         Spacer(Modifier.height(10.dp))
                         Row(Modifier.fillMaxWidth()) {
-                            StatBox(tr("Rozpětí Min – Max", "Range Min – Max"), periodStats.range, Modifier.weight(1f))
+                            StatBox(MetricDelta.rangeTitle(type), periodStats.range, Modifier.weight(1f))
                             StatBox(
                                 if (type == MetricType.STEPS) tr("Celkem za období", "Total for the period") else tr("Obvyklé pásmo P25–P75", "Usual range P25–P75"),
                                 if (type == MetricType.STEPS) formatMetricValue(type, finite.sum())
@@ -3777,8 +3749,7 @@ fun DedicatedMetricDetailScreen(
                     color = cfg.color,
                     unit = chartUnit,
                     xLabels = series.dates.map { it.toString().takeLast(5) },
-                    artworkRes = dedArt,
-                    motifKind = dedMotif
+                    artwork = dedArt,
                 )
 
                 Spacer(Modifier.height(8.dp))
@@ -4134,10 +4105,10 @@ fun LazyMetricHistoryListCard(
                                                 Text(
                                                     tr("Skóre ${sc.toInt()}", "Score ${sc.toInt()}"),
                                                     style = MaterialTheme.typography.labelSmall,
-                                                    color = Color(0xFFA855F7),
+                                                    color = MetricPalette.SleepNap,
                                                     modifier = Modifier
                                                         .padding(end = 10.dp)
-                                                        .background(Color(0xFFA855F7).copy(alpha = 0.16f), RoundedCornerShape(8.dp))
+                                                        .background(MetricPalette.SleepScore.copy(alpha = 0.26f), RoundedCornerShape(8.dp))
                                                         .padding(horizontal = 8.dp, vertical = 3.dp)
                                                 )
                                             }
@@ -4428,42 +4399,6 @@ private data class MetricsScreenBundle(
     val latestBoneKg: Double?,
 )
 
-fun getMetricArtworkRes(type: MetricType): Int = when (type) {
-    MetricType.HRV, MetricType.HRV_MORNING -> R.drawable.img_motif_hrv_autonomic
-    MetricType.RESTING_HEART_RATE, MetricType.HEART_RATE, MetricType.HEALTH_SNAPSHOT -> R.drawable.img_motif_heart_real
-    MetricType.SLEEP_DURATION, MetricType.SLEEP_SCORE,
-    MetricType.SLEEP_DEEP, MetricType.SLEEP_LIGHT, MetricType.SLEEP_REM,
-    MetricType.SLEEP_AWAKE, MetricType.SLEEP_AWAKE_COUNT, MetricType.SLEEP_NAP -> R.drawable.img_motif_sleep_night
-    MetricType.BODY_BATTERY -> R.drawable.img_motif_body_battery
-    MetricType.STRESS -> R.drawable.img_motif_brain_stress
-    MetricType.STEPS, MetricType.CALORIES, MetricType.ACTIVE_CALORIES, MetricType.DISTANCE, MetricType.FLOORS, MetricType.ASCENT,
-    MetricType.ALTITUDE, MetricType.INTENSITY_MINUTES -> R.drawable.img_motif_steps_trail
-    MetricType.WEIGHT, MetricType.MUSCLE_MASS, MetricType.FAT_FREE_MASS, MetricType.BMR, MetricType.METABOLIC_AGE -> R.drawable.img_motif_body_silhouette
-    MetricType.BODY_FAT, MetricType.VISCERAL_FAT -> R.drawable.img_motif_body_fat
-    MetricType.BODY_WATER -> R.drawable.img_motif_body_water
-    MetricType.BONE_MASS -> R.drawable.img_motif_bone_mass
-    MetricType.ECG, MetricType.ECG_HR, MetricType.ECG_QTC, MetricType.ECG_QRS, MetricType.ECG_AFIB, MetricType.VASCULAR_AGE, MetricType.PULSE_WAVE_VELOCITY -> R.drawable.img_motif_ecg_signal
-    MetricType.SPO2, MetricType.RESPIRATION -> R.drawable.img_nordic_wellness_hero
-}
-
-fun getMetricMotifKind(type: MetricType): MetricMotifKind = when (type) {
-    MetricType.HRV, MetricType.HRV_MORNING -> MetricMotifKind.HRV_AUTONOMIC
-    MetricType.RESTING_HEART_RATE, MetricType.HEART_RATE, MetricType.HEALTH_SNAPSHOT -> MetricMotifKind.HEART_PULSE
-    MetricType.SLEEP_DURATION, MetricType.SLEEP_SCORE,
-    MetricType.SLEEP_DEEP, MetricType.SLEEP_LIGHT, MetricType.SLEEP_REM,
-    MetricType.SLEEP_AWAKE, MetricType.SLEEP_AWAKE_COUNT, MetricType.SLEEP_NAP -> MetricMotifKind.SLEEP_NOCTURNAL
-    MetricType.BODY_BATTERY -> MetricMotifKind.RECOVERY_SUNRISE
-    MetricType.STRESS -> MetricMotifKind.AUTONOMIC_STRESS
-    MetricType.STEPS, MetricType.CALORIES, MetricType.ACTIVE_CALORIES, MetricType.DISTANCE, MetricType.FLOORS, MetricType.ASCENT,
-    MetricType.ALTITUDE, MetricType.INTENSITY_MINUTES -> MetricMotifKind.STEPS_TRAIL
-    MetricType.WEIGHT, MetricType.MUSCLE_MASS, MetricType.FAT_FREE_MASS, MetricType.BMR, MetricType.METABOLIC_AGE -> MetricMotifKind.BODY_COMPOSITION
-    MetricType.BODY_FAT, MetricType.VISCERAL_FAT -> MetricMotifKind.BODY_FAT
-    MetricType.BODY_WATER -> MetricMotifKind.BODY_WATER
-    MetricType.BONE_MASS -> MetricMotifKind.BONE_MASS
-    MetricType.ECG, MetricType.ECG_HR, MetricType.ECG_QTC, MetricType.ECG_QRS, MetricType.ECG_AFIB, MetricType.VASCULAR_AGE, MetricType.PULSE_WAVE_VELOCITY -> MetricMotifKind.ECG_SIGNAL
-    MetricType.SPO2, MetricType.RESPIRATION -> MetricMotifKind.HRV_AUTONOMIC
-}
-
 private data class CorrelationPresetCardDef(
     val title: String,
     val subtitle: String,
@@ -4646,9 +4581,8 @@ fun MetricsScreen(sl: ServiceLocator, initialType: MetricType? = null, onOpenRes
     val primarySelectedType = selectedTypes.firstOrNull() ?: MetricType.HRV
     val primaryCfg = getMetricUiConfig(primarySelectedType)
     val matchingPreset = correlationPresets.firstOrNull { it.types == selectedTypes }
-    val heroArtworkRes = matchingPreset?.artworkRes ?: getMetricArtworkRes(primarySelectedType)
+    val heroArtwork = matchingPreset?.let { Artwork(it.artworkRes) } ?: metricArtwork(primarySelectedType)
     val heroAccentColor = matchingPreset?.accentColor ?: primaryCfg.color
-    val heroMotifKind = getMetricMotifKind(primarySelectedType)
 
     Column(
         Modifier
@@ -4682,12 +4616,12 @@ fun MetricsScreen(sl: ServiceLocator, initialType: MetricType? = null, onOpenRes
             Box(Modifier.fillMaxWidth()) {
                 // Vrstva 1: Živá fotografická scéna reagující na vybranou metriku či korelaci
                 androidx.compose.animation.Crossfade(
-                    targetState = heroArtworkRes,
+                    targetState = heroArtwork,
                     label = "metricsHeroPhoto",
                     modifier = Modifier.matchParentSize()
-                ) { artRes ->
+                ) { art ->
                     ArtworkImage(
-                        res = artRes,
+                        artwork = art,
                         contentDescription = null,
                         contentScale = ContentScale.Crop,
                         modifier = Modifier.fillMaxSize(),
@@ -4731,12 +4665,6 @@ fun MetricsScreen(sl: ServiceLocator, initialType: MetricType? = null, onOpenRes
                             style = Stroke(width = 1.2.dp.toPx())
                         )
                     }
-                    drawMetricMotifIllustration(
-                        motifKind = heroMotifKind,
-                        primaryColor = heroAccentColor,
-                        secondaryColor = Color.White,
-                        alphaMultiplier = 0.90f
-                    )
                 }
 
                 Column(Modifier.padding(16.dp)) {
@@ -5073,7 +5001,7 @@ fun MetricsScreen(sl: ServiceLocator, initialType: MetricType? = null, onOpenRes
                         allAvailableTypes.forEach { t ->
                             val c = getMetricUiConfig(t)
                             val isSelected = t in selectedTypes
-                            val art = getMetricArtworkRes(t)
+                            val art = metricArtwork(t)
                             Card(
                                 shape = RoundedCornerShape(14.dp),
                                 colors = CardDefaults.cardColors(containerColor = Color(0xFF070D17)),
@@ -5090,7 +5018,7 @@ fun MetricsScreen(sl: ServiceLocator, initialType: MetricType? = null, onOpenRes
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
                                     ArtworkImage(
-                                        res = art,
+                                        artwork = art,
                                         contentDescription = null,
                                         contentScale = ContentScale.Crop,
                                         modifier = Modifier.matchParentSize(),
@@ -5280,8 +5208,7 @@ fun MetricsScreen(sl: ServiceLocator, initialType: MetricType? = null, onOpenRes
             MultiSeriesLineChart(
                 series = multiSeries,
                 xLabels = datesLabels,
-                artworkRes = heroArtworkRes,
-                motifKind = heroMotifKind,
+                artwork = heroArtwork,
                 title = if (normalizeMultiChart) {
                     tr("Porovnání změn (0–100 %)", "Changes compared (0–100 %)")
                 } else {
@@ -5471,8 +5398,7 @@ fun MetricsScreen(sl: ServiceLocator, initialType: MetricType? = null, onOpenRes
 
             filteredEntries.forEach { entry ->
                 val c = getMetricUiConfig(entry.type)
-                val entryArt = getMetricArtworkRes(entry.type)
-                val entryMotif = getMetricMotifKind(entry.type)
+                val entryArt = metricArtwork(entry.type)
                 val latestVal = entry.latestObs?.value
                 val usual = entry.series.usual
                 val isBodyComp = isConvertibleBodyCompMetric(entry.type) || entry.type == MetricType.WEIGHT
@@ -5602,7 +5528,7 @@ fun MetricsScreen(sl: ServiceLocator, initialType: MetricType? = null, onOpenRes
                 ) {
                     Box(Modifier.fillMaxWidth()) {
                         ArtworkImage(
-                            res = entryArt,
+                            artwork = entryArt,
                             contentDescription = null,
                             contentScale = ContentScale.Crop,
                             modifier = Modifier.matchParentSize(),
@@ -5613,12 +5539,6 @@ fun MetricsScreen(sl: ServiceLocator, initialType: MetricType? = null, onOpenRes
                                 brush = Brush.horizontalGradient(
                                     listOf(Color(0xD9050912), Color(0xAA060B14), Color(0x44060B14))
                                 )
-                            )
-                            drawMetricMotifIllustration(
-                                motifKind = entryMotif,
-                                primaryColor = c.color,
-                                secondaryColor = Color.White,
-                                alphaMultiplier = 0.75f
                             )
                         }
                         Column(Modifier.padding(15.dp)) {
@@ -5673,8 +5593,7 @@ fun MetricsScreen(sl: ServiceLocator, initialType: MetricType? = null, onOpenRes
                                     color = c.color,
                                     unit = chartUnit,
                                     xLabels = datesLabelsEntry,
-                                    artworkRes = entryArt,
-                                    motifKind = entryMotif,
+                                    artwork = entryArt,
                                     showInfo = false,
                                     embedded = true
                                 )
@@ -5696,8 +5615,7 @@ fun MetricsScreen(sl: ServiceLocator, initialType: MetricType? = null, onOpenRes
             val type = single.type
             val isBodyComp = isConvertibleBodyCompMetric(type) || type == MetricType.WEIGHT
             val cfg = getMetricUiConfig(type)
-            val singleArt = getMetricArtworkRes(type)
-            val singleMotif = getMetricMotifKind(type)
+            val singleArt = metricArtwork(type)
             val series = single.series
             val latestObs = single.latestObs
 
@@ -5714,7 +5632,7 @@ fun MetricsScreen(sl: ServiceLocator, initialType: MetricType? = null, onOpenRes
                 ) {
                     Box(Modifier.fillMaxWidth()) {
                         ArtworkImage(
-                            res = singleArt,
+                            artwork = singleArt,
                             contentDescription = null,
                             contentScale = ContentScale.Crop,
                             modifier = Modifier.matchParentSize(),
@@ -5825,7 +5743,7 @@ fun MetricsScreen(sl: ServiceLocator, initialType: MetricType? = null, onOpenRes
                     Box(Modifier.fillMaxWidth()) {
                         // Fotografické pozadí s vysokou viditelností
                         ArtworkImage(
-                            res = singleArt,
+                            artwork = singleArt,
                             contentDescription = null,
                             contentScale = ContentScale.Crop,
                             modifier = Modifier.matchParentSize(),
@@ -5854,12 +5772,6 @@ fun MetricsScreen(sl: ServiceLocator, initialType: MetricType? = null, onOpenRes
                                 ),
                                 center = Offset(size.width * 0.80f, size.height * 0.30f),
                                 radius = size.width * 0.55f
-                            )
-                            drawMetricMotifIllustration(
-                                motifKind = singleMotif,
-                                primaryColor = cfg.color,
-                                secondaryColor = Color.White,
-                                alphaMultiplier = 0.85f
                             )
                         }
 
@@ -6022,7 +5934,7 @@ fun MetricsScreen(sl: ServiceLocator, initialType: MetricType? = null, onOpenRes
                                         .background(Color(0xB3050912))
                                         .padding(10.dp)
                                 ) {
-                                    StatBox(title = tr("Rozpětí Min – Max", "Range Min – Max"), value = minMaxFormatted)
+                                    StatBox(title = MetricDelta.rangeTitle(type), value = minMaxFormatted)
                                 }
                                 Box(
                                     modifier = Modifier
@@ -6090,8 +6002,7 @@ fun MetricsScreen(sl: ServiceLocator, initialType: MetricType? = null, onOpenRes
                     color = cfg.color,
                     unit = chartUnit,
                     xLabels = series.dates.map { it.toString().takeLast(5) },
-                    artworkRes = singleArt,
-                    motifKind = singleMotif,
+                    artwork = singleArt,
                     modifier = Modifier.padding(vertical = 4.dp)
                 )
 

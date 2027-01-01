@@ -1,6 +1,7 @@
 package app.pulse4.ui
 
 import app.pulse4.domain.MetricType
+import app.pulse4.domain.WatchWindows
 import app.pulse4.domain.tr
 import kotlin.math.abs
 import kotlin.math.floor
@@ -32,6 +33,19 @@ object MetricDelta {
     fun rangeDecimals(shown: String, spread: Double): Int = when {
         " h" in shown -> if (spread < SLEEP_FINE_SPREAD_H) 2 else 0
         else -> DECIMAL_PART.find(shown)?.groupValues?.get(1)?.length ?: 0
+    }
+
+    /**
+     * Popisek rozsahu pod poslední hodnotou. U metrik měřených během celého dne je graf z denních souhrnů, ne z jednotlivých
+     * měření, takže poslední hodnota může ležet mimo něj (SpO2 98 % vedle „Max 96“); popisek to proto říká.
+     */
+    fun rangeLabel(type: MetricType, lo: String, hi: String): String =
+        if (type in WatchWindows.TYPES) "${rangeTitle(type)} $lo–$hi" else "Min $lo · Max $hi"
+
+    fun rangeTitle(type: MetricType): String = when {
+        type !in WatchWindows.TYPES -> tr("Rozpětí Min – Max", "Range Min – Max")
+        Aggregation.of(type) == Agg.MAX -> tr("Denní maxima", "Daily highs")
+        else -> tr("Denní průměry", "Daily averages")
     }
 
     /** [unit] = jednotka metriky v UI; u hmotností se použije jednotka formátovače (kg / lb). */

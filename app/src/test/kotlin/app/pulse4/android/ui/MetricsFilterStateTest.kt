@@ -89,6 +89,22 @@ class MetricsFilterStateTest {
         assertTrue(dups.isEmpty(), "duplicate colors: $dups")
     }
 
+    /** Karty na Dnes jsou pod sebou: každá musí mít na pohled jinou barvu a vlastní obrázek. */
+    @Test
+    fun todayCardsDifferInColorAndArtwork() {
+        val types = DEFAULT_TODAY_WIDGET_ORDER.map(::todayWidgetMetricType)
+        for (i in types.indices) for (j in i + 1 until types.size) {
+            val d = ColorDistance.deltaE00(MetricPalette.of(types[i]), MetricPalette.of(types[j]))
+            assertTrue(d >= 11.0, "${types[i]} vs ${types[j]}: ΔE00 $d")
+        }
+        val sleepStages = setOf(
+            MetricType.SLEEP_DEEP, MetricType.SLEEP_LIGHT, MetricType.SLEEP_REM, MetricType.SLEEP_AWAKE,
+            MetricType.SLEEP_AWAKE_COUNT, MetricType.SLEEP_NAP,
+        )
+        val shared = (MetricType.entries - sleepStages).groupBy(::metricArtworkRes).filterValues { it.size > 1 }
+        assertTrue(shared.isEmpty(), "shared artwork: $shared")
+    }
+
     @Test
     fun metricConfigUsesCentralPalette() {
         MetricType.entries.forEach { t ->

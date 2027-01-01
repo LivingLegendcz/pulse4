@@ -70,7 +70,7 @@ internal class WidgetState(
                 summary = DaySummaries.of(rows, today),
                 progress = DayProgress.of(rows, DailyTrainingLoader.activitiesOf(db, today, zone), nowMs, zone, stepsSyncedMs(db)).takeIf { it.stage != DayStage.MORNING },
                 readinessLowered = Readiness.evaluate(loadReadinessInputs(db, today)).lowered,
-                training = DailyTrainingLoader.load(db, settings, zone, nowMs),
+                training = DailyTrainingLoader.load(db, settings, zone, nowMs).training,
                 thresholds = AthleteThresholds.of(settings.trainingThresholdPaceS, settings.trainingFtpW, db.activities().allSummariesNow().map { it.toThresholdSession(efforts[it.id].orEmpty()) }, nowMs),
             )
         }

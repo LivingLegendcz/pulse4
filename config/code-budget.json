@@ -1,7 +1,7 @@
 {
   "lines": {
-    "analytics:main": 1434,
-    "analytics:test": 1018,
+    "analytics:main": 1649,
+    "analytics:test": 1155,
     "app:main": 85023,
     "app:test": 43231,
     "backup:main": 577,
@@ -92,9 +92,10 @@
     "training/src/main/kotlin/app/pulse4/training/Plan.kt:headRevision"
   ],
   "last_raise": {
-    "reason": "osobní rekordy v běhu a odhad závodního času, po sloučení s main",
+    "reason": "plán k běžeckému cíli",
     "limits": [
-      "lines app:main"
+      "lines analytics:main",
+      "lines analytics:test"
     ]
   }
 }

@@ -49,16 +49,13 @@ object WatchQuiet {
         return null
     }
 
-    private fun step(e: WatchEntry, depth: Int): Step? {
-        val to = (e.kind as? WatchEntry.Kind.Open)?.screen ?: return null
+    private fun step(e: WatchEntry, depth: Int): Step? = (e.kind as? WatchEntry.Kind.Open)?.let { open ->
         val title = plain(e)
-        val place = when {
-            named(e) -> INSIDE
-            SKIPPED.any { it in title } -> return null
-            LIKELY.any { it in title } -> INSIDE + 1
-            else -> INSIDE + 2
+        when {
+            named(e) -> Step(open.screen, INSIDE, depth)
+            SKIPPED.any { it in title } -> null
+            else -> Step(open.screen, if (LIKELY.any { it in title }) INSIDE + 1 else INSIDE + 2, depth)
         }
-        return Step(to, place, depth)
     }
 
     /** `null` = takovou obrazovku hodinky nemají. */

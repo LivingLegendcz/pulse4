@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -20,7 +19,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -130,7 +128,13 @@ internal fun RelayChoicePanel(sl: ServiceLocator, entry: RelayChoiceEntry, onClo
                 runCatchingCancellable {
                     RelayProbe().check(relay.address, fromSomeoneElse = relay.address == entry.offered).also {
                         if (!it.usable) return@also
-                        if (save != null) save(relay.address) else sl.relaySelection.use(relay.address, relay.mailbox, listedName)
+                        if (save != null) {
+                            save(relay.address)
+                        } else {
+                            sl.relaySelection.use(relay.address, relay.mailbox, listedName)
+                            // Text u tlačítka to říká: schránka na vybraném serveru se začne používat spolu s ním.
+                            sl.mailboxFinder.followServer()
+                        }
                     } to (!entry.offering && !sl.bridge.hasOwnMailbox())
                 }.onFailure { PLog.w("RelayChoice", it) { "Checking or saving the relay failed" } }.getOrNull()
             }
@@ -177,7 +181,7 @@ internal fun RelayChoicePanel(sl: ServiceLocator, entry: RelayChoiceEntry, onClo
             RelayPage.OWN -> OwnPage(entry, busy, ::picked)
             RelayPage.CONFIRM -> ConfirmPage(entry, actions)
             RelayPage.MAILBOX -> MailboxPage(sl, entry, onClose)
-            RelayPage.DONE -> DonePage(entry, actions)
+            RelayPage.DONE -> DonePage(sl, entry, actions)
         }
         // V adresáři je důvod u vybraného serveru; dole pod seznamem by nebyl vidět.
         if (entry.page != RelayPage.DIRECTORY) entry.problem?.let { ProblemText(it) }
@@ -242,6 +246,7 @@ private fun SamePage(entry: RelayChoiceEntry, actions: RelayActions) {
     Title(stringResource(R.string.relay_same_title, entry.contactName.orEmpty()))
     ServerCard(entry.offered?.toString().orEmpty(), R.string.relay_same_note)
     VerifyButton(actions, label = R.string.relay_same_use)
+    Note(R.string.relay_with_mailbox)
     WideOutlinedButton(R.string.relay_pick_other, enabled = !actions.busy) { entry.open(RelayPage.SOURCES) }
     LinkButton(R.string.relay_where_wifi, enabled = !actions.busy, onClick = actions.wifiOnly)
     LinkButton(R.string.relay_later, enabled = !actions.busy, onClick = actions.later)
@@ -329,6 +334,7 @@ private fun DirectoryList(entry: RelayChoiceEntry, rows: List<ListedRelay>, acti
         // Tlačítko hned pod vybraným serverem: pod celým seznamem by ho uživatel musel hledat.
         if (relay.address == entry.picked?.address) {
             VerifyButton(actions)
+            if (!entry.offering) Note(R.string.relay_with_mailbox)
             entry.problem?.let { ProblemText(it) }
         }
     }
@@ -347,17 +353,20 @@ private fun OwnPage(entry: RelayChoiceEntry, busy: Boolean, onVerify: (ScannedRe
     Title(stringResource(R.string.relay_own_title))
     Note(R.string.relay_own_note)
     UnsavedDraft(entry.ownHost.isNotBlank())
-    PanelTextField(entry.ownHost, R.string.relay_own_host, KeyboardType.Uri) { entry.ownHost = it }
+    // Do pole jde vložit i kód zkopírovaný z cizího „Ukázat QR kód“.
+    PanelTextField(entry.ownHost, R.string.relay_own_host, KeyboardType.Uri) { text -> RelayCode.read(text)?.let(entry::scanned) ?: run { entry.ownHost = text } }
     PanelTextField(entry.ownPort, R.string.relay_own_port, KeyboardType.Number) { entry.ownPort = it.filter(Char::isDigit) }
     if (entry.ownHost.isNotBlank() && address == null) Text(stringResource(R.string.relay_own_invalid), style = MaterialTheme.typography.bodySmall, color = Problem)
     if (address?.onlyAtHome == true) Note(R.string.relay_own_only_home)
-    MailboxAddressField(entry.ownMailbox, R.string.relay_own_mailbox) { entry.ownMailbox = it }
-    Note(R.string.relay_own_mailbox_note)
+    var knowsMailbox by rememberSaveable { mutableStateOf(entry.ownMailbox.isNotEmpty()) }
+    if (knowsMailbox) MailboxAddressField(entry.ownMailbox, R.string.relay_own_mailbox) { entry.ownMailbox = it }
+    Note(if (entry.offering || knowsMailbox) R.string.relay_own_mailbox_note else R.string.relay_with_mailbox)
     val mailbox = entry.ownMailbox.ifEmpty { null }
     val ready = address != null && (mailbox == null || ConnectionLists.isMailboxHash(mailbox))
     Button(enabled = ready && !busy, onClick = { address?.let { onVerify(ScannedRelay(it, mailbox)) } }, modifier = Modifier.fillMaxWidth()) {
         Text(stringResource(if (busy) R.string.relay_verifying else R.string.relay_verify_and_use), fontWeight = FontWeight.Bold)
     }
+    if (!knowsMailbox) LinkButton(R.string.mailbox_enter) { knowsMailbox = true }
 }
 
 @Composable
@@ -365,29 +374,40 @@ private fun ConfirmPage(entry: RelayChoiceEntry, actions: RelayActions) {
     Title(stringResource(R.string.relay_confirm_title))
     ServerCard(entry.picked?.address?.toString().orEmpty(), if (entry.picked?.mailbox != null) R.string.relay_confirm_mailbox else null)
     VerifyButton(actions)
+    if (!entry.offering && entry.picked?.mailbox == null) Note(R.string.relay_with_mailbox)
 }
 
 /**
- * Server je vybraný, ale vlastní schránka chybí. Nabídne ty, o kterých telefon ví; bez schránky se pokračuje, až když
- * uživatel potvrdí, co to znamená.
+ * Server je vybraný, ale vlastní schránka chybí. Ta, která běží na něm, se vyzkouší a nastaví bez další otázky. Jinak
+ * se nabídnou ty, o kterých telefon ví, a pokračovat jde i bez schránky: aplikace na ni počká sama.
  */
 @Composable
 private fun MailboxPage(sl: ServiceLocator, entry: RelayChoiceEntry, onClose: () -> Unit) {
     val scope = rememberCoroutineScope()
     var attempt by remember { mutableStateOf(0) }
-    var understood by rememberSaveable { mutableStateOf(false) }
     val servers by io("") { sl.mailboxFinder.servers().joinToString(", ") { it.substringBeforeLast(':') } }
+    val inSettings = entry.first == RelayPage.MAILBOX
+    val current by io(attempt) { sl.settings.propagationNode }
+    // Schránku na vybraném serveru může nastavit hledání tady i aplikace na pozadí, třeba až se za chvíli ohlásí.
+    val before by io(Unit) { inSettings && sl.bridge.hasOwnMailbox() }
+    val hasOne by produceState(false) { withContext(Dispatchers.IO) { sl.settings.mailboxesFlow }.collect { boxes -> value = boxes.any { it.enabled } } }
+    var picking by remember { mutableStateOf(false) }
     val found by produceState<MailboxSearch?>(null, attempt) {
         value = null
-        // Schránka zapsaná u serveru se ukáže hned, hledání ji pak jen ověří.
-        value = withContext(Dispatchers.IO) { runCatchingCancellable { sl.mailboxFinder.onServers() }.getOrDefault(emptyList()) }
+        // Schránka zapsaná u serveru se v Nastavení ukáže hned, hledání ji pak jen ověří.
+        if (inSettings) value = withContext(Dispatchers.IO) { runCatchingCancellable { sl.mailboxFinder.onServers() }.getOrDefault(emptyList()) }
             .takeIf { it.isNotEmpty() }?.let { MailboxSearch(true, it) }
-        value = withContext(Dispatchers.IO) { runCatchingCancellable { sl.mailboxFinder.search(MailboxFinder.SEARCH_MS) }.getOrDefault(MailboxSearch(false, emptyList())) }
+        val result = withContext(Dispatchers.IO) { runCatchingCancellable { sl.mailboxFinder.search(MailboxFinder.SEARCH_MS) }.getOrDefault(MailboxSearch(false, emptyList())) }
+        withContext(Dispatchers.IO) { runCatchingCancellable { sl.adoptMailbox() } }
+        value = result
     }
     // Z upozornění na chybějící schránku ani po volbě jen pro jeden kontakt se nikam dál nepokračuje.
-    val finish = { if (entry.first == RelayPage.MAILBOX || entry.first == RelayPage.DIFFERENT) onClose() else entry.done() }
+    val finish = { if (inSettings || entry.first == RelayPage.DIFFERENT) onClose() else entry.done() }
     var chosen by rememberSaveable { mutableStateOf<String?>(null) }
+    val adopted = before == false && hasOne && !picking && chosen == null
+    LaunchedEffect(adopted) { if (adopted && !inSettings) finish() }
     val use = { box: FoundMailbox ->
+        picking = true
         scope.launch {
             withContext(Dispatchers.IO) { runCatchingCancellable { sl.mailboxFinder.use(box) } }
             chosen = box.hash
@@ -395,6 +415,7 @@ private fun MailboxPage(sl: ServiceLocator, entry: RelayChoiceEntry, onClose: ()
         Unit
     }
     Title(stringResource(R.string.mailbox_title))
+    if (adopted) return MailboxCheckResult(MailboxCheck.WORKS, onAgain = {}, onOther = {}, onDone = finish)
     chosen?.let { hash ->
         var round by remember { mutableStateOf(0) }
         val result by produceState<MailboxCheck?>(null, hash, round) {
@@ -404,22 +425,11 @@ private fun MailboxPage(sl: ServiceLocator, entry: RelayChoiceEntry, onClose: ()
         return MailboxCheckResult(result, onAgain = { round++ }, onOther = { chosen = null }, onDone = finish)
     }
     Note(R.string.mailbox_why)
-    found?.let { MailboxChoice(it, servers.orEmpty(), onUse = use, onSearch = { attempt++ }) } ?: Text(stringResource(R.string.mailbox_searching), style = MaterialTheme.typography.bodySmall, color = Soft)
-    // Z Nastavení stačí okno zavřít; při výběru serveru se bez schránky pokračuje jen s vědomím, co to znamená.
-    if (entry.first == RelayPage.MAILBOX) return
-    var without by rememberSaveable { mutableStateOf(false) }
-    if (!without) {
-        LinkButton(R.string.mailbox_continue_without) { without = true }
-        return
-    }
-    Row(
-        Modifier.fillMaxWidth().toggleable(understood, role = Role.Checkbox, onValueChange = { understood = it }).padding(vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Checkbox(understood, onCheckedChange = null)
-        Text(stringResource(R.string.mailbox_understood), Modifier.padding(start = 10.dp), style = MaterialTheme.typography.bodySmall, color = Soft)
-    }
-    WideOutlinedButton(R.string.mailbox_continue_without, enabled = understood, onClick = finish)
+    found?.let { MailboxChoice(it, servers.orEmpty(), current.orEmpty(), inSettings, onUse = use, onSearch = { attempt++ }) } ?: Text(stringResource(R.string.mailbox_searching), style = MaterialTheme.typography.bodySmall, color = Soft)
+    // Z Nastavení stačí okno zavřít.
+    if (inSettings || found == null) return
+    WideOutlinedButton(R.string.mailbox_continue_without, onClick = finish)
+    Note(R.string.mailbox_continue_note)
 }
 
 /**
@@ -427,7 +437,7 @@ private fun MailboxPage(sl: ServiceLocator, entry: RelayChoiceEntry, onClose: ()
  * udělat. Bez klepnutí se žádná nenastaví.
  */
 @Composable
-internal fun MailboxChoice(result: MailboxSearch, servers: String, onUse: (FoundMailbox) -> Unit, onSearch: () -> Unit) {
+internal fun MailboxChoice(result: MailboxSearch, servers: String, current: String, inSettings: Boolean, onUse: (FoundMailbox) -> Unit, onSearch: () -> Unit) {
     var open by rememberSaveable { mutableStateOf(false) }
     var picked by rememberSaveable { mutableStateOf<String?>(null) }
     val best = result.boxes.firstOrNull()
@@ -442,7 +452,7 @@ internal fun MailboxChoice(result: MailboxSearch, servers: String, onUse: (Found
         if (!own) Text(stringResource(R.string.mailbox_not_on_yours, servers), style = MaterialTheme.typography.bodySmall, color = Soft)
         PanelCard(if (own) PairingTeal else CardLine) {
             Text(
-                stringResource(if (own) R.string.mailbox_recommended else R.string.mailbox_meanwhile),
+                stringResource(if (best.hash == current) R.string.mailbox_in_use else if (own) R.string.mailbox_recommended else R.string.mailbox_meanwhile),
                 style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = if (own) PairingTeal else PairingMuted,
             )
             val title = if (own) R.string.mailbox_on_yours else if (best.contactName != null) R.string.mailbox_shared else R.string.mailbox_nearest
@@ -452,7 +462,7 @@ internal fun MailboxChoice(result: MailboxSearch, servers: String, onUse: (Found
             Text(why ?: stringResource(R.string.mailbox_nearest_why), style = MaterialTheme.typography.bodySmall, color = Soft)
             if (!best.answered) Text(stringResource(R.string.mailbox_silent), style = MaterialTheme.typography.bodySmall, color = Color(0xFFFBBF24))
             if (open) MailboxAddress(best.hash)
-            if (own) UseMailboxButton { onUse(best) } else WideOutlinedButton(R.string.mailbox_use) { onUse(best) }
+            if (best.hash == current) WideOutlinedButton(R.string.connection_test) { onUse(best) } else if (own) UseMailboxButton { onUse(best) } else WideOutlinedButton(R.string.mailbox_use) { onUse(best) }
         }
         if (!own) LinkButton(R.string.mailbox_search_again, onClick = onSearch)
     }
@@ -473,7 +483,7 @@ internal fun MailboxChoice(result: MailboxSearch, servers: String, onUse: (Found
         }
     }
     OwnMailboxAddress(onUse)
-    if (best != null) Note(R.string.mailbox_later)
+    if (!inSettings) Note(R.string.mailbox_later)
 }
 
 /** Jak dopadla zkušební zpráva; `null` = ještě se čeká. Schránka je v tu chvíli už nastavená. */
@@ -536,10 +546,11 @@ private fun UseMailboxButton(enabled: Boolean = true, onClick: () -> Unit) =
     Button(onClick, Modifier.fillMaxWidth(), enabled = enabled) { Text(stringResource(R.string.mailbox_use), fontWeight = FontWeight.Bold) }
 
 @Composable
-private fun DonePage(entry: RelayChoiceEntry, actions: RelayActions) {
+private fun DonePage(sl: ServiceLocator, entry: RelayChoiceEntry, actions: RelayActions) {
+    val withMailbox by io(Unit) { sl.bridge.hasOwnMailbox() }
     Title(stringResource(R.string.relay_done_title))
     Text(
-        stringResource(if (entry.confirmedReticulum) R.string.relay_done_note else R.string.relay_done_connected),
+        stringResource(if (withMailbox == true) R.string.relay_done_mailbox else if (entry.confirmedReticulum) R.string.relay_done_note else R.string.relay_done_connected),
         style = MaterialTheme.typography.bodyMedium,
         color = Soft,
     )

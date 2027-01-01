@@ -469,7 +469,6 @@ class Settings(private val dbProvider: () -> AppDatabase) {
             return gatewayHost.isNotBlank()
         }
         set(v) = put("rnsOnboardingCompleted", v.toString())
-    var rnsAdvancedMode: Boolean get() = get("rnsAdvancedMode", "false").toBoolean(); set(v) = put("rnsAdvancedMode", v.toString())
     /** Current local age state; read-only here, changed solely through [ageProfileManager]. */
     val ageState: AgeState get() = ageProfileManager.state.also { _ageStateFlow.value = it; _isMinorFlow.value = it != AgeState.ADULT }
     /** První zapnutá vlastní schránka; prázdné = bez schránky. Zápis nahradí celý seznam, obrazovky používají [addMailbox]. */

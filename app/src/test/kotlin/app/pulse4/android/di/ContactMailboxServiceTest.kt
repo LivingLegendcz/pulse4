@@ -1,5 +1,6 @@
 package app.pulse4.android.di
 
+import app.pulse4.android.data.NetworkMode
 import app.pulse4.android.data.Mailbox
 import app.pulse4.android.data.NetworkRestriction
 import app.pulse4.android.data.RoomReceiverStore
@@ -93,6 +94,34 @@ class ContactMailboxServiceTest {
         assertEquals(listOf(second) to 1, settings.mailboxes.map { it.hash } to applied)
         assertEquals(listOf(third), finder().onServers().map { it.hash }, "the mailbox stays noted with its server")
         assertTrue(finder().known().none { it.contactName == null && it.server == null })
+    }
+
+    @Test
+    fun `a mailbox chosen together with its server is used only after it passed the check`() {
+        val settings = pair().first.phone.settings
+        var heard = listOf(HeardMailbox(first, 0, server = "backup.example:4242"), HeardMailbox(second, 1))
+        var tried = 0
+        fun adopt(works: Boolean = true) = MailboxFinder(settings, { emptyList() }, { true }, { _, _ -> emptyList() }, { heard }, { settings.relayServers.mapTo(HashSet()) { it.key } }, {}).adopt { tried++; works }?.hash
+        settings.addRelayServer("backup.example", 4242)
+        settings.addRelayServer("home.example", 4242)
+        val mine = HeardMailbox("d4".repeat(16), 0, server = "home.example:4242")
+
+        heard = heard + mine
+        assertEquals(null to 0, adopt() to tried, "a server chosen before the app said so brings nothing by itself")
+        val finder = MailboxFinder(settings, { emptyList() }, { true }, { _, _ -> emptyList() }, { heard }, { emptySet() }, {})
+        finder.followServer()
+        assertEquals(null, adopt(works = false), "contacts must not be sent to a mailbox that returns nothing")
+        assertTrue(settings.mailboxes.isEmpty())
+        settings.networkMode = NetworkMode.LOCAL_ONLY
+        assertEquals(null, adopt())
+        settings.networkMode = NetworkMode.AUTO
+        assertEquals(mine.hash, adopt(), "neither a stranger's nor a backup server's one")
+        assertEquals(listOf(mine.hash), settings.mailboxes.map { it.hash })
+        assertEquals(null to 2, adopt() to tried, "who has a mailbox keeps it")
+
+        settings.updateMailboxes { emptyList() }
+        finder.followServer(false)
+        assertEquals(null, adopt(), "a mailbox the user removed does not come back")
     }
 
     @Test

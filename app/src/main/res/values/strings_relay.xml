@@ -23,7 +23,7 @@
     <string name="relay_sources_title">Vyberte propojovací server</string>
     <string name="relay_sources_note">Funguje jako pošta: zásilku předá, ale neotevře. Uvidí vaši IP adresu, síťovou adresu příjemce a kdy a kolik dat posíláte.</string>
     <string name="relay_from_close_title">Od někoho blízkého</string>
-    <string name="relay_from_close_note">Kdo už server používá, ukáže vám svůj párovací QR kód nebo kód z Nastavení, Sdílet připojení.</string>
+    <string name="relay_from_close_note">Kdo už server používá, ukáže vám QR kód z Nastavení → Připojení nebo svůj párovací kód.</string>
     <string name="relay_scan_wrong_code">V tomto kódu žádný propojovací server není.</string>
     <string name="relay_from_directory_title">Z adresáře komunity</string>
     <string name="relay_from_directory_note">Veřejné servery, které provozují dobrovolníci. Seznam se stáhne z directory.rns.recipes; adresář přitom uvidí vaši IP adresu.</string>
@@ -43,11 +43,11 @@
     <string name="relay_directory_more">Zobrazit další</string>
 
     <string name="relay_own_title">Vlastní propojovací server</string>
-    <string name="relay_own_note">Adresa serveru sítě Reticulum s rozhraním TCP. Dostanete ji od toho, kdo ho provozuje.</string>
+    <string name="relay_own_note">Adresa serveru sítě Reticulum s rozhraním TCP. Dostanete ji od toho, kdo ho provozuje. Jde sem vložit i kód zkopírovaný z cizího telefonu.</string>
     <string name="relay_own_host">Adresa serveru</string>
     <string name="relay_own_port">Port (obvykle 4242)</string>
     <string name="relay_own_mailbox">Adresa schránky (nepovinné)</string>
-    <string name="relay_own_mailbox_note">Schránka uloží zprávy, když je telefon vypnutý. Když adresu neznáte, nechte pole prázdné. Aplikace si ji k serveru zapíše sama, až se schránka ohlásí.</string>
+    <string name="relay_own_mailbox_note">Když adresu neznáte, nechte pole prázdné. Schránku, která na serveru běží, aplikace najde, vyzkouší a nastaví sama.</string>
     <string name="relay_own_invalid">Zadejte adresu bez https:// a mezer, například server.example.cz, a port od 1 do 65535.</string>
     <string name="relay_own_only_home">Tahle adresa platí jen ve vaší domácí síti. Mimo domov se na ni telefon nepřipojí.</string>
 
@@ -76,7 +76,8 @@
     <string name="relay_bar_title">Propojovací server neodpovídá</string>
     <string name="relay_bar_note">Data počkají v telefonu. Nastavený je %1$s.</string>
     <string name="relay_bar_pick">Vybrat jiný server</string>
-    <string name="relay_settings_pick">Vybrat server</string>
     <string name="relay_mode_auto_no_relay">Na společné Wi-Fi vás spojí hned. Přes internet až po výběru propojovacího serveru.</string>
     <string name="relay_mode_auto">Spojí vás s blízkými na stejné Wi-Fi i přes internet, když jste každý jinde.</string>
+    <string name="relay_with_mailbox">Když na serveru běží i schránka, aplikace ji vyzkouší a nastaví spolu s ním. Zprávy pro vás v ní počkají, když máte telefon vypnutý.</string>
+    <string name="relay_done_mailbox">Server i schránka fungují. Data dorazí, i když jste každý jinde, a zprávy na vás počkají i při vypnutém telefonu.</string>
 </resources>

@@ -41,8 +41,6 @@
     <string name="settings_api_key_optional">Optional, instead of signing in with a password</string>
     <string name="settings_manual_title">Enter weight manually</string>
     <string name="connection_mode_title">How the phones connect</string>
-    <string name="settings_advanced_title">Advanced options</string>
-    <string name="settings_advanced_body">List of servers, mailboxes, message queue and resending everything.</string>
     <string name="settings_experimental_title">Experimental features</string>
     <string name="settings_experimental_body">Reading a Garmin watch directly over Bluetooth and the Diagnostics page.</string>
     <string name="settings_experimental_debug">Always on in the development version.</string>
@@ -109,4 +107,5 @@
     <string name="settings_order_own">Your own order</string>
     <string name="settings_order_how">Hold a row and drag it. The first kind that makes sense that day will be selected on the card.</string>
     <string name="settings_order_reset">Restore automatic order</string>
+    <string name="settings_connection_no_mailbox">A mailbox is missing</string>
 </resources>

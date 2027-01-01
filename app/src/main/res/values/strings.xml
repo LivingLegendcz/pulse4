@@ -4,7 +4,6 @@
     <!-- Kód podle ní pozná, který jazyk Android vybral (app.pulse4.domain.tr). -->
     <string name="app_language">cs</string>
     <string name="app_name" translatable="false">Pulse4</string>
-    <string name="ui_adresa_ip_uzlu">Adresa serveru</string>
     <string name="ui_aktivita">AKTIVITA</string>
     <string name="ui_aktivity_trasy">Aktivity &amp; Trasy</string>
     <string name="ui_aktivni">AKTIVNÍ</string>
@@ -133,7 +132,6 @@
     <string name="ui_moje">Moje</string>
     <string name="ui_moje_adresa_pro_prijem_dat">Moje adresa pro příjem dat:</string>
     <string name="ui_moje_jmeno_zobrazi_se_v_qr">Moje jméno (zobrazí se v QR kódu a kruhu)</string>
-    <string name="ui_moje_sitova_identita">Moje adresa</string>
     <string name="ui_moje_zadosti_rodicum">Moje žádosti rodičům</string>
     <string name="ui_moji_rodice">Moji rodiče</string>
     <string name="ui_momentalne_nejsou_aktivni_zadna_opravneni_ke">Momentálně nejsou aktivní žádná oprávnění ke sdílení.</string>
@@ -144,8 +142,6 @@
     <string name="ui_na_uctu_withings_neni_zadny_detsky">Na účtu Withings není žádný dětský profil. Nejdřív připojte Withings a dětský profil.</string>
     <string name="ui_na_withings_uctu_zatim_neni_zadny">Na Withings účtu zatím není žádný dětský profil.</string>
     <string name="ui_nabidka_prevzeti_spravy_kruhu">Nabídka převzetí správy kruhu</string>
-    <string name="ui_nacist_qr_kod">Načíst QR kód</string>
-    <string name="ui_nacist_qr_kod_uzlu">Načíst QR kód serveru</string>
     <string name="ui_nacitam_profily_z_uctu_withings">Načítám profily z účtu Withings…</string>
     <string name="ui_nacitani_biometrickych_dat">Načítání naměřených dat…</string>
     <string name="ui_nacitani_detailu_aktivity">Načítání detailu aktivity…</string>
@@ -153,7 +149,6 @@
     <string name="ui_nacitani_porovnani_aktivit">Načítání porovnání aktivit…</string>
     <string name="ui_nacitani_poslednich_hodnot">Načítání posledních hodnot…</string>
     <string name="ui_nacitani_starsich_zaznamu">Načítání starších záznamů…</string>
-    <string name="ui_nahled_konfigurace_uzlu">Nastavení serveru z QR kódu</string>
     <string name="ui_naplanovane_jednotky_v_kalendari">NAPLÁNOVANÉ TRÉNINKY</string>
     <string name="ui_napr_jmeno_gmail_com">např. jmeno@gmail.com</string>
     <string name="ui_napr_rodina_bezecky_oddil_trener_nebo">Např. Rodina, Běžecký oddíl, Trenér nebo Expedice…</string>
@@ -207,7 +202,6 @@
     <string name="ui_otevrit_prehled_sdileni_a_opravneni">Otevřít Přehled sdílení a oprávnění</string>
     <string name="ui_otevrit_sdileni_a_opravneni">Otevřít Sdílení a oprávnění</string>
     <string name="ui_otisk_souhlasi_s_protistranou">Kontrolní kód je na obou telefonech stejný</string>
-    <string name="ui_overit_konfiguraci">Ověřit konfiguraci</string>
     <string name="ui_overit_vlozeny_kod">Ověřit vložený kód</string>
     <string name="ui_overovaci_kod_overovaci_aplikace_totp_e">Ověřovací kód (ověřovací aplikace (TOTP) / e-mail / SMS)</string>
     <string name="ui_oznacit_usek_tazenim">Označit úsek tažením</string>
@@ -221,7 +215,6 @@
     <string name="ui_podle_telefonu">Podle telefonu</string>
     <string name="ui_pokud_ve_withings_aplikaci_vytvorite_detsky">Pokud ve Withings aplikaci vytvoříte dětský profil, Pulse4 jej automaticky rozpozná a nabídne pro přeposílání. Mezitím můžete využít váhové pásmo dítěte.</string>
     <string name="ui_porovnavane_rady">Porovnávané řady:</string>
-    <string name="ui_port">Port</string>
     <string name="ui_poslat">Poslat</string>
     <string name="ui_poslat_diteti">Poslat dítěti</string>
     <string name="ui_posledni_synchronizace">Poslední synchronizace:</string>
@@ -231,7 +224,6 @@
     <string name="ui_potencialni_vydrz_celkova">Celková výdrž</string>
     <string name="ui_potencialni_vydrz_strop">Celková výdrž (maximum)</string>
     <string name="ui_potvrdit">Potvrdit</string>
-    <string name="ui_potvrdit_a_ulozit">Potvrdit a uložit</string>
     <string name="ui_potvrdit_kod_a_obnovit">Potvrdit kód a obnovit</string>
     <string name="ui_potvrdit_overovaci_kod">Potvrdit ověřovací kód</string>
     <string name="ui_potvrzuji_rozsireni_casoveho_rozsahu_nebo_prav">Souhlasím, že po sloučení sdílení uvidí příjemci delší období nebo budou moci víc měnit tréninkový plán.</string>
@@ -255,7 +247,6 @@
     <string name="ui_pridat_dite_clena_rodiny">Přidat dítě / člena rodiny</string>
     <string name="ui_pridat_do_kruhu_z_vasich_kontaktu">Přidat do kruhu z vašich kontaktů:</string>
     <string name="ui_pridat_kontakt">Přidat kontakt</string>
-    <string name="ui_pridat_novy_uzel_do_seznamu">Přidat další server do seznamu:</string>
     <string name="ui_pridat_zadane_misto">Přidat zadané místo</string>
     <string name="ui_prihlaseni_k_withings_se_udrzuje_samostatne">Pulse4 se asi každých 30 minut a při otevření aplikace krátce zeptá Withings, jestli ve vašem profilu něco přibylo. Když ano, stáhne to hned a na zvolený odstup nečeká. Při volbě Vypnuto se tím jen udržuje přihlášení.</string>
     <string name="ui_prihlasit_se_heslem">Přihlásit se heslem</string>
@@ -265,7 +256,6 @@
     <string name="ui_prijmout">Přijmout</string>
     <string name="ui_prime_spojeni_na_pozadi_keystore_sifrovani">Přihlášení se obnovuje samo a je uložené šifrovaně</string>
     <string name="ui_pripojit_zdroj">Připojit zdroj</string>
-    <string name="ui_pripojovaci_uzel">Propojovací server</string>
     <string name="ui_pripojte_garmin_withings_nebo_health_connect">Připojte zdroj dat, který používáte, třeba Garmin, Withings nebo Health Connect. Pulse4 pak ukáže to, co vaše zařízení měří.</string>
     <string name="ui_pripravuji_data">Připravuji data…</string>
     <string name="ui_priradit_vahu">Přiřadit váhu</string>
@@ -277,7 +267,6 @@
     <string name="ui_prubeh_poslednich_synchronizaci_prihlaseni_a_ticheho">Průběh posledních synchronizací, přihlášení a tichého obnovení (bez hesla, cookies a e-mailu).</string>
     <string name="ui_prum_tep">Prům. tep</string>
     <string name="ui_prumerny">PRŮMĚRNÝ</string>
-    <string name="ui_pruvodce">Průvodce</string>
     <string name="ui_pulse4">Pulse4</string>
     <string name="ui_pulse4_apache_license_2_0">• Pulse4 — Apache License 2.0</string>
     <string name="ui_pulse4_je_licencovan_pod_apache_license">Pulse4 je licencován pod Apache License 2.0. Zobrazit přehled použitých open-source knihoven, mapových podkladů a proprietární licence Garmin FIT SDK.</string>
@@ -399,13 +388,11 @@
     <string name="ui_vertikalni_oscilace">POHYB NAHORU A DOLŮ</string>
     <string name="ui_veskera_fyziologicka_telemetrie_srdecni_tep_vykon">Tep, výkon, kadenci, kalorie a tréninkový efekt najdete v kartách níže a v záložce Grafy a zóny.</string>
     <string name="ui_vlastni_url_stylu_mapy_style_json">Adresa stylu (style.json) nebo šablona dlaždic</string>
-    <string name="ui_vlozit_text_konfigurace">Vložit text konfigurace</string>
     <string name="ui_vsechna_prima_globalni_opravneni_budou_odvolana">Všechna přímá sdílení se zruší. Data se u příjemců smažou, pokud je nedostávají i přes jiné sdílení.</string>
     <string name="ui_vsechny_biometricke_karty_na_dnes">Všechny karty na Dnes</string>
     <string name="ui_vsechny_casti_v_grafu">Všechny části v grafu</string>
     <string name="ui_vsichni_pratele_je_souhrnny_pohled_na">„Všichni přátelé“ ukazuje všechny spárované kontakty pohromadě. Jednotlivá sdílení upravíte v Přehledu sdílení a oprávnění, společné nastavení v Nastavení → Co sdílím.</string>
     <string name="ui_vyberte_cleny_kruhu">Vyberte členy kruhu:</string>
-    <string name="ui_vyberte_jak_si_vas_uzel_vymenuje">Vyberte, jak si váš telefon vyměňuje šifrovaná data s vašimi blízkými:</string>
     <string name="ui_vyberte_profil_ditete_na_vaze">Vyberte profil dítěte na váze.</string>
     <string name="ui_vyberte_sparovany_kontakt">Vyberte spárovaný kontakt:</string>
     <string name="ui_vybrat_e_mail_z_telefonu">Vybrat e-mail z telefonu</string>
@@ -423,7 +410,6 @@
     <string name="ui_vytvorit_novou_identitu_ztrata_parovani">Začít s novou adresou (kontakty bude nutné znovu spárovat)</string>
     <string name="ui_vytvorit_novy_kruh">Vytvořit nový kruh</string>
     <string name="ui_vyvazenost_kontaktu_se_zemi_l_p">Vyváženost kontaktu se zemí L / P</string>
-    <string name="ui_vyzvednuto_a_potvrzeno_prijemcem">Vyzvednuto a potvrzeno příjemcem</string>
     <string name="ui_vzdal">VZDÁL.</string>
     <string name="ui_vzdalenost">VZDÁLENOST</string>
     <string name="ui_vzdalenost_2">Vzdálenost</string>
@@ -434,7 +420,6 @@
     <string name="ui_zadne_aktivity_v_tomto_filtru">Žádné aktivity v tomto filtru</string>
     <string name="ui_zadne_cekajici_zadosti">Žádné čekající žádosti.</string>
     <string name="ui_zadne_zmeny_oproti_schvalenemu_sdileni">Žádné změny oproti schválenému sdílení.</string>
-    <string name="ui_zadne_zpravy_necekaji_na_odeslani_ani">Žádné zprávy nečekají na odeslání ani na vyzvednutí.</string>
     <string name="ui_zadny_nepreposilat">Žádný (nepřeposílat)</string>
     <string name="ui_zadosti_deti">Žádosti dětí</string>
     <string name="ui_zalozit_novy_kruh_duvery">Založit nový kruh</string>

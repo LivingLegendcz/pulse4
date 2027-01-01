@@ -1,5 +1,6 @@
 package app.pulse4.android.ui
 
+import android.content.res.Resources
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -241,10 +242,9 @@ private fun from(p: TargetSpec.Pace) = fmt.pace(p.minSecPerKm.toDouble()).substr
 private fun to(p: TargetSpec.Pace) = TextFit.unbroken(fmt.pace(p.maxSecPerKm.toDouble()))
 
 /** Z čeho se běh v tempu skládá, jednou větou. */
-@Composable
-internal fun tempoText(minutes: Int, thresholds: AthleteThresholds): String {
-    val target = paceTarget(WorkoutPreset.TEMPO_RUN, thresholds) ?: return stringResource(R.string.daily_tempo_feel, minutes)
-    return stringResource(R.string.daily_tempo, minutes, from(target), to(target))
+internal fun tempoText(res: Resources, minutes: Int, thresholds: AthleteThresholds): String {
+    val target = paceTarget(WorkoutPreset.TEMPO_RUN, thresholds) ?: return res.getString(R.string.daily_tempo_feel, minutes)
+    return res.getString(R.string.daily_tempo, minutes, from(target), to(target))
 }
 
 /** Čísla k běhu v tempu a odkud je cílové tempo. */

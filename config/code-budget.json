@@ -3,7 +3,7 @@
     "analytics:main": 1382,
     "analytics:test": 956,
     "app:main": 84453,
-    "app:test": 42739,
+    "app:test": 43167,
     "backup:main": 577,
     "backup:test": 378,
     "baselineprofile:main": 127,
@@ -92,10 +92,9 @@
     "training/src/main/kotlin/app/pulse4/training/Plan.kt:headRevision"
   ],
   "last_raise": {
-    "reason": "pauza podle spánku a zátěže, označená nemoc a postupný návrat po ní",
+    "reason": "widget na plochu telefonu a jeho testy",
     "limits": [
-      "lines analytics:main",
-      "lines analytics:test"
+      "lines app:test"
     ]
   }
 }

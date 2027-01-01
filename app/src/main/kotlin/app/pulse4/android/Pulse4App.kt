@@ -9,6 +9,7 @@ import app.pulse4.android.work.ExchangeLoop
 import app.pulse4.android.work.BleSessions
 import app.pulse4.android.work.RetiredLiveDelivery
 import app.pulse4.android.work.Scheduler
+import app.pulse4.android.widget.HomeWidget
 import app.pulse4.domain.PLog
 import app.pulse4.ui.ForegroundCatchUp
 import kotlinx.coroutines.CoroutineScope
@@ -22,7 +23,9 @@ class Pulse4App : Application() {
 
     override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
         super.onConfigurationChanged(newConfig)
+        val before = app.pulse4.domain.AppLanguage.english
         applyAppLanguage()
+        if (before != app.pulse4.domain.AppLanguage.english) HomeWidget.start(this)
     }
 
     override fun onCreate() {
@@ -88,6 +91,7 @@ class Pulse4App : Application() {
      * Volá se po startu procesu a znovu po úspěšné obnově úložiště klíčů, která dřív nechala pozadí vypnuté.
      */
     internal fun onStorageReady() {
+        HomeWidget.start(this)
         appScope.launch {
             runCatchingCancellable { RetiredLiveDelivery.cleanUpOnce(this@Pulse4App, services) }
                 .onFailure { e -> PLog.w("Pulse4App", e) { "Live delivery clean-up failed" } }

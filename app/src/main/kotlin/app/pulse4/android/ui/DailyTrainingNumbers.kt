@@ -50,7 +50,8 @@ private fun paceFact(fast: Int, slow: Int): Pair<String, String> =
 private fun paceRange(fast: Int, slow: Int): String = "${fmt.pace(fast.toDouble()).substringBefore(" ")}–${fmt.pace(slow.toDouble())}"
 
 @Composable
-private fun lengthFact(minutes: Int): Pair<String, String> = stringResource(R.string.daily_fact_length) to "$minutes min"
+private fun lengthFact(minutes: Int, about: Boolean = false): Pair<String, String> =
+    stringResource(R.string.daily_fact_length) to "$minutes min".let { if (about) stringResource(R.string.daily_about, it) else it }
 
 /** Délka, vzdálenost a tempo návrhu do jednoho řádku sbalené karty; bez vlastních čísel prázdné. */
 internal fun guideLine(res: Resources, o: TrainingOption): List<String> {
@@ -58,8 +59,9 @@ internal fun guideLine(res: Resources, o: TrainingOption): List<String> {
     val fast = g.paceFast
     val slow = g.paceSlow
     return listOfNotNull(
-        o.minutes?.let { "$it min" },
-        g.distanceM?.let { res.getString(R.string.daily_about, distance(it)) },
+        // U běhu z plánu je daná vzdálenost a délka se odhaduje, jinak naopak.
+        o.minutes?.let { m -> "$m min".let { if (o.planned != null) res.getString(R.string.daily_about, it) else it } },
+        g.distanceM?.let { m -> distance(m).let { if (o.planned == null) res.getString(R.string.daily_about, it) else it } },
         if (fast != null && slow != null) TextFit.unbroken(paceRange(fast, slow)) else null,
     )
 }
@@ -74,8 +76,8 @@ internal fun GuideFacts(o: TrainingOption) {
     val hasPace = fast != null && slow != null
     DayFacts(
         listOfNotNull(
-            o.minutes?.let { lengthFact(it) },
-            g.distanceM?.let { distanceFact(it, about = true) },
+            o.minutes?.let { lengthFact(it, about = o.planned != null) },
+            g.distanceM?.let { distanceFact(it, about = o.planned == null) },
             if (fast != null && slow != null) paceFact(fast, slow) else null,
             g.hrLow?.let { stringResource(R.string.daily_fact_hr) to "$it–${g.hrHigh}" },
         )

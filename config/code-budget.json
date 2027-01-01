@@ -1,9 +1,9 @@
 {
   "lines": {
-    "analytics:main": 1434,
-    "analytics:test": 1018,
-    "app:main": 85023,
-    "app:test": 43724,
+    "analytics:main": 1649,
+    "analytics:test": 1155,
+    "app:main": 84765,
+    "app:test": 43760,
     "backup:main": 577,
     "backup:test": 378,
     "baselineprofile:main": 127,
@@ -30,10 +30,10 @@
     "training:main": 1638,
     "training:test": 1714,
     "ui-logic:main": 5940,
-    "ui-logic:test": 5761
+    "ui-logic:test": 5822
   },
   "duplicated": {
-    "main": 615,
+    "main": 607,
     "test": 366
   },
   "long_files": {
@@ -43,12 +43,12 @@
     "app/src/main/kotlin/app/pulse4/android/reticulum/ExtendedGarminApi.kt": 1092,
     "app/src/main/kotlin/app/pulse4/android/reticulum/ReticulumBridge.kt": 3441,
     "app/src/main/kotlin/app/pulse4/android/ui/Body3DFigure.kt": 1522,
-    "app/src/main/kotlin/app/pulse4/android/ui/Common.kt": 2263,
+    "app/src/main/kotlin/app/pulse4/android/ui/Common.kt": 2219,
     "app/src/main/kotlin/app/pulse4/android/ui/GarminRunningTelemetry.kt": 1636,
-    "app/src/main/kotlin/app/pulse4/android/ui/GroupsScreen.kt": 2608,
+    "app/src/main/kotlin/app/pulse4/android/ui/GroupsScreen.kt": 2601,
     "app/src/main/kotlin/app/pulse4/android/ui/GuardianUi.kt": 1017,
     "app/src/main/kotlin/app/pulse4/android/ui/OuraHorizonComponents.kt": 1616,
-    "app/src/main/kotlin/app/pulse4/android/ui/PersonalScreens.kt": 9815,
+    "app/src/main/kotlin/app/pulse4/android/ui/PersonalScreens.kt": 9751,
     "app/src/main/kotlin/app/pulse4/android/ui/SharingOverviewScreen.kt": 1226,
     "app/src/main/kotlin/app/pulse4/android/ui/WithingsWebLoginDialog.kt": 1414,
     "app/src/test/kotlin/app/pulse4/android/di/GuardianConsentHandlersTest.kt": 1147,
@@ -95,7 +95,8 @@
     "reason": "pochvala za aktivitu v kruhu",
     "limits": [
       "lines app:test",
-      "lines sync-protocol:test"
+      "lines sync-protocol:test",
+      "lines ui-logic:test"
     ]
   }
 }

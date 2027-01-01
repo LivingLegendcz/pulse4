@@ -734,10 +734,10 @@ fun Category.unifiedIcon(): ImageVector = when (this) {
 
 /** Sjednocená akcentová barva pro kategorie sdílení. */
 fun Category.unifiedColor(): Color = when (this) {
-    Category.SLEEP -> Color(0xFF818CF8)
-    Category.HRV -> Color(0xFF2DD4BF)
-    Category.BODY_BATTERY -> Color(0xFFF59E0B)
-    Category.HEART_RATE -> Color(0xFFFB7185)
+    Category.SLEEP -> MetricPalette.SleepDuration
+    Category.HRV -> MetricPalette.Hrv
+    Category.BODY_BATTERY -> MetricPalette.BodyBattery
+    Category.HEART_RATE -> MetricPalette.RestingHeartRate
     Category.ACTIVITY -> Color(0xFF38BDF8)
     Category.BODY_COMPOSITION -> Color(0xFF10B981)
     Category.STEPS -> MetricPalette.Steps

@@ -3,6 +3,8 @@ package app.pulse4.android.ui
 import app.pulse4.analytics.DailyTraining
 import app.pulse4.analytics.Illness
 import app.pulse4.analytics.RecoveryKind
+import app.pulse4.analytics.RunGoal
+import app.pulse4.analytics.RunKind
 import app.pulse4.analytics.Strain
 import app.pulse4.analytics.TrainingChoice
 import app.pulse4.analytics.TrainingLevel
@@ -46,7 +48,9 @@ class DailyTrainingLoaderTest {
         activities().upsert(a.toRow(Wire.json.encodeToString(Activity.serializer(), a)))
     }
 
-    private fun AppDatabase.load(settings: Settings, vararg synced: Pair<SyncArea, Long>): DailyTraining.Result {
+    private fun AppDatabase.load(settings: Settings, vararg synced: Pair<SyncArea, Long>): DailyTraining.Result = day(settings, *synced).training
+
+    private fun AppDatabase.day(settings: Settings, vararg synced: Pair<SyncArea, Long>): TrainingDay {
         synced.forEach { (area, ms) -> areaStates().put(AreaStateRow(area.name, null, ms, ms, null, null)) }
         return DailyTrainingLoader.load(this, settings, zone, now)
     }
@@ -79,6 +83,26 @@ class DailyTrainingLoaderTest {
         val advice = assertIs<DailyTraining.Result.Advice>(db.load(settings))
         assertEquals(Triple("tempo", Strain.HARD, TrainingLevel.LIGHT), Triple(advice.last.id, advice.last.strain, advice.level))
         assertEquals(DailyTraining.Planned("w1", workout.name, demanding = true) to true, advice.planned to advice.planTooHard)
+    }
+
+    @Test
+    fun `a saved running goal plans the week and today's run comes first`() = withJdbcRoomDb { db ->
+        val settings = Settings(db).also { it.put(KEY_BIRTH_DATE, "1985-05-05") }
+        (3..27 step 2).forEach { d -> db.save("easy-$d", d * 24) { it.copy(aerobicTrainingEffect = 2.0, distanceM = 8_000.0) } }
+        assertNull(db.day(settings).plan)
+        val today = LocalDate.parse("2026-12-29")
+        settings.runGoal = RunGoal(10_000, LocalDate.parse("2027-02-28"), 3, today)
+        settings.trainingChoiceOrder = "MOBILITY"
+        assertEquals(settings.runGoal, Settings(db).runGoal)
+        val day = db.day(settings)
+        val run = day.plan!!.on(today)!! // úterý
+        assertEquals(RunKind.FAST to run, run.kind to assertIs<DailyTraining.Result.Advice>(day.training).options.first().planned)
+        db.save("done", 1) { it.copy(aerobicTrainingEffect = 2.0, distanceM = 6_000.0) }
+        val after = db.day(settings)
+        assertEquals(setOf(run), after.plan!!.done.keys)
+        assertNull(assertIs<DailyTraining.Result.Advice>(after.training).eased)
+        settings.runGoal = null
+        assertNull(Settings(db).runGoal)
     }
 
     @Test

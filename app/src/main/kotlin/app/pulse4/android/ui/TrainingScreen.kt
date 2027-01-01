@@ -153,10 +153,10 @@ fun TrainingScreen(sl: ServiceLocator, onOpenActivity: (String) -> Unit) {
         appliedThresholds = thresholds
     }
 
-    val dailyTraining by vm.dailyTraining.collectAsStateWithLifecycle()
+    val trainingDay by vm.trainingDay.collectAsStateWithLifecycle()
     val sending by vm.sending.collectAsStateWithLifecycle()
-    val garminConnected by produceState(false, dailyTraining) { value = withContext(Dispatchers.IO) { sl.garminExt.connected } }
-    val watchNearby by produceState(false, dailyTraining) { value = withContext(Dispatchers.IO) { sl.garminDirect.canUpload } }
+    val garminConnected by produceState(false, trainingDay) { value = withContext(Dispatchers.IO) { sl.garminExt.connected } }
+    val watchNearby by produceState(false, trainingDay) { value = withContext(Dispatchers.IO) { sl.garminDirect.canUpload } }
     val link = WatchLink(account = garminConnected && planId != null, direct = watchNearby && planId != null)
     val plannedPosition = remember { BringIntoViewRequester() }
     var showPlanned by remember { mutableStateOf(false) }
@@ -164,7 +164,7 @@ fun TrainingScreen(sl: ServiceLocator, onOpenActivity: (String) -> Unit) {
 
     /** Bez určeného dne dnešek; když už je dnes hotovo nebo naplánováno, zítřek. */
     fun open(draft: WorkoutDraft, day: LocalDate? = null) {
-        val taken = (dailyTraining as? DailyTraining.Result.Advice)?.doneToday == true || agenda.upcoming.any { it.date == today.toString() }
+        val taken = (trainingDay?.training as? DailyTraining.Result.Advice)?.doneToday == true || agenda.upcoming.any { it.date == today.toString() }
         vm.clearStatus()
         opened = OpenedWorkout(draft, draft, (day ?: if (taken) today.plusDays(1) else today).toString())
     }
@@ -327,13 +327,16 @@ fun TrainingScreen(sl: ServiceLocator, onOpenActivity: (String) -> Unit) {
         Spacer(Modifier.height(14.dp))
 
         // „Dnešní trénink“: návrh podle poslední aktivity, času od ní a stavu po noci
-        dailyTraining?.let { training ->
+        trainingDay?.let { day ->
+            val training = day.training
             val planned = scheduledList.firstOrNull { it.id == (training as? DailyTraining.Result.Advice)?.planned?.id }
             val watch = WatchDelivery(
                 link, busy, sending?.takeIf { it.date == today.toString() }, planned, planned?.let { exportRecords[it.id]?.movedTo(it.date) },
                 onSend = { vm.send(it, today) }, onSendPlanned = vm::sendPlanned, onAccount = vm::sendViaAccount,
             )
             DailyTrainingCard(training, java.time.ZoneId.of(sl.settings.zoneId), today, thresholds, watch, onOpenActivity, { change -> sl.settings.illness = change(sl.settings.illness) }) { open(it, today) }
+            Spacer(Modifier.height(14.dp))
+            RunPlanCard(day, thresholds, vm::setRunGoal)
             Spacer(Modifier.height(14.dp))
         }
 

@@ -1380,15 +1380,7 @@ private fun GroupMetricsComparisonSection(
         }
     }
 
-    val fieldMotifBg = when (activeField) {
-        Field.HRV_DAILY -> R.drawable.img_motif_hrv_autonomic
-        Field.SLEEP_DURATION -> R.drawable.img_motif_sleep_night
-        Field.BB_LAST -> R.drawable.img_motif_body_battery
-        Field.HR_DAILY -> R.drawable.img_motif_heart_pulse
-        Field.WEIGHT -> R.drawable.img_motif_body_silhouette
-        Field.STEPS_DAILY -> R.drawable.img_motif_steps_trail
-        else -> R.drawable.img_nordic_wellness_hero
-    }
+    val fieldArtwork = metricArtwork(metricTypeForField)
 
     Column {
         // Výběr metriky a časového okna
@@ -1440,6 +1432,7 @@ private fun GroupMetricsComparisonSection(
             xLabels = datesAxis.map { it.takeLast(5) },
             title = "$groupTitle · ${pluralStringResource(R.plurals.sharing_days, windowDays, windowDays)}",
             infoKey = ChartKey.GROUP_COMPARE,
+            artwork = fieldArtwork,
             defaultIndependentScale = false
         )
 
@@ -1507,7 +1500,7 @@ private fun GroupMetricsComparisonSection(
             ) {
                 Box(Modifier.fillMaxWidth()) {
                     ArtworkImage(
-                        res = fieldMotifBg,
+                        artwork = fieldArtwork,
                         contentDescription = null,
                         contentScale = ContentScale.Crop,
                         modifier = Modifier.matchParentSize(),

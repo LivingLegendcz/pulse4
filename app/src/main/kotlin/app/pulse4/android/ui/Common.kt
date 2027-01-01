@@ -55,6 +55,7 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -64,11 +65,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.pulse4.android.ui.theme.MutedText
 import app.pulse4.android.ui.theme.JetBrainsMonoFamily
-import app.pulse4.android.ui.theme.MetricMotifKind
 import app.pulse4.android.ui.theme.MineralBackgroundDark
 import app.pulse4.android.ui.theme.MineralOutlineDark
 import app.pulse4.android.ui.theme.MineralSurfaceDark
-import app.pulse4.android.ui.theme.drawMetricMotifIllustration
 import app.pulse4.domain.PLog
 import app.pulse4.domain.Reading
 import app.pulse4.domain.tr
@@ -198,9 +197,9 @@ fun SinglestatCard(
     statusColor: Color? = null,
     subtitle: String? = null,
     valueColor: Color = Color.White,
-    artworkRes: Int? = null,
-    motifKind: MetricMotifKind? = null,
-    heroTopColor: Color? = null,
+    artwork: Artwork? = null,
+    /** Popisek nejmenší a největší hodnoty grafu na pozadí; výchozí „Min 1 · Max 5“. */
+    rangeLabel: (String, String) -> String = { lo, hi -> "Min $lo · Max $hi" },
     lastSyncMs: Long? = null,
     /** Popisek „kdy“ místo „Měřeno <čas>“, např. „Za den 20. 3.“ u denního souhrnu (H1-V09, MeasuredAt). */
     measuredLabel: String? = null,
@@ -208,7 +207,7 @@ fun SinglestatCard(
     onClick: () -> Unit = {},
 ) {
     val finite = remember(historyValues) { historyValues.filterNotNull().filter { it.isFinite() } }
-    val cardBg = heroTopColor ?: MineralSurfaceDark
+    val cardBg = artwork?.tint?.let { lerp(Color(0xFF070C15), it, 0.10f) } ?: MineralSurfaceDark
 
     Card(
         modifier = modifier
@@ -230,17 +229,17 @@ fun SinglestatCard(
     ) {
         Box(Modifier.fillMaxWidth()) {
             // 1. Fotografie / umělecký podklad (Oura / Nordic wellness styl)
-            if (artworkRes != null) {
+            if (artwork != null) {
                 ArtworkImage(
-                    res = artworkRes,
+                    artwork = artwork,
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.matchParentSize(),
-                    alpha = 0.56f
+                    alpha = 0.85f
                 )
             }
 
-            // 2. Atmosférické vrstvy a procedurální motiv
+            // 2. Atmosférické vrstvy
             Canvas(modifier = Modifier.matchParentSize()) {
                 val w = size.width
                 val h = size.height
@@ -281,16 +280,6 @@ fun SinglestatCard(
                     center = Offset(w * 0.86f, h * 0.35f),
                     radius = w * 0.52f
                 )
-
-                // Vektorový procedurální motiv
-                if (motifKind != null) {
-                    drawMetricMotifIllustration(
-                        motifKind = motifKind,
-                        primaryColor = accentColor,
-                        secondaryColor = Color.White,
-                        alphaMultiplier = 0.85f
-                    )
-                }
             }
 
             // 3. Graf na pozadí (Sparkline + area fill + svítící koncový bod)
@@ -504,7 +493,7 @@ fun SinglestatCard(
                             if (finite.size >= 2) {
                                 val minMaxDecimals = MetricDelta.rangeDecimals(reading.value, finite.max() - finite.min())
                                 Text(
-                                    "Min ${fmt.number(finite.min(), minMaxDecimals)} · Max ${fmt.number(finite.max(), minMaxDecimals)}",
+                                    rangeLabel(fmt.number(finite.min(), minMaxDecimals), fmt.number(finite.max(), minMaxDecimals)),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = Color(0xFFCBD5E1)
                                 )
@@ -620,30 +609,11 @@ private fun inferChartArtworkRes(unit: String, title: String = ""): Int {
     }
 }
 
-private fun inferChartMotifKind(unit: String, title: String = ""): MetricMotifKind {
-    val u = unit.lowercase()
-    val t = title.lowercase()
-    return when {
-        t.contains("spánek") || t.contains("sleep") || u == "h" || u == "hod" -> MetricMotifKind.SLEEP_NOCTURNAL
-        t.contains("hrv") || u == "ms" -> MetricMotifKind.HRV_AUTONOMIC
-        t.contains("ecg") || t.contains("ekg") -> MetricMotifKind.ECG_SIGNAL
-        (t.contains("tep") && !t.contains("step")) || t.contains("heart") || u == "bpm" -> MetricMotifKind.HEART_PULSE
-        t.contains("voda") || t.contains("water") || t.contains("hydr") -> MetricMotifKind.BODY_WATER
-        t.contains("tuk") || t.contains("fat") -> MetricMotifKind.BODY_FAT
-        t.contains("kost") || t.contains("bone") -> MetricMotifKind.BONE_MASS
-        t.contains("váh") || t.contains("sval") || t.contains("weight") || t.contains("musc") || u == "kg" || u == "lb" -> MetricMotifKind.BODY_COMPOSITION
-        t.contains("krok") || t.contains("běh") || t.contains("step") || t.contains("run") -> MetricMotifKind.STEPS_TRAIL
-        t.contains("stres") -> MetricMotifKind.AUTONOMIC_STRESS
-        else -> MetricMotifKind.RECOVERY_SUNRISE
-    }
-}
-
 @Composable
 private fun ChartCardFrame(
     embedded: Boolean,
     accentColor: Color,
-    artworkRes: Int,
-    motifKind: MetricMotifKind,
+    artwork: Artwork,
     artworkAlpha: Float,
     glowCenterXFraction: Float,
     glowCenterYFraction: Float,
@@ -670,7 +640,7 @@ private fun ChartCardFrame(
         ) {
             Box(Modifier.fillMaxWidth()) {
                 ArtworkImage(
-                    res = artworkRes,
+                    artwork = artwork,
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.matchParentSize(),
@@ -698,12 +668,6 @@ private fun ChartCardFrame(
                         ),
                         center = Offset(size.width * glowCenterXFraction, size.height * glowCenterYFraction),
                         radius = size.width * 0.55f
-                    )
-                    drawMetricMotifIllustration(
-                        motifKind = motifKind,
-                        primaryColor = accentColor,
-                        secondaryColor = Color.White,
-                        alphaMultiplier = 0.65f
                     )
                 }
                 Column(Modifier.padding(15.dp), content = content)
@@ -935,8 +899,7 @@ fun MultiSeriesLineChart(
     modifier: Modifier = Modifier,
     xLabels: List<String> = emptyList(),
     title: String = tr("Srovnávací graf", "Comparison chart"),
-    artworkRes: Int? = null,
-    motifKind: MetricMotifKind? = null,
+    artwork: Artwork? = null,
     infoKey: ChartKey = ChartKey.METRICS_CORRELATION,
     infoOptions: ChartInfoOptions = ChartInfoOptions(),
     info: ChartInfo? = null,
@@ -973,11 +936,8 @@ fun MultiSeriesLineChart(
     val leadColor = remember(visibleSeries, series) {
         visibleSeries.firstOrNull()?.color ?: series.firstOrNull()?.color ?: Color(0xFF2DD4BF)
     }
-    val effectiveArtwork = remember(artworkRes, primaryUnit, title, visibleSeries) {
-        artworkRes ?: inferChartArtworkRes(primaryUnit, visibleSeries.firstOrNull()?.label ?: title)
-    }
-    val effectiveMotif = remember(motifKind, primaryUnit, title, visibleSeries) {
-        motifKind ?: inferChartMotifKind(primaryUnit, visibleSeries.firstOrNull()?.label ?: title)
+    val effectiveArtwork = remember(artwork, primaryUnit, title, visibleSeries) {
+        artwork ?: Artwork(inferChartArtworkRes(primaryUnit, visibleSeries.firstOrNull()?.label ?: title))
     }
 
     // Rozsahy pro společnou osu (skutečné hodnoty) i vlastní měřítka řad (tvar změn); popisky osy patří jedné řadě (H1-06).
@@ -1001,8 +961,7 @@ fun MultiSeriesLineChart(
     ChartCardFrame(
         embedded = embedded,
         accentColor = leadColor,
-        artworkRes = effectiveArtwork,
-        motifKind = effectiveMotif,
+        artwork = effectiveArtwork,
         artworkAlpha = 0.64f,
         glowCenterXFraction = 0.82f,
         glowCenterYFraction = 0.25f,
@@ -1266,8 +1225,7 @@ fun LineChart(
     secondaryColor: Color = Color(0xFFF59E0B),
     secondaryLabel: String = "",
     channel: Channel? = null,
-    artworkRes: Int? = null,
-    motifKind: MetricMotifKind? = null,
+    artwork: Artwork? = null,
     /** Custom explanation; when null one is derived from this chart's own parameters. */
     info: ChartInfo? = null,
     /** False where the surrounding card already carries its own (i) for this chart. */
@@ -1290,11 +1248,8 @@ fun LineChart(
     }
     var selectedIndex by remember(values, xSpan) { mutableStateOf<Int?>(null) }
 
-    val effectiveArtwork = remember(artworkRes, unit, secondaryLabel) {
-        artworkRes ?: inferChartArtworkRes(unit, secondaryLabel)
-    }
-    val effectiveMotif = remember(motifKind, unit, secondaryLabel) {
-        motifKind ?: inferChartMotifKind(unit, secondaryLabel)
+    val effectiveArtwork = remember(artwork, unit, secondaryLabel) {
+        artwork ?: Artwork(inferChartArtworkRes(unit, secondaryLabel))
     }
 
     val strokePath = remember { Path() }
@@ -1361,8 +1316,7 @@ fun LineChart(
     ChartCardFrame(
         embedded = embedded,
         accentColor = color,
-        artworkRes = effectiveArtwork,
-        motifKind = effectiveMotif,
+        artwork = effectiveArtwork,
         artworkAlpha = 0.62f,
         glowCenterXFraction = 0.85f,
         glowCenterYFraction = 0.28f,

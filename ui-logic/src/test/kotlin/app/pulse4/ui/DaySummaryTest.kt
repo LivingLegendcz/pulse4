@@ -117,6 +117,10 @@ class DaySummaryTest {
         assertEquals(listOf(2, 0, 0, 0, 2, 1, 2), shown.map { MetricDelta.rangeDecimals(it, 2.0) }, "rozsah má desetiny jako hodnota nad ním")
         assertEquals(listOf(2, 0), listOf(1.4, 5.0).map { MetricDelta.rangeDecimals(f.sleep(28_080.0), it) })
         assertNull(MetricDelta.magnitude(MetricType.SLEEP_DURATION, 20.0, "h", f))
+        // Poslední měření SpO2 (98 %) smí být nad nejvyšším denním průměrem, popisek proto nesmí znít jako maximum měření.
+        assertEquals("Denní průměry 94–96", MetricDelta.rangeLabel(MetricType.SPO2, "94", "96"))
+        assertEquals("Denní maxima 60–95", MetricDelta.rangeLabel(MetricType.BODY_BATTERY, "60", "95"))
+        assertEquals("Min 4 · Max 9", MetricDelta.rangeLabel(MetricType.FLOORS, "4", "9"))
     }
 
     @Test

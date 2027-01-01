@@ -2,7 +2,9 @@ package app.pulse4.ui
 
 import app.pulse4.analytics.BodyPart
 import app.pulse4.analytics.DailyTraining
+import app.pulse4.analytics.PlannedRun
 import app.pulse4.analytics.RatedSession
+import app.pulse4.analytics.RunKind
 import app.pulse4.analytics.RunStyle
 import app.pulse4.analytics.SessionGuide
 import app.pulse4.analytics.Strain
@@ -46,6 +48,16 @@ class SuggestedWorkoutTest {
         assertEquals(listOf(none, TargetSpec.HeartRate(127, 148), none), target(SessionGuide(127, 148)))
         assertEquals(listOf(none, none, none), target(null))
         assertEquals("Jízda v obvyklé délce" to Sport.CYCLING, of(option(TrainingLevel.REGULAR, TrainingChoice.RIDE, 60))!!.workout.let { it.name to it.sport })
+    }
+
+    @Test
+    fun `a run from the goal plan keeps the planned distance and the race is not a workout`() {
+        fun planned(kind: RunKind) = of(option(TrainingLevel.REGULAR, minutes = 90).copy(guide = SessionGuide(paceFast = 357, paceSlow = 455), planned = PlannedRun(java.time.LocalDate.of(2027, 1, 10), kind, 12_000)))
+        val long = planned(RunKind.LONG)!!
+        assertTrue(long.valid)
+        assertEquals("Dlouhý běh" to listOf(DurationSpec.Distance(12_000) to TargetSpec.Pace(357, 455)), long.workout.name to long.workout.nodes.map { (it as WorkoutNode.Step).let { s -> s.duration to s.target } })
+        assertEquals("Volný běh", planned(RunKind.EASY)!!.workout.name)
+        assertNull(planned(RunKind.RACE))
     }
 
     @Test

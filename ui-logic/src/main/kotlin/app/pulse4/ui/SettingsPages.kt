@@ -35,16 +35,12 @@ enum class SettingsPage(val group: SettingsGroup?, private val legacyTab: Int? =
     /** Trasa navigace, která otevře přímo tuhle stránku. */
     val route: String get() = "settings/${name.lowercase(Locale.ROOT)}"
 
-    /** Stránka, která se opravdu ukáže: Diagnostika jen se zapnutými experimentálními nástroji, jinak přehled. */
-    fun shown(diagnosticsShown: Boolean): SettingsPage = if (this == DIAGNOSTICS && !diagnosticsShown) OVERVIEW else this
-
     companion object {
         /** Stránka z argumentu trasy `settings/{page}`: jméno, nebo číslo dřívější záložky; neznámý otevře přehled. */
         fun fromRoute(arg: String?): SettingsPage =
             entries.firstOrNull { it.name.equals(arg, ignoreCase = true) || (it.legacyTab != null && it.legacyTab.toString() == arg) } ?: OVERVIEW
 
-        fun of(group: SettingsGroup, diagnosticsShown: Boolean): List<SettingsPage> =
-            entries.filter { it.group == group && it.shown(diagnosticsShown) == it }
+        fun of(group: SettingsGroup): List<SettingsPage> = entries.filter { it.group == group }
     }
 }
 
@@ -54,7 +50,7 @@ data class SettingsPlace(val page: SettingsPage, val direct: Boolean) {
      * Systémové „zpět“ vrací na přehled jen ze stránky otevřené z přehledu. Přímo otevřená stránka (z oznámení, z Dnes)
      * a přehled „zpět“ nechají být, takže se odejde z Nastavení tam, odkud uživatel přišel.
      */
-    fun backGoesToOverview(diagnosticsShown: Boolean): Boolean = !direct && page.shown(diagnosticsShown) != SettingsPage.OVERVIEW
+    fun backGoesToOverview(): Boolean = !direct && page != SettingsPage.OVERVIEW
 
     companion object {
         fun opened(page: SettingsPage) = SettingsPlace(page, direct = page != SettingsPage.OVERVIEW)

@@ -2,8 +2,8 @@
   "lines": {
     "analytics:main": 1382,
     "analytics:test": 956,
-    "app:main": 84346,
-    "app:test": 42739,
+    "app:main": 84059,
+    "app:test": 43231,
     "backup:main": 577,
     "backup:test": 378,
     "baselineprofile:main": 127,
@@ -27,9 +27,9 @@
     "sharing-policy:test": 4687,
     "sync-protocol:main": 2857,
     "sync-protocol:test": 5456,
-    "training:main": 1601,
+    "training:main": 1638,
     "training:test": 1714,
-    "ui-logic:main": 5877,
+    "ui-logic:main": 5940,
     "ui-logic:test": 5761
   },
   "duplicated": {
@@ -38,19 +38,19 @@
   },
   "long_files": {
     "app/src/main/kotlin/app/pulse4/android/di/GuardianConsentService.kt": 1496,
-    "app/src/main/kotlin/app/pulse4/android/di/Services.kt": 4339,
+    "app/src/main/kotlin/app/pulse4/android/di/Services.kt": 4384,
     "app/src/main/kotlin/app/pulse4/android/di/WeightServices.kt": 1127,
-    "app/src/main/kotlin/app/pulse4/android/reticulum/ExtendedGarminApi.kt": 1042,
+    "app/src/main/kotlin/app/pulse4/android/reticulum/ExtendedGarminApi.kt": 1092,
     "app/src/main/kotlin/app/pulse4/android/reticulum/ReticulumBridge.kt": 3441,
     "app/src/main/kotlin/app/pulse4/android/ui/Body3DFigure.kt": 1522,
     "app/src/main/kotlin/app/pulse4/android/ui/Common.kt": 2263,
     "app/src/main/kotlin/app/pulse4/android/ui/GarminRunningTelemetry.kt": 1636,
     "app/src/main/kotlin/app/pulse4/android/ui/GroupsScreen.kt": 2608,
-    "app/src/main/kotlin/app/pulse4/android/ui/GuardianUi.kt": 1179,
+    "app/src/main/kotlin/app/pulse4/android/ui/GuardianUi.kt": 1017,
     "app/src/main/kotlin/app/pulse4/android/ui/OuraHorizonComponents.kt": 1616,
     "app/src/main/kotlin/app/pulse4/android/ui/PersonalScreens.kt": 9815,
     "app/src/main/kotlin/app/pulse4/android/ui/SharingOverviewScreen.kt": 1226,
-    "app/src/main/kotlin/app/pulse4/android/ui/WithingsWebLoginDialog.kt": 1419,
+    "app/src/main/kotlin/app/pulse4/android/ui/WithingsWebLoginDialog.kt": 1414,
     "app/src/test/kotlin/app/pulse4/android/di/GuardianConsentHandlersTest.kt": 1147,
     "rns-core/src/main/kotlin/app/pulse4/android/reticulum/RnsResource.kt": 947,
     "sharing-policy/src/main/kotlin/app/pulse4/sharing/GuardianConsent.kt": 827
@@ -92,9 +92,10 @@
     "training/src/main/kotlin/app/pulse4/training/Plan.kt:headRevision"
   ],
   "last_raise": {
-    "reason": "test, že prázdná váha z Garminu není chyba a nečitelná ano",
+    "reason": "sloučení sdílení dítěte s vážením do Garminu: obě větve v limitu, součet ho přesáhl o pár řádků",
     "limits": [
-      "lines connector-garmin-personal:test"
+      "lines ui-logic:main",
+      "long_files app/src/main/kotlin/app/pulse4/android/di/Services.kt"
     ]
   }
 }

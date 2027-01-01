@@ -40,13 +40,22 @@ data class CircleSharingView(
     val targets: Set<String>,
     val newMembers: Set<String>,
     val canAsk: Boolean,
+    /** U dítěte: návrhy pro kruh, na které rodič ještě neodpověděl. */
+    val waiting: List<ShareGrant> = emptyList(),
 ) {
     /** Čeká kruh na uživatele? Bez jeho potvrzení se nic nezačne posílat. */
     val waits: Boolean get() = targets.isNotEmpty() && (undecided.isNotEmpty() || !prepared.isEmpty || newMembers.isNotEmpty())
 
     /** Výběr, se kterým se otevře editor. Co se teprve potvrzuje, je jen návrh. */
-    val suggested: SharingChoice get() = SharingChoice(sent.categories + prepared.categories + undecided, sent.extras + prepared.extras)
+    val suggested: SharingChoice
+        get() = SharingChoice(sent.categories + prepared.categories + undecided + asking.categories, sent.extras + prepared.extras + asking.extras)
+
+    /** O co už je rodič požádán, ať se to neukazuje jako nic neposílané a nežádá se o to znovu. */
+    val asking: SharingChoice get() = CircleSharingEditor.choiceOf(waiting)
 }
+
+/** Vlastní sdílení tak, jak o ně je rodič požádán: čekající rozšíření už noví členové v seznamu mají. */
+internal fun List<ShareGrant>.asAsked(waiting: List<ShareGrant>): List<ShareGrant> = map { g -> waiting.firstOrNull { it.id == g.id } ?: g }
 
 /**
  * Sdílení do kruhu z obou stran: správce určí, o která data kruh žádá ([Kinds.CIRCLE_SHARING]), a každý člen sám
@@ -93,14 +102,16 @@ class CircleSharingService(
         val local = locals()[group.id] ?: Local()
         val grants = CircleSharingEditor.grantsOf(share().grants(), group.id, self)
         val sent = CircleSharingEditor.choiceOf(grants)
+        val waiting = CircleSharingEditor.grantsOf(share().waitingForGuardian(nowMs), group.id, self)
         val reachable = db().contacts().allNow().mapTo(HashSet()) { it.identity } + share().circleKeys.byIdentity().keys
         return CircleSharingView(
             group = group, grants = grants, sent = sent, prepared = local.prepared,
             asked = asked, askedRev = note?.note?.rev ?: 0L, askedBy = note?.from,
-            undecided = asked - sent.categories - local.decided,
+            undecided = asked - sent.categories - local.decided - CircleSharingEditor.choiceOf(waiting).categories,
             targets = MembershipPolicy.reachableTargets(group, self, reachable),
-            newMembers = grants.flatMapTo(sortedSetOf()) { MembershipPolicy.awaitingConsent(it, group, reachable) },
+            newMembers = grants.asAsked(waiting).flatMapTo(sortedSetOf()) { MembershipPolicy.awaitingConsent(it, group, reachable) },
             canAsk = notes.canManage(self, group, nowMs),
+            waiting = waiting,
         )
     }
 
@@ -109,7 +120,7 @@ class CircleSharingService(
         share().groups().values.filter { notes.takesPart(self, it) }.sortedBy { it.id }.map { view(self, it) }.filter { it.waits }
 
     fun plan(self: String, view: CircleSharingView, choice: SharingChoice, nowMs: Long = System.currentTimeMillis()): CircleSharingPlan =
-        CircleSharingEditor.plan(view.grants, choice, view.group.id, view.targets, self, today(nowMs), nowMs) { UUID.randomUUID().toString() }
+        CircleSharingEditor.plan(view.grants, choice, view.group.id, view.targets, self, today(nowMs), nowMs, view.waiting) { UUID.randomUUID().toString() }
 
     /**
      * Uloží, co uživatel potvrdil. Co se ubírá, platí hned; co se přidává, u nezletilého čeká na rodiče a výsledek
@@ -117,6 +128,7 @@ class CircleSharingService(
      */
     fun save(view: CircleSharingView, choice: SharingChoice, plan: CircleSharingPlan, nowMs: Long = System.currentTimeMillis()): Result<Unit> {
         val share = share()
+        share.withdrawGuardianRequests(plan.withdraw)
         val taken = plan.narrow.map { share.saveGrantWithPolicy(it) }
         plan.revoke.forEach { share.revoke(it, nowMs) }
         val given = plan.widen.map { share.saveGrantWithPolicy(it) }

@@ -702,6 +702,7 @@ internal class GuardianConsentService(
             pending.firstOrNull { it.request.terms == grant.terms() && it.request.groupId == grant.groupId }
                 ?.let { return@inTransaction Result.success(it.request) }
             supersedePending(pending)
+            supersedeAndTell(self, coveredBy(grant, nowMs), nowMs)
             val baseline = same.filter { it.status == ConsentStatus.APPROVED && it.record() in records }
                 .maxByOrNull { it.permissionVersion }?.request?.terms
             val req = GuardianConsentPolicy.newRequest(
@@ -711,6 +712,38 @@ internal class GuardianConsentService(
             issue(self, req, grant, nowMs)
             Result.success(req)
         }
+    }
+
+    /** Child: the sharing its guardians have not answered yet, as it was proposed. */
+    fun waitingProposals(nowMs: Long): List<ShareGrant> =
+        if (age.state == AgeState.ADULT) emptyList() else openGrantRequests(nowMs).mapNotNull { it.proposedGrant }
+
+    private fun openGrantRequests(nowMs: Long) =
+        items(ConsentRole.CHILD_OUT).filter { it.status == ConsentStatus.PENDING && it.expiresAtMs >= nowMs && it.subject == ConsentSubject.SHARE_GRANT }
+
+    /**
+     * Requests for a sharing that does not exist yet and that [grant] asks for again under a new id (the child saved
+     * the same form twice): same circle, nobody and no kind of data that [grant] would not cover. The guardian gets
+     * one question, and two approvals cannot make two sharings of the same thing.
+     */
+    private fun coveredBy(grant: ShareGrant, nowMs: Long): List<ConsentItem> {
+        val kinds = grant.fields.mapTo(HashSet()) { it.category }
+        fun covers(old: ShareGrant) = old.id != grant.id && old.groupId == grant.groupId && old.planRights.isEmpty() &&
+            grant.recipients.containsAll(old.recipients) && old.fields.all { it.category in kinds } && data.grants().get(old.id) == null
+        return openGrantRequests(nowMs).filter { it.proposedGrant?.let(::covers) == true }
+    }
+
+    /** Child: withdraws the open requests for the proposed sharings [ids]. */
+    fun withdrawRequestsFor(ids: Collection<String>, nowMs: Long) = supersedeAndTell(selfIdProvider(), openGrantRequests(nowMs).filter { it.subjectId in ids }, nowMs)
+
+    /**
+     * A circle the guardian itself invites the child to: the child's phone asks for the approval right away instead
+     * of waiting for a tap. The guardian still approves the membership; a request that was withdrawn, refused or has
+     * expired is not repeated.
+     */
+    private fun askForGuardianInvitations(self: String, nowMs: Long) {
+        circleInvites().filter { it.fromId in verifiedGuardianIds(self) && childSubjectItems(ConsentSubject.CIRCLE_MEMBERSHIP, it.group.id).isEmpty() }
+            .forEach { requestCircleMembership(it.group, MembershipAction.JOIN, nowMs, it.fromId) }
     }
 
     /**
@@ -980,6 +1013,7 @@ internal class GuardianConsentService(
         expireStale(nowMs)
         reemitPendingRequests(self, nowMs)
         reissueGuardianAdds(self, nowMs)
+        askForGuardianInvitations(self, nowMs)
     }
 
     /**
@@ -1382,9 +1416,8 @@ internal class GuardianConsentService(
         }
         // Review B-04: the guardian revokes the permission; when the version it knows was replaced by a newer one
         // (approved by the other guardian meanwhile), the newer one ends.
-        val target = checkNotNull(GuardianConsentPolicy.revocationTarget(rev, rawChildRecords()))
-        val item = checkNotNull(item(target.request.requestId))
-        setStatus(item.requestId, ConsentStatus.REVOKED)
+        val item = checkNotNull(GuardianConsentPolicy.revocationTarget(rev, rawChildRecords())?.let { item(it.request.requestId) })
+        setStatus(item.requestId, ConsentStatus.REVOKED, decidedAtMs = nowMs)
         // Ninth audit (28): a revocation ends the permission, not one version of it. A newer request for the same
         // sharing or circle that still waited (asked after a change) used to stay open, so the other guardian's late
         // "yes" to it, perhaps signed before the revocation, became the newest approval and undid the revocation.

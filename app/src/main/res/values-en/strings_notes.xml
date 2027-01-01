@@ -1,11 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Notes under buttons: what a tap does, how the choice differs and what happens to the data. One or two short sentences. -->
 <resources>
-    <string name="note_backup_form">Save backup: prepares an encrypted file and asks where to save it. Restore from file: first shows what would change and writes it only after you confirm.</string>
     <string name="note_backup_takeover">Only for a new phone that has no contacts of its own yet: along with the data it takes over your contacts, sharing and circles.</string>
     <string name="note_backup_discard">Discard deletes only the prepared backup. The data in the phone stays.</string>
     <string name="note_circle_invitation">Joining does not share anything yet, you turn on what members see yourself. If you decline, you do not enter the circle.</string>
-    <string name="note_diag_zip">Share ZIP: you choose the app to send the package with. Save ZIP: you choose where to save it. You always see what it will contain first.</string>
+    <string name="note_diag_zip">Before it is created you always see what the package will contain and confirm it.</string>
     <string name="note_circles_pair_new">QR pairing adds a contact you can then share with. A new circle joins several contacts into one group.</string>
     <string name="note_circles_sharing_child">Sharing and permissions shows what you send to whom and lets you turn it off. Add child sends a family link request.</string>
     <string name="note_circle_admin_accept">You will add and remove members and can also end the circle. Nothing changes until you accept the offer.</string>
@@ -50,7 +49,7 @@
     <string name="note_share_all">Both only switch the options below. They take effect after you tap Save sharing.</string>
     <string name="note_share_overview">All sharing in one place, including circles, data from others and waiting requests.</string>
     <string name="note_withings_reconnect">After you sign in, downloading resumes. Disconnect ends it, data already downloaded stays.</string>
-    <string name="note_withings_sync">Synchronize downloads new data right away. Change profile sets whose measurements belong in this phone and which profile is the child\'s.</string>
+    <string name="note_withings_sync">Downloads what is new in your account right away. It also happens by itself.</string>
     <string name="note_withings_disconnect">Pulse4 stops downloading from Withings. Data already downloaded stays.</string>
     <string name="note_withings_csv">Loads weigh-ins from a file you export in the Withings app. Useful when downloading from the account does not work.</string>
     <string name="note_plan_propose">Opens a new workout. Propose it at the bottom of its page, it is sent only after you confirm.</string>
@@ -63,7 +62,6 @@
     <string name="note_sharing_edit">Edit changes what is sent. Remove stops sending and the data is deleted at the recipient, unless they also get it another way. You confirm both.</string>
     <string name="note_weighing_verdict">Mine: counts for you. Send to child: goes to their phone and disappears from your charts. Someone else\'s: never counts, not even after another download.</string>
     <string name="note_activities_load">Load downloads new activities from connected sources. FIT adds an activity from a file in the phone.</string>
-    <string name="note_hc_sync">Sync loads new data right away.</string>
     <string name="note_hc_allow_more">Opens the choice of data in Health Connect. Pulse4 does not read what you do not allow. If the choice does not open, use the Permissions button.</string>
     <string name="note_diag_clear">Deletes only the records used to find errors. Your measured data stays.</string>
     <string name="note_child_disconnect">Change profile picks another profile from the Withings account. Disconnect stops sending to the child, data already sent stays with them.</string>
@@ -71,4 +69,7 @@
     <string name="note_plan_send">The arrow with the watch sends the workout straight to the watch and also writes it into the Garmin Connect calendar. One more than 6 days away goes only to the calendar for now.</string>
     <string name="note_plan_send_direct">The arrow with the watch sends the workout straight to the watch, at most 6 days ahead.</string>
     <string name="note_plan_send_account">The arrow with the watch writes the workout into the Garmin Connect calendar. It reaches the watch when the watch syncs.</string>
+    <string name="note_backup_save">Prepares an encrypted file and asks where to save it.</string>
+    <string name="note_backup_restore">First shows what would change. Writes it only after you confirm.</string>
+    <string name="note_withings_profile">Sets whose measurements belong in this phone and which profile is the child\'s.</string>
 </resources>

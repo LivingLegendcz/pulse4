@@ -148,7 +148,7 @@ class ConsentSyncForgeryAudit9Test : ConsentWorld() {
     fun `a refused message leaves nothing behind, not even what its first records said`() {
         val f = Family()
         val a = f.ask("g-1", now + 400)
-        val b = f.ask("g-2", now + 401)
+        val b = f.ask("g-2", now + 401) { it.copy(fields = setOf(Field.HRV_DAILY)) }
         // Alone, the first record would be kept as a claim. The second one carries a decision under dad's own name
         // that his phone never signed, so the whole message is refused.
         val claim = ConsentRecord(a, ConsentStatus.APPROVED, decision(f.mom.priv, f.mom.id, a, ConsentVerdict.APPROVED, now + 405))

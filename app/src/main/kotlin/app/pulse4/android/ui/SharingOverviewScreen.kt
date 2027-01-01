@@ -75,6 +75,7 @@ import app.pulse4.android.data.PendingRequestRow
 import app.pulse4.android.data.ReceivedRow
 import app.pulse4.android.di.ConsentUiState
 import app.pulse4.android.di.ServiceLocator
+import app.pulse4.android.di.asAsked
 import app.pulse4.android.di.UNCHECKED_CONTACT
 import app.pulse4.android.di.unchecked
 import app.pulse4.android.ui.theme.JetBrainsMonoFamily
@@ -138,9 +139,11 @@ fun SharingOverviewScreen(
     val passedOn by io(groupsById) { sl.shareService.circleKeys.byIdentity() }
     val passedOnWords = PassedOnWords.of(androidx.compose.ui.platform.LocalResources.current)
     val namedContacts = remember(contacts, passedOn, passedOnWords) { withPassedOnMembers(contacts, passedOn.orEmpty().values, passedOnWords) }
-    val awaitingConsentGrants = remember(myActiveGrants, groupsById, contacts, passedOn) {
+    val asked by io(myActiveGrants) { sl.shareService.waitingForGuardian() }
+    val awaitingConsentGrants = remember(myActiveGrants, asked, groupsById, contacts, passedOn) {
         val reachable = contacts.mapTo(HashSet()) { it.identity } + passedOn.orEmpty().keys
-        myActiveGrants.mapNotNull { g ->
+        // Dítě: o koho už je rodič požádán, na toho se podruhé neptá.
+        myActiveGrants.asAsked(asked.orEmpty()).mapNotNull { g ->
             val grp = g.groupId?.let { groupsById[it] } ?: return@mapNotNull null
             if (grp.dissolved) return@mapNotNull null
             val awaiting = MembershipPolicy.awaitingConsent(g, grp, reachable)

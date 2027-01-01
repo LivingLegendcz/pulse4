@@ -12,7 +12,7 @@ import app.pulse4.domain.MetricType
  *   Weight is a neutral light reference line.
  * - Cardio (HRV, heart rate, ECG, PWV, vascular age, SpO2, respiration) and activity
  *   (steps, Body Battery, stress, sleep, HRV, resting HR) groups: pairwise ΔE76 >= 25.
- * - Every metric type has its own color (no exact duplicates).
+ * - Every metric type has its own color; any two cards of the Today screen differ by CIEDE2000 >= 11.
  *
  * These are "home" colors (cards, detail screens, icons). Wherever several metrics are drawn
  * together, [assignSeriesColors] / [SeriesColorAllocator] substitute colors (and line styles) so
@@ -28,8 +28,8 @@ object MetricPalette {
     val Water = Color(0xFF22D3EE)
     val Bone = Color(0xFFD8B4FE)
     val FatFreeMass = Color(0xFF22C55E)
-    val VisceralFat = Color(0xFFEF4444)
-    val Bmr = Color(0xFFFACC15)
+    val VisceralFat = Color(0xFFF43B3B)
+    val Bmr = Color(0xFFF0D9A0)
     val MetabolicAge = Color(0xFFE879F9)
 
     // Cardio
@@ -39,33 +39,33 @@ object MetricPalette {
     val RestingHeartRate = Color(0xFFFB7185)
     val HeartRate = Color(0xFFFDA4AF)
     val HealthSnapshot = Color(0xFFF472B6)
-    val Ecg = Color(0xFFB91C1C)
+    val Ecg = Color(0xFFBE2020)
     val EcgHr = Color(0xFFFDBA74)
-    val EcgQtc = Color(0xFFD946EF)
+    val EcgQtc = Color(0xFFBF8AD9)
     val EcgQrs = Color(0xFFA3E635)
-    val EcgAfib = Color(0xFFF0ABFC)
-    val PulseWaveVelocity = Color(0xFF6366F1)
+    val EcgAfib = Color(0xFFF6D2FF)
+    val PulseWaveVelocity = Color(0xFFC0149F)
     val VascularAge = Color(0xFFBE185D)
-    val SpO2 = Color(0xFF38BDF8)
-    val Respiration = Color(0xFF94A3B8)
+    val SpO2 = Color(0xFF5BB8FF)
+    val Respiration = Color(0xFFC5FEFF)
 
     // Activity, energy & sleep
     val Steps = Color(0xFF86EFAC)
-    val BodyBattery = Color(0xFFD97706)
+    val BodyBattery = Color(0xFFF59E0B)
     val Stress = Color(0xFFA855F7)
-    val Calories = Color(0xFFFF5A36)
+    val Calories = Color(0xFFFDA086)
     val ActiveCalories = Color(0xFFFECACA)
-    val Distance = Color(0xFF0284C7)
-    val Ascent = Color(0xFF9A6B4F)
+    val Distance = Color(0xFF0E7490)
+    val Ascent = Color(0xFFA8683E)
     val Altitude = Color(0xFFA8A29E)
     val Floors = Color(0xFF65A30D)
     val IntensityMinutes = Color(0xFFFDE047)
-    val SleepDuration = Color(0xFF818CF8)
-    val SleepScore = Color(0xFF4F46E5)
-    val SleepDeep = Color(0xFF3730A3)
+    val SleepDuration = Color(0xFF9A8CFF)
+    val SleepScore = Color(0xFF7A6ACC)
+    val SleepDeep = Color(0xFF564DCC)
     val SleepLight = Color(0xFFA5B4FC)
-    val SleepRem = Color(0xFF7C3AED)
-    val SleepAwake = Color(0xFFCBD5E1)
+    val SleepRem = Color(0xFF9128E8)
+    val SleepAwake = Color(0xFF94A3B8)
     val SleepAwakeCount = Color(0xFF64748B)
     val SleepNap = Color(0xFFC7D2FE)
 

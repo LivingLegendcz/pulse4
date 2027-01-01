@@ -119,7 +119,7 @@ enum class OuraPillar(
     SLEEP(
         titleText = Tr("Spánek", "Sleep"),
         shortTitleText = Tr("Spánek", "Sleep"),
-        primaryColor = Color(0xFF818CF8),    // Indigo
+        primaryColor = MetricPalette.SleepDuration,
         secondaryColor = Color(0xFFC084FC),  // Cosmic Violet
         glowColor = Color(0xFF4F46E5),
         icon = PulseIcons.Sleep,

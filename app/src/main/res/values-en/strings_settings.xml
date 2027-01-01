@@ -109,8 +109,8 @@
     <string name="settings_order_reset">Restore automatic order</string>
     <string name="settings_connection_no_mailbox">A mailbox is missing</string>
     <string name="garmin_weight_title">Sending to Garmin</string>
-    <string name="garmin_weight_switch">Send weigh-ins to Garmin Connect</string>
-    <string name="garmin_weight_body">New weigh-ins are written to your Garmin account, including fat, water, muscle and bone.</string>
+    <string name="garmin_weight_switch">Send new weigh-ins</string>
+    <string name="garmin_weight_body">Written to your Garmin Connect account, including fat, water, muscle and bone.</string>
     <string name="garmin_weight_note">Turning it on also adds the last 30 days. What Garmin already has is not added twice.</string>
     <string name="garmin_weight_sign_in">Sign in to Garmin Connect first. A personal key can only read data.</string>
     <string name="garmin_weight_sign_in_button">Sign in to Garmin</string>

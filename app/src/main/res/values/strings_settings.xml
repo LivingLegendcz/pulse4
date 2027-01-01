@@ -109,8 +109,8 @@
     <string name="settings_order_reset">Vrátit automatické pořadí</string>
     <string name="settings_connection_no_mailbox">Chybí schránka</string>
     <string name="garmin_weight_title">Posílání do Garminu</string>
-    <string name="garmin_weight_switch">Posílat vážení do Garmin Connect</string>
-    <string name="garmin_weight_body">Nová vážení se sama zapíšou do vašeho účtu Garmin, i s tukem, vodou, svaly a kostmi.</string>
+    <string name="garmin_weight_switch">Posílat nová vážení</string>
+    <string name="garmin_weight_body">Samy se zapíšou do účtu Garmin Connect, i s tukem, vodou, svaly a kostmi.</string>
     <string name="garmin_weight_note">Po zapnutí se doplní i posledních 30 dní. Co už v Garminu máte, podruhé se nepřidá.</string>
     <string name="garmin_weight_sign_in">Nejdřív se přihlaste ke Garmin Connect. Osobní klíč umí data jen číst.</string>
     <string name="garmin_weight_sign_in_button">Přihlásit ke Garminu</string>

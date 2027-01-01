@@ -182,8 +182,8 @@ class WeightToGarmin internal constructor(
     }
 
     private fun GarminWeighIn.isSame(w: BodyWeighIn): Boolean =
-        (atMs != null && abs(atMs - w.atMs) <= SAME_TIME_MS && abs(kg - w.kg) <= SAME_KG) ||
-            (manual && localDate == w.localDate && abs(kg - w.kg) <= SAME_KG)
+        (atMs != null && abs(atMs - w.atMs) <= SAME_TIME_MS && abs(kg - w.kg) <= Weighings.RETYPED_KG) ||
+            (manual && localDate == w.localDate && abs(kg - w.kg) <= Weighings.RETYPED_KG)
 
     private fun await(list: List<BodyWeighIn>, nowMs: Long) =
         update { s -> s.copy(waiting = s.waiting + list.associate { it.key to nowMs }, lastSentMs = nowMs) }
@@ -213,8 +213,6 @@ class WeightToGarmin internal constructor(
         private const val CHECK_AFTER_MS = 30 * 60_000L
         private const val SAME_TIME_MS = 120_000L
 
-        /** Ručně se váha zapisuje na jedno desetinné místo. */
-        private const val SAME_KG = 0.101
         private const val REST_MS = 60 * 60_000L
 
         /** Soubor Garmin nevzal (třeba chybí souhlas s nahráváním), samotnou váhu ještě vzít může. */

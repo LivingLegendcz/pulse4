@@ -21,7 +21,7 @@
     <string name="sharing_silent_retry_done">Messages for the recipient will be created and sent again.</string>
     <string name="sharing_silent_wait_done">All right, we will ask again in 30 days.</string>
     <string name="sharing_erase_title">Delete all my data</string>
-    <string name="sharing_erase_intro">Revokes all your shares, leaves your circles and asks the recipients\' apps to remove what they have from you. Then deletes the data on this phone. If you only uninstall the app, recipients keep your data.</string>
+    <string name="sharing_erase_intro">Revokes your sharing, leaves your circles, asks recipients to remove your data and deletes it here too. Just uninstalling the app leaves your data with the recipients.</string>
     <string name="sharing_erase_start">Start deleting…</string>
     <string name="sharing_erase_confirm_steps">Your shares will be revoked (%1$d), you will leave circles (%2$d) and circles where you are the only admin will be handed to another member (%3$d).</string>
     <string name="sharing_erase_confirm_backup">To keep your data, create an encrypted backup above first.</string>

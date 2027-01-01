@@ -25,7 +25,7 @@
     <string name="sharing_silent_retry_done">Zprávy pro příjemce se vytvoří a odešlou znovu.</string>
     <string name="sharing_silent_wait_done">Dobře, zeptáme se znovu za 30 dní.</string>
     <string name="sharing_erase_title">Smazat všechna moje data</string>
-    <string name="sharing_erase_intro">Odvolá všechna vaše sdílení, opustí kruhy a požádá aplikace příjemců, aby odebraly, co od vás mají. Potom smaže data v tomto telefonu. Pokud aplikaci jen odinstalujete, příjemcům vaše data zůstanou.</string>
+    <string name="sharing_erase_intro">Odvolá vaše sdílení, opustí kruhy, požádá příjemce o odebrání vašich dat a smaže je i tady. Pouhé odinstalování aplikace data u příjemců nechá.</string>
     <string name="sharing_erase_start">Začít mazání…</string>
     <string name="sharing_erase_confirm_steps">Odvolají se vaše sdílení (%1$d), opustíte kruhy (%2$d) a kruhy, kde jste jediný správce, předáte jinému členovi (%3$d).</string>
     <string name="sharing_erase_confirm_backup">Chcete-li si data ponechat, vytvořte si nejdřív šifrovanou zálohu výše.</string>

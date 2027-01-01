@@ -26,8 +26,6 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import app.pulse4.android.BuildConfig
 import app.pulse4.android.R
 import app.pulse4.android.di.ServiceLocator
 import app.pulse4.ui.SettingsPage
@@ -53,22 +51,19 @@ fun SettingsHubScreen(
     var direct by rememberSaveable(initialPage) { mutableStateOf(SettingsPlace.opened(initialPage).direct) }
     var query by rememberSaveable { mutableStateOf("") }
     val overviewScroll = rememberScrollState()
-    val experimentalToolsEnabled by sl.settings.experimentalToolsEnabledFlow.collectAsStateWithLifecycle()
-    val showExperimental = BuildConfig.DEBUG || experimentalToolsEnabled
 
     fun open(target: SettingsPage) {
         page = target
         direct = false
     }
     val drafts = LocalUnsavedDrafts.current
-    val toOverview = SettingsPlace(page, direct).backGoesToOverview(showExperimental)
+    val toOverview = SettingsPlace(page, direct).backGoesToOverview()
     BackHandler(enabled = toOverview || drafts.any) { drafts.leave { if (toOverview) open(SettingsPage.OVERVIEW) else onLeave() } }
 
-    val shown = page.shown(showExperimental)
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-        SettingsHeader(shown) { drafts.leave { open(SettingsPage.OVERVIEW) } }
-        when (shown) {
-            SettingsPage.OVERVIEW -> SettingsOverview(sl, showExperimental, overviewScroll, query, onQuery = { query = it }, onOpen = ::open)
+        SettingsHeader(page) { drafts.leave { open(SettingsPage.OVERVIEW) } }
+        when (page) {
+            SettingsPage.OVERVIEW -> SettingsOverview(sl, overviewScroll, query, onQuery = { query = it }, onOpen = ::open)
             SettingsPage.GARMIN -> GarminSettings(sl, garminDeviceFirst)
             SettingsPage.WITHINGS -> WithingsSettings(sl)
             SettingsPage.HEALTH_CONNECT -> SettingsPageColumn { HealthConnectCard(sl) }

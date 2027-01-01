@@ -115,12 +115,8 @@ internal fun IdentityCard(sl: ServiceLocator) {
         notice = text
         tick++
     }
-    IdentityPanel {
-        Text(stringResource(R.string.identity_card_title), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.ExtraBold, color = Color.White)
-        current.selfId?.let {
-            Text(stringResource(R.string.identity_card_text, it.take(SHORT_ID)), style = MaterialTheme.typography.bodySmall, color = CardSoft)
-        }
-        Spacer(Modifier.height(8.dp))
+    SettingsCard(stringResource(R.string.identity_card_title)) {
+        current.selfId?.let { CardLead(stringResource(R.string.identity_card_text, it.take(SHORT_ID))) }
         IdentityAwayBanner(sl) { refresh(null) }
         current.moveBackupAtMs?.let { MoveBackupAdvice(sl, it, canRotate = current.block == RotationBlock.NONE) { refresh(null) } }
         current.heldSharing?.let { names -> current.takeover?.let { RestoredSharingCheck(sl, it, names, refresh) } }
@@ -210,8 +206,9 @@ private fun StartRotationButton(sl: ServiceLocator, refresh: (String?) -> Unit) 
     var asking by rememberSaveable { mutableStateOf(false) }
     var checking by rememberSaveable { mutableStateOf(false) }
     val failed = stringResource(R.string.identity_action_failed, "%s")
-    OutlinedButton(onClick = { asking = true }) { Text(stringResource(R.string.identity_rotate)) }
-    ButtonNote(stringResource(R.string.note_key_change))
+    WithNote(stringResource(R.string.note_key_change)) {
+        OutlinedButton(onClick = { asking = true }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.identity_rotate)) }
+    }
     // Every contact follows the new key: the phone's screen lock is asked before anything starts.
     OwnerCheck(checking, R.string.identity_owner_check_rotation) { confirmed ->
         checking = false
@@ -316,10 +313,9 @@ private fun CancelWindowNote(untilMs: Long?) {
 private fun InPersonPanel(sl: ServiceLocator, contacts: List<ContactRow>, refresh: (String?) -> Unit) {
     if (contacts.size < 2) return
     var choosing by rememberSaveable { mutableStateOf(false) }
-    IdentityPanel {
-        Text(stringResource(R.string.identity_inperson_title), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.ExtraBold, color = Color.White)
-        Text(stringResource(R.string.identity_inperson_text), style = MaterialTheme.typography.bodySmall, color = CardSoft)
-        OutlinedButton(onClick = { choosing = true }) { Text(stringResource(R.string.identity_inperson_action)) }
+    SettingsCard(stringResource(R.string.identity_inperson_title)) {
+        CardLead(stringResource(R.string.identity_inperson_text))
+        OutlinedButton(onClick = { choosing = true }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.identity_inperson_action)) }
     }
     if (choosing) InPersonDialog(sl, contacts, onClose = { choosing = false }, refresh = refresh)
 }

@@ -1,15 +1,12 @@
 package app.pulse4.android.ui
 
-import androidx.compose.foundation.clickable
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Switch
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -18,9 +15,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -128,25 +123,14 @@ internal fun WeightSettings(sl: ServiceLocator) {
         val curMin = config?.minKg ?: 45.0
         val curMax = config?.maxKg ?: 130.0
         SettingsCard(tr("Filtr cizích vážení", "Filter for other people's weigh-ins")) {
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(Modifier.weight(1f).clickable { showFilter = !showFilter }) {
-                    Text(tr("Jen ${curMin.toInt()}–${curMax.toInt()} kg", "Only ${curMin.toInt()}–${curMax.toInt()} kg"), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
-                    Text(
-                        if (showFilter) tr("Skrýt ▲", "Hide ▲") else tr("Upravit ▼", "Edit ▼"),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = Color(0xFF38BDF8)
-                    )
-                }
-                Switch(
-                    checked = filterOn,
-                    onCheckedChange = { on -> scope.launch(Dispatchers.IO) { sl.settings.weightFilterEnabled = on; tick++ } }
-                )
+            SettingsSwitch(
+                tr("Jen ${curMin.toInt()}–${curMax.toInt()} kg", "Only ${curMin.toInt()}–${curMax.toInt()} kg"),
+                stringResource(if (filterOn) R.string.ui_vazeni_mimo_rozsah_dite_na_vaze else R.string.note_weight_filter_off),
+                filterOn,
+            ) { on -> scope.launch(Dispatchers.IO) { sl.settings.weightFilterEnabled = on; tick++ } }
+            OutlinedButton(onClick = { showFilter = !showFilter }, modifier = Modifier.fillMaxWidth()) {
+                Text(if (showFilter) tr("Zavřít úpravu rozsahu", "Close the range") else tr("Upravit rozsah", "Edit the range"))
             }
-            ButtonNote(stringResource(if (filterOn) R.string.ui_vazeni_mimo_rozsah_dite_na_vaze else R.string.note_weight_filter_off))
             if (showFilter) {
                 Row(
                     Modifier.fillMaxWidth(),

@@ -235,7 +235,7 @@ class WatchControl(private val recorder: TrafficRecorder = TrafficRecorder.None)
 
     private fun ended() = GarminProtocolException(tr("Spojení s hodinkami bylo ukončeno", "The connection to the watch ended"))
 
-    private fun declined() = WatchDeclinedException(tr("Hodinky požadavek odmítly", "The watch refused the request"))
+    internal fun declined() = WatchDeclinedException(tr("Hodinky požadavek odmítly", "The watch refused the request"))
 
     companion object {
         internal const val STATUS = 8

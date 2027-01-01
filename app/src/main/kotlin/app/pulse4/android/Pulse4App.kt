@@ -92,6 +92,9 @@ class Pulse4App : Application() {
      */
     internal fun onStorageReady() {
         HomeWidget.start(this)
+        if (phoneModeStarted.compareAndSet(false, true)) appScope.launch {
+            runCatchingCancellable { services.garminDirect.phoneMode.run() }.onFailure { PLog.w("Pulse4App", it) { "phone mode watching ended" } }
+        }
         appScope.launch {
             runCatchingCancellable { RetiredLiveDelivery.cleanUpOnce(this@Pulse4App, services) }
                 .onFailure { e -> PLog.w("Pulse4App", e) { "Live delivery clean-up failed" } }
@@ -125,6 +128,7 @@ class Pulse4App : Application() {
         }
     }
 
+    private val phoneModeStarted = java.util.concurrent.atomic.AtomicBoolean()
     private val startedElapsedMs = android.os.SystemClock.elapsedRealtime()
     private val lastForegroundRenewElapsedMs = java.util.concurrent.atomic.AtomicLong(0L)
     private val lastCatchUpElapsedMs = java.util.concurrent.atomic.AtomicLong(0L)

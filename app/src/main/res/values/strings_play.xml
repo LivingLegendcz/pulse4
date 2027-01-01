@@ -18,18 +18,17 @@
     <string name="play_ble_session_cancelled">Synchronizace zrušena.</string>
 
     <!-- Karta Prace na pozadi v Nastaveni -->
-    <string name="play_bg_title">Práce na pozadí</string>
-    <string name="play_bg_body">S kontakty se data vyměňují na pozadí přibližně každých 15 minut. Když telefon spí nebo aplikaci delší dobu neotevřete, Android tuto práci odkládá, někdy i o několik hodin. Po otevření aplikace se vše hned dožene.</string>
+    <string name="play_bg_body">S kontakty se data vyměňují asi každých 15 minut. Když telefon spí, Android to odkládá a po otevření aplikace se vše dožene.</string>
     <string name="play_web_title">Stahování z webu výrobců</string>
-    <string name="play_web_body">Běží na pozadí v obou volbách níže. Klepnutím otevřete zdroj a změníte, jak často se stahuje.</string>
+    <string name="play_web_body">Běží v obou volbách výše. Klepnutím otevřete zdroj a změníte, jak často se stahuje.</string>
     <string name="play_web_every">Jednou za %1$s</string>
     <string name="play_web_off">Automatické stahování je vypnuté</string>
     <string name="play_mode_title">Co běží při zavřené aplikaci</string>
     <string name="play_mode_saving_title">Úsporně</string>
-    <string name="play_mode_saving_body">Jen pravidelná práce popsaná nahoře. Stále neběží nic a baterii to zatěžuje nejméně.</string>
+    <string name="play_mode_saving_body">Jen pravidelná výměna dat. Stále neběží nic a baterii to zatěžuje nejméně.</string>
     <string name="play_mode_saving_done">Zapnuto: Úsporně. Stále neběží nic.</string>
     <string name="play_mode_quiet_title">Tiše s hodinkami (zkušební)</string>
-    <string name="play_mode_quiet_body">Dokud jsou hodinky připojené k telefonu, Pulse4 z nich průběžně ukládá data, bez stálého oznámení. Data od kontaktů tím nezrychlí, chodí jako u volby Úsporně.</string>
+    <string name="play_mode_quiet_body">Dokud jsou hodinky připojené k telefonu, Pulse4 z nich průběžně ukládá data, bez stálého oznámení.</string>
     <string name="play_mode_quiet_setup">Co k tomu chybí, si Pulse4 po klepnutí vyžádá a hodinky najde samo.</string>
     <string name="play_mode_quiet_unsupported">Průběžné čtení hodinek bez stálého oznámení. Tento telefon ho neumí, potřebuje Android 12 nebo novější.</string>
     <string name="play_mode_quiet_note">Tiché čtení hodinek je zapnuté. Volba Úsporně ho vypne.</string>
@@ -43,7 +42,7 @@
 
     <!-- Uspani nepouzivane aplikace (G-V03) -->
     <string name="play_unused_title">Uspání nepoužívané aplikace</string>
-    <string name="play_unused_enabled">Když Pulse4 několik měsíců neotevřete, Android mu odebere oprávnění a zastaví práci na pozadí. Data se pak přestanou načítat a sdílet, dokud aplikaci znovu neotevřete.</string>
+    <string name="play_unused_enabled">Když Pulse4 několik měsíců neotevřete, Android ho zastaví a odebere mu oprávnění. Data pak přestanou chodit, dokud ho znovu neotevřete.</string>
     <string name="play_unused_disabled">Android tuto aplikaci neuspí, ani když ji dlouho neotevřete.</string>
     <string name="play_unused_hint">V nastavení aplikace vypněte přepínač pro nepoužívané aplikace. Podle verze Androidu se jmenuje „Pozastavit aktivitu v nepoužívané aplikaci“ nebo „Spravovat aplikaci, pokud se nepoužívá“.</string>
     <string name="play_unused_open_settings">Otevřít nastavení aplikace</string>

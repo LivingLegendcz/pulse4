@@ -281,7 +281,11 @@ internal fun GarminDirectCard(sl: ServiceLocator) {
             refresh++
         }
     }
-    WatchStatusCard(s, WatchState.of(s, phase, link), onFix = fix) {
+    var finding by remember { mutableStateOf(false) }
+    var settingUp by remember { mutableStateOf(false) }
+    if (finding) WatchFinderDialog(sl, s) { finding = false; refresh++ }
+    if (settingUp) WatchSettingsDialog(sl) { settingUp = false; refresh++ }
+    WatchStatusCard(s, WatchState.of(s, phase, link), onFix = fix, onFind = { gate.ready { finding = true } }, onSettings = { gate.ready { settingUp = true } }) {
         Column {
             Button(onClick = { gate.ready { syncNow() } }, enabled = !running, modifier = Modifier.fillMaxWidth()) {
                 Text(if (running) tr("Čtu…", "Reading…") else if (s.coexistenceMode) tr("Přečíst hodnoty teď", "Read values now") else tr("Synchronizovat", "Sync"))

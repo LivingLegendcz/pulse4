@@ -106,9 +106,6 @@ interface WatchEvents {
 
     /** Hodinky hledají telefon tolik sekund; `null` = přestaly. */
     fun findPhone(seconds: Int?)
-
-    /** Uživatel hodinky našel a hledání na nich ukončil. */
-    fun watchFound()
 }
 
 /**
@@ -133,14 +130,13 @@ class WatchServices(
     private val requests = Channel<GfdiMessage>(MAX_REQUESTS)
     private val answers = Channel<GfdiResponse>(Channel.CONFLATED)
     private val wake = Channel<Unit>(Channel.CONFLATED)
-    private var requestId = 0
+
+    /** Hledání hodinek, baterie a jejich nastavení přes totéž spojení. */
+    val control = WatchControl(recorder)
 
     /** Stojí připojené hodinky o upozornění z tohoto telefonu? Vedle Garmin Connect je berou jen od něj. */
     private val _wanted = MutableStateFlow(false)
     val wanted: StateFlow<Boolean> get() = _wanted
-
-    /** Chce uživatel, aby hodinky zvonily? `null` = beze změny. */
-    @Volatile private var ringWatch: Boolean? = null
 
     /** Nové nebo změněné upozornění; stejné podruhé hodinky neruší. */
     fun post(n: WatchNotification) {
@@ -165,12 +161,6 @@ class WatchServices(
         wake.trySend(Unit)
     }
 
-    /** Nechá hodinky zvonit a vibrovat, nebo je utiší. */
-    fun findWatch(ring: Boolean) {
-        ringWatch = ring
-        wake.trySend(Unit)
-    }
-
     private fun trim() {
         while (active.size > MAX_ACTIVE) active.remove(active.keys.first())
         while (outbox.size > MAX_ACTIVE) outbox.remove(outbox.keys.first())
@@ -187,12 +177,12 @@ class WatchServices(
                 wake.trySend(Unit)
             }
             GfdiId.RESPONSE -> onAnswer(GfdiResponse.parse(msg))
-            GfdiId.PROTOBUF_REQUEST, GfdiId.PROTOBUF_RESPONSE ->
-                if (ProtobufPacket.parseOrNull(msg)?.let(FindWatch::found) == true) events.watchFound()
+            GfdiId.PROTOBUF_REQUEST, GfdiId.PROTOBUF_RESPONSE -> control.onMessage(msg)
         }
     }
 
     private fun onAnswer(r: GfdiResponse) {
+        if (r.requestId == GfdiId.PROTOBUF_REQUEST) control.onMessage(r.toMessage())
         if (r.requestId == GfdiId.NOTIFICATION_DATA) answers.trySend(r) else if (!r.ack) recorder.note("Hodinky odmítly ${GfdiId.name(r.requestId)}")
     }
 
@@ -206,17 +196,12 @@ class WatchServices(
     private suspend fun serve(session: GfdiSession) {
         // Na dotazy z minulého spojení už nikdo nečeká.
         do { val old = requests.tryReceive() } while (old.isSuccess)
-        ringWatch = null
         wake.trySend(Unit)
         while (true) {
             // Hodinky odběr zapnou až po odpovědi telefonu; do té doby by ohlášení potvrdily a zahodily.
             wake.receive()
             if (session.notificationsWanted && !_wanted.value) delay(SUBSCRIBED_MS) // ať naše potvrzení odběru dorazí první
             _wanted.value = session.notificationsWanted
-            ringWatch?.let {
-                ringWatch = null
-                session.send(FindWatch.message(++requestId and 0xFFFF, it))
-            }
             // Dotaz hodinek má přednost před dalším ohlášením: někdo na ně právě kouká.
             do answerRequests(session) while (session.notificationsWanted && announceNext(session))
         }
@@ -285,27 +270,6 @@ class WatchServices(
         const val ANSWER_MS = 5_000L
         const val MAX_AGE_MS = 30 * 60_000L
     }
-}
-
-/** Hledání hodinek: v obálce Smart pole 12, v něm 1 = hledej (1 = počet sekund), 2 = odpověď, 3 = konec hledání. */
-internal object FindWatch {
-    private const val SERVICE = 12
-    private const val START = 1
-    private const val STOP = 3
-    private const val SECONDS = 60L
-
-    fun message(requestId: Int, ring: Boolean): GfdiMessage {
-        val timeout = if (ring) listOf(ProtobufWire.Field(1, ProtobufWire.WIRE_VARINT, ProtobufWire.FieldValue.Varint(SECONDS))) else emptyList()
-        val body = nested(SERVICE, nested(if (ring) START else STOP, ProtobufWire.encode(timeout)))
-        return ProtobufPacket(requestId, 0, body.size.toLong(), body).toMessage(GfdiId.PROTOBUF_REQUEST)
-    }
-
-    fun concerns(pb: ProtobufPacket) = pb.commandsOf(SERVICE) != null
-
-    fun found(pb: ProtobufPacket) = pb.commandsOf(SERVICE)?.any { it.number == STOP } == true
-
-    private fun nested(field: Int, body: ByteArray) =
-        ProtobufWire.encode(listOf(ProtobufWire.Field(field, ProtobufWire.WIRE_LENGTH_DELIMITED, ProtobufWire.FieldValue.Bytes(body))))
 }
 
 /**

@@ -125,13 +125,28 @@ Jedna relace GFDI (`GarminDirectSync.stay`, v aplikaci `WatchCompanion`) dělá 
   30 minut. Hovor se ukáže jako obyčejné upozornění, přijmout ho z hodinek nejde. Obsah je jen v paměti: do logu ani do záznamu
   provozu se nezapisuje (`NOTIFICATION_DATA` má v záznamu jen velikost).
 - **Hledání telefonu** (5039/5040): telefon zvoní přes naléhavé oznámení hlasitostí budíku (`FindPhone`), dokud ho uživatel
-  neodklepne nebo neuplyne doba z hodinek. **Hledání hodinek**: protobuf 5043, pole 12.
+  neodklepne nebo neuplyne doba z hodinek.
 
 **Ověřeno na fenixu 7 (2026-12-28):** upozornění bez Garmin Connect dorazilo i s diakritikou; odběr hodinky zapnuly 37 ms po
-odpovědi telefonu. **Neověřeno:** trvalé spojení, mazání oběma směry, obě hledání, stažení souborů touto cestou a jestli zhasne
+odpovědi telefonu. **Neověřeno:** trvalé spojení, mazání oběma směry, hledání telefonu, stažení souborů touto cestou a jestli zhasne
 vykřičník u přehledu upozornění. Ten podle fóra Garminu znamená, že hodinky nemají spojenou aplikaci v telefonu.
 
 Bez Garmin Connect nejdou Garmin Pay (přidání karty), aktualizace hodinek, satelitní data a nahrávání do účtu Garmin.
+
+## Ovládání hodinek z telefonu
+
+Na kartě hodinek v Nastavení, přes stálé spojení, jinak krátkou vlastní relací i vedle Garmin Connect
+(`GarminDirectService.control` → `WatchControl`). **Na skutečných hodinkách zatím neověřeno nic z tohoto oddílu.**
+
+- **Najít hodinky** (`WatchFinder`): hodinky se rozezvoní nejdéle na minutu (protobuf 5043, pole 12); když vlastní hledání
+  odmítnou, zkusí se standardní profil Bluetooth Find Me (služba 0x1802), pokud ho nabízejí. Radar kreslí sílu signálu
+  (`SignalRadar`), kterou měří telefon sám, takže funguje i bez zvonění. Ukazuje jen blíž a dál: směr ani metry ze síly signálu
+  poznat nejdou a fenix 7 UWB nemá. Běží jen s otevřenou obrazovkou a ztracené spojení zkouší znovu.
+- **Baterie**: přečte se po synchronizaci, po „Přečíst hodnoty teď“ a při ovládání. Údaj starší než 3 hodiny má u sebe čas.
+- **Nastavení hodinek** (`WatchSettingsSession`): obrazovky, popisky i hodnoty posílají hodinky, pulse4 je jen kreslí
+  (`WatchScreen`). Po každé změně se obrazovka načte znovu, platí tedy, co řeknou hodinky. Akce a mazání se potvrzují. Co umí jen
+  hodinky nebo Garmin Connect, je zašedlé. Spojení se po minutě nečinnosti pustí. Do záznamu provozu se píše jen složení obrazovek
+  (čísla a druhy položek); celé zprávy jen při zapnutém záznamu Bluetooth.
 
 ## Trénink rovnou do hodinek
 
@@ -206,7 +221,7 @@ a po synchronizaci s Garmin Connect ho mají jednou.
        MultiLink (handle 0 = správa kanálů) → CobsFrameAssembler + Cobs → GfdiCodec (délka, ID, CRC-16)
        GfdiSession (handshake, automatické odpovědi) → FileSync (adresář, stažení, evidence)
        SharedLinkListener (cizí přenos → FIT soubory), LiveValueReader (živé hodnoty)
-       WatchServices (upozornění a hledání přes trvalou relaci)
+       WatchServices (upozornění a hledání telefonu přes trvalou relaci), WatchControl (hledání hodinek, baterie, nastavení)
        GarminDirectSync → FitHealthImporter (:fit-import) → GarminDirectMapper → MetricObservation
        sim/FakeGarminWatch, tools/Capture (btsnoop + .gfdilog → čitelný výpis)
 ```
@@ -273,5 +288,8 @@ a výsledek zapsat do deníku v `docs/garmin-ble-provenance.md`.
 | 14a | Služba 12 posílá při ranním měření HRV časy mezi údery (fenix 7: ano, 2027-01-01; zbývají jiné modely) | karta ranního měření: „Údery čtu přímo z hodinek“ a přibývající údery | u výsledku „Přímé čtení z hodinek nevyšlo“ s důvodem, nebo údery neodpovídají tepu |
 | 15 | Stálé spojení bez Garmin Connect vydrží a stahuje soubory | vzít Garmin Connect oprávnění „Zařízení v okolí“, vypnout a zapnout Bluetooth, zapnout stálé spojení | stav „spojené s jinou aplikací“, nebo opakované odpojování v záznamu |
 | 16 | Upozornění jde na hodinkách smazat a zmizí i po zavření v telefonu | vybrat aplikaci, poslat si zprávu | v záznamu chybí 5034 s příkazem 128 nebo odpověď na 5033 s druhem 2 |
-| 17 | Hledání telefonu i hodinek | ovládací prvek na hodinkách; „Najít hodinky“ na kartě | v záznamu chybí 5039, nebo odpověď na 5043 hlásí odmítnutí |
+| 17 | Hledání telefonu | ovládací prvek na hodinkách při stálém spojení | v záznamu chybí 5039 |
+| 21 | Hodinky se vedle Garmin Connect rozezvoní a utiší | „Najít“ u jména hodinek | v logu `ring: own=…, Find Me 0x1802=…` a „Hledání hodinek: odpověď“; zpráva, že rozezvonit nejdou |
+| 22 | Radar reaguje na přibližování, i vedle Garmin Connect | s otevřeným hledáním odejít do jiné místnosti a zpět | kruh se nehýbe, nebo skáče; upravit meze v `SignalRadar` |
+| 23 | Baterie a nastavení hodinek | číslo u jména hodinek; „Nastavení hodinek“, změnit jeden přepínač a zkontrolovat ho na hodinkách | v záznamu „Nastavení hodinek …: druh, odpověď“ jiná než 0, nebo chybějící položky |
 | 20 | Silový a kardio trénink s cviky projde na hodinkách celý | poslat jeden silový (série, opakování, váha, pauzy) a jeden kardio trénink, spustit je a projít kroky; totéž přes účet Garmin | hodinky trénink odmítnou, cvik má jiný název nebo chybí opakování, váha či pauza |

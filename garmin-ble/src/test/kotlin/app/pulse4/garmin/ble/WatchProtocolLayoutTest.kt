@@ -57,8 +57,8 @@ class WatchProtocolLayoutTest {
         for (bit in listOf(6, 14, 22)) assertFalse(host.has(bit), "schopnost $bit se hlásí, ačkoli ji pulse4 nemá")
         // délka u8 = 13, potom maska: bity 0, 3, 4, 5 v prvním bajtu, bit 71 v devátém.
         assertEquals("0d" + "39" + "00".repeat(7) + "80" + "00".repeat(4), host.toMessage().payload.toHex())
-        // Trvalé spojení navíc upozornění (6) a hledání telefonu (8) i hodinek (9).
-        assertEquals("0d" + "79" + "03" + "00".repeat(6) + "80" + "00".repeat(4), Configuration.host(HostCapabilities.COMPANION).toMessage().payload.toHex())
+        // Trvalé spojení navíc upozornění (6), hledání telefonu (8) i hodinek (9) a nastavení hodinek (92).
+        assertEquals("0d" + "79" + "03" + "00".repeat(6) + "80" + "0000" + "10" + "00", Configuration.host(HostCapabilities.COMPANION).toMessage().payload.toHex())
     }
 
     @Test fun `host information mirrors the protocol generation of the watch in the flags byte`() {

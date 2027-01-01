@@ -7,15 +7,12 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -23,13 +20,10 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import app.pulse4.android.di.ServiceLocator
 import app.pulse4.android.ui.theme.JetBrainsMonoFamily
 import app.pulse4.domain.runCatchingCancellable
@@ -65,16 +59,8 @@ internal fun WatchCapturesDialog(sl: ServiceLocator, onDismiss: () -> Unit) {
         (fits + sl.garminDirect.trafficLogs().map { WatchCapture(it, tr("Bluetooth provoz", "Bluetooth traffic"), traffic = true) }).sortedByDescending { it.file.lastModified() }
     }
     val back = { if (open == null) onDismiss() else open = null }
-    Dialog(onDismissRequest = back, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
-        Surface(Modifier.fillMaxSize(), color = Color(0xFF0A101B)) {
-            Column(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 16.dp)) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Text(open?.title ?: tr("Surová data z hodinek", "Raw data from the watch"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = Color.White, modifier = Modifier.weight(1f))
-                    TextButton(onClick = back) { Text(if (open == null) tr("Zavřít", "Close") else tr("Zpět", "Back")) }
-                }
-                open?.let { CaptureContent(sl, it) } ?: CaptureList(captures) { open = it }
-            }
-        }
+    FullScreenDialog(open?.title ?: tr("Surová data z hodinek", "Raw data from the watch"), nested = open != null, onBack = back) {
+        open?.let { CaptureContent(sl, it) } ?: CaptureList(captures) { open = it }
     }
 }
 

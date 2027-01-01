@@ -22,6 +22,7 @@ import app.pulse4.garmin.ble.GarminDirectMapper
 import app.pulse4.garmin.ble.GarminDirectResult
 import app.pulse4.garmin.ble.GarminDirectSync
 import app.pulse4.garmin.ble.GarminGatt
+import app.pulse4.garmin.ble.GarminProtocolException
 import app.pulse4.garmin.ble.GattLink
 import app.pulse4.garmin.ble.GfdiSessionConfig
 import app.pulse4.garmin.ble.HostCapabilities
@@ -31,6 +32,7 @@ import app.pulse4.garmin.ble.TrafficRecorder
 import app.pulse4.garmin.ble.WatchBeat
 import app.pulse4.garmin.ble.WatchBeatReader
 import app.pulse4.garmin.ble.WatchBeatsUnavailableException
+import app.pulse4.garmin.ble.WatchControl
 import app.pulse4.garmin.ble.WatchUpload
 import app.pulse4.garmin.ble.tools.SwitchedTrafficLog
 import app.pulse4.domain.PLog
@@ -47,6 +49,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -74,7 +77,12 @@ data class GarminDirectStatus(
     val lastAttemptMs: Long? = null,
     /** Zkušební tichý režim čtení vedle Garmin Connect (bez služby a oznámení). */
     val quiet: Boolean = false,
+    /** Poslední známý stav baterie hodinek. */
+    val battery: WatchBattery? = null,
 )
+
+/** Baterie hodinek v procentech a kdy to řekly. */
+data class WatchBattery(val percent: Int, val atMs: Long)
 
 /** Údery srdce pro ranní měření HRV z hodinek Garmin. */
 class GarminWatchBeats(private val garmin: () -> GarminDirectService) : WatchBeats {
@@ -129,6 +137,9 @@ class GarminDirectService(private val context: Context, private val sl: ServiceL
 
     val listener by lazy { GarminWatchListener(context, sl, this) }
 
+    /** Hledání hodinek podle signálu a zvonění. */
+    val finder by lazy { WatchFinder(this) }
+
     /** Trvalé spojení bez Garmin Connect. */
     val companion by lazy { WatchCompanion(context, sl, this) }
 
@@ -153,6 +164,7 @@ class GarminDirectService(private val context: Context, private val sl: ServiceL
         permissionGranted = BlePermissions.granted(context),
         lastAttemptMs = lastAttemptMs,
         quiet = BleSessions.quietMarker.isSet(context),
+        battery = sl.settings.getRaw(K_BATTERY)?.split('@')?.takeIf { it.size == 2 }?.let { (percent, at) -> WatchBattery(percent.toIntOrNull() ?: return@let null, at.toLongOrNull() ?: 0L) },
     )
 
     internal val lastAttemptMs: Long? get() = sl.settings.getRaw(K_LAST_ATTEMPT)?.toLongOrNull()
@@ -201,6 +213,7 @@ class GarminDirectService(private val context: Context, private val sl: ServiceL
         listening = false
         listener.clearStatus()
         sl.settings.put(K_LAST_RESULT, "")
+        sl.settings.put(K_BATTERY, "")
         app.pulse4.android.work.GarminBleSyncWorker.schedule(context, enabled = false)
     }
 
@@ -227,7 +240,7 @@ class GarminDirectService(private val context: Context, private val sl: ServiceL
             lastLogSaved = null
             sl.settings.put(K_LAST_ATTEMPT, nowMs.toString())
             val msg = try {
-                if (coexistenceMode) GarminLiveTexts.describe(readLive(addr, nowMs)) else describe(runSync(addr, nowMs, interactive))
+                if (coexistenceMode) GarminLiveTexts.describe(readLive(addr, nowMs).also { if (interactive) readBatteryAlongside(addr, nowMs + 2) }) else describe(runSync(addr, nowMs, interactive))
             } catch (@Suppress("TooGenericExceptionCaught") e: Exception) {
                 // Skutečné zrušení (uživatel odešel, worker byl zastaven) se propaguje; všechno ostatní se uživateli řekne.
                 GarminSyncFailures.message(e, tr("Synchronizace", "Sync")) ?: throw e
@@ -328,23 +341,96 @@ class GarminDirectService(private val context: Context, private val sl: ServiceL
      * [files] se zavolá, až když je spojení navázané.
      */
     suspend fun upload(files: suspend () -> List<WatchUpload>): Unit = withContext(Dispatchers.IO) {
+        val addr = readyAddress()
+        if (permanent) return@withContext companion.upload(files)
+        mutex.withLock { briefly(addr, HostCapabilities.SYNC_AND_TIME) { _, sync -> sync.upload(files) } }
+    }
+
+    /** Vybrané hodinky, se kterými smí aplikace teď mluvit na přání uživatele. */
+    internal suspend fun readyAddress(): String {
         val addr = address ?: throw BleException(tr("Hodinky nejsou vybrané", "No watch is selected"))
         if (!BlePermissions.granted(context)) throw BleException(tr("Chybí oprávnění „Zařízení v okolí“", "The “Nearby devices” permission is missing"))
         if (runCatchingCancellable { sl.shareService.isAppGatedForGuardian() }.getOrDefault(true)) throw BleException(GUARDIAN_GATED)
-        if (!coexistenceMode && listening) return@withContext companion.upload(files)
+        return addr
+    }
+
+    private val permanent get() = !coexistenceMode && listening
+
+    /** Krátké vlastní spojení; obsazený pár hodinky odmítnou a řeknou, který je volný, tam se to zkusí jednou znovu. */
+    private suspend fun <T> briefly(
+        addr: String, can: HostCapabilities, nowMs: Long = System.currentTimeMillis(), work: suspend CoroutineScope.(BleGattClient, GarminDirectSync) -> T,
+    ): T {
+        suspend fun attempt(atMs: Long, busy: Set<UUID>): T = withWatch(addr, atMs) { client, recorder ->
+            client.requireBonded()
+            work(client, fileSync(GarminBleLink.open(client, this, busy), recorder, can) { atMs })
+        }
+        return try {
+            attempt(nowMs, if (coexistenceMode) listener.busySources.ifEmpty { setOf(GarminGatt.RX_NOTIFY_V2) } else emptySet())
+        } catch (e: GarminChannelBusyException) {
+            attempt(nowMs + 1, allPairs - (e.tryOn ?: throw e))
+        }
+    }
+
+    /** Ovládání hodinek, dokud [work] běží: přes stálé spojení, nebo krátkým vlastním i vedle Garmin Connect. */
+    suspend fun control(work: suspend (WatchControl) -> Unit): Unit = withContext(Dispatchers.IO) {
+        val addr = readyAddress()
+        suspend fun served(control: WatchControl) {
+            readBattery(control)
+            work(control)
+        }
+        if (permanent) return@withContext served(companion.linked().second)
+        mutex.withLock { briefly(addr, HostCapabilities.CONTROL) { _, sync -> sync.control(::served) } }
+    }
+
+    /**
+     * Hledání hodinek: měří sílu signálu, dokud ho volající nezruší nebo se spojení neztratí (pak skončí [BleException]).
+     * Měření funguje i tehdy, když hodinky vlastní relaci odmítnou a rozezvonit je nejde.
+     *
+     * @param ring obsluha zvonění; `null` místo [WatchRinger] znamená, že hodinky rozezvonit nejde
+     */
+    suspend fun find(onSignal: (Int) -> Unit, ring: suspend (WatchRinger?) -> Unit): Unit = withContext(Dispatchers.IO) {
+        val addr = readyAddress()
+        if (permanent) {
+            val (client, control) = companion.linked()
+            launch { measure(client, onSignal) }
+            return@withContext ring(WatchRinger(control, client))
+        }
         mutex.withLock {
-            val nowMs = System.currentTimeMillis()
-            try {
-                upload(addr, nowMs, files, busy = if (coexistenceMode) listener.busySources.ifEmpty { setOf(GarminGatt.RX_NOTIFY_V2) } else emptySet())
-            } catch (e: GarminChannelBusyException) {
-                upload(addr, nowMs + 1, files, busy = allPairs - (e.tryOn ?: throw e))
+            briefly(addr, HostCapabilities.CONTROL) { client, sync ->
+                launch { measure(client, onSignal) }
+                try {
+                    sync.control { control ->
+                        readBattery(control)
+                        ring(WatchRinger(control, client))
+                    }
+                } catch (e: GarminProtocolException) {
+                    if (e is GarminChannelBusyException && e.tryOn != null || !client.isConnected) throw e
+                    PLog.i(TAG) { "find: no session, signal only: ${e.message}" }
+                    ring(WatchRinger(null, client).takeIf { it.standard })
+                }
             }
         }
     }
 
-    private suspend fun upload(addr: String, nowMs: Long, files: suspend () -> List<WatchUpload>, busy: Set<UUID>) = withWatch(addr, nowMs) { client, recorder ->
-        client.requireBonded()
-        fileSync(GarminBleLink.open(client, this, busy), recorder, HostCapabilities.SYNC_AND_TIME) { nowMs }.upload(files)
+    private suspend fun measure(client: BleGattClient, onSignal: (Int) -> Unit) {
+        while (true) {
+            val dbm = client.signal()
+            if (!client.isConnected) throw BleException(tr("Hodinky jsou mimo dosah", "The watch is out of range"))
+            dbm?.let(onSignal)
+            delay(SIGNAL_STEP_MS)
+        }
+    }
+
+    /** Baterie je jen doplněk: když ji hodinky neřeknou, nic dalšího tím nekončí. */
+    internal suspend fun readBattery(control: WatchControl) {
+        runCatchingCancellable { control.battery() }
+            .onSuccess { percent -> percent?.let { sl.settings.put(K_BATTERY, "$it@${System.currentTimeMillis()}") } }
+            .onFailure { PLog.i(TAG) { "battery not read: ${it.message}" } }
+    }
+
+    private suspend fun readBatteryAlongside(addr: String, nowMs: Long) {
+        runCatchingCancellable { briefly(addr, HostCapabilities.CONTROL, nowMs) { _, sync -> sync.control(::readBattery) } }
+            .onFailure { PLog.i(TAG) { "battery not read: ${it.message}" } }
     }
 
     private val allPairs get() = GarminGatt.V2_PAIRS.map { it.first }.toSet()
@@ -542,6 +628,8 @@ class GarminDirectService(private val context: Context, private val sl: ServiceL
         private const val K_LAST_ATTEMPT = "garminBle.lastAttemptMs"
         private const val K_COEXISTENCE = "garminBle.coexistence"
         private const val K_LISTENING = "garminBle.listening"
+        private const val K_BATTERY = "garminBle.battery"
+        private const val SIGNAL_STEP_MS = 500L
         private const val K_CLIENT = "garminBle.clientId"
         private val GARMIN_NAME_HINTS = listOf(
             "garmin", "fenix", "fēnix", "forerunner", "venu", "epix", "instinct", "edge", "marq", "vivo", "tactix", "enduro", "descent", "hrm",

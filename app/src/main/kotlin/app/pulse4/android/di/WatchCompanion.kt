@@ -19,6 +19,7 @@ import app.pulse4.garmin.ble.HostCapabilities
 import app.pulse4.garmin.ble.LinkKeeper
 import app.pulse4.garmin.ble.RadioOffException
 import app.pulse4.garmin.ble.UploadJob
+import app.pulse4.garmin.ble.WatchControl
 import app.pulse4.garmin.ble.WatchEvents
 import app.pulse4.garmin.ble.WatchNotification
 import app.pulse4.garmin.ble.WatchServices
@@ -47,9 +48,9 @@ class WatchCompanion(private val context: Context, private val sl: ServiceLocato
     private val _phase = MutableStateFlow(WatchLinkPhase.OFF)
     val phase: StateFlow<WatchLinkPhase> get() = _phase
 
-    /** Zvoní hodinky na přání uživatele? */
-    private val _ringing = MutableStateFlow(false)
-    val ringing: StateFlow<Boolean> get() = _ringing
+    /** Otevřené spojení, na kterém jde měřit síla signálu. */
+    @Volatile internal var client: BleGattClient? = null
+        private set
 
     /** Roste s každým dokončeným stažením; karta podle něj obnoví údaje. */
     private val _syncs = MutableStateFlow(0)
@@ -96,14 +97,9 @@ class WatchCompanion(private val context: Context, private val sl: ServiceLocato
         }
     }
 
-    fun ringWatch(on: Boolean) {
-        _ringing.value = on
-        services.findWatch(on)
-    }
-
-    override fun watchFound() {
-        _ringing.value = false
-    }
+    /** Otevřené spojení a jeho ovládání; bez něj chyba. */
+    internal fun linked(): Pair<BleGattClient, WatchControl> =
+        (client ?: throw BleException(tr("Hodinky teď nejsou připojené", "The watch is not connected now"))) to services.control
 
     override fun dismissed(id: Long) = PhoneNotificationService.dismiss(id)
 
@@ -127,7 +123,6 @@ class WatchCompanion(private val context: Context, private val sl: ServiceLocato
                         is GarminChannelBusyException -> WatchLinkPhase.BUSY
                         else -> WatchLinkPhase.WAITING
                     }
-                    _ringing.value = false
                     PLog.i(TAG) { "watch link ended: ${error?.message ?: "closed"}" }
                 },
                 attempt = ::stayOnce,
@@ -155,6 +150,7 @@ class WatchCompanion(private val context: Context, private val sl: ServiceLocato
                 syncAsked,
                 uploads,
                 onLinked = {
+                    this@WatchCompanion.client = client
                     _phase.value = WatchLinkPhase.CONNECTED
                     PLog.i(TAG) { "watch link open" }
                 },
@@ -163,11 +159,13 @@ class WatchCompanion(private val context: Context, private val sl: ServiceLocato
                     PLog.i(TAG) { "sync over the permanent link: $text" }
                     garmin.saveTrafficLog(recorder)
                     report(text)
+                    launch { garmin.readBattery(services.control) }
                     _syncs.update { it + 1 }
                     wakeLock.release()
                 },
             )
         } finally {
+            this@WatchCompanion.client = null
             client.close()
             garmin.saveTrafficLog(recorder)
             report(NOT_CONNECTED)

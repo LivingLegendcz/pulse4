@@ -52,7 +52,7 @@
     <string name="note_withings_sync">Hned stáhne z účtu, co přibylo. Děje se to i samo.</string>
     <string name="note_withings_disconnect">Pulse4 přestane z Withings stahovat. Už stažená data zůstanou.</string>
     <string name="note_withings_csv">Načte vážení ze souboru, který si vyexportujete v aplikaci Withings. Hodí se, když stahování z účtu nejde.</string>
-    <string name="note_plan_propose">Vyberete den a uvidíte shrnutí. Odešle se to až po potvrzení.</string>
+    <string name="note_plan_propose">Otevře nový trénink. Dole na jeho stránce ho navrhnete, odešle se až po potvrzení.</string>
     <string name="note_silent">Zkusit znovu hned odešle, co příjemci chybí. Čekat dál nechá posílání zastavené a za 30 dní se zeptáme znovu.</string>
     <string name="note_plan_share">Vyberete, komu plán ukázat a jestli ho smí měnit.</string>
     <string name="note_training_save">Do plánu: trénink se zapíše na zvolený den a uvidí ho i ti, se kterými plán sdílíte. Šablona zůstane jen vám pro příště.</string>
@@ -60,13 +60,15 @@
     <string name="note_withings_profiles">Uloží výběr a hned stáhne historii měření. Profily můžete kdykoli změnit v Nastavení.</string>
     <string name="note_circle_roles">Správce může přidávat a odebírat členy, jmenovat další správce i kruh zrušit. Bez správcovství zůstane běžným členem.</string>
     <string name="note_sharing_edit">Upravit změní, co se posílá. Odebrat posílání zastaví a data se u příjemce smažou, pokud je nedostává i jinak. Obojí ještě potvrdíte.</string>
-    <string name="note_export_garmin">Export zapíše trénink na ten den do kalendáře Garmin Connect. Do hodinek se dostane při jejich synchronizaci.</string>
     <string name="note_weighing_verdict">Moje: započítá se vám. Poslat dítěti: odejde do jeho telefonu a z vašich grafů zmizí. Cizí: nezapočítá se nikdy, ani po dalším stažení.</string>
     <string name="note_activities_load">Načíst stáhne nové aktivity z připojených zdrojů. FIT přidá aktivitu ze souboru v telefonu.</string>
     <string name="note_hc_allow_more">Otevře výběr údajů v Health Connect. Co nepovolíte, to Pulse4 nečte. Když se výběr neotevře, použijte tlačítko Oprávnění.</string>
     <string name="note_diag_clear">Smaže jen záznamy pro hledání chyb. Naměřená data zůstanou.</string>
     <string name="note_child_disconnect">Změnit profil vybere jiný profil z účtu Withings. Odpojit posílání dítěti zastaví, odeslaná data mu zůstanou.</string>
     <string name="note_weight_filter_off">Filtr je vypnutý, do vašeho trendu se započítá každé vážení.</string>
+    <string name="note_plan_send">Šipka s hodinkami pošle trénink rovnou do hodinek a zapíše ho i do kalendáře Garmin Connect. Ten, co je dál než 6 dní, jde zatím jen do kalendáře.</string>
+    <string name="note_plan_send_direct">Šipka s hodinkami pošle trénink rovnou do hodinek, nejdřív 6 dní předem.</string>
+    <string name="note_plan_send_account">Šipka s hodinkami zapíše trénink do kalendáře Garmin Connect. Do hodinek se dostane při jejich synchronizaci.</string>
     <string name="note_backup_save">Připraví zašifrovaný soubor a zeptá se, kam ho uložit.</string>
     <string name="note_backup_restore">Nejdřív ukáže, co by se změnilo. Zapíše to až po potvrzení.</string>
     <string name="note_withings_profile">Určí, čí měření patří do tohoto telefonu a který profil je dítěte.</string>

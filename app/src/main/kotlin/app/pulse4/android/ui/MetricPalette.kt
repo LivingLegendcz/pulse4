@@ -48,6 +48,7 @@ object MetricPalette {
     val VascularAge = Color(0xFFBE185D)
     val SpO2 = Color(0xFF5BB8FF)
     val Respiration = Color(0xFFC5FEFF)
+    val Temperature = Color(0xFFA66C72)
 
     // Activity, energy & sleep
     val Steps = Color(0xFF86EFAC)
@@ -93,6 +94,7 @@ object MetricPalette {
         MetricType.VASCULAR_AGE -> VascularAge
         MetricType.SPO2 -> SpO2
         MetricType.RESPIRATION -> Respiration
+        MetricType.TEMPERATURE -> Temperature
         MetricType.STEPS -> Steps
         MetricType.BODY_BATTERY -> BodyBattery
         MetricType.STRESS -> Stress
@@ -121,7 +123,7 @@ object MetricPalette {
     val CARDIO: List<MetricType> = listOf(
         MetricType.HRV, MetricType.HRV_MORNING, MetricType.RESTING_HEART_RATE, MetricType.ECG, MetricType.ECG_HR,
         MetricType.ECG_QTC, MetricType.ECG_QRS, MetricType.ECG_AFIB, MetricType.PULSE_WAVE_VELOCITY,
-        MetricType.VASCULAR_AGE, MetricType.SPO2, MetricType.RESPIRATION,
+        MetricType.VASCULAR_AGE, MetricType.SPO2, MetricType.RESPIRATION, MetricType.TEMPERATURE,
     )
     val ACTIVITY: List<MetricType> = listOf(
         MetricType.STEPS, MetricType.BODY_BATTERY, MetricType.STRESS, MetricType.SLEEP_DURATION,

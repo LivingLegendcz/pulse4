@@ -36,7 +36,7 @@ interface ObservationDao {
     /** Řádky jednoho zdroje včetně nezapočítaných. */
     @Query("SELECT * FROM observation WHERE provider = :provider AND type IN (:types) AND localDate BETWEEN :from AND :to") fun ofProvider(provider: String, types: List<String>, from: String, to: String): List<ObservationRow>
     /** Dny, které hlásí přímo připojený zdroj. Tep z účtu Withings je jen měření při vážení, celý den nenahradí. */
-    @Query("SELECT DISTINCT type, localDate FROM observation WHERE deleted = 0 AND type IN (:types) AND localDate BETWEEN :from AND :to AND (provider IN ('GARMIN_PERSONAL', 'GARMIN_EXTENDED', 'GARMIN_DIRECT') OR (provider = 'WITHINGS_API' AND type <> 'HEART_RATE'))")
+    @Query("SELECT DISTINCT type, localDate FROM observation WHERE deleted = 0 AND type IN (:types) AND localDate BETWEEN :from AND :to AND (provider IN ('GARMIN_PERSONAL', 'GARMIN_EXTENDED', 'GARMIN_DIRECT', 'WITHINGS_DIRECT') OR (provider = 'WITHINGS_API' AND type <> 'HEART_RATE'))")
     fun directDays(types: List<String>, from: String, to: String): List<TypeDay>
     /** Aplikace, které zapsaly řádky zdroje; původ řádku může za `|` nést další údaje. */
     @Query("SELECT type, CASE WHEN instr(origin, '|') > 0 THEN substr(origin, 1, instr(origin, '|') - 1) ELSE origin END AS source, COUNT(*) AS records, MAX(startUtcMs) AS latestUtcMs FROM observation WHERE provider = :provider AND origin IS NOT NULL AND (deleted = 0 OR type NOT IN ('WEIGHT', 'BODY_FAT')) GROUP BY 1, 2")

@@ -70,6 +70,7 @@ object Labels {
 
     fun provider(p: Provider) = when (p) {
         Provider.WITHINGS_API -> "Withings"
+        Provider.WITHINGS_DIRECT -> tr("Withings (přímo z hodinek)", "Withings (directly from the watch)")
         Provider.GARMIN_DIRECT -> tr("Garmin (přímo z hodinek)", "Garmin (directly from the watch)")
         Provider.HEALTH_CONNECT -> "Health Connect"
         Provider.MANUAL -> tr("CSV / ruční", "CSV / manual")

@@ -699,6 +699,8 @@ class ServiceLocator internal constructor(
     val exportService by lazy { ExportService(this) }
     val watchWorkouts by lazy { WatchWorkouts(this) }
     val withings by lazy { WithingsService(context, this) }
+    /** Přímé čtení hodinek Withings přes Bluetooth. */
+    val withingsWatch by lazy { WithingsWatchService(context, this) }
     val weightToGarmin by lazy { WeightToGarmin.of(this) }
     /** Vlastníkův pohled na váhu a složení těla – jediný zdroj pro obrazovky i sdílení. */
     val bodyComposition by lazy {

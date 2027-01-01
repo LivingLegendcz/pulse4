@@ -44,4 +44,27 @@
     <string name="withings_sync_not_connected">Withings není připojen.</string>
     <string name="withings_sync_running">Synchronizace Withings už běží.</string>
     <string name="withings_sync_not_started">Synchronizace nebyla spuštěna.</string>
+    <string name="withings_watch_title">Hodinky přes Bluetooth (experimentální)</string>
+    <string name="withings_watch_lead">Pulse4 může hodinky Withings číst rovnou a nečekat, až svá data odešlou do účtu Withings.</string>
+    <string name="withings_watch_details">Zatím to umí hodinky řady ScanWatch. Čtou se kroky, spánek, tep, kyslík v krvi, HRV, dech a teplota. EKG, tréninky a skóre spánku dál chodí z účtu Withings. Aplikaci Withings si nechte, hodinky se v ní nemusí odebírat ani vracet do továrního nastavení. Pulse4 v hodinkách nic nemění ani nemaže. Hodinky vás poznají podle klíče, který Pulse4 načte z vašeho účtu a uloží zašifrovaný jen v tomto telefonu.</string>
+    <string name="withings_watch_find">Najít hodinky</string>
+    <string name="withings_watch_find_note">Přidejte jen hodinky, které nosíte vy. Mějte je u telefonu, první načtení může trvat několik minut.</string>
+    <string name="withings_watch_running">Hledám a čtu hodinky…</string>
+    <string name="withings_watch_read">Přečíst teď</string>
+    <string name="withings_watch_read_note">Pulse4 hodinky čte i samo, asi každých 15 minut a při otevření, když jsou u telefonu.</string>
+    <string name="withings_watch_last">Naposledy přečteno %1$s</string>
+    <string name="withings_watch_default_name">Hodinky Withings</string>
+    <string name="withings_watch_forget">Odebrat hodinky</string>
+    <string name="withings_watch_forget_note">Pulse4 je přestane číst. Načtená data zůstanou a nová dál chodí z účtu Withings.</string>
+    <string name="withings_watch_key_open">Zadat klíč ručně</string>
+    <string name="withings_watch_key_field">Klíč hodinek</string>
+    <string name="withings_watch_key_use">Použít klíč</string>
+    <string name="withings_watch_key_note">Pro zkušené: klíč jde získat ze záznamu Bluetooth v telefonu. Změní se, když hodinky v aplikaci Withings odeberete a znovu přidáte.</string>
+    <string name="withings_watch_key_bad">Tohle jako klíč hodinek nevypadá. Zkontrolujte, že je celý.</string>
+    <string name="withings_watch_no_key">V účtu Withings jsme klíč k hodinkám nenašli. Pošlete nám prosím Diagnostiku Withings z Nastavení.</string>
+    <string name="withings_watch_account">K účtu Withings se teď nepodařilo připojit. Synchronizujte ho a zkuste to znovu.</string>
+    <string name="withings_watch_other">Poblízku je jiné zařízení Withings, ale vaše hodinky ne. Přibližte je k telefonu a zkuste to znovu.</string>
+    <string name="withings_watch_not_found">Hodinky se neozvaly. Přibližte je k telefonu, zavřete aplikaci Withings a zkuste to znovu.</string>
+    <string name="withings_watch_wrong_key">Hodinky klíč odmítly. Nejspíš byly v aplikaci Withings přidány znovu, najděte je proto i tady.</string>
+    <string name="withings_watch_failed">Čtení se přerušilo. Nechte hodinky u telefonu a zkuste to znovu.</string>
 </resources>

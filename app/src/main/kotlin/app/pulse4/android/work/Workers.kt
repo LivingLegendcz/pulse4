@@ -236,6 +236,33 @@ class GarminBleSyncWorker(ctx: Context, params: WorkerParameters) : CoroutineWor
     }
 }
 
+/**
+ * Čtení hodinek Withings přes Bluetooth v nejkratším rozestupu, jaký Android dovolí. Hodinky mimo dosah nejsou chyba
+ * úlohy, zkusí se příště.
+ */
+class WithingsWatchSyncWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, params) {
+    override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
+        val sl = applicationContext.services
+        if (!sl.awaitStartupReady()) return@withContext Result.retry()
+        sl.withingsWatch.syncScheduled()
+        Result.success()
+    }
+
+    companion object {
+        private const val NAME = "withings-watch-sync"
+        private const val INTERVAL_MIN = 15L
+
+        fun schedule(ctx: Context, enabled: Boolean) {
+            val wm = WorkManager.getInstance(ctx)
+            if (enabled) wm.enqueueUniquePeriodicWork(
+                NAME, ExistingPeriodicWorkPolicy.KEEP,
+                PeriodicWorkRequestBuilder<WithingsWatchSyncWorker>(INTERVAL_MIN, TimeUnit.MINUTES)
+                    .setConstraints(Constraints.Builder().setRequiresBatteryNotLow(true).build()).build(),
+            ) else wm.cancelUniqueWork(NAME)
+        }
+    }
+}
+
 /** Smaže diagnostický ZIP po sdílení (soubor obsahuje rozšifrovaná zdravotní data). Nepotřebuje klíče ani databázi. */
 class DiagnosticsCleanupWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, params) {
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {

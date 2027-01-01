@@ -18,6 +18,7 @@ object MetricDelta {
     private val ONE_DECIMAL = setOf(
         MetricType.WEIGHT, MetricType.MUSCLE_MASS, MetricType.FAT_FREE_MASS, MetricType.BODY_FAT, MetricType.BODY_WATER,
         MetricType.PULSE_WAVE_VELOCITY, MetricType.RESPIRATION, MetricType.VISCERAL_FAT, MetricType.DISTANCE,
+        MetricType.TEMPERATURE,
     )
 
     fun decimals(type: MetricType): Int = when (type) {

@@ -256,6 +256,8 @@ class BleGattClient(private val context: Context, private val device: BluetoothD
         return op(GattOpKind.READ_CHARACTERISTIC, characteristic) { g.readCharacteristic(c) } as? ByteArray
     }
 
+    fun characteristics(service: UUID): List<UUID> = gatt?.getService(service)?.characteristics.orEmpty().map { it.uuid }
+
     fun hasCharacteristic(service: UUID, characteristic: UUID): Boolean =
         gatt?.getService(service)?.getCharacteristic(characteristic) != null
 

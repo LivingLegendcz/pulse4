@@ -90,6 +90,7 @@ internal fun sourceName(provider: Provider): String = when (provider) {
     Provider.GARMIN_PERSONAL, Provider.GARMIN_EXTENDED -> "Garmin"
     Provider.GARMIN_DIRECT -> stringResource(R.string.source_garmin_watch)
     Provider.WITHINGS_API -> "Withings"
+    Provider.WITHINGS_DIRECT -> stringResource(R.string.source_withings_watch)
     Provider.HEALTH_CONNECT -> "Health Connect"
     Provider.MANUAL -> stringResource(R.string.source_manual)
     Provider.BLE_HEART_RATE -> stringResource(R.string.source_bluetooth)

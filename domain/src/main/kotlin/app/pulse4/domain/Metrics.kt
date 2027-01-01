@@ -13,6 +13,8 @@ enum class Provider {
     GARMIN_DIRECT,
     /** Přímé měření ze zařízení se standardním Bluetooth Heart Rate profilem (hrudní pás, hodinky ve vysílání tepu). */
     BLE_HEART_RATE,
+    /** Hodinky Withings čtené přímo přes Bluetooth, bez čekání na účet Withings. */
+    WITHINGS_DIRECT,
 }
 
 /** Vnitřní jednotky jsou jednotné; převody se dělají při importu a zobrazení. */
@@ -55,6 +57,8 @@ enum class MetricType(val unit: String) {
     INTENSITY_MINUTES("min"),
     RESPIRATION("brpm"),
     SPO2("%"),
+    /** Teplota naměřená hodinkami na zápěstí. */
+    TEMPERATURE("°C"),
     WEIGHT("kg"),
     BODY_FAT("%"),
     FAT_FREE_MASS("kg"),

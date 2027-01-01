@@ -9,8 +9,8 @@
     "baselineprofile:main": 127,
     "connector-garmin-personal:main": 420,
     "connector-garmin-personal:test": 872,
-    "connector-withings:main": 2017,
-    "connector-withings:test": 1564,
+    "connector-withings:main": 2485,
+    "connector-withings:test": 1765,
     "domain:main": 1097,
     "domain:test": 665,
     "fit-import:main": 1162,
@@ -39,7 +39,7 @@
   "long_files": {
     "app/src/main/kotlin/app/pulse4/android/di/GuardianConsentService.kt": 1496,
     "app/src/main/kotlin/app/pulse4/android/di/Services.kt": 4384,
-    "app/src/main/kotlin/app/pulse4/android/di/WeightServices.kt": 1127,
+    "app/src/main/kotlin/app/pulse4/android/di/WeightServices.kt": 1148,
     "app/src/main/kotlin/app/pulse4/android/reticulum/ExtendedGarminApi.kt": 1092,
     "app/src/main/kotlin/app/pulse4/android/reticulum/ReticulumBridge.kt": 3441,
     "app/src/main/kotlin/app/pulse4/android/ui/Body3DFigure.kt": 1522,
@@ -93,9 +93,11 @@
     "ui-logic/src/main/kotlin/app/pulse4/figure/Space.kt:unaryMinus"
   ],
   "last_raise": {
-    "reason": "pruh o nové verzi a karta v O aplikaci; seznam cviků v main vyčerpal rezervu",
+    "reason": "přímé čtení hodinek Withings přes Bluetooth: nový protokol a napodobené hodinky v testech",
     "limits": [
-      "lines app:main"
+      "lines connector-withings:main",
+      "lines connector-withings:test",
+      "long_files app/src/main/kotlin/app/pulse4/android/di/WeightServices.kt"
     ]
   }
 }

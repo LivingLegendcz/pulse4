@@ -460,6 +460,7 @@
     <string name="ui_zvolte_mapovy_podklad_pro_vykreslovani_gps">Podklad pod trasou aktivity. Mapa se stahuje přímo od poskytovatele, až když trasu otevřete, a jen pro místo, které je vidět. Poskytovatel uvidí IP adresu telefonu a tuto oblast. S volbou Bez mapy se nestahuje nic.</string>
     <string name="source_manual">ruční zápis</string>
     <string name="source_garmin_watch">Garmin z hodinek</string>
+    <string name="source_withings_watch">Withings z hodinek</string>
     <string name="source_bluetooth">Bluetooth senzor</string>
     <string name="today_load_failed">Dnešní přehled se nepodařilo načíst. Vaše data zůstala v telefonu.</string>
 </resources>

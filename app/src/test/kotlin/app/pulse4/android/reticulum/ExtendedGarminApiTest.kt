@@ -126,4 +126,40 @@ class ExtendedGarminApiTest {
             server.stop(0)
         }
     }
+
+    /** Tvar volání podle python-garminconnect; odpověď 200 s „failures“ znamená, že Garmin soubor nevzal. */
+    @Test
+    fun weighings_are_uploaded_as_a_file_and_a_plain_weight_keeps_its_local_time() {
+        val tokens = GarminExtTokens(accessToken = "acc", refreshToken = "ref", expiresAtMs = Long.MAX_VALUE)
+        val storage = object : GarminSecretStorage {
+            override fun getString(key: String) = if (key == "garmin.ext.tokens") kotlinx.serialization.json.Json.encodeToString(GarminExtTokens.serializer(), tokens) else null
+            override fun putString(key: String, value: String) = Unit
+            override fun delete(key: String) = Unit
+        }
+        val seen = ArrayList<String>()
+        var failures = "[]"
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        try {
+            server.createContext("/") { ex ->
+                seen += "${ex.requestMethod} ${ex.requestURI} ${ex.requestHeaders.getFirst("Content-Type").orEmpty().substringBefore(';')}\n" + ex.requestBody.readBytes().decodeToString()
+                val body = """{"detailedImportResult":{"failures":$failures}}""".toByteArray()
+                ex.sendResponseHeaders(200, body.size.toLong())
+                ex.responseBody.use { it.write(body) }
+            }
+            server.start()
+            val api = ExtendedGarminApi(storage, connectApiBaseUrl = "http://127.0.0.1:${server.address.port}")
+            api.uploadWeighIns("FITDATA".toByteArray())
+            api.addWeight(80.25, 1_798_790_400_000L, "Europe/Prague")
+            api.weighIns("2026-12-31", "2027-01-02")
+            failures = """[{"messages":[{"code":1}]}]"""
+            val refused = kotlin.test.assertFailsWith<app.pulse4.provider.ProviderError.Server> { api.uploadWeighIns(ByteArray(1)) }
+            assertEquals(422, refused.code)
+        } finally {
+            server.stop(0)
+        }
+        assertTrue(seen[0].startsWith("POST /upload-service/upload multipart/form-data") && "name=\"file\"; filename=\"weight.fit\"" in seen[0] && "FITDATA" in seen[0])
+        assertTrue(seen[1].startsWith("POST /weight-service/user-weight application/json"))
+        for (part in listOf("\"date\":\"2027-01-01\"", "\"dateTimestamp\":\"2027-01-01T09:00:00.000\"", "\"gmtTimestamp\":\"2027-01-01T08:00:00.000\"", "\"value\":80.25")) assertTrue(part in seen[1], seen[1])
+        assertTrue(seen[2].startsWith("GET /weight-service/weight/range/2026-12-31/2027-01-02?includeAll=true"))
+    }
 }

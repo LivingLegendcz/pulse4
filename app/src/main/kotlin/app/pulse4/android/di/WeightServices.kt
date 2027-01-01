@@ -796,7 +796,7 @@ class WithingsService internal constructor(
         importGate.tryRun(onBusy = {
             authDiagnostics.mark(WithingsAuthDiagnostics.Flow.SYNC, "skip(busy)")
             skippedBusy("runImport")
-        }) { runImportLocked(nowMs) }
+        }) { runImportLocked(nowMs) }.also { sl.weightToGarmin.run(nowMs) }
 
     private fun runImportLocked(nowMs: Long): AreaResult? = synchronized(importLock) {
         if (!sl.settings.withingsDirectEnabled) return@synchronized null

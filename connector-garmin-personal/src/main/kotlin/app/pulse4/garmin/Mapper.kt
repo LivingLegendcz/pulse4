@@ -120,7 +120,8 @@ object ResponseMapper {
         return when (spec.timeFormat) {
             EndpointSpec.TimeFormat.EPOCH_S -> p.longOrNull?.times(1000)
             EndpointSpec.TimeFormat.EPOCH_MS -> p.longOrNull
-            EndpointSpec.TimeFormat.ISO_INSTANT -> runCatchingCancellable {
+            // Tentýž čas vrací osobní API textem a přihlášený účet (váha) číslem v milisekundách.
+            EndpointSpec.TimeFormat.ISO_INSTANT -> if (!p.isString) p.longOrNull else runCatchingCancellable {
                 val s = p.content.trim().replace(' ', 'T')
                 val withTime = if (s.matches(Regex("""\d{4}-\d{2}-\d{2}"""))) s + "T00:00:00Z" else s
                 val normalized = if (!withTime.endsWith("Z") && !withTime.contains('+') && !withTime.substringAfterLast('T', "").contains('-')) withTime + "Z" else withTime

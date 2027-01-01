@@ -50,7 +50,7 @@
     <string name="ui_dospely_clen">Dospělý člen</string>
     <string name="ui_dynamika_data">Technika a data</string>
     <string name="ui_e_mail">E-mail</string>
-    <string name="ui_e_mail_uctu_withings">E-mail účtu Withings</string>
+    <string name="ui_e_mail_uctu_withings">E-mail k Withings</string>
     <string name="ui_elasticita_odrazu">Pružnost odrazu</string>
     <string name="ui_energeticky_vydej_metabolismus_hydratace">ENERGIE, KALORIE A TEKUTINY</string>
     <string name="ui_energie">ENERGIE</string>
@@ -72,7 +72,7 @@
     <string name="ui_grafy_zony">GRAFY A ZÓNY ›</string>
     <string name="ui_heslo">Heslo</string>
     <string name="ui_heslo_k_zaloze_p4bk">Heslo k záloze</string>
-    <string name="ui_heslo_withings">Heslo Withings</string>
+    <string name="ui_heslo_withings">Heslo k Withings</string>
     <string name="ui_hledat_mesto_nebo_zonu">Hledat město nebo zónu…</string>
     <string name="ui_hotovo">Hotovo</string>
     <string name="ui_hrv_vrchol">HRV VRCHOL</string>
@@ -86,7 +86,6 @@
     <string name="ui_jednotlive_metriky_klepnutim_vyberete">JEDNOTLIVÉ HODNOTY (KLEPNUTÍM VYBERETE)</string>
     <string name="ui_jiny_ucet">Jiný účet</string>
     <string name="ui_jmenovat_spravcem">Jmenovat správcem</string>
-    <string name="ui_k_uctu_withings_je_nutne_mit">K účtu Withings je nutné mít heslo</string>
     <string name="ui_kadence">KADENCE</string>
     <string name="ui_kadence_krok_gct_symetrie_l_p">Kadence, délka kroku, kontakt se zemí, souměrnost, watty a kalorie</string>
     <string name="ui_kalorie">Kalorie</string>
@@ -147,7 +146,7 @@
     <string name="ui_nacitani_poslednich_hodnot">Načítání posledních hodnot…</string>
     <string name="ui_nacitani_starsich_zaznamu">Načítání starších záznamů…</string>
     <string name="ui_naplanovane_jednotky_v_kalendari">NAPLÁNOVANÉ TRÉNINKY</string>
-    <string name="ui_napr_jmeno_gmail_com">např. jmeno@gmail.com</string>
+    <string name="ui_napr_jmeno_e_mail">např. jmeno@priklad.cz</string>
     <string name="ui_napr_rodina_bezecky_oddil_trener_nebo">Např. Rodina, Běžecký oddíl, Trenér nebo Expedice…</string>
     <string name="ui_naskenovat_qr_kod_kamerou">Naskenovat QR kód kamerou</string>
     <string name="ui_nastaveni_widgetu_na_dnes">Uspořádání karet na Dnes</string>

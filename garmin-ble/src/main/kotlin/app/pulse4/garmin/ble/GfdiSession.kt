@@ -103,6 +103,7 @@ class GfdiSession(
     private val inbox = Channel<GfdiMessage>(MAX_INBOX)
     private val stash = ArrayDeque<GfdiMessage>()
     private val assembler = CobsFrameAssembler()
+    private val parts = ProtobufParts()
     private var dispatchJob: Job? = null
     private var retransmitJob: Job? = null
     private var replyJob: Job? = null
@@ -485,9 +486,11 @@ class GfdiSession(
 
     private suspend fun onProtobuf(msg: GfdiMessage) {
         val pb = ProtobufPacket.parseOrNull(msg)
-        if (onService != null && pb != null && FindWatch.concerns(pb)) {
+        if (onService != null && pb != null && parts.takes(pb)) {
+            val whole = parts.add(pb)
             reply(pb.accepted(msg.id).toMessage())
-            return onService(msg)
+            if (whole != null) onService(whole.toMessage(msg.id))
+            return
         }
         if (msg.id == GfdiId.PROTOBUF_RESPONSE) return unsupported(msg)
         // Novější přenos souborů pulse4 neumí a odmítne ho, ale ví z něj, že je co stáhnout.

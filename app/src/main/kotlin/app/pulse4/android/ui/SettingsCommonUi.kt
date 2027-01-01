@@ -10,8 +10,10 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -20,6 +22,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -39,11 +42,14 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.pulse4.android.BuildConfig
 import app.pulse4.android.R
 import app.pulse4.android.di.ServiceLocator
 import app.pulse4.domain.runCatchingCancellable
+import app.pulse4.domain.tr
 import app.pulse4.ui.SourceHealth
 import app.pulse4.ui.SyncProvider
 import app.pulse4.ui.SyncSchedule
@@ -67,6 +73,22 @@ internal fun SettingsPageColumn(modifier: Modifier = Modifier, content: @Composa
         verticalArrangement = Arrangement.spacedBy(12.dp),
         content = content,
     )
+}
+
+/** Stránka přes celou obrazovku nad Nastavením. [nested] = zpět vede o úroveň výš, ne ven. */
+@Composable
+internal fun FullScreenDialog(title: String, nested: Boolean, onBack: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+    Dialog(onDismissRequest = onBack, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+        Surface(Modifier.fillMaxSize(), color = SettingsSurface) {
+            Column(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 16.dp)) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text(title, Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = Color.White)
+                    TextButton(onClick = onBack) { Text(if (nested) tr("Zpět", "Back") else tr("Zavřít", "Close")) }
+                }
+                content()
+            }
+        }
+    }
 }
 
 /** Nadpis skupiny řádků v přehledu nebo karet na stránce. */
@@ -115,12 +137,12 @@ internal fun CardLead(text: String, color: Color = SettingsSoft) = Text(text, st
 internal fun StateHeading(text: String, color: Color) =
     Text(text, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.ExtraBold, color = color)
 
-/** Delší vysvětlení, které se ukáže až po klepnutí na „Podrobnosti“. */
+/** Delší vysvětlení, které se ukáže až po klepnutí na „Podrobnosti“, nebo na vlastní [label]. */
 @Composable
-internal fun MoreInfo(text: String) {
+internal fun MoreInfo(text: String, label: String? = null) {
     var open by rememberSaveable { mutableStateOf(false) }
     Text(
-        stringResource(if (open) R.string.settings_details_hide else R.string.settings_details),
+        label ?: stringResource(if (open) R.string.settings_details_hide else R.string.settings_details),
         Modifier.clickable(role = Role.Button) { open = !open }.padding(vertical = 6.dp),
         style = MaterialTheme.typography.labelMedium,
         color = SettingsAccent,

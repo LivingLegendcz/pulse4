@@ -62,8 +62,8 @@ internal object WatchCompanionTexts {
             "Do not remove the watch from Garmin Connect. When you want to go back, return the permission and turn the connection off here.",
         )
     val STOP_NOTE get() = tr(
-        "Po vypnutí se data stahují jen po otevření Pulse4, asi po dvou hodinách a na tlačítko. Upozornění ani hledání telefonu a hodinek pak nefungují.",
-        "After turning it off, data downloads only when you open Pulse4, about every two hours and with the button. Notifications and finding the phone or watch then do not work.",
+        "Po vypnutí se data stahují jen po otevření Pulse4, asi po dvou hodinách a na tlačítko. Upozornění ani hledání telefonu z hodinek pak nefungují.",
+        "After turning it off, data downloads only when you open Pulse4, about every two hours and with the button. Notifications and finding the phone from the watch then do not work.",
     )
     val NOT_WANTED get() = tr(
         "Hodinky zatím o upozornění z Pulse4 nestojí. Když to do minuty nezmizí, drží je ještě Garmin Connect: vezměte mu oprávnění „Zařízení v okolí“ a vypněte a zapněte Bluetooth.",
@@ -88,20 +88,16 @@ internal object WatchCompanionTexts {
     fun apps(count: Int) = if (count == 0) NO_APPS else tr("Vybrané aplikace: $count.", "Selected apps: ${count}.")
 }
 
-/** Část karty hodinek pro používání bez Garmin Connect: stálé spojení, hledání hodinek a upozornění z telefonu. */
+/** Část karty hodinek pro používání bez Garmin Connect: stálé spojení a upozornění z telefonu. */
 @Composable
 internal fun WatchCompanionSection(sl: ServiceLocator, enabled: Boolean, canTurnOn: Boolean, onSwitch: (Boolean) -> Unit) {
     val companion = sl.garminDirect.companion
     val phase by companion.phase.collectAsStateWithLifecycle()
-    val ringing by companion.ringing.collectAsStateWithLifecycle()
     val connected = phase == WatchLinkPhase.CONNECTED
     if (!enabled) Note(WatchCompanionTexts.INTRO)
     if (!enabled) Note(WatchCompanionTexts.BEFORE)
     if (!enabled || phase == WatchLinkPhase.BUSY) ReleaseFromConnect()
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Button(onClick = { onSwitch(!enabled) }, enabled = canTurnOn) { Text(if (enabled) tr("Vypnout stálé spojení", "Turn off the permanent connection") else tr("Zapnout stálé spojení", "Turn on the permanent connection")) }
-        if (connected) OutlinedButton(onClick = { companion.ringWatch(!ringing) }) { Text(if (ringing) tr("Utišit hodinky", "Silence the watch") else tr("Najít hodinky", "Find the watch")) }
-    }
+    Button(onClick = { onSwitch(!enabled) }, enabled = canTurnOn) { Text(if (enabled) tr("Vypnout stálé spojení", "Turn off the permanent connection") else tr("Zapnout stálé spojení", "Turn on the permanent connection")) }
     if (enabled) Note(WatchCompanionTexts.STOP_NOTE)
     if (enabled) PhoneNotificationsSection(sl, connected)
 }

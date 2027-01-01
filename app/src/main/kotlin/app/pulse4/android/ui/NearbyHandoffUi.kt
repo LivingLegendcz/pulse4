@@ -234,7 +234,7 @@ private fun ManualChoice(ctx: Context, handoff: NearbyHandoff) {
 }
 
 @Composable
-private fun KeepScreenOnWhile(active: Boolean) {
+internal fun KeepScreenOnWhile(active: Boolean) {
     val view = LocalView.current
     DisposableEffect(view, active) {
         view.keepScreenOn = active

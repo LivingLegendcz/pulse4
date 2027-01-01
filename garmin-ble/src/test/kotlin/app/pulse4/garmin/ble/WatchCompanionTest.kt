@@ -33,7 +33,6 @@ class WatchCompanionTest {
     private val events = object : WatchEvents {
         override fun dismissed(id: Long) { happened += "smazáno $id" }
         override fun findPhone(seconds: Int?) { happened += "telefon $seconds" }
-        override fun watchFound() { happened += "nalezeny" }
     }
     private val log = StringWriter()
     private val recorder = GfdiLogRecorder(log) { 0L }
@@ -47,10 +46,11 @@ class WatchCompanionTest {
         override suspend fun observations(items: List<MetricObservation>) = Unit
     }
 
-    private fun watch(query: ByteArray = preview, reliable: Boolean = false, files: Int = 1) = FakeGarminWatch(
+    private fun watch(query: ByteArray = preview, reliable: Boolean = false, files: Int = 1, protobuf: (ByteArray) -> ByteArray? = { null }) = FakeGarminWatch(
         List(files) { FakeGarminWatch.SimFile(128, 32, it + 1, FitFixtures.night, FitFixtures.monitoring()) },
         notificationQuery = query,
         reliableTransport = reliable,
+        protobuf = protobuf,
     )
 
     private fun TestScope.stay(w: FakeGarminWatch): Job = backgroundScope.launch {
@@ -140,24 +140,30 @@ class WatchCompanionTest {
     }
 
     @Test fun `finding works in both directions`() = runTest {
-        val w = watch()
+        val w = watch { "620412020864".hexToBytes() }
         stay(w)
         w.pushUnsolicited(GfdiMessage(GfdiId.FIND_MY_PHONE_REQUEST, byteArrayOf(30)))
         w.pushUnsolicited(GfdiMessage(GfdiId.FIND_MY_PHONE_CANCEL, ByteArray(0)))
         settle()
         assertEquals(listOf("telefon 30", "telefon null"), happened)
 
-        services.findWatch(true)
+        suspend fun ring() = services.control.ring { happened += "hodinky zvoní" }
+        val ringing = launch { ring() }
         settle()
-        services.findWatch(false)
-        settle()
-        val sent = w.received.filter { it.id == GfdiId.PROTOBUF_REQUEST }.map { ProtobufPacket.parseOrNull(it)!!.payload.toHex() }
-        assertEquals(listOf("62040a02083c", "62021a00"), sent)
         w.pushUnsolicited(ProtobufPacket(5, 0, 4, "62021a00".hexToBytes()).toMessage())
         settle()
-        assertEquals("nalezeny", happened.last())
+        assertTrue(ringing.isCompleted, "uživatel hodinky našel a utišil je na nich")
         val answer = w.received.last { it.id == GfdiId.RESPONSE }.payload.toHex()
         assertEquals("b313" + "00" + "0500" + "00000000" + "0000", answer)
+
+        val again = launch { ring() }
+        settle()
+        again.cancel()
+        settle()
+        assertEquals(listOf("hodinky zvoní", "hodinky zvoní"), happened.drop(2))
+        val sent = w.received.filter { it.id == GfdiId.PROTOBUF_REQUEST }.map { ProtobufPacket.parseOrNull(it)!!.payload.toHex() }
+        assertEquals(listOf("62040a02083c", "62040a02083c", "62021a00"), sent)
+        assertEquals(emptyList(), w.violations)
     }
 
     @Test fun `files come after linking, on request and when the watch announces them, and the end of the link ends it`() = runTest {

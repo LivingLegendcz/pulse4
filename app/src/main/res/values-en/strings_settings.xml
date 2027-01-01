@@ -50,7 +50,7 @@
     <string name="settings_save_name">Save name</string>
     <string name="settings_garmin_title">Garmin</string>
     <string name="settings_garmin_body">Garmin Connect account and reading directly from the watch</string>
-    <string name="settings_garmin_find">Garmin Connect sign-in|Personal API key|How often to download from Garmin|Garmin download status|Garmin watch|Pair the watch over Bluetooth|Reading alongside Garmin Connect|Quiet watch reading|Load the watch over a USB cable</string>
+    <string name="settings_garmin_find">Garmin Connect sign-in|Personal API key|How often to download from Garmin|Garmin download status|Garmin watch|Pair the watch over Bluetooth|Reading alongside Garmin Connect|Quiet watch reading|Find the watch|Watch battery|Watch settings, alarms, display and sounds|Load the watch over a USB cable</string>
     <string name="settings_withings_title">Withings</string>
     <string name="settings_withings_body">Withings account and data from your devices of this brand</string>
     <string name="settings_withings_find">Withings sign-in|How often to download from Withings|CSV import from the Withings app|Send weight to Garmin</string>

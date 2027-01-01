@@ -113,7 +113,7 @@ data class Configuration(val capabilities: ByteArray) {
  * Sada schopností, kterou telefon hlásí v CONFIGURATION. Bit n odpovídá n-té schopnosti ve výčtu, který používá
  * Gadgetbridge (`GarminCapability`): 0 CONNECT_MOBILE_FIT_LINK, 3 SYNC, 4 DEVICE_INITIATES_SYNC,
  * 5 HOST_INITIATED_SYNC_REQUESTS, 6 GNCS (notifikace), 14 CONNECTIQ_WATCH_FACE_DOWNLOAD, 22 LIVETRACK,
- * 71 CURRENT_TIME_REQUEST_SUPPORT.
+ * 71 CURRENT_TIME_REQUEST_SUPPORT, 92 REALTIME_SETTINGS.
  */
 enum class HostCapabilities(val bits: List<Int>) {
     /**
@@ -122,13 +122,19 @@ enum class HostCapabilities(val bits: List<Int>) {
      */
     SYNC_AND_TIME(listOf(0, 3, 4, 5, 71)),
 
-    /** Trvalé spojení ([WatchCompanion]): navíc upozornění (6, GNCS), hledání telefonu (8) a hledání hodinek (9). */
-    COMPANION(SYNC_AND_TIME.bits + listOf(6, 8, 9)),
+    /** Krátké spojení kvůli ovládání ([WatchControl]): navíc hledání hodinek (9) a jejich nastavení (92). */
+    CONTROL(SYNC_AND_TIME.bits + listOf(9, 92)),
+
+    /** Trvalé spojení ([WatchCompanion]): navíc upozornění (6, GNCS) a hledání telefonu (8). */
+    COMPANION(CONTROL.bits + listOf(6, 8)),
     ;
 
     companion object {
         /** Schopnost „telefon posílá upozornění“. */
         const val GNCS = 6
+
+        /** Schopnost „nastavení hodinek jde měnit z telefonu“. */
+        const val REALTIME_SETTINGS = 92
     }
 }
 

@@ -50,7 +50,7 @@
     <string name="settings_save_name">Uložit jméno</string>
     <string name="settings_garmin_title">Garmin</string>
     <string name="settings_garmin_body">Účet Garmin Connect a čtení přímo z hodinek</string>
-    <string name="settings_garmin_find">Přihlášení ke Garmin Connect|Osobní API klíč|Jak často stahovat z Garminu|Stav stahování z Garminu|Hodinky Garmin|Spárovat hodinky přes Bluetooth|Čtení vedle Garmin Connect|Tichý režim čtení hodinek|Načíst hodinky přes USB kabel</string>
+    <string name="settings_garmin_find">Přihlášení ke Garmin Connect|Osobní API klíč|Jak často stahovat z Garminu|Stav stahování z Garminu|Hodinky Garmin|Spárovat hodinky přes Bluetooth|Čtení vedle Garmin Connect|Tichý režim čtení hodinek|Najít hodinky|Baterie hodinek|Nastavení hodinek, budíky, displej a zvuky|Načíst hodinky přes USB kabel</string>
     <string name="settings_withings_title">Withings</string>
     <string name="settings_withings_body">Účet Withings a data z vašich zařízení této značky</string>
     <string name="settings_withings_find">Přihlášení k Withings|Jak často stahovat z Withings|Import CSV z aplikace Withings|Posílat váhu do Garminu</string>

@@ -1,7 +1,7 @@
 {
   "lines": {
-    "analytics:main": 1313,
-    "analytics:test": 908,
+    "analytics:main": 1382,
+    "analytics:test": 956,
     "app:main": 84453,
     "app:test": 42739,
     "backup:main": 577,
@@ -30,7 +30,7 @@
     "training:main": 1601,
     "training:test": 1714,
     "ui-logic:main": 5877,
-    "ui-logic:test": 5761
+    "ui-logic:test": 5693
   },
   "duplicated": {
     "main": 618,
@@ -92,10 +92,10 @@
     "training/src/main/kotlin/app/pulse4/training/Plan.kt:headRevision"
   ],
   "last_raise": {
-    "reason": "seznámení dvou kontaktů: nová zpráva, služba, obrazovky a testy se třemi telefony",
+    "reason": "pauza podle spánku a zátěže, označená nemoc a postupný návrat po ní",
     "limits": [
-      "lines app:main",
-      "lines sync-protocol:main"
+      "lines analytics:main",
+      "lines analytics:test"
     ]
   }
 }

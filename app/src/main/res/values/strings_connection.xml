@@ -1,10 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Seznamy propojovacich serveru a schranek (Nastaveni, Pripojeni). Anglictina je ve values-en/. -->
 <resources>
+    <string name="connection_relays_title">PROPOJOVACÍ SERVERY (%1$d)</string>
     <string name="connection_relays_empty">Nemáte uložený žádný propojovací server. Data se předávají jen na společné Wi-Fi.</string>
+    <string name="connection_relay_added">Server %1$s je v seznamu.</string>
     <string name="connection_relay_removed">Server je odebraný.</string>
+    <string name="connection_mailboxes_title">Schránky pro zprávy, když je telefon vypnutý:</string>
     <string name="connection_mailboxes_empty">Nemáte žádnou schránku. Zprávy dorazí, jen když jsou oba telefony připojené ve stejnou chvíli.</string>
     <string name="connection_mailbox_address">Adresa schránky (32 znaků)</string>
+    <string name="connection_mailbox_added">Schránka je v seznamu. Kontakty se o ní dozvědí při další synchronizaci.</string>
     <string name="connection_mailbox_removed">Schránka je odebraná.</string>
     <string name="connection_order_hint">Používá se první, který funguje. Když vypadne, nastoupí další v pořadí.</string>
     <string name="connection_status_in_use">Připojeno, právě se používá</string>
@@ -25,46 +29,4 @@
     <string name="connection_move_up">Posunout %1$s výš</string>
     <string name="connection_move_down">Posunout %1$s níž</string>
     <string name="connection_remove">Odebrat %1$s</string>
-    <string name="remote_works">Posílání na dálku funguje</string>
-    <string name="remote_works_body">Data dorazí, i když jste každý jinde. Když máte telefon vypnutý, zprávy na vás počkají ve schránce.</string>
-    <string name="remote_no_mailbox">Ještě chybí schránka</string>
-    <string name="remote_no_mailbox_body">Zprávy pro vás teď dorazí, jen když jsou oba telefony připojené ve stejnou chvíli. Se schránkou na vás počkají.</string>
-    <string name="remote_find_mailbox">Najít schránku</string>
-    <string name="remote_mailbox_down">Schránka teď neodpovídá</string>
-    <string name="remote_mailbox_down_body">Spojení se serverem funguje. Zprávy, které čekají ve schránce, telefon vyzvedne, až se ozve.</string>
-    <string name="remote_server_down">Server teď neodpovídá</string>
-    <string name="remote_server_down_body">Nic se neztratí, data počkají v telefonu a odešlou se sama. Když to trvá dlouho, vyberte jiný server.</string>
-    <string name="remote_connecting">Připojuji se…</string>
-    <string name="remote_connecting_body">Obvykle to trvá pár sekund.</string>
-    <string name="remote_waiting">Čeká se na internet</string>
-    <string name="remote_waiting_body">Telefon teď není na síti, kterou smí server použít. Data se odešlou, až na ní bude.</string>
-    <string name="remote_no_server">Na dálku zatím neposíláte</string>
-    <string name="remote_no_server_body">Stačí jednou vybrat propojovací server. Předává data mezi telefony, když je každý jinde, a přečíst je nemůže.</string>
-    <string name="remote_wifi">Posíláte jen na společné Wi-Fi</string>
-    <string name="remote_wifi_body">Data dorazí, až budou oba telefony na stejné síti.</string>
-    <string name="remote_off">Posílání je vypnuté</string>
-    <string name="remote_off_body">Teď se nic neodesílá ani nepřijímá.</string>
-    <string name="connection_server">Propojovací server</string>
-    <string name="connection_server_note">Předává data mezi telefony, když je každý jinde.</string>
-    <string name="connection_mailbox">Moje schránka</string>
-    <string name="connection_mailbox_note">Jedna pro zprávy od všech blízkých. Jejich schránky nastavovat nemusíte, aplikace je zjistí sama.</string>
-    <string name="connection_mailbox_missing">Zatím žádná</string>
-    <string name="connection_mailbox_on_server">Na serveru %1$s</string>
-    <string name="connection_nothing_waits">Nic nečeká, všechno je odeslané a vyzvednuté.</string>
-    <string name="connection_share_title">Připojit i blízké</string>
-    <string name="connection_share_body">Ukažte jim QR kód. Kdo ho načte, má stejný server i schránku jako vy a nic dalšího nevybírá.</string>
-    <string name="connection_share_button">Ukázat QR kód</string>
-    <string name="connection_more">Další možnosti</string>
-    <string name="connection_mode_auto">Automaticky (doporučeno)</string>
-    <string name="connection_mode_wifi">Jen na stejné Wi-Fi</string>
-    <string name="connection_mode_wifi_body">Data nikdy neopustí vaši Wi-Fi. Funguje i bez internetu.</string>
-    <string name="connection_mode_server">Jen přes můj server</string>
-    <string name="connection_mode_server_body">Telefony na stejné Wi-Fi se přímo nehledají.</string>
-    <string name="connection_lists_title">Uložené servery a schránky</string>
-    <string name="connection_lists_note">Když vyberete nový server nebo schránku, předchozí tu zůstanou jako záloha.</string>
-    <string name="connection_servers">Servery</string>
-    <string name="connection_mailboxes">Schránky</string>
-    <string name="connection_messages_title">Zprávy a moje adresa</string>
-    <string name="connection_messages_body">Co čeká, co dorazilo a opětovné odeslání všeho</string>
-    <string name="connection_messages_done">Vyzvednuto a potvrzeno:</string>
 </resources>

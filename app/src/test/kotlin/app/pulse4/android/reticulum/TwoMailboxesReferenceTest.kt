@@ -147,9 +147,11 @@ class TwoMailboxesReferenceTest {
             assertEquals("127.0.0.1:${apart.port}", b.heardMailboxes.found.value.single().server, "recognized as running on that server")
             b.heardMailboxes.clear()
             assertEquals(listOf(apart.mailbox), b.reachableMailboxes(listOf(apart.mailbox), 8_000), "asked for by a remembered address")
+            settingsB.addMailbox(apart.mailbox)
             val stored = apart.entries()
-            assertEquals(MailboxCheck.WORKS, b.checkMailbox(apart.mailbox), "a message to oneself goes there and back before the mailbox is set")
+            assertEquals(MailboxCheck.WORKS, b.checkMailbox(apart.mailbox), "a message to oneself goes there and back")
             waitUntil(10_000, "nothing of it stays in the mailbox") { apart.entries() == stored }
+            settingsB.updateMailboxes { emptyList() }
             b.setContactMailboxes(destA, listOf(apart.mailbox))
             assertEquals(listOf(apart.mailbox), b.reachableMailboxes(listOf(apart.mailbox), 20_000))
         }

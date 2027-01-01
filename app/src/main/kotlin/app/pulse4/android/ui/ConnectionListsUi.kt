@@ -196,7 +196,7 @@ internal fun MailboxList(sl: ServiceLocator, onChanged: (String?) -> Unit) {
         items = items,
         use = rememberEndpointUse { sl.bridge.mailboxUse() },
         emptyText = R.string.connection_mailboxes_empty,
-        title = { it.label() },
+        title = { it.name ?: "${it.hash.take(8)}…${it.hash.takeLast(8)}" },
         subtitle = { null },
         detail = { item -> checked[item.key]?.let { stringResource(if (it == MailboxCheck.WORKS) R.string.mailbox_check_works else mailboxCheckText(it)) } },
         testingKey = testing,
@@ -210,8 +210,6 @@ internal fun MailboxList(sl: ServiceLocator, onChanged: (String?) -> Unit) {
                     testing = null
                     return@launch
                 }
-                // Schránka, kterou uživatel odebral, se nesmí sama vrátit.
-                if (action == EndpointAction.Remove) sl.mailboxFinder.followServer(false)
                 sl.settings.updateMailboxes { list ->
                     applyEndpointAction(list, item, action, { i, n -> i.copy(network = n) }, { i, e -> i.copy(enabled = e) })
                 }

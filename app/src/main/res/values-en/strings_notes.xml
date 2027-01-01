@@ -41,6 +41,7 @@
     <string name="note_hrv_delete">Delete removes only this measurement, the others stay.</string>
     <string name="note_pair_only">This only pairs the phones. Your data is shared only after you turn it on yourself.</string>
     <string name="note_pair_request">Adding only pairs the phones, your data is shared after you turn it on yourself. Declining also hides further requests from this phone.</string>
+    <string name="note_server_save">The phone starts passing data through this server instead of the current one.</string>
     <string name="note_child_profile">You set which profile in the Withings account belongs to the child. Its weigh-ins are then sent to the child\'s phone.</string>
     <string name="note_child_send">Immediately sends the child\'s Withings weigh-ins from the last 30 days that their phone does not have yet.</string>
     <string name="note_sync_now">Sends what is waiting in the phone and picks up new messages. It also happens by itself, this just does not wait.</string>
@@ -62,6 +63,10 @@
     <string name="note_circle_roles">An admin can add and remove members, appoint other admins and end the circle. Without the admin role they stay a regular member.</string>
     <string name="note_sharing_edit">Edit changes what is sent. Remove stops sending and the data is deleted at the recipient, unless they also get it another way. You confirm both.</string>
     <string name="note_export_garmin">Export writes the workout on that day into the Garmin Connect calendar. It reaches the watch when the watch syncs.</string>
+    <string name="note_server_pick">A guide helps you find a server to exchange data over a distance.</string>
+    <string name="note_server_share">Shows a QR code with the server address. Whoever scans it can use the same one.</string>
+    <string name="note_server_import">Takes the server from the QR code of someone close to you.</string>
+    <string name="note_server_test">Checks whether the server responds. If it does, the app connects to it right away.</string>
     <string name="note_weighing_verdict">Mine: counts for you. Send to child: goes to their phone and disappears from your charts. Someone else\'s: never counts, not even after another download.</string>
     <string name="note_activities_load">Load downloads new activities from connected sources. FIT adds an activity from a file in the phone.</string>
     <string name="note_hc_sync">Sync loads new data right away.</string>

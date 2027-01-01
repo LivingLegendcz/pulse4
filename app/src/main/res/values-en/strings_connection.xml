@@ -1,10 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Lists of relay servers and mailboxes (Settings, Connection). -->
 <resources>
+    <string name="connection_relays_title">RELAY SERVERS (%1$d)</string>
     <string name="connection_relays_empty">You have no relay server saved. Data is exchanged only on a shared Wi-Fi.</string>
+    <string name="connection_relay_added">Server %1$s is in the list.</string>
     <string name="connection_relay_removed">The server has been removed.</string>
+    <string name="connection_mailboxes_title">Mailboxes for messages while the phone is off:</string>
     <string name="connection_mailboxes_empty">You have no mailbox. Messages arrive only when both phones are connected at the same time.</string>
     <string name="connection_mailbox_address">Mailbox address (32 characters)</string>
+    <string name="connection_mailbox_added">The mailbox is in the list. Your contacts will learn about it at the next sync.</string>
     <string name="connection_mailbox_removed">The mailbox has been removed.</string>
     <string name="connection_order_hint">The first one that works is used. If it goes down, the next in order takes over.</string>
     <string name="connection_status_in_use">Connected, in use now</string>
@@ -25,46 +29,4 @@
     <string name="connection_move_up">Move %1$s up</string>
     <string name="connection_move_down">Move %1$s down</string>
     <string name="connection_remove">Remove %1$s</string>
-    <string name="remote_works">Sending at a distance works</string>
-    <string name="remote_works_body">Data arrives even when you are in different places. When your phone is off, messages wait for you in the mailbox.</string>
-    <string name="remote_no_mailbox">A mailbox is still missing</string>
-    <string name="remote_no_mailbox_body">Messages for you now arrive only while both phones are connected at the same moment. With a mailbox they wait for you.</string>
-    <string name="remote_find_mailbox">Find a mailbox</string>
-    <string name="remote_mailbox_down">The mailbox does not respond now</string>
-    <string name="remote_mailbox_down_body">The connection to the server works. The phone picks up messages waiting in the mailbox once it responds.</string>
-    <string name="remote_server_down">The server does not respond now</string>
-    <string name="remote_server_down_body">Nothing is lost, data waits on the phone and is sent by itself. If it takes long, choose another server.</string>
-    <string name="remote_connecting">Connecting…</string>
-    <string name="remote_connecting_body">It usually takes a few seconds.</string>
-    <string name="remote_waiting">Waiting for the internet</string>
-    <string name="remote_waiting_body">The phone is not on a network the server may use. Data is sent once it is.</string>
-    <string name="remote_no_server">You do not send at a distance yet</string>
-    <string name="remote_no_server_body">Choose a relay server once and that is it. It passes data between phones in different places and cannot read it.</string>
-    <string name="remote_wifi">You send only on a shared Wi-Fi</string>
-    <string name="remote_wifi_body">Data arrives once both phones are on the same network.</string>
-    <string name="remote_off">Sending is turned off</string>
-    <string name="remote_off_body">Nothing is sent or received now.</string>
-    <string name="connection_server">Relay server</string>
-    <string name="connection_server_note">Passes data between phones in different places.</string>
-    <string name="connection_mailbox">My mailbox</string>
-    <string name="connection_mailbox_note">One for messages from everyone close to you. You do not set up theirs, the app finds them by itself.</string>
-    <string name="connection_mailbox_missing">None yet</string>
-    <string name="connection_mailbox_on_server">On the server %1$s</string>
-    <string name="connection_nothing_waits">Nothing is waiting, everything is sent and picked up.</string>
-    <string name="connection_share_title">Connect people close to you</string>
-    <string name="connection_share_body">Show them a QR code. Whoever scans it gets the same server and mailbox as you and chooses nothing else.</string>
-    <string name="connection_share_button">Show the QR code</string>
-    <string name="connection_more">More options</string>
-    <string name="connection_mode_auto">Automatically (recommended)</string>
-    <string name="connection_mode_wifi">Only on the same Wi-Fi</string>
-    <string name="connection_mode_wifi_body">Data never leaves your Wi-Fi. Works without the internet too.</string>
-    <string name="connection_mode_server">Only through my server</string>
-    <string name="connection_mode_server_body">Phones on the same Wi-Fi are not searched for directly.</string>
-    <string name="connection_lists_title">Saved servers and mailboxes</string>
-    <string name="connection_lists_note">When you choose a new server or mailbox, the previous ones stay here as a backup.</string>
-    <string name="connection_servers">Servers</string>
-    <string name="connection_mailboxes">Mailboxes</string>
-    <string name="connection_messages_title">Messages and my address</string>
-    <string name="connection_messages_body">What is waiting, what arrived and sending everything again</string>
-    <string name="connection_messages_done">Picked up and confirmed:</string>
 </resources>

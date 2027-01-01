@@ -1,20 +1,25 @@
 package app.pulse4.android.ui
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowForward
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.CloudDone
 import androidx.compose.material.icons.outlined.ErrorOutline
+import androidx.compose.material.icons.outlined.Watch
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -27,6 +32,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -167,20 +173,60 @@ private fun ResultBox(
 
 private val BOX = RoundedCornerShape(14.dp)
 
+/** Odeslání dnešního tréninku z plánu, jinak návrhu; `null`, když není co nebo kam poslat. */
+private fun sendAction(advice: DailyTraining.Result.Advice, draft: WorkoutDraft?, watch: WatchDelivery): (() -> Unit)? {
+    val planned = watch.planned?.takeUnless { advice.doneToday }
+    return when {
+        !watch.offered -> null
+        planned != null -> ({ watch.onSendPlanned(planned) })
+        else -> draft?.let { { watch.onSend(it.workout) } }
+    }
+}
+
+@Suppress("FunctionNaming")
+@Composable
+private fun SendButton(watch: WatchDelivery, send: () -> Unit) {
+    // Po úspěchu už tlačítko nemá přebíjet výsledek nad ním.
+    if (watch.sent) OutlinedButton(enabled = !watch.busy, onClick = send) { Text(stringResource(R.string.daily_send_again)) }
+    else Button(enabled = !watch.busy, onClick = send) { Text(stringResource(R.string.daily_send)) }
+}
+
+/**
+ * Malé tlačítko se šipkou do hodinek vedle návrhu na sbalené kartě; popis má jen pro čtečku obrazovky. Plán náročnější než dnešní návrh se odsud neposílá, nejdřív má být
+ * vidět proč.
+ */
+@Suppress("FunctionNaming")
+@Composable
+internal fun BriefSend(advice: DailyTraining.Result.Advice, option: TrainingOption, thresholds: AthleteThresholds, watch: WatchDelivery) {
+    val send = sendAction(advice, SuggestedWorkout.of(advice, option, thresholds), watch)?.takeUnless { advice.planTooHard } ?: return
+    val what = stringResource(if (watch.sent) R.string.daily_send_again else R.string.daily_send)
+    val color = if (watch.sent) Color.Transparent else MaterialTheme.colorScheme.primary
+    Button(
+        enabled = !watch.busy, onClick = send, modifier = Modifier.semantics { contentDescription = what }, contentPadding = PaddingValues(horizontal = 14.dp),
+        colors = ButtonDefaults.buttonColors(containerColor = color, contentColor = if (watch.sent) DAY_CALM else MaterialTheme.colorScheme.onPrimary),
+        border = if (watch.sent) BorderStroke(1.dp, DAY_CALM) else null,
+    ) {
+        Icon(Icons.AutoMirrored.Outlined.ArrowForward, contentDescription = null, Modifier.size(18.dp))
+        Icon(Icons.Outlined.Watch, contentDescription = null, Modifier.size(24.dp))
+    }
+}
+
+/** Pod návrhem na sbalené kartě: jak odeslání dopadlo a předem jen to, že přepíše kalendář v hodinkách. */
+@Suppress("FunctionNaming")
+@Composable
+internal fun BriefResult(watch: WatchDelivery, offered: Boolean) {
+    WatchResult(watch, brief = true)
+    if (offered && watch.direct && !watch.account && !watch.sent) ButtonNote(stringResource(R.string.daily_direct_no_account))
+}
+
 /** Co jde s návrhem udělat: poslat do hodinek, nebo si ho nejdřív upravit v editoru. */
 @Suppress("FunctionNaming")
 @Composable
 internal fun DailyTrainingActions(advice: DailyTraining.Result.Advice, option: TrainingOption, thresholds: AthleteThresholds, watch: WatchDelivery, onPrepare: (WorkoutDraft) -> Unit) {
     val draft = SuggestedWorkout.of(advice, option, thresholds)
-    val planned = watch.planned?.takeUnless { advice.doneToday }
-    if (watch.offered && (draft != null || planned != null)) {
+    sendAction(advice, draft, watch)?.let { send ->
         WatchResult(watch)
-        val send = { if (planned != null) watch.onSendPlanned(planned) else draft?.let { watch.onSend(it.workout) } ?: Unit }
-        WithNote(watch.note()) {
-            // Po úspěchu už tlačítko nemá přebíjet výsledek nad ním.
-            if (watch.sent) OutlinedButton(enabled = !watch.busy, onClick = send) { Text(stringResource(R.string.daily_send_again)) }
-            else Button(enabled = !watch.busy, onClick = send) { Text(stringResource(R.string.daily_send)) }
-        }
+        WithNote(watch.note()) { SendButton(watch, send) }
     }
     if (draft != null) {
         WithNote(stringResource(R.string.daily_prepare_note)) {

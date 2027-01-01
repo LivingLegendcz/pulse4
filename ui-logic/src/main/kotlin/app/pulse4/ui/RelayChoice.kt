@@ -82,38 +82,3 @@ object RelayChoice {
     fun remind(line: RelayLine, oldestWaitingAtMs: Long?, alreadyShown: Boolean, nowMs: Long): Boolean =
         line == RelayLine.UNDECIDED && !alreadyShown && oldestWaitingAtMs != null && nowMs - oldestWaitingAtMs >= REMIND_AFTER_MS
 }
-
-/** Jediná odpověď stránky Připojení na otázku „funguje posílání?“; u každé je nejvýš jeden další krok. */
-enum class RemoteHealth {
-    /** Síť je vypnutá. */
-    OFF,
-    WIFI_ONLY,
-    NO_SERVER,
-    CONNECTING,
-
-    /** Telefon není na síti, kterou smí použít. */
-    WAITING_FOR_NETWORK,
-    SERVER_DOWN,
-
-    /** Zprávy projdou, jen když jsou oba telefony připojené zároveň. */
-    NO_MAILBOX,
-    MAILBOX_DOWN,
-    WORKS,
-    ;
-
-    companion object {
-        /**
-         * @param connected telefon je připojený k některému serveru; [failed] = poslední pokus nevyšel
-         * @param mailboxReady některá z vlastních schránek se dá právě použít; `null` = žádná není nastavená
-         */
-        fun of(state: RelayState, connected: Boolean, waiting: Boolean, failed: Boolean, mailboxReady: Boolean?): RemoteHealth = when {
-            state.reach == RelayReach.OFF -> OFF
-            state.reach == RelayReach.WIFI_ONLY -> WIFI_ONLY
-            state.current == null -> NO_SERVER
-            !connected -> if (waiting) WAITING_FOR_NETWORK else if (failed) SERVER_DOWN else CONNECTING
-            mailboxReady == null -> NO_MAILBOX
-            mailboxReady -> WORKS
-            else -> MAILBOX_DOWN
-        }
-    }
-}

@@ -3,8 +3,8 @@ package app.pulse4.analytics
 import app.pulse4.analytics.DailyTraining.Reason
 import app.pulse4.domain.Sport
 
-/** Druhy pohybu, mezi kterými si jde na kartě „Dnešní trénink“ vybrat; pořadí je pořadí nabídky. */
-enum class TrainingChoice { RUN, RIDE, STRENGTH, CARDIO, SWIM, WALK, MOBILITY }
+/** Mezi čím si jde na kartě „Dnešní trénink“ vybrat; pořadí je pořadí nabídky. [REST] je pauza, žádný pohyb. */
+enum class TrainingChoice { RUN, RIDE, STRENGTH, CARDIO, SWIM, WALK, MOBILITY, REST }
 
 /** Podoby náročnějšího běhu v pořadí nabídky: souvisle v tempu, rychlé 400m úseky, krátké sprinty. */
 enum class RunStyle { TEMPO, INTERVALS, SPRINTS }
@@ -45,6 +45,8 @@ data class TrainingOption(
         data class TooSoon(val fromMs: Long) : Why
         /** Posilování dnes brzdí noc, ne čas od aktivity. */
         data object NotRested : Why
+        /** První dny po nemoci se neposiluje. */
+        data object AfterIllness : Why
     }
 }
 
@@ -65,28 +67,40 @@ internal class TrainingOptions(private val input: DailyTraining.Input, private v
     private val recent = sessions.filter { it.sport == Sport.STRENGTH && now - it.endMs < DailyTraining.HARD_RECOVERY_H * HOUR_MS }
     private val tired = rules.holding.filter { it.sport != Sport.STRENGTH }
 
+    /** První dny po nemoci jen krátce. */
+    private val short = rules.returning?.step == Illness.Step.SHORT
+
     private val main = TrainingTarget.of(sessions, level, now).sport
     private val first = choiceOf(main)
 
     fun all(): List<TrainingOption> {
         val offered = TrainingChoice.entries.filter {
             when (it) {
-                TrainingChoice.WALK, TrainingChoice.MOBILITY -> true
+                TrainingChoice.WALK, TrainingChoice.MOBILITY, TrainingChoice.REST -> true
                 // Bazén nemá každý po ruce.
                 TrainingChoice.SWIM -> level > TrainingLevel.REST && times(Sport.SWIMMING) > 0
                 else -> level > TrainingLevel.REST
             }
         }
         val options = offered.map { if (it == first) option(it, main) else option(it) }
-        return options.sortedByDescending { it.choice == first }
+        return options.sortedBy { rank(it.choice) }
+    }
+
+    /** V den volna je pauza hlavní návrh, jindy hned druhá možnost, aby byla vidět bez posouvání. */
+    private fun rank(c: TrainingChoice): Int = when {
+        c == TrainingChoice.REST && level == TrainingLevel.REST -> 0
+        c == first -> 1
+        c == TrainingChoice.REST -> 2
+        else -> Int.MAX_VALUE
     }
 
     private fun option(choice: TrainingChoice, sport: Sport = SPORTS.getValue(choice)): TrainingOption = when (choice) {
         TrainingChoice.RUN, TrainingChoice.RIDE, TrainingChoice.SWIM -> moving(choice, sport)
-        TrainingChoice.STRENGTH -> strength()
+        TrainingChoice.STRENGTH -> if (short) TrainingOption(choice, level, sport, why = TrainingOption.Why.AfterIllness) else strength()
         TrainingChoice.CARDIO -> cardio()
-        TrainingChoice.WALK -> TrainingOption(choice, TrainingLevel.LIGHT, sport, target(TrainingLevel.LIGHT, sport).minutes ?: WALK_MIN)
+        TrainingChoice.WALK -> TrainingOption(choice, TrainingLevel.LIGHT, sport, target(TrainingLevel.LIGHT, sport).minutes ?: if (short) TrainingTarget.MIN_SUGGESTED else WALK_MIN)
         TrainingChoice.MOBILITY -> TrainingOption(choice, TrainingLevel.LIGHT, sport)
+        TrainingChoice.REST -> TrainingOption(choice, TrainingLevel.REST, sport)
     }
 
     private fun moving(choice: TrainingChoice, sport: Sport): TrainingOption {
@@ -112,7 +126,7 @@ internal class TrainingOptions(private val input: DailyTraining.Input, private v
         return when {
             lightBecause { it is Reason.BelowUsual } -> result(null, TrainingOption.Why.NotRested)
             resting.size == BodyPart.entries.size || tooFresh() -> result(null, TrainingOption.Why.TooSoon(strengthFrom()))
-            lightBecause { it is Reason.LongPause } || !input.adult -> result(StrengthFocus.BODYWEIGHT)
+            lightBecause { it is Reason.LongPause || it is Reason.AfterIllness } || !input.adult -> result(StrengthFocus.BODYWEIGHT)
             tired.isNotEmpty() -> result(StrengthFocus.UPPER, TrainingOption.Why.LegsRest)
             resting.isNotEmpty() -> result(OTHER_HALF.getValue(resting.single()), TrainingOption.Why.Alternate(resting.single()))
             times(Sport.STRENGTH) == 0 -> result(StrengthFocus.BODYWEIGHT, TrainingOption.Why.NewToYou)
@@ -132,6 +146,7 @@ internal class TrainingOptions(private val input: DailyTraining.Input, private v
         (recent.map { it.endMs + DailyTraining.HARD_RECOVERY_H * HOUR_MS } + tired.map(rules::regularFrom)).max()
 
     private fun target(level: TrainingLevel, sport: Sport) = TrainingTarget.of(sessions, level, now, sport)
+        .let { t -> if (short) t.copy(minutes = t.minutes?.coerceAtMost(TrainingTarget.MIN_SUGGESTED)) else t }
 
     private fun times(sport: Sport) = sessions.count { it.sport == sport }
 
@@ -144,6 +159,7 @@ internal class TrainingOptions(private val input: DailyTraining.Input, private v
         val SPORTS = mapOf(
             TrainingChoice.RUN to Sport.RUNNING, TrainingChoice.RIDE to Sport.CYCLING, TrainingChoice.STRENGTH to Sport.STRENGTH,
             TrainingChoice.CARDIO to Sport.OTHER, TrainingChoice.SWIM to Sport.SWIMMING, TrainingChoice.WALK to Sport.WALKING, TrainingChoice.MOBILITY to Sport.OTHER,
+            TrainingChoice.REST to Sport.OTHER,
         )
 
         fun choiceOf(sport: Sport): TrainingChoice = when (sport) {

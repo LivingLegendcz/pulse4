@@ -120,7 +120,7 @@
     <string name="daily_how_rest_title">Rest</string>
     <string name="daily_how_rest">After a high effort only easy movement for 48 hours, after a medium one for 24 hours.</string>
     <string name="daily_how_less_title">When to do less</string>
-    <string name="daily_how_less">After a worse night, a demanding week or six days of effort in a row.</string>
+    <string name="daily_how_less">After a worse night and a demanding week.</string>
     <string name="daily_how_hard_title">Harder workout</string>
     <string name="daily_how_hard">At most twice in 7 days, and only for adults who train at least once a week.</string>
     <string name="daily_how_not_medical">This is general guidance, not medical advice. Pain, illness or your doctor\'s instructions come first.</string>
@@ -166,4 +166,24 @@
     <string name="daily_sprints_care">Do not go all out in the first two. Stop when you slow down or feel something pull.</string>
     <string name="daily_how_sprints_title">Sprints</string>
     <string name="daily_how_sprints">We offer them after three runs in 60 days and two days after a bigger effort. In the study trained runners sprinted 30 s all out, we chose a shorter 20 s.</string>
+    <string name="daily_pause">Rest</string>
+    <string name="daily_rest_after">Your last bigger effort was %1$s.</string>
+    <string name="daily_why_sleep">You slept worse than usual last night.</string>
+    <string name="daily_why_sleep_three">You have slept worse than usual for the last three nights.</string>
+    <string name="daily_why_hard_row">You had a high effort two days in a row.</string>
+    <string name="daily_why_illness">Gradual return after illness, day %1$d of %2$d.</string>
+    <string name="daily_strength_after_illness">After an illness start with easy movement and wait with strength training.</string>
+    <string name="daily_ill">You are ill, rest today</string>
+    <string name="daily_ill_since">Marked since %1$s, today is day %2$d. Training can wait until the symptoms are gone.</string>
+    <string name="daily_ill_planned">Your plan has “%1$s” today. Leave it for another day.</string>
+    <string name="daily_ill_well">I feel well again</string>
+    <string name="daily_ill_well_note">Tap once your symptoms are gone. Suggestions start with short easy movement and build up gradually.</string>
+    <string name="daily_ill_earlier">It started a day earlier</string>
+    <string name="daily_ill_mistake">Undo, marked by mistake</string>
+    <string name="daily_ill_mark">Mark an illness</string>
+    <string name="daily_ill_doctor">With shortness of breath, chest pain, a racing heart or dizziness, do not exercise and talk to a doctor.</string>
+    <string name="daily_how_pause_title">Rest day</string>
+    <string name="daily_how_pause">When you sleep worse after yesterday\'s effort, after two hard days in a row or six days of effort in a row. In a demanding week already after three.</string>
+    <string name="daily_how_illness_title">After an illness</string>
+    <string name="daily_how_illness">The return takes as long as the illness, 3 to 14 days: first short and easy, then easy days, then regular ones. A gradual return is advised by the International Olympic Committee (2022), the number of days is our choice.</string>
 </resources>

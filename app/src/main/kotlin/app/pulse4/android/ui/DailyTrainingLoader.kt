@@ -54,7 +54,7 @@ internal object DailyTrainingLoader {
     fun watch(db: AppDatabase, settings: Settings, planChanges: Flow<*>): Flow<DailyTraining.Result?> {
         val ticks = flow { while (true) { emit(Unit); delay(REFRESH) } }
         val measuredFrom = DaySummaries.firstDay(LocalDate.now()).toString()
-        val changes = merge(ticks, db.activities().recentSummaries(1), db.observations().observeRevisionSince(measuredFrom), db.areaStates().all(), planChanges, settings.zoneIdFlow, settings.trainingChoiceOrderFlow)
+        val changes = merge(ticks, db.activities().recentSummaries(1), db.observations().observeRevisionSince(measuredFrom), db.areaStates().all(), planChanges, settings.zoneIdFlow, settings.trainingChoiceOrderFlow, settings.illnessFlow)
         var first = true
         return changes.conflate().map {
             if (first) first = false else delay(WRITE_BURST)
@@ -90,6 +90,7 @@ internal object DailyTrainingLoader {
                 lastDataMs = dataMs(db).filter { it <= nowMs }.maxOrNull()?.takeIf { nowMs - it < SOURCE_ABANDONED_DAYS * DAY_MS },
                 adult = birthDate != null && BirthDatePolicy.ageYears(birthDate, today) >= ADULT_AGE,
                 planned = planned(db, settings, today),
+                illness = settings.illness,
             )
         )
         return if (result is DailyTraining.Result.Advice) result.copy(options = ChoiceOrder.sort(result.options, settings.trainingChoiceOrder)) else result

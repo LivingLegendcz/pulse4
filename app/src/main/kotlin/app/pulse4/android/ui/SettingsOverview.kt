@@ -56,7 +56,6 @@ import app.pulse4.android.BuildConfig
 import app.pulse4.android.R
 import app.pulse4.android.data.MapProvider
 import app.pulse4.android.data.NetworkMode
-import app.pulse4.android.data.usesGateway
 import app.pulse4.android.di.ServiceLocator
 import app.pulse4.sharing.AgeState
 import app.pulse4.sharing.ShareGrant
@@ -231,7 +230,6 @@ private class OverviewFacts(
     val hiddenPlaces: Int,
     val name: String,
     val server: String,
-    val noMailbox: Boolean,
 )
 
 /** Co která stránka v přehledu ukáže místo popisu; stránka bez záznamu ukáže svůj popis. */
@@ -254,7 +252,6 @@ private fun pageStatuses(sl: ServiceLocator): Map<SettingsPage, PageStatus> {
             hiddenPlaces = sl.settings.privacyZones.size,
             name = sl.settings.displayName,
             server = sl.settings.gatewayHost,
-            noMailbox = sl.settings.networkMode.usesGateway && sl.settings.gatewayHost.isNotBlank() && !sl.bridge.hasOwnMailbox(),
         )
     }
     val activeGrants = remember(grants) {
@@ -270,8 +267,7 @@ private fun pageStatuses(sl: ServiceLocator): Map<SettingsPage, PageStatus> {
             put(SettingsPage.HEALTH_CONNECT, if (f.healthConnect) PageStatus(stringResource(R.string.settings_on), SettingsGood) else PageStatus(stringResource(R.string.settings_off)))
             put(SettingsPage.HIDDEN_PLACES, PageStatus(if (f.hiddenPlaces == 0) stringResource(R.string.settings_places_none) else stringResource(R.string.settings_places_some, f.hiddenPlaces)))
             if (f.name.isNotBlank()) put(SettingsPage.PROFILE, PageStatus(f.name))
-            val connection = connectionLine(network, f.server)
-            put(SettingsPage.CONNECTION, if (f.noMailbox) PageStatus("$connection\n" + stringResource(R.string.settings_connection_no_mailbox), SettingsWarn) else PageStatus(connection))
+            put(SettingsPage.CONNECTION, PageStatus(connectionLine(network, f.server)))
         }
         activeGrants?.let {
             put(SettingsPage.SHARING, if (it == 0) PageStatus(stringResource(R.string.settings_sharing_none)) else PageStatus(stringResource(R.string.settings_sharing_some, it), SettingsGood))

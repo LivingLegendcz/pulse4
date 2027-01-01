@@ -16,6 +16,7 @@
     <string name="pairing_scan_torch_on">Zapnout světlo</string>
     <string name="pairing_scan_torch_off">Vypnout světlo</string>
     <string name="pairing_scan_wrong_contact_code">Tohle není párovací kód Pulse4. Namiřte kameru na kód z karty Můj QR kód na druhém telefonu.</string>
+    <string name="pairing_scan_wrong_node_code">Tenhle kód neobsahuje nastavení propojovacího serveru.</string>
 
     <!-- Oboustranne parovani (H2-01): zadosti o sparovani, stopy nesparovanych telefonu, krok 2 pruvodce -->
     <string name="pairing_request_title">Žádost o spárování</string>

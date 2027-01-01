@@ -31,7 +31,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.pulse4.android.R
 import app.pulse4.android.data.ContactRow
 import app.pulse4.android.di.ContactServerService
@@ -156,20 +155,16 @@ private fun OfferCard(sl: ServiceLocator, contact: ContactRow, talk: Talk) {
     }
 }
 
-/**
- * Řádek u kontaktu: přes který server si posíláme, stav domluvy a cesta ke změně. Bez serveru nekreslí nic. Kdo používá
- * stejný server jako všichni a na ničem se nedomlouvá, má řádek jen v Nastavení ([always]); jinde by jen mátl.
- */
+/** Řádek u kontaktu: přes který server si posíláme, stav domluvy a cesta ke změně. Bez serveru nekreslí nic. */
 @Composable
-internal fun ContactServerLine(sl: ServiceLocator, contact: ContactRow, always: Boolean = false) {
+internal fun ContactServerLine(sl: ServiceLocator, contact: ContactRow) {
     val state by rememberFlow(ContactServerService.State()) { sl.contactServers.state }
     val relays by rememberFlow(emptyList()) { sl.settings.relayServersFlow }
     val server by io(state to relays) { sl.contactServers.serverOf(contact.identity).orEmpty() }
     var open by rememberSaveable(contact.identity) { mutableStateOf(false) }
-    val main by io(relays) { sl.relaySelection.state().current?.toString().orEmpty() }
+    if (server.isNullOrEmpty()) return
     val current = server.orEmpty()
     val talk = state.talks[contact.identity]
-    if (current.isEmpty() || main == null || !always && !open && talk == null && current == main) return
     ContentWithActions(
         Modifier.fillMaxWidth().padding(start = 14.dp, end = 6.dp),
         actions = { TextButton(onClick = { open = true }) { Text(stringResource(R.string.relay_line_change), color = PairingTeal, fontWeight = FontWeight.Bold) } },
@@ -223,35 +218,31 @@ private fun ContactServerDialog(sl: ServiceLocator, contact: ContactRow, current
     }
 }
 
-/** V Nastavení: přes který server se s kým posílá, změna u jednoho kontaktu a nabídka hlavního všem najednou. */
+/** V Nastavení: s kým se posílá přes jiný server než hlavní, a nabídka hlavního všem najednou. */
 @Composable
-internal fun ContactServersCard(sl: ServiceLocator) {
+internal fun OtherServersCard(sl: ServiceLocator) {
     val state by rememberFlow(ContactServerService.State()) { sl.contactServers.state }
     val relays by rememberFlow(emptyList()) { sl.settings.relayServersFlow }
-    val contacts by remember(sl) { sl.db.contacts().all() }.collectAsStateWithLifecycle(emptyList())
-    val others by io(Triple(state, relays, contacts)) {
+    val others by io(state to relays) {
         val main = sl.relaySelection.state().current?.toString()
-        if (main == null) null else contacts.filter { c -> sl.contactServers.serverOf(c.identity).let { it != null && it != main } }
+        sl.db.contacts().allNow().mapNotNull { c -> sl.contactServers.serverOf(c.identity)?.takeIf { main != null && it != main }?.let { c to it } }
     }
-    val rows = others ?: return
-    if (contacts.isEmpty()) return
+    val rows = others.orEmpty()
+    if (rows.isEmpty()) return
     val work = rememberWork()
-    val summary = if (rows.isEmpty()) stringResource(R.string.server_contacts_same) else stringResource(R.string.server_contacts_other, rows.joinToString(", ") { it.displayName })
-    SettingsExpandableCard(stringResource(R.string.server_contacts_title), summary) {
+    SettingsCard(stringResource(R.string.server_others_title)) {
         Small(stringResource(R.string.server_others_note))
-        contacts.forEach { c ->
-            CardTitle(c.displayName)
-            ContactServerLine(sl, c, always = true)
+        rows.groupBy({ it.second }, { it.first.displayName }).forEach { (server, names) ->
+            Text(names.joinToString(", "), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, color = Color.White)
+            Text(server, style = MaterialTheme.typography.labelSmall, fontFamily = JetBrainsMonoFamily, color = PairingMuted)
         }
-        if (rows.isNotEmpty()) {
-            Outlined(R.string.server_others_offer, !work.busy) {
-                work.run {
-                    sl.relaySelection.state().current?.let { main -> sl.contactServers.offer(rows.map { it.identity }, main) }
-                    null
-                }
+        Outlined(R.string.server_others_offer, !work.busy) {
+            work.run {
+                sl.relaySelection.state().current?.let { main -> sl.contactServers.offer(rows.map { it.first.identity }, main) }
+                null
             }
-            ButtonNote(stringResource(R.string.server_others_offer_note))
         }
+        ButtonNote(stringResource(R.string.server_others_offer_note))
         work.problem?.let { Small(it, Warning) }
     }
 }

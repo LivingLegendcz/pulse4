@@ -11,8 +11,8 @@ import app.pulse4.domain.tr
 internal fun connectionModeFeedback(title: String, mode: NetworkMode, gatewayHost: String): String =
     if (mode == NetworkMode.OWN_NODE && gatewayHost.isBlank()) {
         tr(
-            "Způsob připojení: $title. Zatím není vybraný žádný server — vyberte ho nahoře, ",
-            "Connection method: ${title}. No server is selected yet — choose one above, ",
+            "Způsob připojení: $title. Zatím není vybraný žádný server — vyberte nebo přidejte ho níže, ",
+            "Connection method: ${title}. No server is selected yet — choose or add one below, ",
         ) +
             tr("do té doby se nic neodesílá ani nepřijímá.", "until then nothing is sent or received.")
     } else {
@@ -37,5 +37,5 @@ internal fun ownNodeOfflineHint(res: CircleSyncSummary): String =
             " (the selected server is not connected — check its address and your internet connection)",
         )
     } else {
-        tr(" (není vybraný žádný server — vyberte ho nahoře tlačítkem Nastavit na dálku)", " (no server is selected — choose one with the button above)")
+        tr(" (není vybraný žádný server — vyberte nebo přidejte ho v kartě Propojovací server)", " (no server is selected — choose or add one in the Relay server card)")
     }

@@ -56,20 +56,4 @@ class RelayChoiceTest {
         assertFalse(RelayChoice.remind(RelayLine.UNDECIDED, null, alreadyShown = false, nowMs = now))
         assertFalse(RelayChoice.remind(RelayLine.WIFI_CHOSEN, dayAgo, alreadyShown = false, nowMs = now))
     }
-
-    @Test fun `the connection page names one state, the first thing that stands in the way`() {
-        val chosen = undecided.copy(current = mine)
-        fun health(state: RelayState = chosen, connected: Boolean = true, waiting: Boolean = false, failed: Boolean = false, mailbox: Boolean? = true) =
-            RemoteHealth.of(state, connected, waiting, failed, mailbox)
-        assertEquals(RemoteHealth.WORKS, health())
-        assertEquals(RemoteHealth.WORKS, health(failed = true), "a backup server took over")
-        assertEquals(RemoteHealth.NO_MAILBOX, health(mailbox = null))
-        assertEquals(RemoteHealth.MAILBOX_DOWN, health(mailbox = false))
-        assertEquals(RemoteHealth.SERVER_DOWN, health(connected = false, failed = true, mailbox = null))
-        assertEquals(RemoteHealth.WAITING_FOR_NETWORK, health(connected = false, waiting = true, failed = true))
-        assertEquals(RemoteHealth.CONNECTING, health(connected = false))
-        assertEquals(RemoteHealth.NO_SERVER, health(undecided))
-        assertEquals(RemoteHealth.WIFI_ONLY, health(chosen.copy(reach = RelayReach.WIFI_ONLY)))
-        assertEquals(RemoteHealth.OFF, health(chosen.copy(reach = RelayReach.OFF)))
-    }
 }

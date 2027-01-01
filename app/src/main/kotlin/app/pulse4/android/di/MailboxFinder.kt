@@ -1,7 +1,6 @@
 package app.pulse4.android.di
 
 import app.pulse4.android.data.Settings
-import app.pulse4.android.data.usesGateway
 import app.pulse4.android.reticulum.HeardMailbox
 
 /**
@@ -22,8 +21,7 @@ data class MailboxSearch(val connected: Boolean, val boxes: List<FoundMailbox>)
 
 /**
  * Schránky, které jde nabídnout uživateli bez vlastní: ty, které používají jeho kontakty (dají se hned ověřit), a ty,
- * které se samy ohlásily, zatímco byl telefon připojený. Sama se nastaví jen ta, která patří k serveru vybranému spolu
- * s ní ([adopt]).
+ * které se samy ohlásily, zatímco byl telefon připojený. Žádná se nenastaví sama.
  */
 class MailboxFinder(
     private val settings: Settings,
@@ -67,26 +65,6 @@ class MailboxFinder(
         return MailboxSearch(connected = true, boxes)
     }
 
-    /**
-     * Server a jeho schránka jsou pro uživatele jedna volba: u tlačítka, kterým server potvrdil, stálo, že se schránka
-     * na něm začne používat také. Platí, dokud si schránku sám neodebere.
-     */
-    fun followServer(follow: Boolean = true) = settings.put(KEY_FOLLOW, follow.toString())
-
-    /**
-     * Začne používat schránku, která běží na hlavním serveru, pokud si ji uživatel vybral spolu s ním ([followServer]) a
-     * žádnou jinou nemá. Nejdřív ji vyzkouší: blízcí by jinak ukládali zprávy tam, odkud si je telefon nevyzvedne.
-     */
-    fun adopt(works: (hash: String) -> Boolean): FoundMailbox? = synchronized(adopting) {
-        fun wanted() = settings.getRaw(KEY_FOLLOW) == "true" && settings.mailboxes.isEmpty() && settings.networkMode.usesGateway
-        if (!wanted()) return null
-        val main = settings.relayServers.firstOrNull { it.enabled }?.key
-        // Zkouška trvá i půl minuty a uživatel mohl mezitím rozhodnout jinak.
-        onServers().firstOrNull { it.server == main && works(it.hash) }?.takeIf { wanted() }?.also(::use)
-    }
-
-    private val adopting = Any()
-
     fun use(mailbox: FoundMailbox) {
         settings.addMailbox(mailbox.hash, mailbox.contactName ?: mailbox.name)
         // Cizí už nejsou potřeba; ty na přidaných serverech zůstanou u nich zapsané.
@@ -112,9 +90,6 @@ class MailboxFinder(
     companion object {
         /** Ohlášené schránky; jen v tomto telefonu, do zálohy nepatří. */
         const val KEY = "mailbox.heard"
-
-        /** Používat i schránku, která běží na vybraném serveru? */
-        const val KEY_FOLLOW = "mailbox.with.server"
         const val SEARCH_MS = 12_000L
         private const val MAX_REMEMBERED = 4
         private const val POLL_MS = 250L

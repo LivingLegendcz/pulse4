@@ -41,6 +41,8 @@
     <string name="settings_api_key_optional">Volitelné, místo přihlášení heslem</string>
     <string name="settings_manual_title">Zapsat váhu ručně</string>
     <string name="connection_mode_title">Jak se telefony spojí</string>
+    <string name="settings_advanced_title">Pokročilé volby</string>
+    <string name="settings_advanced_body">Seznam serverů, schránky, fronta zpráv a opětovné odeslání všeho.</string>
     <string name="settings_experimental_title">Experimentální funkce</string>
     <string name="settings_experimental_body">Čtení hodinek Garmin přímo přes Bluetooth a stránka Diagnostika.</string>
     <string name="settings_experimental_debug">Ve vývojové verzi je zapnuto vždy.</string>
@@ -107,5 +109,4 @@
     <string name="settings_order_own">Vlastní pořadí</string>
     <string name="settings_order_how">Podržte řádek a přetáhněte ho. První druh, který ten den dává smysl, bude na kartě rovnou vybraný.</string>
     <string name="settings_order_reset">Vrátit automatické pořadí</string>
-    <string name="settings_connection_no_mailbox">Chybí schránka</string>
 </resources>

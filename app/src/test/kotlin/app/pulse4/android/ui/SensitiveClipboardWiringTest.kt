@@ -73,7 +73,7 @@ class SensitiveClipboardWiringTest {
         val plainCalls = mainSources().filter { it.name != "PlainClipboard.kt" }
             .associate { it.name to Regex("""\bcopyPlainText\(""").findAll(it.readText()).count() }
             .filterValues { it > 0 }
-        assertEquals(mapOf("RnsOnboardingSheet.kt" to 1, "SettingsConnectionParts.kt" to 1, "SettingsGeneralUi.kt" to 1), plainCalls)
+        assertEquals(mapOf("RnsOnboardingSheet.kt" to 1, "SettingsConnectionUi.kt" to 1, "SettingsGeneralUi.kt" to 1), plainCalls)
         assertFalse("copyPlainText(" in groups, "the pairing dialog never uses the helper without a deadline")
         assertFalse("copyPlainText(" in withings)
     }

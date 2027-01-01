@@ -6,6 +6,10 @@ import app.pulse4.domain.Quality
 data class MorningHrvConfig(
     /** Úvodní ustálení po prvním signálu; data z něj se do výpočtu nepočítají. */
     val settleMs: Long = 30_000,
+    /** Jak dlouho musí údery před začátkem měření chodit bez výpadku (viz [SettlingWatch]). */
+    val steadyMs: Long = 15_000,
+    /** O kolik nejvýš se ustálení kvůli výpadkům prodlouží; potom se měří i s nimi. */
+    val maxExtraSettleMs: Long = 60_000,
     /** Délka samotného měření (doporučeno 2–5 minut). */
     val measureMs: Long = 180_000,
     /** Minimum sousedních platných dvojic pro uložitelný výsledek. */
@@ -30,7 +34,7 @@ data class MorningHrvConfig(
     val signalLostTimeoutMs: Long = 30_000,
 ) {
     init {
-        require(settleMs >= 0 && measureMs > 0) { "Neplatná délka fází" }
+        require(settleMs >= 0 && steadyMs >= 0 && maxExtraSettleMs >= 0 && measureMs > 0) { "Neplatná délka fází" }
         require(minMeasureMs in 1..measureMs) { "Minimum musí být v rozsahu měření" }
         require(
             okArtifactRatio in 0.0..estimatedArtifactRatio && estimatedArtifactRatio <= maxArtifactRatio && maxArtifactRatio < 1.0,
@@ -93,6 +97,8 @@ data class MorningHrvSnapshot(
     val noRrWarning: Boolean,
     /** Zařízení je připojené, ale tep od něj nechodí (déle než [MorningHrvConfig.silenceWarningMs]). */
     val silent: Boolean,
+    /** Ustálení se prodlužuje, protože údery ještě vypadávají. */
+    val settlingLonger: Boolean,
     val outcome: MorningHrvOutcome?,
 )
 
@@ -100,7 +106,7 @@ data class MorningHrvSnapshot(
  * Stavový automat ranního testu. Nezávisí na Bluetooth ani na hodinách systému: čas předává
  * volající (`nowMs`), takže je celý průběh deterministicky testovatelný.
  *
- * Průběh: [start] → čekání na první signál → ustálení ([MorningHrvConfig.settleMs]) → měření
+ * Průběh: [start] → čekání na první signál → ustálení ([SettlingWatch]) → měření
  * ([MorningHrvConfig.measureMs]) → vyhodnocení. RR intervaly ze zpráv bez kontaktu se zahazují.
  * Kde v řadě chybí údery (zahozená zpráva, nebo čas příchodu zpráv předběhne součet doručených RR,
  * viz [RrContinuityTracker]), vznikne hranice úseku: přes ni se nepočítá rozdíl a chybějící údery
@@ -122,6 +128,7 @@ class MorningHrvSession(
     private val gapBefore = HashSet<Int>()
     private var gapPending = false
     private val continuity = RrContinuityTracker()
+    private val settling = SettlingWatch(config)
     /** Údery, které během měření nedorazily nebo byly zahozeny kvůli ztrátě kontaktu. */
     private var missingBeats = 0
     private var lastBpm: Int? = null
@@ -149,10 +156,14 @@ class MorningHrvSession(
         lastContact = m.sensorContact
         if (!signal.onMessage(m, nowMs)) return
         // Ustálení nulové délky hned v tick() přejde do měření.
-        if (phase == MorningHrvPhase.WAITING_FOR_SIGNAL) enter(MorningHrvPhase.SETTLING, nowMs)
-        tick(nowMs)
+        if (phase == MorningHrvPhase.WAITING_FOR_SIGNAL) {
+            enter(MorningHrvPhase.SETTLING, nowMs)
+            settling.begin(nowMs)
+        }
         // Sleduje se už při ustálení, aby na začátku měření byla známá obvyklá prodleva zpráv.
         val lostBeats = continuity.lostBefore(m, nowMs)
+        if (phase == MorningHrvPhase.SETTLING) settling.onMessage(m, lostBeats, nowMs)
+        tick(nowMs)
         if (phase == MorningHrvPhase.MEASURING) {
             measuringMessages++
             val noContact = m.sensorContact == SensorContact.NOT_DETECTED
@@ -175,9 +186,7 @@ class MorningHrvSession(
 
     /** Posune fáze podle času; volat pravidelně (např. každou sekundu) i bez nových dat. */
     fun tick(nowMs: Long) {
-        if (phase == MorningHrvPhase.SETTLING && nowMs - phaseStartMs >= config.settleMs) {
-            beginMeasuring(phaseStartMs + config.settleMs)
-        }
+        if (phase == MorningHrvPhase.SETTLING && settling.isOver(nowMs)) beginMeasuring(settling.readyAtMs)
         if (phase == MorningHrvPhase.MEASURING && nowMs - measureStartMs >= config.measureMs) {
             evaluate(measureStartMs + config.measureMs, shortened = false)
         }
@@ -224,7 +233,7 @@ class MorningHrvSession(
     fun snapshot(nowMs: Long): MorningHrvSnapshot {
         val elapsed = if (phase == MorningHrvPhase.IDLE) 0L else (nowMs - phaseStartMs).coerceAtLeast(0)
         val total = when (phase) {
-            MorningHrvPhase.SETTLING -> config.settleMs
+            MorningHrvPhase.SETTLING -> settling.readyAtMs - phaseStartMs
             MorningHrvPhase.MEASURING -> config.measureMs
             else -> 0L
         }
@@ -245,6 +254,7 @@ class MorningHrvSession(
             contact = lastContact,
             noRrWarning = running && signal.lacksRr(nowMs),
             silent = running && signal.isSilent(nowMs),
+            settlingLonger = phase == MorningHrvPhase.SETTLING && settling.isExtended(nowMs),
             outcome = outcome,
         )
     }

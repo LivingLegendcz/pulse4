@@ -11,14 +11,14 @@
     "connector-garmin-personal:test": 872,
     "connector-withings:main": 2485,
     "connector-withings:test": 1765,
-    "domain:main": 1097,
+    "domain:main": 1121,
     "domain:test": 665,
     "fit-import:main": 1162,
     "fit-import:test": 644,
     "garmin-ble:main": 4955,
     "garmin-ble:test": 2717,
-    "physio:main": 780,
-    "physio:test": 942,
+    "physio:main": 825,
+    "physio:test": 979,
     "provider-router:main": 195,
     "provider-router:test": 198,
     "rns-core:main": 2980,
@@ -92,9 +92,11 @@
     "ui-logic/src/main/kotlin/app/pulse4/figure/Space.kt:unaryMinus"
   ],
   "last_raise": {
-    "reason": "čtení hodinek Withings i ovládání hodinek Garmin po Bluetooth: dvě nové funkce spojené dohromady",
+    "reason": "HRV z hodinek: ustálení podle výpadků a pravidlo, které měření je ranní",
     "limits": [
-      "lines app:main"
+      "lines domain:main",
+      "lines physio:main",
+      "lines physio:test"
     ]
   }
 }

@@ -21,9 +21,10 @@
     <string name="records_best">Record</string>
     <string name="records_now">Right now, roughly</string>
     <string name="records_about">about %1$s</string>
-    <string name="records_gain">better by %1$s</string>
+    <string name="records_gain">%1$s better than before</string>
     <string name="records_never">You have not covered this distance in one run yet.</string>
     <string name="records_open">Open the record run</string>
+    <string name="records_tap">Tap a distance to open the record run.</string>
     <string name="records_average">“About” next to a record means the average of the whole run. Open the run and the time gets more exact if its route can be downloaded.</string>
     <string name="records_basis">The estimate comes from your fastest runs in the last 90 days.</string>
     <string name="records_basis_wide">The range is wide because one run was much faster than the others.</string>

@@ -17,17 +17,20 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.pulse4.analytics.RunRecords
 import app.pulse4.android.R
 import app.pulse4.ui.AthleteThresholds
 import app.pulse4.ui.RaceTimes
+import kotlinx.coroutines.flow.StateFlow
 
 private val ACCENT = Color(0xFFFBBF24)
 
-/** Karta „Osobní rekordy v běhu“: sbalená ukáže časy, po klepnutí i odhad na dnešek a z čeho je. Bez jediného rekordu se neukáže. */
+/** Karta „Osobní rekordy v běhu“: sbalená ukáže časy, po klepnutí i odhad na dnešek a z čeho je. Bez jediného rekordu se neukáže, ani mezera pod ní. */
 @Suppress("FunctionNaming")
 @Composable
-internal fun RunRecordsCard(runs: List<RunRecords.Run>, pace: AthleteThresholds.Value?, onOpenActivity: (String) -> Unit) {
+internal fun RunRecordsCard(ownRuns: StateFlow<List<RunRecords.Run>>, pace: AthleteThresholds.Value?, onOpenActivity: (String) -> Unit) {
+    val runs by ownRuns.collectAsStateWithLifecycle()
     val records = RunRecords.DISTANCES_M.map { it to RunRecords.best(runs, it) }
     if (records.all { (_, r) -> r == null }) return
     var open by rememberSaveable { mutableStateOf(false) }
@@ -37,8 +40,10 @@ internal fun RunRecordsCard(runs: List<RunRecords.Run>, pace: AthleteThresholds.
         HorizontalDivider(Modifier.padding(vertical = 8.dp), color = DAY_QUIET.copy(alpha = 0.3f))
         DayNote(stringResource(basis(pace)))
         if (records.any { (_, r) -> r?.effort?.average == true }) DayNote(stringResource(R.string.records_average))
+        DayNote(stringResource(R.string.records_tap))
         HowRecordsWork()
     }
+    Spacer(Modifier.height(14.dp))
 }
 
 @Composable

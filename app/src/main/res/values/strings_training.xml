@@ -21,10 +21,11 @@
     <string name="records_best">Rekord</string>
     <string name="records_now">Teď zhruba</string>
     <string name="records_about">asi %1$s</string>
-    <string name="records_gain">lepší o %1$s</string>
+    <string name="records_gain">o %1$s lepší než dřív</string>
     <string name="records_never">Tuhle vzdálenost zatím v jednom běhu nemáte.</string>
     <string name="records_open">Otevřít běh s rekordem</string>
-    <string name="records_average">„Asi“ u rekordu znamená průměr celého běhu. Otevřete ho a čas se zpřesní, pokud se podaří stáhnout trasu.</string>
+    <string name="records_tap">Klepnutím na vzdálenost otevřete běh s rekordem.</string>
+    <string name="records_average">„Asi“ u rekordu znamená průměr celého běhu. Otevřete běh a čas se zpřesní, pokud se podaří stáhnout trasu.</string>
     <string name="records_basis">Odhad je z vašich nejrychlejších běhů za 90 dní.</string>
     <string name="records_basis_wide">Rozpětí je široké, protože jeden běh byl o hodně rychlejší než ostatní.</string>
     <string name="records_basis_rough">Zatím jen hrubý a opatrný odhad z posledních běhů. Zpřesní ho další běhy, hlavně rychlejší.</string>

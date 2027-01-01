@@ -36,7 +36,7 @@ object WatchFit {
 
     /**
      * Vlastní soubor tréninku. Totožnost závisí jen na [scheduledId], dni a obsahu: opakované odeslání téhož tréninku
-     * je pro hodinky tentýž soubor, upravený trénink je nový.
+     * je pro hodinky tentýž soubor, upravený trénink je nový. Začátek názvu, který přidává Pulse4, ji nemění.
      */
     fun workout(w: Workout, scheduledId: String, date: String): WatchWorkout {
         val createdMs = (LocalDate.parse(date).toEpochDay() * DAY_S + crc32(w.signature() + w.name) % DAY_S) * 1000
@@ -46,7 +46,7 @@ object WatchFit {
         out.message(0, enum(0, 5), u16(1, id.manufacturer), u16(2, id.product), u32(4, seconds(createdMs)), u32z(3, id.serial))
         val kind = w.kind ?: WorkoutKind.OTHER
         val pool = if (kind == WorkoutKind.SWIM) arrayOf(u16(14, POOL_CM), enum(15, 0)) else emptyArray()
-        out.message(26, enum(4, kind.fitSport), enum(11, kind.fitSubSport), u32z(5, 32), u16(6, steps.size), text(8, w.name), *pool)
+        out.message(26, enum(4, kind.fitSport), enum(11, kind.fitSubSport), u32z(5, 32), u16(6, steps.size), text(8, GarminWorkoutMapper.nameInGarmin(w)), *pool)
         steps.forEachIndexed { i, s -> out.message(27, u16(254, i), *s) }
         titles(w).forEachIndexed { i, (code, title) -> out.message(264, u16(254, i), u16(0, code.first), u16(1, code.second), text(2, title)) }
         return WatchWorkout(date, id, out.toByteArray())

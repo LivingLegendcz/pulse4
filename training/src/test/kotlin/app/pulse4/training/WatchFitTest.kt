@@ -49,7 +49,7 @@ class WatchFitTest {
     @Test fun `workout reads back in the garmin sdk with its steps, targets and repeat`() {
         val mesgs = read(WatchFit.workout(run, "plan-1", "2026-12-30").fit)
         val head = WorkoutMesg(mesgs.single { it.num == 26 })
-        assertTrue(run.name.startsWith(head.wktName) && head.wktName.toByteArray().size in 40..WatchFit.MAX_NAME_BYTES)
+        assertTrue("P4: ${run.name}".startsWith(head.wktName) && head.wktName.toByteArray().size in 40..WatchFit.MAX_NAME_BYTES)
         assertEquals(5, head.numValidSteps)
         val steps = mesgs.filter { it.num == 27 }.map(::WorkoutStepMesg)
         assertEquals(listOf(0, 1, 2, 3, 4), steps.map { it.messageIndex })

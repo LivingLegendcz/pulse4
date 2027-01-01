@@ -140,6 +140,7 @@ ale až ve chvíli, kdy hodinky odpoví.
 - **Co se posílá:** rozvrh (soubor FIT typu 7) a hned za ním všechny tréninky, na které odkazuje (typ 5). Hodinky si den spojí
   jen s tréninkem z téže dávky a každý rozvrh **nahradí celý jejich kalendář**. Proto s dneškem jdou i tréninky na dalších
   6 dní z kalendáře účtu a ty, které už Pulse4 poslalo přímo, dohromady nejvýš 10. Smazat trénink přes Bluetooth nejde.
+- **Název:** v hodinkách i v Garmin Connect začíná „P4: “, aby bylo vidět, odkud trénink je.
 - **Bez dvojího tréninku:** trénink, který je v účtu, jde v souboru staženém z Garminu, tedy se stejnou totožností, jakou mu
   dá i Garmin Connect. Vlastní soubor (`WatchFit`) se posílá bez účtu, nebo když se soubor z Garminu nepodaří stáhnout.
 - **Kudy:** přes stálé spojení, když běží. Jinak krátká vlastní relace; vedle Garmin Connect na páru, který hodinky označí
@@ -152,7 +153,8 @@ ale až ve chvíli, kdy hodinky odpoví.
 - **Co se může ztratit:** plán z Garmin Coach a jiné položky, které v kalendáři tréninků účtu nejsou, zmizí z kalendáře
   v hodinkách do další synchronizace Garmin Connect. Bez připojeného účtu to platí pro všechny tréninky mimo Pulse4.
 
-**Neověřeno na fenixu 7:** celý zápis do hodinek. Jiné projekty ho ověřily na Forerunneru 255 a fēnixu 6X Pro.
+**Ověřeno na fenixu 7** (31. 12. 2026 a 1. 1. 2027, vedle Garmin Connect): hodinky trénink převzaly, po spuštění běhu ho samy nabídly
+a po synchronizaci s Garmin Connect ho mají jednou.
 
 ## Omezení, která je potřeba vědět
 
@@ -270,6 +272,4 @@ a výsledek zapsat do deníku v `docs/garmin-ble-provenance.md`.
 | 15 | Stálé spojení bez Garmin Connect vydrží a stahuje soubory | vzít Garmin Connect oprávnění „Zařízení v okolí“, vypnout a zapnout Bluetooth, zapnout stálé spojení | stav „spojené s jinou aplikací“, nebo opakované odpojování v záznamu |
 | 16 | Upozornění jde na hodinkách smazat a zmizí i po zavření v telefonu | vybrat aplikaci, poslat si zprávu | v záznamu chybí 5034 s příkazem 128 nebo odpověď na 5033 s druhem 2 |
 | 17 | Hledání telefonu i hodinek | ovládací prvek na hodinkách; „Najít hodinky“ na kartě | v záznamu chybí 5039, nebo odpověď na 5043 hlásí odmítnutí |
-| 18 | Trénink poslaný přímo se ukáže v kalendáři na dnešek, i vedle Garmin Connect | šipka do hodinek s hodinkami u telefonu, Garmin Connect nesynchronizovat | karta hlásí důvod; nebo hodinky soubory převezmou a trénink je jen v seznamu tréninků, či nikde |
-| 19 | Pozdější synchronizace Garmin Connect trénink nezdvojí | po bodu 18 synchronizovat v Garmin Connect a podívat se do kalendáře i do seznamu tréninků | tentýž trénink dvakrát v seznamu |
 | 20 | Silový a kardio trénink s cviky projde na hodinkách celý | poslat jeden silový (série, opakování, váha, pauzy) a jeden kardio trénink, spustit je a projít kroky; totéž přes účet Garmin | hodinky trénink odmítnou, cvik má jiný název nebo chybí opakování, váha či pauza |

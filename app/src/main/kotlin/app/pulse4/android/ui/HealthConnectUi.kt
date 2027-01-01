@@ -7,25 +7,18 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Switch
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -33,7 +26,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -165,107 +157,64 @@ internal fun HealthConnectCard(sl: ServiceLocator) {
     }
 
     val (status, enabled, area, origins) = snapshot ?: return
-    val accent = if (enabled && status.granted) Color(0xFF10B981) else Color(0xFF38BDF8)
-    Card(
-        shape = RoundedCornerShape(22.dp),
-        border = BorderStroke(1.dp, accent.copy(alpha = 0.38f)),
-        colors = CardDefaults.cardColors(containerColor = Color(0xFF0A101B)),
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    HealthConnectTexts.TITLE,
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.ExtraBold,
-                    color = Color.White,
-                    modifier = Modifier.weight(1f),
-                )
-                Switch(
-                    checked = enabled && status.granted,
-                    enabled = status.available && !busy,
-                    onCheckedChange = { on ->
-                        if (on) {
-                            if (status.granted) {
-                                scope.launch {
-                                    withContext(Dispatchers.IO) { sl.settings.healthConnectEnabled = true }
-                                    syncNow()
-                                }
-                            } else {
-                                runCatchingCancellable { permissionLauncher.launch(sl.healthConnect.requestedPermissions) }
-                                    .onFailure { notice = HealthConnectTexts.NOT_INSTALLED }
-                            }
-                        } else {
-                            scope.launch {
-                                withContext(Dispatchers.IO) { sl.settings.healthConnectEnabled = false }
-                                notice = null
-                                refresh++
-                            }
-                        }
-                    },
-                )
-            }
-            Text(stringResource(R.string.hc_intro), style = MaterialTheme.typography.bodySmall, color = Color(0xFFCBD5E1))
-            when {
-                status.needsProviderUpdate -> {
-                    Text(HealthConnectTexts.NEEDS_UPDATE, style = MaterialTheme.typography.bodySmall, color = Color(0xFFFBBF24))
-                    OutlinedButton(onClick = { openHealthConnectInPlay(ctx) }) { Text(tr("Otevřít Google Play", "Open Google Play")) }
-                }
-                !status.available -> {
-                    Text(HealthConnectTexts.NOT_INSTALLED, style = MaterialTheme.typography.bodySmall, color = Color(0xFF94A3B8))
-                    OutlinedButton(onClick = { openHealthConnectInPlay(ctx) }) { Text(tr("Nainstalovat Health Connect", "Install Health Connect")) }
-                }
-                else -> {
-                    Text(
-                        HealthConnectTexts.backgroundLine(enabled && status.granted, status.backgroundGranted),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = Color(0xFF94A3B8),
-                    )
-                    if (enabled && status.granted && !status.backgroundGranted && !status.missing) {
-                        OutlinedButton(enabled = !busy, onClick = {
-                            runCatchingCancellable { permissionLauncher.launch(sl.healthConnect.optionalPermissions) }
-                        }) { Text(tr("Načítat i na pozadí", "Load in the background too")) }
-                    }
-                    area.lastSuccessMs?.let {
-                        Text(tr("Naposledy načteno: ${activeFmt.time(it)}", "Last loaded: ${activeFmt.time(it)}"), style = MaterialTheme.typography.bodySmall, color = Color(0xFF94A3B8))
-                    }
-                    area.lastError?.takeIf { enabled }?.let {
-                        Text(tr("Poslední chyba: $it", "Last error: $it"), style = MaterialTheme.typography.bodySmall, color = Color(0xFFF87171))
-                    }
-                    if (enabled && status.granted) {
-                        Text(stringResource(R.string.hc_reading, HealthConnectTexts.allowed(status)), style = MaterialTheme.typography.bodySmall, color = Color(0xFFCBD5E1))
-                        if (status.missing) {
-                            OutlinedButton(enabled = !busy, onClick = {
-                                runCatchingCancellable { permissionLauncher.launch(sl.healthConnect.requestedPermissions) }
-                                    .onFailure { notice = HealthConnectTexts.NOT_INSTALLED }
-                            }) { Text(stringResource(R.string.hc_allow_more)) }
-                            ButtonNote(stringResource(R.string.note_hc_allow_more))
-                        }
-                        HealthConnectOriginsSection(
-                            origins = origins,
-                            everRead = area.lastSuccessMs != null,
-                            enabled = !busy,
-                            onToggle = { packageName, counted ->
-                                scope.launch {
-                                    withContext(Dispatchers.IO) { sl.healthConnect.setOriginCounted(packageName, counted) }
-                                    syncNow()
-                                }
-                            },
-                        )
-                    }
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        if (enabled && status.granted) {
-                            Button(onClick = { syncNow() }, enabled = !busy) { Text(if (busy) tr("Načítám…", "Loading…") else tr("Synchronizovat", "Sync")) }
-                        }
-                        OutlinedButton(onClick = {
-                            runCatchingCancellable { ctx.startActivity(Intent(HealthConnectClient.ACTION_HEALTH_CONNECT_SETTINGS)) }
-                        }) { Text(tr("Oprávnění", "Permissions")) }
-                    }
-                    if (enabled && status.granted) ButtonNote(stringResource(R.string.note_hc_sync))
-                    ButtonNote(stringResource(R.string.note_hc_permissions))
+    val reading = enabled && status.granted
+    fun askFor(permissions: Set<String>) {
+        runCatchingCancellable { permissionLauncher.launch(permissions) }.onFailure { notice = HealthConnectTexts.NOT_INSTALLED }
+    }
+    SettingsCard {
+        SettingsSwitch(
+            HealthConnectTexts.TITLE,
+            stringResource(R.string.hc_intro),
+            checked = reading,
+            enabled = status.available && !busy,
+        ) { on ->
+            if (on && !status.granted) return@SettingsSwitch askFor(sl.healthConnect.requestedPermissions)
+            scope.launch {
+                withContext(Dispatchers.IO) { sl.settings.healthConnectEnabled = on }
+                if (on) syncNow() else {
+                    notice = null
+                    refresh++
                 }
             }
-            notice?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = Color.White) }
+        }
+        when {
+            status.needsProviderUpdate -> {
+                CardLead(HealthConnectTexts.NEEDS_UPDATE, SettingsWarn)
+                OutlinedButton(onClick = { openHealthConnectInPlay(ctx) }, modifier = Modifier.fillMaxWidth()) { Text(tr("Otevřít Google Play", "Open Google Play")) }
+            }
+            !status.available -> {
+                CardLead(HealthConnectTexts.NOT_INSTALLED)
+                OutlinedButton(onClick = { openHealthConnectInPlay(ctx) }, modifier = Modifier.fillMaxWidth()) { Text(tr("Nainstalovat Health Connect", "Install Health Connect")) }
+            }
+            reading -> {
+                area.lastSuccessMs?.let { CardLead(tr("Naposledy načteno: ${activeFmt.time(it)}", "Last loaded: ${activeFmt.time(it)}"), SettingsGood) }
+                area.lastError?.let { Text(tr("Poslední chyba: $it", "Last error: $it"), style = MaterialTheme.typography.bodySmall, color = SettingsBad) }
+                if (origins.isEmpty() && area.lastSuccessMs != null) Text(stringResource(R.string.hc_no_records), style = MaterialTheme.typography.bodySmall, color = SettingsWarn)
+                Button(onClick = { syncNow() }, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text(if (busy) tr("Načítám…", "Loading…") else tr("Synchronizovat", "Sync")) }
+                ButtonNote(HealthConnectTexts.backgroundLine(enabled = true, status.backgroundGranted))
+            }
+        }
+        notice?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = Color.White) }
+    }
+    if (!status.available || status.needsProviderUpdate) return
+
+    if (reading && origins.isNotEmpty()) HealthConnectOriginsCard(origins, enabled = !busy) { packageName, counted ->
+        scope.launch {
+            withContext(Dispatchers.IO) { sl.healthConnect.setOriginCounted(packageName, counted) }
+            syncNow()
+        }
+    }
+    SettingsExpandableCard(tr("Co smí Pulse4 číst", "What Pulse4 may read"), if (status.granted) HealthConnectTexts.allowed(status) else tr("Zatím nic", "Nothing yet")) {
+        if (reading && status.missing) WithNote(stringResource(R.string.note_hc_allow_more)) {
+            OutlinedButton(enabled = !busy, onClick = { askFor(sl.healthConnect.requestedPermissions) }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.hc_allow_more)) }
+        }
+        if (reading && !status.backgroundGranted && !status.missing) {
+            OutlinedButton(enabled = !busy, onClick = { askFor(sl.healthConnect.optionalPermissions) }, modifier = Modifier.fillMaxWidth()) { Text(tr("Načítat i na pozadí", "Load in the background too")) }
+        }
+        WithNote(stringResource(R.string.note_hc_permissions)) {
+            OutlinedButton(onClick = {
+                runCatchingCancellable { ctx.startActivity(Intent(HealthConnectClient.ACTION_HEALTH_CONNECT_SETTINGS)) }
+            }, modifier = Modifier.fillMaxWidth()) { Text(tr("Oprávnění", "Permissions")) }
         }
     }
 }
@@ -282,43 +231,14 @@ private data class HealthConnectCardSnapshot(
  * které ve svých grafech nechce (např. druhou kopii téhož vážení z jiné služby).
  */
 @Composable
-private fun HealthConnectOriginsSection(
-    origins: List<Pair<HcOrigin, String>>,
-    everRead: Boolean,
-    enabled: Boolean,
-    onToggle: (packageName: String, counted: Boolean) -> Unit,
-) {
-    if (origins.isEmpty()) {
-        if (everRead) {
-            Text(stringResource(R.string.hc_no_records), style = MaterialTheme.typography.bodySmall, color = Color(0xFFFBBF24))
+private fun HealthConnectOriginsCard(origins: List<Pair<HcOrigin, String>>, enabled: Boolean, onToggle: (packageName: String, counted: Boolean) -> Unit) =
+    SettingsExpandableCard(stringResource(R.string.hc_origins_title), origins.filter { it.first.counted }.joinToString(", ") { it.second }.ifEmpty { stringResource(R.string.settings_off) }) {
+        CardLead(stringResource(R.string.hc_origins_lead))
+        origins.forEach { (origin, label) ->
+            SettingsSwitch(label, HealthConnectTexts.brought(origin), origin.counted, enabled) { onToggle(origin.packageName, it) }
         }
-        return
+        MoreInfo(stringResource(R.string.hc_origins_hint))
     }
-    Text(
-        stringResource(R.string.hc_origins_title),
-        style = MaterialTheme.typography.labelMedium,
-        fontWeight = FontWeight.Bold,
-        color = Color.White,
-    )
-    Text(stringResource(R.string.hc_origins_hint), style = MaterialTheme.typography.bodySmall, color = Color(0xFF94A3B8))
-    origins.forEach { (origin, label) ->
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text(label, style = MaterialTheme.typography.bodyMedium, color = Color.White)
-                Text(
-                    HealthConnectTexts.brought(origin),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = Color(0xFF94A3B8),
-                )
-            }
-            Switch(
-                checked = origin.counted,
-                enabled = enabled,
-                onCheckedChange = { onToggle(origin.packageName, it) },
-            )
-        }
-    }
-}
 
 /** Název aplikace z telefonu, je-li pro Pulse4 viditelná; jinak známý název nebo jméno balíčku. */
 private fun healthConnectOriginLabel(ctx: android.content.Context, packageName: String): String =

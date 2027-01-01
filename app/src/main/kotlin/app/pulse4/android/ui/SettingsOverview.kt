@@ -97,7 +97,6 @@ internal fun SettingsPage.texts(): PageTexts? = when (this) {
 @Composable
 internal fun SettingsOverview(
     sl: ServiceLocator,
-    diagnosticsShown: Boolean,
     scroll: ScrollState,
     query: String,
     onQuery: (String) -> Unit,
@@ -110,11 +109,11 @@ internal fun SettingsOverview(
     ) {
         SearchField(query, onQuery)
         if (query.isNotBlank()) {
-            SearchResults(query, diagnosticsShown, onOpen)
+            SearchResults(query, onOpen)
         } else {
             SettingsGroup.entries.forEach { group ->
                 SettingsSection(stringResource(group.title()))
-                val pages = SettingsPage.of(group, diagnosticsShown)
+                val pages = SettingsPage.of(group)
                 RowsCard {
                     pages.forEachIndexed { i, page ->
                         val texts = page.texts() ?: return@forEachIndexed
@@ -152,8 +151,8 @@ private fun SearchField(query: String, onQuery: (String) -> Unit) {
 }
 
 @Composable
-private fun SearchResults(query: String, diagnosticsShown: Boolean, onOpen: (SettingsPage) -> Unit) {
-    val items = SettingsPage.entries.filter { it.shown(diagnosticsShown) == it }.mapNotNull { page ->
+private fun SearchResults(query: String, onOpen: (SettingsPage) -> Unit) {
+    val items = SettingsPage.entries.mapNotNull { page ->
         page.texts()?.let { page to (listOf(stringResource(it.title)) + stringResource(it.find).split('|')) }
     }.toMap()
     val hits = SettingsSearch.find(query, items)

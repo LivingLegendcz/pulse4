@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -94,7 +95,7 @@ internal data class WatchState(val label: String, val color: Color, val detail: 
 
 /** První karta hodinek: které to jsou a jestli zrovna komunikují. Volby a vysvětlení patří do karet pod ní. */
 @Composable
-internal fun WatchStatusCard(s: GarminDirectStatus, state: WatchState, onFix: () -> Unit) {
+internal fun WatchStatusCard(s: GarminDirectStatus, state: WatchState, onFix: () -> Unit, actions: @Composable ColumnScope.() -> Unit) {
     Card(
         shape = RoundedCornerShape(22.dp),
         border = BorderStroke(1.5.dp, state.color.copy(alpha = 0.7f)),
@@ -124,7 +125,8 @@ internal fun WatchStatusCard(s: GarminDirectStatus, state: WatchState, onFix: ()
             if (lines.isNotEmpty()) Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 lines.forEach { Text(it, style = MaterialTheme.typography.bodySmall, color = SettingsSoft) }
             }
-            state.fix?.let { OutlinedButton(onClick = onFix) { Text(it) } }
+            state.fix?.let { OutlinedButton(onClick = onFix, modifier = Modifier.fillMaxWidth()) { Text(it) } }
+            actions()
         }
     }
 }

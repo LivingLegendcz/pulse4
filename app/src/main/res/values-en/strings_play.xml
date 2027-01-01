@@ -18,18 +18,17 @@
     <string name="play_ble_session_cancelled">Sync cancelled.</string>
 
     <!-- Background work card in Settings -->
-    <string name="play_bg_title">Background work</string>
-    <string name="play_bg_body">Data is exchanged with contacts in the background about every 15 minutes. While the phone sleeps, or when you have not opened the app for a while, Android postpones this work, sometimes by several hours. Opening the app catches up at once.</string>
+    <string name="play_bg_body">Data is exchanged with contacts about every 15 minutes. While the phone sleeps, Android postpones it, and opening the app catches up.</string>
     <string name="play_web_title">Downloads from manufacturers\' websites</string>
-    <string name="play_web_body">Runs in the background with both choices below. Tap a source to change how often it downloads.</string>
+    <string name="play_web_body">Runs with both choices above. Tap a source to change how often it downloads.</string>
     <string name="play_web_every">Once every %1$s</string>
     <string name="play_web_off">Automatic download is off</string>
     <string name="play_mode_title">What runs while the app is closed</string>
     <string name="play_mode_saving_title">Battery saving</string>
-    <string name="play_mode_saving_body">Only the regular work described above. Nothing runs all the time and it uses the least battery.</string>
+    <string name="play_mode_saving_body">Only the regular data exchange. Nothing runs all the time and it uses the least battery.</string>
     <string name="play_mode_saving_done">Battery saving is on. Nothing runs all the time.</string>
     <string name="play_mode_quiet_title">Quietly with a watch (experimental)</string>
-    <string name="play_mode_quiet_body">While the watch is connected to the phone, Pulse4 keeps saving its data without a permanent notification. Data from contacts does not arrive faster, it works as with Battery saving.</string>
+    <string name="play_mode_quiet_body">While the watch is connected to the phone, Pulse4 keeps saving its data without a permanent notification.</string>
     <string name="play_mode_quiet_setup">After you tap, Pulse4 asks for whatever is missing and finds the watch by itself.</string>
     <string name="play_mode_quiet_unsupported">Continuous reading of a watch without a permanent notification. This phone does not support it, it needs Android 12 or newer.</string>
     <string name="play_mode_quiet_note">Quiet watch reading is on. Battery saving turns it off.</string>
@@ -43,7 +42,7 @@
 
     <!-- Unused app hibernation (G-V03) -->
     <string name="play_unused_title">Unused app hibernation</string>
-    <string name="play_unused_enabled">If you do not open Pulse4 for a few months, Android removes its permissions and stops its background work. Data then stops loading and sharing until you open the app again.</string>
+    <string name="play_unused_enabled">If you do not open Pulse4 for a few months, Android stops it and removes its permissions. Data then stops arriving until you open it again.</string>
     <string name="play_unused_disabled">Android will not hibernate this app, even if you do not open it for a long time.</string>
     <string name="play_unused_hint">In the app settings, turn off the switch for unused apps. Depending on the Android version it is called “Pause app activity if unused” or “Manage app if unused”.</string>
     <string name="play_unused_open_settings">Open app settings</string>

@@ -61,9 +61,9 @@ internal val SettingsSurface = Color(0xFF0A101B)
 
 /** Obsah jedné stránky Nastavení: posuvný sloupec karet se stejnými rozestupy. */
 @Composable
-internal fun SettingsPageColumn(content: @Composable ColumnScope.() -> Unit) {
+internal fun SettingsPageColumn(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
     Column(
-        Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(start = 14.dp, end = 14.dp, bottom = 24.dp),
+        modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(start = 14.dp, end = 14.dp, bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
         content = content,
     )

@@ -2,7 +2,7 @@
   "lines": {
     "analytics:main": 1639,
     "analytics:test": 1155,
-    "app:main": 84059,
+    "app:main": 85127,
     "app:test": 43231,
     "backup:main": 577,
     "backup:test": 378,
@@ -92,10 +92,9 @@
     "training/src/main/kotlin/app/pulse4/training/Plan.kt:headRevision"
   ],
   "last_raise": {
-    "reason": "sloučení sdílení dítěte s vážením do Garminu: obě větve v limitu, součet ho přesáhl o pár řádků",
+    "reason": "plán k běžeckému cíli",
     "limits": [
-      "lines ui-logic:main",
-      "long_files app/src/main/kotlin/app/pulse4/android/di/Services.kt"
+      "lines app:main"
     ]
   }
 }

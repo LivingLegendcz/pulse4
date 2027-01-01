@@ -1,5 +1,6 @@
 package app.pulse4.android.ui
 
+import android.content.res.Resources
 import androidx.annotation.StringRes
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
@@ -30,6 +31,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -83,26 +85,20 @@ internal fun DailyTrainingCard(
     onPrepare: (WorkoutDraft) -> Unit,
 ) {
     val advice = result as? Result.Advice
-    val accent = when {
-        result is Result.Ill -> DAY_BELOW
-        advice == null -> DAY_QUIET
-        advice.doneToday || advice.level >= TrainingLevel.REGULAR || advice.reasons.all { it is Reason.ByPlan } -> DAY_CALM
-        else -> DAY_BELOW
-    }
     var open by rememberSaveable { mutableStateOf(false) }
     var picked by rememberSaveable { mutableStateOf<TrainingChoice?>(null) }
     var style by rememberSaveable { mutableStateOf<RunStyle?>(null) }
     // Nabídka se přes den mění; co v ní už není, nahradí hlavní návrh.
-    val kind = advice?.options?.let { all -> all.firstOrNull { it.choice == picked } ?: all.firstOrNull { it.available } ?: all.first() }
+    val kind = advice?.options?.let { all -> all.firstOrNull { it.choice == picked } ?: mainOption(all) }
     val styles = kind?.let { HarderRun.styles(it, thresholds) }.orEmpty()
-    val option = kind?.copy(styles = listOfNotNull(style?.takeIf { it in styles } ?: styles.firstOrNull()))
+    val option = kind?.withStyle(styles, style)
     val picker: @Composable () -> Unit = {
         if (advice != null && option != null && !advice.doneToday && advice.planned == null) {
             ChoicePicker(advice.options, option.choice) { picked = it }
             if (styles.size > 1) StylePicker(styles, option.styles.first()) { style = it }
         }
     }
-    DayCard(stringResource(R.string.daily_title), accent, advice?.let { DayFold(open) { open = !open } }) {
+    DayCard(stringResource(R.string.daily_title), trainingAccent(result), advice?.let { DayFold(open) { open = !open } }) {
         if (advice != null && option != null && !open) return@DayCard Column {
             AdviceBrief(advice, option, thresholds, watch, picker)
             if (option.choice == TrainingChoice.REST && !advice.doneToday && advice.planned == null) MarkIllness(today, onIllness)
@@ -134,6 +130,18 @@ internal fun DailyTrainingCard(
         HowWeKnow()
     }
 }
+
+internal fun trainingAccent(result: Result): Color = when {
+    result is Result.Ill -> DAY_BELOW
+    result !is Result.Advice -> DAY_QUIET
+    result.doneToday || result.level >= TrainingLevel.REGULAR || result.reasons.all { it is Reason.ByPlan } -> DAY_CALM
+    else -> DAY_BELOW
+}
+
+/** Co karta nabízí, dokud si člověk nevybere jinak; totéž ukazuje widget na ploše. */
+internal fun mainOption(options: List<TrainingOption>): TrainingOption = options.firstOrNull { it.available } ?: options.first()
+
+internal fun TrainingOption.withStyle(styles: List<RunStyle>, picked: RunStyle? = null) = copy(styles = listOfNotNull(picked?.takeIf { it in styles } ?: styles.firstOrNull()))
 
 /** Druhy pohybu na dnešek v jednom řádku, aby karta zůstala krátká; první je hlavní návrh. */
 @Suppress("FunctionNaming")
@@ -179,8 +187,10 @@ private val KINDS = mapOf(
 )
 
 @Composable
-internal fun choiceName(c: TrainingChoice, sport: Sport = Sport.WALKING): String =
-    KINDS[c]?.title ?: stringResource(if (c == TrainingChoice.REST) R.string.daily_pause else sportName(sport))
+internal fun choiceName(c: TrainingChoice, sport: Sport = Sport.WALKING): String = choiceName(LocalResources.current, c, sport)
+
+internal fun choiceName(res: Resources, c: TrainingChoice, sport: Sport): String =
+    KINDS[c]?.title ?: res.getString(if (c == TrainingChoice.REST) R.string.daily_pause else sportName(sport))
 
 internal fun choiceLook(c: TrainingChoice): WorkoutLook =
     KINDS[c]?.look()
@@ -192,11 +202,11 @@ internal fun choiceLook(c: TrainingChoice): WorkoutLook =
 private fun AdviceBrief(advice: Result.Advice, option: TrainingOption, thresholds: AthleteThresholds, watch: WatchDelivery, picker: @Composable () -> Unit) {
     DayHeadline(stringResource(headline(advice)))
     picker()
+    val res = LocalResources.current
     if (!advice.doneToday) {
-        if (advice.level == TrainingLevel.REST) DayDetail(restBecause(advice.reasons))
-        advice.reasons.firstNotNullOfOrNull { it as? Reason.AfterIllness }?.let { DayDetail(reasonText(it, advice.level)) }
+        briefReasons(res, advice).forEach { DayDetail(it) }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Column(Modifier.weight(1f)) { BriefSuggestion(advice, option, thresholds) }
+            Column(Modifier.weight(1f)) { DayDetail(briefSuggestion(res, advice, option, thresholds)) }
             BriefSend(advice, option, thresholds, watch)
         }
     }
@@ -205,23 +215,28 @@ private fun AdviceBrief(advice: Result.Advice, option: TrainingOption, threshold
 }
 
 /** Co dnes: trénink z vlastního plánu, pokud se na dnešek hodí, jinak návrh. Přesně to pošle tlačítko vedle. */
-@Suppress("FunctionNaming")
-@Composable
-private fun BriefSuggestion(advice: Result.Advice, option: TrainingOption, thresholds: AthleteThresholds) {
-    val facts = guideLine(option)
+internal fun briefSuggestion(res: Resources, advice: Result.Advice, option: TrainingOption, thresholds: AthleteThresholds): String {
+    val facts = guideLine(res, option)
     val planned = advice.planned?.takeUnless { advice.planTooHard }
-    when {
-        planned != null -> DayDetail(stringResource(R.string.daily_planned, planned.name))
-        facts.isEmpty() || option.choice == TrainingChoice.CARDIO -> SuggestionText(option, thresholds)
-        else -> DayDetail((listOf(stringResource(option.planned?.let { runName(it) } ?: sportName(option.sport))) + facts).joinToString(" · "))
+    return when {
+        planned != null -> res.getString(R.string.daily_planned, planned.name)
+        facts.isEmpty() || option.choice == TrainingChoice.CARDIO -> suggestionText(res, option, thresholds)
+        else -> (listOf(res.getString(option.planned?.let { runName(it) } ?: sportName(option.sport))) + facts).joinToString(" · ")
     }
 }
+
+/** Proč dnes pauza nebo návrat po nemoci; jiné důvody na sbalené kartě nejsou. */
+internal fun briefReasons(res: Resources, advice: Result.Advice): List<String> = listOfNotNull(
+    if (advice.level == TrainingLevel.REST) restBecause(res, advice.reasons) else null,
+    advice.reasons.firstNotNullOfOrNull { it as? Reason.AfterIllness }?.let { reasonText(res, it, advice.level) },
+)
 
 /** Proč zrovna takhle; je až pod návrhem a tlačítky. */
 @Suppress("FunctionNaming")
 @Composable
 private fun AdviceReasons(advice: Result.Advice, zone: ZoneId, today: LocalDate, onOpenActivity: (String) -> Unit) {
     val nowMs = System.currentTimeMillis()
+    val res = LocalResources.current
     Spacer(Modifier.height(8.dp))
     SessionRow(R.string.daily_last, advice.last, nowMs, onOpenActivity)
     val deciding = advice.reasons.firstNotNullOfOrNull { it as? Reason.Recovering }?.session?.takeIf { it.id != advice.last.id }
@@ -229,7 +244,7 @@ private fun AdviceReasons(advice: Result.Advice, zone: ZoneId, today: LocalDate,
     val shown = advice.reasons.filterNot { advice.doneToday && it == Reason.Rested }
     DayPoints(
         stringResource(R.string.daily_decided),
-        shown.map { reasonText(it, advice.level) } + (if (advice.doneToday) emptyList() else recoveryPoints(advice.recovery)) + uncertain(advice, deciding),
+        shown.map { reasonText(res, it, advice.level) } + (if (advice.doneToday) emptyList() else recoveryPoints(advice.recovery)) + uncertain(advice, deciding),
     )
     advice.regularFromMs?.let { DayDetail(whenText(R.string.daily_from, it, zone, today)) }
     StaleText(advice)
@@ -247,7 +262,7 @@ private fun whenText(@StringRes text: Int, ms: Long, zone: ZoneId, today: LocalD
 }
 
 @StringRes
-private fun headline(advice: Result.Advice): Int = when {
+internal fun headline(advice: Result.Advice): Int = when {
     advice.doneToday -> R.string.daily_done
     else -> advice.options.firstNotNullOfOrNull { it.planned }?.let { runHeadline(it.kind) } ?: when (advice.level) {
         TrainingLevel.REST -> R.string.daily_rest
@@ -260,7 +275,7 @@ private fun headline(advice: Result.Advice): Int = when {
 @Suppress("FunctionNaming")
 @Composable
 private fun Suggestion(advice: Result.Advice, o: TrainingOption, thresholds: AthleteThresholds, zone: ZoneId, today: LocalDate) {
-    SuggestionText(o, thresholds)
+    DayDetail(suggestionText(LocalResources.current, o, thresholds))
     HarderRun.tempoMinutes(o, thresholds)?.let { return TempoDetails(it, thresholds) }
     o.styles.firstOrNull()?.let { return FastRunDetails(it, thresholds) }
     GuideFacts(o)
@@ -293,33 +308,29 @@ private fun ExerciseList(o: TrainingOption, thresholds: AthleteThresholds) {
 }
 
 /** Návrh jednou větou. */
-@Suppress("FunctionNaming")
-@Composable
-private fun SuggestionText(o: TrainingOption, thresholds: AthleteThresholds) {
-    HarderRun.tempoMinutes(o, thresholds)?.let { return DayDetail(tempoText(it, thresholds)) }
-    val sport = stringResource(sportName(o.sport))
+private fun suggestionText(res: Resources, o: TrainingOption, thresholds: AthleteThresholds): String {
+    HarderRun.tempoMinutes(o, thresholds)?.let { return tempoText(res, it, thresholds) }
+    val sport = res.getString(sportName(o.sport))
     val minutes = o.minutes
     val light = o.level == TrainingLevel.LIGHT
-    DayDetail(
-        when (o.choice) {
-            TrainingChoice.RUN, TrainingChoice.RIDE, TrainingChoice.WALK -> when {
-                o.planned?.kind == RunKind.RACE -> stringResource(R.string.run_plan_race_tip, planDistance(o.planned?.meters ?: 0))
-                o.styles.isNotEmpty() -> workoutLine(o, thresholds).orEmpty()
-                o.level == TrainingLevel.HARD -> stringResource(R.string.daily_do_hard, sport)
-                minutes == null || o.guide != null -> stringResource(if (light) R.string.daily_do_light else R.string.daily_do_regular, sport)
-                else -> stringResource(if (light) R.string.daily_do_light_min else R.string.daily_do_regular_min, sport, minutes)
-            }
-            TrainingChoice.REST -> stringResource(R.string.daily_do_rest)
-            else -> workoutLine(o, thresholds)
-                ?: stringResource(
-                    when (o.why) {
-                        TrainingOption.Why.NotRested -> R.string.daily_strength_not_rested
-                        TrainingOption.Why.AfterIllness -> R.string.daily_strength_after_illness
-                        else -> R.string.daily_strength_wait
-                    }
-                )
+    return when (o.choice) {
+        TrainingChoice.RUN, TrainingChoice.RIDE, TrainingChoice.WALK -> when {
+            o.planned?.kind == RunKind.RACE -> res.getString(R.string.run_plan_race_tip, planDistance(o.planned?.meters ?: 0))
+            o.styles.isNotEmpty() -> workoutLine(o, thresholds).orEmpty()
+            o.level == TrainingLevel.HARD -> res.getString(R.string.daily_do_hard, sport)
+            minutes == null || o.guide != null -> res.getString(if (light) R.string.daily_do_light else R.string.daily_do_regular, sport)
+            else -> res.getString(if (light) R.string.daily_do_light_min else R.string.daily_do_regular_min, sport, minutes)
         }
-    )
+        TrainingChoice.REST -> res.getString(R.string.daily_do_rest)
+        else -> workoutLine(o, thresholds)
+            ?: res.getString(
+                when (o.why) {
+                    TrainingOption.Why.NotRested -> R.string.daily_strength_not_rested
+                    TrainingOption.Why.AfterIllness -> R.string.daily_strength_after_illness
+                    else -> R.string.daily_strength_wait
+                }
+            )
+    }
 }
 
 private fun workoutLine(o: TrainingOption, t: AthleteThresholds): String? =
@@ -352,47 +363,44 @@ private fun SessionRow(@StringRes label: Int, session: RatedSession, nowMs: Long
     val minutes = session.minutes.toInt()
     val length = if (minutes < S_PER_MIN) "$minutes min" else fmt.sleep(session.minutes * S_PER_MIN)
     DayRow(
-        stringResource(label, ago((nowMs - session.endMs) / HOUR_MS)),
+        stringResource(label, ago(LocalResources.current, (nowMs - session.endMs) / HOUR_MS)),
         stringResource(R.string.daily_session, stringResource(sportName(session.sport)), length, stringResource(strainName(session.strain))),
     ) { onOpenActivity(session.id) }
     DayFacts(sessionFacts(session))
     session.shareOfUsual?.let { DayDetail(shareText(it)) }
 }
 
-@Composable
-private fun ago(hours: Long): String = when {
-    hours < 1 -> stringResource(R.string.daily_ago_now)
-    hours < HOURS_AS_HOURS -> pluralStringResource(R.plurals.daily_ago_hours, hours.toInt(), hours.toInt())
-    else -> (hours / HOURS_PER_DAY).toInt().let { pluralStringResource(R.plurals.daily_ago_days, it, it) }
+private fun ago(res: Resources, hours: Long): String = when {
+    hours < 1 -> res.getString(R.string.daily_ago_now)
+    hours < HOURS_AS_HOURS -> res.getQuantityString(R.plurals.daily_ago_hours, hours.toInt(), hours.toInt())
+    else -> (hours / HOURS_PER_DAY).toInt().let { res.getQuantityString(R.plurals.daily_ago_days, it, it) }
 }
 
 /** Proč pauza, v jedné až dvou větách pro sbalenou kartu. */
-@Composable
-private fun restBecause(reasons: List<Reason>): String = reasons.map { r ->
-    if (r is Reason.Recovering) stringResource(R.string.daily_rest_after, ago(r.hours)) else reasonText(r, TrainingLevel.REST)
+private fun restBecause(res: Resources, reasons: List<Reason>): String = reasons.map { r ->
+    if (r is Reason.Recovering) res.getString(R.string.daily_rest_after, ago(res, r.hours)) else reasonText(res, r, TrainingLevel.REST)
 }.joinToString(" ")
 
-@Composable
-private fun reasonText(reason: Reason, level: TrainingLevel): String = when (reason) {
-    is Reason.Recovering -> stringResource(
+private fun reasonText(res: Resources, reason: Reason, level: TrainingLevel): String = when (reason) {
+    is Reason.Recovering -> res.getString(
         when {
             level == TrainingLevel.REGULAR -> R.string.daily_why_wait_hard
             reason.session.strain == Strain.HARD -> R.string.daily_why_hard
             else -> R.string.daily_why_moderate
         }
     )
-    is Reason.BelowUsual -> stringResource(if (reason.byReadiness) R.string.daily_why_readiness else R.string.daily_why_night)
-    Reason.WorseReadings -> stringResource(R.string.daily_why_recovery)
-    Reason.FarBelowUsual -> stringResource(R.string.daily_why_readiness_far)
-    is Reason.PoorSleep -> stringResource(if (reason.lastNight) R.string.daily_why_sleep else R.string.daily_why_sleep_three)
-    Reason.HardDaysInRow -> stringResource(R.string.daily_why_hard_row)
-    is Reason.AfterIllness -> stringResource(R.string.daily_why_illness, reason.progress.day, reason.progress.of)
-    is Reason.NoRestDay -> pluralStringResource(R.plurals.daily_why_streak, reason.days, reason.days)
-    is Reason.LongPause -> stringResource(R.string.daily_why_pause)
-    is Reason.BusyWeek -> stringResource(R.string.daily_why_busy, reason.percentMore)
-    is Reason.EnoughHard -> pluralStringResource(R.plurals.daily_why_enough, reason.count, reason.count)
-    is Reason.ByPlan -> stringResource(if (reason.run == null) R.string.run_plan_why_off else R.string.run_plan_why)
-    Reason.Rested -> stringResource(R.string.daily_why_rested)
+    is Reason.BelowUsual -> res.getString(if (reason.byReadiness) R.string.daily_why_readiness else R.string.daily_why_night)
+    Reason.WorseReadings -> res.getString(R.string.daily_why_recovery)
+    Reason.FarBelowUsual -> res.getString(R.string.daily_why_readiness_far)
+    is Reason.PoorSleep -> res.getString(if (reason.lastNight) R.string.daily_why_sleep else R.string.daily_why_sleep_three)
+    Reason.HardDaysInRow -> res.getString(R.string.daily_why_hard_row)
+    is Reason.AfterIllness -> res.getString(R.string.daily_why_illness, reason.progress.day, reason.progress.of)
+    is Reason.NoRestDay -> res.getQuantityString(R.plurals.daily_why_streak, reason.days, reason.days)
+    is Reason.LongPause -> res.getString(R.string.daily_why_pause)
+    is Reason.BusyWeek -> res.getString(R.string.daily_why_busy, reason.percentMore)
+    is Reason.EnoughHard -> res.getQuantityString(R.plurals.daily_why_enough, reason.count, reason.count)
+    is Reason.ByPlan -> res.getString(if (reason.run == null) R.string.run_plan_why_off else R.string.run_plan_why)
+    Reason.Rested -> res.getString(R.string.daily_why_rested)
 }
 
 @StringRes

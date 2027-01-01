@@ -63,14 +63,19 @@ internal object DailyTrainingLoader {
     /** Návrh, který se obnoví po nových aktivitách, měřeních, stažení i změně plánu ([planChanges]). */
     fun watch(db: AppDatabase, settings: Settings, planChanges: Flow<*>): Flow<TrainingDay?> {
         val ticks = flow { while (true) { emit(Unit); delay(REFRESH) } }
-        val measuredFrom = DaySummaries.firstDay(LocalDate.now()).toString()
-        val changes = merge(ticks, db.activities().recentSummaries(1), db.observations().observeRevisionSince(measuredFrom), db.areaStates().all(), planChanges, settings.zoneIdFlow, settings.trainingChoiceOrderFlow, settings.illnessFlow, settings.runGoalFlow)
+        val changes = merge(ticks, changes(db, settings), planChanges)
         var first = true
         return changes.conflate().map {
             if (first) first = false else delay(WRITE_BURST)
             runCatchingCancellable { load(db, settings, ZoneId.of(settings.zoneId), System.currentTimeMillis()) }.getOrNull()
         }.flowOn(Dispatchers.IO)
     }
+
+    /** Nová data a volby, které mění návrh i kartu „Váš den“; kromě vlastního plánu a času. */
+    fun changes(db: AppDatabase, settings: Settings): Flow<*> = merge(
+        db.activities().recentSummaries(1), db.observations().observeRevisionSince(DaySummaries.firstDay(LocalDate.now()).toString()),
+        db.areaStates().all(), settings.zoneIdFlow, settings.trainingChoiceOrderFlow, settings.illnessFlow, settings.runGoalFlow,
+    )
 
     /** Volejte mimo hlavní vlákno. Stav po noci počítá stejně jako Připravenost a „Váš den“ na Dnes, aby si neodporovaly. */
     fun load(db: AppDatabase, settings: Settings, zone: ZoneId, nowMs: Long): TrainingDay {

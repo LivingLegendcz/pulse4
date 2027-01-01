@@ -262,6 +262,7 @@ interface PlanDao {
     @Query("SELECT DISTINCT planId FROM plan_revision ORDER BY planId") fun planIds(): List<String>
     /** Číslo hlavy plánu; mění se s každou úpravou, i s tou, kterou přinesla zpráva spolupracovníka. */
     @Query("SELECT MAX(revision) FROM plan_revision WHERE planId = :planId") fun headRevisionFlow(planId: String): Flow<Long?>
+    @Query("SELECT COUNT(*) FROM plan_revision") fun revisionCount(): Flow<Int>
     /** Revize plánu starší než [below]; každá nese celý plán, proto se drží jen posledních několik ([app.pulse4.training.PlanHistory]). */
     @Query("DELETE FROM plan_revision WHERE planId = :planId AND revision < :below") fun pruneRevisions(planId: String, below: Long): Int
     @Query("SELECT * FROM proposal WHERE planId = :planId ORDER BY id") fun proposalsFor(planId: String): List<ProposalRow>

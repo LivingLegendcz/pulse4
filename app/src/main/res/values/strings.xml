@@ -139,7 +139,7 @@
     <string name="ui_muj_qr_kod">Můj QR kód</string>
     <string name="ui_muze_doplnit_bitwarden_spravce_hesel">Může doplnit správce hesel</string>
     <string name="ui_na_nodu_ceka_na_vyzvednuti">Ve schránce (čeká na vyzvednutí):</string>
-    <string name="ui_na_uctu_withings_neni_zadny_detsky">Na účtu Withings není žádný dětský profil. Nejdřív připojte Withings a dětský profil.</string>
+    <string name="ui_na_uctu_withings_neni_zadny_detsky">Na účtu Withings není žádný dětský profil. Připojte Withings a vyberte dětský profil.</string>
     <string name="ui_na_withings_uctu_zatim_neni_zadny">Na Withings účtu zatím není žádný dětský profil.</string>
     <string name="ui_nabidka_prevzeti_spravy_kruhu">Nabídka převzetí správy kruhu</string>
     <string name="ui_nacitam_profily_z_uctu_withings">Načítám profily z účtu Withings…</string>
@@ -161,7 +161,7 @@
     <string name="ui_nechte_pritele_naskenovat_tento_qr_kod">Ať druhá strana naskenuje tento QR kód, nebo jí pošlete párovací kód jako text. Spárovat se musíte navzájem: naskenujte i vy její kód, nebo potvrďte žádost o spárování, která vám od ní přijde.</string>
     <string name="ui_nejdriv_sparujte_zarizeni_rodice_pres_qr">Nejdřív se s rodičem spárujte přes QR kód: naskenujte kód, který rodič ukáže v Pulse4. Rodiči pak přijde žádost o spárování s kontrolním kódem; až ji potvrdí (nebo naskenuje i váš kód), dostane i vaši žádost.</string>
     <string name="ui_nelze_vygenerovat_qr_kod_nejprve_nastavte">QR kód nejde vytvořit: nejdřív zadejte platnou adresu a port propojovacího serveru.</string>
-    <string name="ui_nemate_propojene_zadne_dite_dospele_kontakty">Nemáte propojené žádné dítě. Dospělé kontakty ze sdílení se zde nezobrazují; dítě přidáte v záložce Kruhy → Přidat dítě.</string>
+    <string name="ui_nemate_propojene_zadne_dite_dospele_kontakty">Nemáte propojené žádné dítě. Dospělé kontakty ze sdílení se zde nezobrazují.</string>
     <string name="ui_neni_sdileno">Není sdíleno</string>
     <string name="ui_norm_np">VYROVNANÝ</string>
     <string name="ui_nova_verze_pulse4_je_stazena_a">Nová verze Pulse4 je stažená a připravená.</string>
@@ -261,8 +261,8 @@
     <string name="ui_priradit_vahu">Přiřadit váhu</string>
     <string name="ui_pro_prime_stahovani_metrik_aktivit_a">Stahuje naměřená data a aktivity a posílá tréninky do hodinek.</string>
     <string name="ui_pro_tento_zaznam_nejsou_k_dispozici">Tato aktivita nemá data pro grafy.</string>
-    <string name="ui_pro_tuto_metriku_zatim_nejsou_v">Pro tuto metriku zatím nejsou žádná data. Buď ještě nejsou stažená, nebo ji vaše zařízení neměří. Zdroje dat najdete v Nastavení; aplikaci si můžete vyzkoušet i s tlačítkem Demo dat (▶) na obrazovce Dnes.</string>
-    <string name="ui_pro_tuto_oblast_zatim_nejsou_zaznamenana">Pro tuto oblast zatím nejsou zaznamenána žádná data. Spusťte synchronizaci na obrazovce Dnes.</string>
+    <string name="ui_pro_tuto_metriku_zatim_nejsou_v">Pro tuto metriku zatím nejsou žádná data. Buď ještě nejsou stažená, nebo ji vaše zařízení neměří. Aplikaci si můžete vyzkoušet i s tlačítkem Demo dat (▶) na obrazovce Dnes.</string>
+    <string name="ui_pro_tuto_oblast_zatim_nejsou_zaznamenana">Pro tuto oblast zatím nejsou zaznamenána žádná data. Zkontrolujte, jestli je připojený zdroj dat.</string>
     <string name="ui_protokol_reticulum_lxmf_kompatibilni_cista_implementace">• Protokol Reticulum / LXMF: kompatibilní čistá implementace v Kotlinu podle veřejné specifikace Reticulum Network Stack.</string>
     <string name="ui_prubeh_poslednich_synchronizaci_prihlaseni_a_ticheho">Průběh posledních synchronizací, přihlášení a tichého obnovení (bez hesla, cookies a e-mailu).</string>
     <string name="ui_prum_tep">Prům. tep</string>
@@ -432,7 +432,7 @@
     <string name="ui_zatim_bez_namerenych_dat_ve_zvolenem">Zatím bez naměřených dat ve zvoleném období.</string>
     <string name="ui_zatim_nemate_schvalene_zadne_sdileni_tohoto">Zatím nemáte schválené žádné sdílení tohoto dítěte.</string>
     <string name="ui_zatim_nemate_sparovane_kontakty_kruh_vytvorite">Zatím nemáte spárované kontakty — kruh vytvoříte pro sebe a členy můžete přidat později.</string>
-    <string name="ui_zatim_nemate_sparovane_zadne_kontakty_pridejte">Zatím nemáte spárované žádné kontakty (přidejte je v záložce Kruhy → Kontakty).</string>
+    <string name="ui_zatim_nemate_sparovane_zadne_kontakty_pridejte">Zatím nemáte spárované žádné kontakty.</string>
     <string name="ui_zatim_nemate_zadne_sparovane_p2p_kontakty">Zatím nemáte žádné spárované kontakty</string>
     <string name="ui_zatim_nemate_zadneho_rodice">Zatím nemáte žádného rodiče.</string>
     <string name="ui_zatim_nemate_zadny_sparovany_kontakt_nejprve">Zatím nemáte žádný spárovaný kontakt. Nejprve spárujte zařízení dítěte nebo člena rodiny přes QR kód.</string>

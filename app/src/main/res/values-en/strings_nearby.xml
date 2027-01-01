@@ -6,7 +6,7 @@
     <string name="nearby_card_button">Start</string>
     <string name="nearby_intro">Open this on the other phone too and keep the phones close together. They find each other, even if there are more of you.</string>
     <string name="nearby_what">Only what you already share with that person is passed on, encrypted as always. Strangers nearby cannot see who you are.</string>
-    <string name="nearby_no_contacts">You have no contacts yet. Pair in Circles first, then you can pass data to each other.</string>
+    <string name="nearby_no_contacts">You have no contacts yet. Add one, then you can pass data to each other.</string>
     <string name="nearby_preparing">Preparing the data…</string>
     <string name="nearby_searching">Looking for your contacts\' phones…</string>
     <string name="nearby_searching_more">Looking for more phones. If you are done, stop here.</string>

@@ -26,11 +26,11 @@
     <string name="misc_hrmax_status_none">Without a value and without a date of birth, no fallback zones are calculated.</string>
     <string name="misc_hrzones_estimated_title">HEART RATE ZONES Z1–Z5 · ESTIMATE</string>
     <string name="misc_hrzones_estimated_user">The device provided no zones. Estimated from the maximum heart rate of %d bpm set in Settings.</string>
-    <string name="misc_hrzones_estimated_age">The device provided no zones. Estimated from the age-based maximum heart rate (%d bpm); you can set a more accurate value in Settings.</string>
+    <string name="misc_hrzones_estimated_age">The device provided no zones. Estimated from the age-based maximum heart rate (%d bpm). Entering your own value makes it more accurate.</string>
     <!-- The estimate must be visible wherever estimated zones are used for a number or a colour (F-06) -->
     <string name="misc_map_hr_zones_estimate">estimated zones</string>
     <string name="misc_effort_estimated_user">Calculated from zones the app estimated from the maximum heart rate of %d bpm set in Settings.</string>
-    <string name="misc_effort_estimated_age">Calculated from zones the app estimated from the age-based maximum heart rate (%d bpm); you can set a more accurate value in Settings.</string>
+    <string name="misc_effort_estimated_age">Calculated from zones the app estimated from the age-based maximum heart rate (%d bpm). Entering your own value makes it more accurate.</string>
     <!-- Status report: one-off data maintenance given up (G-07) -->
     <string name="misc_support_report_maintenance_abandoned">A one-off clean-up of older activities failed several times. The status report helps find the cause.</string>
     <!-- Status report: crashes recorded on the phone (I-09) -->

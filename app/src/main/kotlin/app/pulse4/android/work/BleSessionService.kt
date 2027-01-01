@@ -12,6 +12,7 @@ import android.os.Build
 import android.os.IBinder
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
+import app.pulse4.android.di.BondedWatchCandidate
 import app.pulse4.android.Pulse4App
 import app.pulse4.android.R
 import app.pulse4.android.ble.BleException
@@ -141,16 +142,22 @@ internal object BleSessions {
 
     /**
      * Zapne průběžné čtení rovnou v tichém režimu. Když to telefon nedovolí, vrátí vše, jak bylo.
+     * [added] jsou hodinky vybrané teprve teď: uloží se a po neúspěchu zase odeberou.
      * @return běží teď tichý režim? Volat mimo hlavní vlákno.
      */
-    fun startQuiet(context: Context): Boolean {
+    suspend fun startQuiet(context: Context, added: BondedWatchCandidate? = null): Boolean {
         val garmin = (context.applicationContext as Pulse4App).services.garminDirect
+        added?.let {
+            garmin.rememberBonded(it.address, it.name)
+            garmin.listening = false
+        }
         val wasListening = garmin.listening
         garmin.listening = true
         startListening(context)
         listenMarker.set(context, on = true)
         val quiet = setQuiet(context, garmin.address, on = true)
-        if (!quiet && !wasListening) stopListening(context)
+        if (!quiet && !wasListening) stopListening(context).join()
+        if (!quiet && added != null) garmin.forget()
         return quiet
     }
 

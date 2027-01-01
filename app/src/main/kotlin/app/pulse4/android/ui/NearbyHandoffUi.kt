@@ -5,8 +5,6 @@ import android.app.Activity
 import android.bluetooth.BluetoothAdapter
 import android.content.Context
 import android.content.Intent
-import android.net.Uri
-import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -127,7 +125,7 @@ private fun NearbyHandoffDialog(sl: ServiceLocator, handoff: NearbyHandoff, onCl
     // Předání běží jen při viditelné obrazovce. Otočení telefonu ho nepřeruší, odchod z aplikace ano.
     LifecycleStartEffect(handoff) {
         refresh++
-        onStopOrDispose { if (ctx.findHostActivity()?.isChangingConfigurations != true) handoff.stop() }
+        onStopOrDispose { if (ctx.findActivity()?.isChangingConfigurations != true) handoff.stop() }
     }
     KeepScreenOnWhile(state.running)
 
@@ -155,7 +153,8 @@ private fun NearbyHandoffDialog(sl: ServiceLocator, handoff: NearbyHandoff, onCl
                     Button(onClick = { ctx.startActivity(appSettingsIntent(ctx)); denied = false }) { Text(stringResource(R.string.nearby_open_settings)) }
                 blocker == NearbyBlocker.BLUETOOTH_OFF ->
                     Button(onClick = { enableBluetooth.launch(enableBluetoothIntent()) }) { Text(stringResource(R.string.nearby_turn_on)) }
-                blocker == NearbyBlocker.NO_CONTACTS || names == null -> Unit
+                blocker == NearbyBlocker.NO_CONTACTS -> AddContactButton(leave = close)
+                names == null -> Unit
                 else -> Button(onClick = { handoff.start() }) {
                     Text(stringResource(if (state.phase == NearbyPhase.FINISHED) R.string.nearby_again else R.string.nearby_card_button))
                 }
@@ -263,12 +262,3 @@ private fun KeepScreenOnWhile(active: Boolean) {
 
 @SuppressLint("MissingPermission") // tlačítko je vidět až po udělení oprávnění
 private fun enableBluetoothIntent() = Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE)
-
-private fun appSettingsIntent(ctx: Context) =
-    Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", ctx.packageName, null))
-
-private tailrec fun Context.findHostActivity(): Activity? = when (this) {
-    is Activity -> this
-    is android.content.ContextWrapper -> baseContext.findHostActivity()
-    else -> null
-}

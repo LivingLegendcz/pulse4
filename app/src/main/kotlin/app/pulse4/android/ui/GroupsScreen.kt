@@ -2704,7 +2704,7 @@ private fun AgeProfileChips(selected: AgeProfile, locked: Boolean, onSelect: (Ag
  * Modální dialog pro přidání dítěte / rodinného člena z existujících P2P kontaktů.
  */
 @Composable
-private fun AddFamilyLinkModalDialog(
+internal fun AddFamilyLinkModalDialog(
     sl: ServiceLocator,
     contacts: List<ContactRow>,
     onOpenPairing: () -> Unit,

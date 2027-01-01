@@ -1,5 +1,7 @@
 package app.pulse4.android.ui
 
+import app.pulse4.domain.tr
+import app.pulse4.ui.SettingsPage
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
@@ -201,7 +203,10 @@ internal fun MapSourceNotice(sl: ServiceLocator, modifier: Modifier = Modifier) 
     ) {
         Column(Modifier.padding(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 2.dp)) {
             NoticeText(stringResource(R.string.play_map_notice_body))
-            if (choice.retired) NoticeText(stringResource(R.string.play_map_notice_retired))
+            if (choice.retired) {
+                NoticeText(stringResource(R.string.play_map_notice_retired))
+                PlaceButton(tr("Zadat klíč", "Enter the key")) { openSettings(SettingsPage.DISPLAY) }
+            }
             FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                 TextButton(onClick = { choose(MapProvider.OFFLINE_CANVAS) }) { Text(stringResource(R.string.play_map_notice_turn_off)) }
                 TextButton(onClick = { choose(MapProvider.DEFAULT) }) { Text(stringResource(R.string.play_map_notice_ok)) }

@@ -6,7 +6,7 @@
     <string name="nearby_card_button">Začít předání</string>
     <string name="nearby_intro">Otevřete předání i na druhém telefonu a dejte telefony k sobě. Najdou se samy, i když je vás víc.</string>
     <string name="nearby_what">Předá se jen to, co s daným člověkem už sdílíte, a stejně šifrovaně jako jinak. Nikdo cizí v okolí neuvidí, kdo jste.</string>
-    <string name="nearby_no_contacts">Zatím nemáte žádný kontakt. Nejdřív se spárujte v Kruzích, pak si můžete předávat data.</string>
+    <string name="nearby_no_contacts">Zatím nemáte žádný kontakt. Přidejte ho, pak si můžete předávat data.</string>
     <string name="nearby_preparing">Připravuji data k předání…</string>
     <string name="nearby_searching">Hledám telefony vašich kontaktů…</string>
     <string name="nearby_searching_more">Hledám další telefony. Pokud už máte hotovo, ukončete předání.</string>

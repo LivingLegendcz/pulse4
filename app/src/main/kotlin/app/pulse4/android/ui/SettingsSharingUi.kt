@@ -165,7 +165,10 @@ internal fun GlobalSharingSection(
             groups.mapNotNull { runCatchingCancellable { Wire.json.decodeFromString(app.pulse4.sharing.Group.serializer(), it.json) }.getOrNull() }.associateBy { it.id }
         }
         SettingsCard(stringResource(R.string.sharing_now_title)) {
-            if (contacts.isEmpty()) Text(stringResource(R.string.sharing_now_no_contact), style = MaterialTheme.typography.bodySmall, color = Color(0xFFCBD5E1))
+            if (contacts.isEmpty()) {
+                Text(stringResource(R.string.sharing_now_no_contact), style = MaterialTheme.typography.bodySmall, color = Color(0xFFCBD5E1))
+                AddContactButton()
+            }
             contacts.forEach { c -> ContactSendingRow(c.displayName, sending?.let { app.pulse4.ui.ContactSharing.grantsTo(it, groupsById, c.identity) }) { onOpenContactSharing(c.identity) } }
         }
         SettingsCard(stringResource(R.string.ui_globalni_nastaveni_sdileni_po_sekcich), "${enabledCategories.size}/${Category.entries.size}") {

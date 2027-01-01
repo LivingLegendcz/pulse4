@@ -2,6 +2,9 @@
 
 package app.pulse4.android.ui
 
+import app.pulse4.domain.czechName
+import app.pulse4.domain.tr
+import app.pulse4.ui.SettingsPage
 import app.pulse4.domain.shownTitle
 import app.pulse4.domain.hasLegs
 import androidx.compose.foundation.layout.Arrangement
@@ -41,7 +44,6 @@ import app.pulse4.android.di.ServiceLocator
 import app.pulse4.domain.Activity
 import app.pulse4.domain.Sport
 import app.pulse4.domain.TrackPoint
-import app.pulse4.domain.czechName
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -157,6 +159,7 @@ private fun EditState(edit: ActivityEdit, id: String, canWrite: Boolean) {
         EditTarget.HERE -> return
     }
     ButtonNote(stringResource(text))
+    if (text == R.string.edit_state_sign_in) PlaceButton(tr("Přihlásit ke Garmin Connect", "Sign in to Garmin Connect")) { openSettings(SettingsPage.GARMIN) }
 }
 
 private val EditField.label: Int get() = when (this) {

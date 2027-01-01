@@ -167,7 +167,6 @@ import app.pulse4.ui.ChartKey
 import app.pulse4.ui.MetricDirection
 import app.pulse4.ui.MetricSeries
 import app.pulse4.ui.MetricStatuses
-import app.pulse4.ui.TodayCards
 import app.pulse4.ui.UnitSystem
 import java.time.LocalDate
 import java.time.ZoneId
@@ -2934,6 +2933,7 @@ fun DedicatedMetricDetailScreen(
                         style = MaterialTheme.typography.bodyMedium,
                         color = Color(0xFF94A3B8)
                     )
+                    PlaceButton(tr("Zdroje dat", "Data sources")) { openSettings(app.pulse4.ui.SettingsPage.OVERVIEW) }
                 }
             }
             return@Column
@@ -3452,7 +3452,9 @@ fun DedicatedMetricDetailScreen(
                             ) { Text(stringResource(R.string.ui_ulozit)) }
                         }
                         weightSavedMsg?.let {
-                            Text(it, style = MaterialTheme.typography.bodySmall, color = Color(0xFF10B981), modifier = Modifier.padding(top = 4.dp))
+                            val noChild = it == noChildForWeight
+                            Text(it, style = MaterialTheme.typography.bodySmall, color = if (noChild) SettingsWarn else Color(0xFF10B981), modifier = Modifier.padding(top = 4.dp))
+                            if (noChild) PlaceButton(tr("Vybrat dítě", "Choose the child")) { openSettings(app.pulse4.ui.SettingsPage.WEIGHT) }
                         }
                     }
                 }
@@ -3517,10 +3519,7 @@ fun DedicatedMetricDetailScreen(
                                                     weightSavedMsg = if (ok) tr(
                                                         "Váha ${fmt.weight(sObs.value)} odeslána do telefonu dítěte.",
                                                         "Weight ${fmt.weight(sObs.value)} was sent to the child's phone.",
-                                                    ) else tr(
-                                                        "Nejprve vyberte kontakt dítěte v Nastavení → Váha.",
-                                                        "First choose the child's contact in Settings → Weight.",
-                                                    )
+                                                    ) else noChildForWeight
                                                     refreshTick++
                                                 }
                                             }) {
@@ -4167,10 +4166,7 @@ fun LazyMetricHistoryListCard(
                                                                 "Váha ${fmt.weight(obs.value)} odeslána do telefonu dítěte.",
                                                                 "Weight ${fmt.weight(obs.value)} was sent to the child's phone.",
                                                             )
-                                                            else tr(
-                                                                "Nejprve vyberte kontakt dítěte v Nastavení → Váha.",
-                                                                "First choose the child's contact in Settings → Weight.",
-                                                            )
+                                                            else noChildForWeight
                                                         )
                                                         onRefreshRequested?.invoke()
                                                     }
@@ -5743,6 +5739,7 @@ fun MetricsScreen(sl: ServiceLocator, initialType: MetricType? = null, onOpenRes
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = Color(0xFFCBD5E1)
                             )
+                            PlaceButton(tr("Zdroje dat", "Data sources")) { openSettings(app.pulse4.ui.SettingsPage.OVERVIEW) }
                         }
                     }
                 }
@@ -6760,7 +6757,10 @@ fun ActivitiesScreen(
                     Modifier.fillMaxWidth(),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
                 ) {
-                    Text(m, Modifier.padding(12.dp), style = MaterialTheme.typography.bodyMedium)
+                    Column(Modifier.padding(12.dp)) {
+                        Text(m, style = MaterialTheme.typography.bodyMedium)
+                        if (m == stringResource(R.string.activities_no_source)) PlaceButton(tr("Zdroje dat", "Data sources")) { openSettings(app.pulse4.ui.SettingsPage.OVERVIEW) }
+                    }
                 }
             }
         }
@@ -10406,3 +10406,6 @@ fun ActivityCompareScreen(
         }
     }
 }
+
+/** Vážení není komu poslat; vedle věty se ukáže tlačítko k výběru dítěte. */
+private val noChildForWeight get() = tr("Vážení zatím není komu poslat, dítě ještě není vybrané.", "There is nobody to send the weight to yet, no child is chosen.")

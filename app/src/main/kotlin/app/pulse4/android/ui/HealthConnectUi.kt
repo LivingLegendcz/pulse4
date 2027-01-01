@@ -106,8 +106,8 @@ internal object HealthConnectTexts {
             "It also syncs in the background, about once an hour; Android delays it when the phone sleeps.",
         )
         else -> tr(
-            "Synchronizuje se při otevření aplikace. Pro synchronizaci na pozadí povolte v Health Connect „Přístup na pozadí“.",
-            "It syncs when you open the app. For background sync, allow “Background access” in Health Connect.",
+            "Synchronizuje se jen při otevření aplikace.",
+            "It syncs only when you open the app.",
         )
     }
 }
@@ -221,6 +221,11 @@ internal fun HealthConnectCard(sl: ServiceLocator) {
                         style = MaterialTheme.typography.bodySmall,
                         color = Color(0xFF94A3B8),
                     )
+                    if (enabled && status.granted && !status.backgroundGranted && !status.missing) {
+                        OutlinedButton(enabled = !busy, onClick = {
+                            runCatchingCancellable { permissionLauncher.launch(sl.healthConnect.optionalPermissions) }
+                        }) { Text(tr("Načítat i na pozadí", "Load in the background too")) }
+                    }
                     area.lastSuccessMs?.let {
                         Text(tr("Naposledy načteno: ${activeFmt.time(it)}", "Last loaded: ${activeFmt.time(it)}"), style = MaterialTheme.typography.bodySmall, color = Color(0xFF94A3B8))
                     }

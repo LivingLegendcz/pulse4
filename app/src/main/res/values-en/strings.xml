@@ -138,7 +138,7 @@
     <string name="ui_muj_qr_kod">My QR code</string>
     <string name="ui_muze_doplnit_bitwarden_spravce_hesel">Can be filled by a password manager</string>
     <string name="ui_na_nodu_ceka_na_vyzvednuti">In the mailbox (waiting for pickup):</string>
-    <string name="ui_na_uctu_withings_neni_zadny_detsky">There is no child profile on the Withings account. Connect Withings and a child profile first.</string>
+    <string name="ui_na_uctu_withings_neni_zadny_detsky">There is no child profile on the Withings account. Connect Withings and choose a child profile.</string>
     <string name="ui_na_withings_uctu_zatim_neni_zadny">There is no child profile on the Withings account yet.</string>
     <string name="ui_nabidka_prevzeti_spravy_kruhu">Offer to take over circle management</string>
     <string name="ui_nacitam_profily_z_uctu_withings">Loading profiles from the Withings account…</string>
@@ -160,7 +160,7 @@
     <string name="ui_nechte_pritele_naskenovat_tento_qr_kod">Let the other person scan this QR code, or send them the pairing code as text. Pairing has to work both ways: scan their code too, or confirm the pairing request that arrives from them.</string>
     <string name="ui_nejdriv_sparujte_zarizeni_rodice_pres_qr">First pair with your parent by QR code: scan the code your parent shows in Pulse4. Your parent then gets a pairing request with a check code; once they confirm it (or scan your code too), they also receive your request.</string>
     <string name="ui_nelze_vygenerovat_qr_kod_nejprve_nastavte">Cannot create the QR code: first enter a valid relay server address and port.</string>
-    <string name="ui_nemate_propojene_zadne_dite_dospele_kontakty">You have no linked child. Adult contacts from sharing are not shown here; add a child in the Circles → Add child tab.</string>
+    <string name="ui_nemate_propojene_zadne_dite_dospele_kontakty">You have no linked child. Adult contacts from sharing are not shown here.</string>
     <string name="ui_neni_sdileno">Not shared</string>
     <string name="ui_norm_np">NORMALIZED</string>
     <string name="ui_nova_verze_pulse4_je_stazena_a">A new version of Pulse4 is downloaded and ready.</string>
@@ -260,8 +260,8 @@
     <string name="ui_priradit_vahu">Assign weight</string>
     <string name="ui_pro_prime_stahovani_metrik_aktivit_a">Downloads measurements and activities and sends workouts to the watch.</string>
     <string name="ui_pro_tento_zaznam_nejsou_k_dispozici">This activity has no chart data.</string>
-    <string name="ui_pro_tuto_metriku_zatim_nejsou_v">No data for this metric yet. Either it has not been downloaded, or your devices do not measure it. Data sources are in Settings; you can also try the app with the Demo data button (▶) on the Today screen.</string>
-    <string name="ui_pro_tuto_oblast_zatim_nejsou_zaznamenana">No data recorded for this area yet. Start a sync on the Today screen.</string>
+    <string name="ui_pro_tuto_metriku_zatim_nejsou_v">No data for this metric yet. Either it has not been downloaded, or your devices do not measure it. You can also try the app with the Demo data button (▶) on the Today screen.</string>
+    <string name="ui_pro_tuto_oblast_zatim_nejsou_zaznamenana">No data recorded for this area yet. Check that a data source is connected.</string>
     <string name="ui_protokol_reticulum_lxmf_kompatibilni_cista_implementace">• Reticulum / LXMF protocol: compatible pure Kotlin implementation based on the public Reticulum Network Stack specification.</string>
     <string name="ui_prubeh_poslednich_synchronizaci_prihlaseni_a_ticheho">Recent syncs, sign-ins and silent renewals (without password, cookies and email).</string>
     <string name="ui_prum_tep">Avg. HR</string>
@@ -431,7 +431,7 @@
     <string name="ui_zatim_bez_namerenych_dat_ve_zvolenem">No measured data in the selected period yet.</string>
     <string name="ui_zatim_nemate_schvalene_zadne_sdileni_tohoto">You have not approved any sharing for this child yet.</string>
     <string name="ui_zatim_nemate_sparovane_kontakty_kruh_vytvorite">You have no paired contacts yet — you create the circle for yourself and can add members later.</string>
-    <string name="ui_zatim_nemate_sparovane_zadne_kontakty_pridejte">You have no paired contacts yet (add them in the Circles → Contacts tab).</string>
+    <string name="ui_zatim_nemate_sparovane_zadne_kontakty_pridejte">You have no paired contacts yet.</string>
     <string name="ui_zatim_nemate_zadne_sparovane_p2p_kontakty">You have no paired contacts yet</string>
     <string name="ui_zatim_nemate_zadneho_rodice">You have no parent yet.</string>
     <string name="ui_zatim_nemate_zadny_sparovany_kontakt_nejprve">You have no paired contact yet. First pair the device of the child or family member via QR code.</string>

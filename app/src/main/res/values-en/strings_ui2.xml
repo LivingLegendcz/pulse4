@@ -49,7 +49,7 @@
         <item quantity="other">%d records</item>
     </plurals>
     <string name="activities_load">Load</string>
-    <string name="activities_no_source">No data source is connected. Connect one in Settings, or load a FIT file.</string>
+    <string name="activities_no_source">No data source is connected. Connect one, or load a FIT file.</string>
     <plurals name="ui2_activities_downloaded">
         <item quantity="one">Downloaded %d activity.</item>
         <item quantity="other">Downloaded %d activities.</item>

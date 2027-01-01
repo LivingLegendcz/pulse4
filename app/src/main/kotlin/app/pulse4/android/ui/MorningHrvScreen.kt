@@ -1,7 +1,8 @@
 package app.pulse4.android.ui
 
+import app.pulse4.android.ble.BlePermissions
+import android.provider.Settings
 import android.app.Activity
-import android.bluetooth.BluetoothAdapter
 import android.content.Intent
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -177,44 +178,18 @@ fun MorningHrvScreen(sl: ServiceLocator, onBack: () -> Unit) {
         onChooser = { sender -> chooser.launch(IntentSenderRequest.Builder(sender).build()) },
         onError = { message = it },
     )
-    val enableBluetooth = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
-        if (client.isBluetoothEnabled()) showPicker = true else message = tr(
-            "Bluetooth je vypnutý. Zapněte ho a zkuste to znovu.",
-            "Bluetooth is off. Turn it on and try again.",
-        )
-    }
+    val gate = rememberBluetoothGate { message = it }
     // Android 12+: vlastní hledání (vidí i hodinky připojené přes Garmin Connect a radí, když nic nenajde).
     fun openPicker() {
         message = null
-        when {
-            !HeartRateScanner.isAvailable() -> systemPicker()
-            client.isBluetoothEnabled() -> showPicker = true
-            else -> runCatchingCancellable { enableBluetooth.launch(Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE)) }
-                .onFailure { message = tr("Bluetooth je vypnutý. Zapněte ho a zkuste to znovu.", "Bluetooth is off. Turn it on and try again.") }
-        }
-    }
-    val scanPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { granted ->
-        if (granted.values.all { it }) openPicker() else message = tr(
-            "Bez oprávnění „Zařízení v okolí“ nejde pás ani hodinky najít.",
-            "A strap or watch cannot be found without the “Nearby devices” permission.",
-        )
+        val own = HeartRateScanner.isAvailable()
+        gate.ready(if (own) HeartRateScanner.permissions else BlePermissions.runtime) { if (own) showPicker = true else systemPicker() }
     }
 
     fun startMeasurement() {
         val d = device ?: return
-        if (!client.isBluetoothEnabled()) {
-            message = tr("Bluetooth je vypnutý. Zapněte ho a zkuste to znovu.", "Bluetooth is off. Turn it on and try again.")
-            return
-        }
         message = null
-        vm.start(d, MorningHrvConfig(measureMs = durationMs))
-    }
-
-    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) startMeasurement() else message = tr(
-            "Bez oprávnění „Zařízení v okolí“ se nelze k pásu připojit.",
-            "Connecting to the strap is not possible without the “Nearby devices” permission.",
-        )
+        gate.ready { vm.start(d, MorningHrvConfig(measureMs = durationMs)) }
     }
 
     val history by io(listOf(zoneIdStr, today, resultState)) {
@@ -252,9 +227,7 @@ fun MorningHrvScreen(sl: ServiceLocator, onBack: () -> Unit) {
             enabled = !running,
             anyDevice = anyDevice,
             onAnyDeviceChange = { anyDevice = it },
-            onPick = {
-                if (HeartRateScanner.isAvailable() && !HeartRateScanner.canScan(ctx)) scanPermission.launch(HeartRateScanner.permissions) else openPicker()
-            },
+            onPick = ::openPicker,
             onForget = {
                 device?.let { HeartRateDevicePicker.forget(ctx, it.address, it.associationId) }
                 device = null
@@ -270,6 +243,9 @@ fun MorningHrvScreen(sl: ServiceLocator, onBack: () -> Unit) {
             PanelCard {
                 Text(tr("Zařízení se nenašlo? Zkuste:", "Device not found? Try:"), fontWeight = FontWeight.Bold, color = Color.White)
                 tips.forEach { Text("• $it", style = MaterialTheme.typography.bodySmall, color = Muted, modifier = Modifier.padding(top = 4.dp)) }
+                if (!HeartRateScanner.isAvailable()) OutlinedButton(onClick = {
+                    runCatchingCancellable { ctx.startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS)) }
+                }) { Text(tr("Otevřít nastavení polohy", "Open location settings")) }
             }
         }
         if (showPicker) {
@@ -291,13 +267,7 @@ fun MorningHrvScreen(sl: ServiceLocator, onBack: () -> Unit) {
                     durationMs = it
                     sl.settings.morningHrvDurationMs = it
                 },
-                onStart = {
-                    if (HeartRateDevicePicker.hasConnectPermission(ctx)) {
-                        startMeasurement()
-                    } else {
-                        HeartRateDevicePicker.connectPermission()?.let { permission.launch(it) }
-                    }
-                },
+                onStart = ::startMeasurement,
             )
             snap.phase != MorningHrvPhase.FINISHED -> LiveCard(
                 snap = snap,

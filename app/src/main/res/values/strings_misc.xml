@@ -27,11 +27,11 @@
     <string name="misc_hrmax_status_none">Bez zadané hodnoty a bez data narození se náhradní zóny nepočítají.</string>
     <string name="misc_hrzones_estimated_title">TEPOVÉ ZÓNY Z1–Z5 · ODHAD</string>
     <string name="misc_hrzones_estimated_user">Zařízení zóny nedodalo. Odhad z maximálního tepu %d tepů/min zadaného v Nastavení.</string>
-    <string name="misc_hrzones_estimated_age">Zařízení zóny nedodalo. Odhad z maximálního tepu podle věku (%d tepů/min); přesnější hodnotu zadáte v Nastavení.</string>
+    <string name="misc_hrzones_estimated_age">Zařízení zóny nedodalo. Odhad z maximálního tepu podle věku (%d tepů/min). Zpřesníte ho zadáním vlastní hodnoty.</string>
     <!-- Odhad musi byt videt vsude, kde se z odhadnutych zon pocita nebo barvi (F-06) -->
     <string name="misc_map_hr_zones_estimate">odhad zón</string>
     <string name="misc_effort_estimated_user">Počítáno ze zón, které aplikace odhadla z maximálního tepu %d tepů/min zadaného v Nastavení.</string>
-    <string name="misc_effort_estimated_age">Počítáno ze zón, které aplikace odhadla z maximálního tepu podle věku (%d tepů/min); přesnější hodnotu zadáte v Nastavení.</string>
+    <string name="misc_effort_estimated_age">Počítáno ze zón, které aplikace odhadla z maximálního tepu podle věku (%d tepů/min). Zpřesníte ho zadáním vlastní hodnoty.</string>
     <!-- Zprava o stavu: vzdana jednorazova udrzba dat (G-07) -->
     <string name="misc_support_report_maintenance_abandoned">Jednorázová úprava starších aktivit se nepodařila ani po několika pokusech. Zpráva o stavu pomůže najít příčinu.</string>
     <!-- Zprava o stavu: pady zaznamenane v telefonu (I-09) -->

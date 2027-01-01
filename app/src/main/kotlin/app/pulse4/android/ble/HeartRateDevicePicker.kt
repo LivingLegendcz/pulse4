@@ -24,11 +24,6 @@ object HeartRateDevicePicker {
 
     fun isSupported(context: Context): Boolean = CompanionPairing.isSupported(context)
 
-    /** Oprávnění potřebné k připojení (Android 12+). Na starších verzích stačí BLUETOOTH z manifestu. */
-    fun connectPermission(): String? = BlePermissions.runtime.firstOrNull()
-
-    fun hasConnectPermission(context: Context): Boolean = BlePermissions.granted(context)
-
     /**
      * Spustí vyhledání. [onChooser] dostane IntentSender systémového dialogu, který volající spustí
      * přes `StartIntentSenderForResult`; výsledek zpracuje [parseResult].

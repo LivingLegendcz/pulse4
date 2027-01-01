@@ -598,6 +598,7 @@ internal fun ParentLinksPanel(sl: ServiceLocator, gated: Boolean, onNotice: ((St
                 style = MaterialTheme.typography.bodySmall,
                 color = Soft,
             )
+            AddContactButton()
         } else {
             Text(stringResource(R.string.ui_vyberte_sparovany_kontakt), style = MaterialTheme.typography.labelMedium, color = Soft)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -1242,13 +1243,14 @@ internal fun FamilySettingsSection(sl: ServiceLocator) {
                 Text(stringResource(R.string.ui_chcete_byt_rodicem_ditete), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.ExtraBold, color = Color.White)
                 Text(
                     tr(
-                        "Dítě si vás přidá samo (Nastavení → Rodina a souhlasy → Moji rodiče) a vy žádost potvrdíte v Kruhy → Sdílení a oprávnění → Žádosti. ",
-                        "The child adds you themselves (Settings → Family and consents → My parents) and you confirm the request in Circles → Sharing and permissions → Requests. ",
+                        "Přidejte dítě tady, nebo ať si vás přidá samo ve svém telefonu (Nastavení → Rodina a souhlasy → Moji rodiče). ",
+                        "Add the child here, or let the child add you on their phone (Settings → Family and consents → My parents). ",
                     ) +
-                        tr("Případně dítě přidejte v Kruhy → Přidat dítě.", "Or add the child in Circles → Add child."),
+                        tr("Jeho žádost se vám pak ukáže nahoře v aplikaci.", "Their request then appears at the top of the app."),
                     style = MaterialTheme.typography.bodySmall,
                     color = Soft,
                 )
+                AddChildButton()
             }
         }
 

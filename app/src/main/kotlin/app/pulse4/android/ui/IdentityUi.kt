@@ -347,7 +347,10 @@ private fun InPersonDialog(sl: ServiceLocator, contacts: List<ContactRow>, onClo
         title = { Text(stringResource(R.string.identity_inperson_title), fontWeight = FontWeight.ExtraBold) },
         text = {
             Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
-                if (paired.isEmpty()) Note(R.string.identity_inperson_none)
+                if (paired.isEmpty()) {
+                    Note(R.string.identity_inperson_none)
+                    AddContactButton()
+                }
                 ContactChoice(R.string.identity_inperson_new, paired, newId) { newId = it; if (oldId == it) oldId = null }
                 Spacer(Modifier.height(8.dp))
                 ContactChoice(R.string.identity_inperson_old, contacts.filter { it.identity != newId }, oldId) { oldId = it }

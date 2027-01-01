@@ -111,9 +111,8 @@ data class MorningHrvSnapshot(
 class MorningHrvSession(
     val config: MorningHrvConfig = MorningHrvConfig(),
     private val filter: RrArtifactFilter = RrArtifactFilter(),
-) {
-    /** Hlášení o připojení a hlídání, jestli tep chodí. */
-    val signal = SignalWatch(config)
+) : HrSession<MorningHrvSnapshot> {
+    override val signal = SignalWatch(config)
     private var phase = MorningHrvPhase.IDLE
     private var phaseStartMs = 0L
     private var measureStartMs = 0L
@@ -133,17 +132,18 @@ class MorningHrvSession(
     private var cachedLiveKey = -1
 
     val currentPhase: MorningHrvPhase get() = phase
+    override val finished: Boolean get() = phase == MorningHrvPhase.FINISHED
     val result: MorningHrvOutcome? get() = outcome
 
     /** Kopie RR intervalů použitých k výpočtu (jen fáze měření). */
     val measuredRrMs: List<Double> get() = rr.toList()
 
-    fun start(nowMs: Long) {
+    override fun start(nowMs: Long) {
         check(phase == MorningHrvPhase.IDLE) { "Sezení už běží" }
         enter(MorningHrvPhase.WAITING_FOR_SIGNAL, nowMs)
     }
 
-    fun onMeasurement(m: HeartRateMeasurement, nowMs: Long) {
+    override fun onMeasurement(m: HeartRateMeasurement, nowMs: Long) {
         if (phase == MorningHrvPhase.IDLE || phase == MorningHrvPhase.FINISHED) return
         lastBpm = m.bpm.takeIf { it > 0 }
         lastContact = m.sensorContact
@@ -174,7 +174,7 @@ class MorningHrvSession(
     }
 
     /** Posune fáze podle času; volat pravidelně (např. každou sekundu) i bez nových dat. */
-    fun tick(nowMs: Long) {
+    override fun tick(nowMs: Long) {
         if (phase == MorningHrvPhase.SETTLING && nowMs - phaseStartMs >= config.settleMs) {
             beginMeasuring(phaseStartMs + config.settleMs)
         }
@@ -198,8 +198,10 @@ class MorningHrvSession(
         }
     }
 
+    override fun onDisconnected(nowMs: Long) = onDisconnected(nowMs, MorningHrvRejectReason.DISCONNECTED)
+
     /** Data přestala v čase [nowMs] chodit: co je naměřené, se vyhodnotí, jen pokud splní minima, jinak skončí z důvodu [reason]. */
-    fun onDisconnected(nowMs: Long, reason: MorningHrvRejectReason = MorningHrvRejectReason.DISCONNECTED) {
+    private fun onDisconnected(nowMs: Long, reason: MorningHrvRejectReason) {
         tick(nowMs)
         when (phase) {
             MorningHrvPhase.MEASURING -> {
@@ -214,14 +216,14 @@ class MorningHrvSession(
         }
     }
 
-    fun cancel(nowMs: Long) {
+    override fun cancel(nowMs: Long) {
         if (phase != MorningHrvPhase.FINISHED) {
             outcome = MorningHrvOutcome.Rejected(MorningHrvRejectReason.CANCELLED, null)
             enter(MorningHrvPhase.FINISHED, nowMs)
         }
     }
 
-    fun snapshot(nowMs: Long): MorningHrvSnapshot {
+    override fun snapshot(nowMs: Long): MorningHrvSnapshot {
         val elapsed = if (phase == MorningHrvPhase.IDLE) 0L else (nowMs - phaseStartMs).coerceAtLeast(0)
         val total = when (phase) {
             MorningHrvPhase.SETTLING -> config.settleMs

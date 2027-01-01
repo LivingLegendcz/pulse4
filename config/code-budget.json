@@ -2,7 +2,7 @@
   "lines": {
     "analytics:main": 1649,
     "analytics:test": 1155,
-    "app:main": 85704,
+    "app:main": 86808,
     "app:test": 43760,
     "backup:main": 577,
     "backup:test": 378,
@@ -92,11 +92,9 @@
     "ui-logic/src/main/kotlin/app/pulse4/figure/Space.kt:unaryMinus"
   ],
   "last_raise": {
-    "reason": "přímé čtení hodinek Withings přes Bluetooth: nový protokol a napodobené hodinky v testech",
+    "reason": "čtení hodinek Withings i ovládání hodinek Garmin po Bluetooth: dvě nové funkce spojené dohromady",
     "limits": [
-      "lines connector-withings:main",
-      "lines connector-withings:test",
-      "long_files app/src/main/kotlin/app/pulse4/android/di/WeightServices.kt"
+      "lines app:main"
     ]
   }
 }

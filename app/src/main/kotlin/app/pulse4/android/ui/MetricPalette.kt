@@ -39,6 +39,7 @@ object MetricPalette {
     val RestingHeartRate = Color(0xFFFB7185)
     val HeartRate = Color(0xFFFDA4AF)
     val HealthSnapshot = Color(0xFFF472B6)
+    val Breathing = Color(0xFF45A182)
     val Ecg = Color(0xFFBE2020)
     val EcgHr = Color(0xFFFDBA74)
     val EcgQtc = Color(0xFFBF8AD9)
@@ -85,6 +86,7 @@ object MetricPalette {
         MetricType.RESTING_HEART_RATE -> RestingHeartRate
         MetricType.HEART_RATE -> HeartRate
         MetricType.HEALTH_SNAPSHOT -> HealthSnapshot
+        MetricType.BREATHING_HRV -> Breathing
         MetricType.ECG -> Ecg
         MetricType.ECG_HR -> EcgHr
         MetricType.ECG_QTC -> EcgQtc

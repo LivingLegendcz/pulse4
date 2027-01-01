@@ -59,7 +59,7 @@ class BreathingSessionTest {
         }
     }
 
-    private fun session(config: BreathingConfig) = BreathingSession(config, 0).also { it.signal.onConnected(0) }
+    private fun session(config: BreathingConfig) = BreathingSession(config).also { it.start(0); it.signal.onConnected(0) }
     private fun BreathingSession.done() = assertIs<BreathingOutcome.Done>(snapshot(0).outcome, "${snapshot(0).outcome}").result
     private fun BreathingSession.failure() = assertIs<BreathingOutcome.Failed>(snapshot(0).outcome, "${snapshot(0).outcome}").reason
 

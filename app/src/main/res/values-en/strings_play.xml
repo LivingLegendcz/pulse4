@@ -8,6 +8,7 @@
     <string name="play_ble_session_watch">Syncing data from the watch</string>
     <string name="play_ble_session_upload">Sending the workout to the watch</string>
     <string name="play_ble_session_hrv">Morning HRV measurement in progress</string>
+    <string name="play_ble_session_breathing">Breathing exercise in progress</string>
     <string name="play_ble_session_listen">The watch is connected to Pulse4 and data is saved continuously</string>
     <string name="play_watch_dismiss">Delete</string>
     <string name="play_find_channel_name">Find phone from the watch</string>

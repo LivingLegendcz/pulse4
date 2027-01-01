@@ -82,13 +82,13 @@ data class BreathingSnapshot(
  * s daným tempem: člověk dýchá dál a výsledek se spočítá z toho, co přišlo. Hledání tempa bez úderů smysl nemá,
  * proto skončí a vyhodnotí tempa, která už jsou hotová.
  */
-class BreathingSession(val config: BreathingConfig, startedAtMs: Long) {
-    val signal = SignalWatch(MorningHrvConfig())
+class BreathingSession(val config: BreathingConfig) : HrSession<BreathingSnapshot> {
+    override val signal = SignalWatch(MorningHrvConfig())
     private val timeline = BeatTimeline()
     private val stages = config.stages.toMutableList()
     private var phase = BreathingPhase.WAITING
-    private var phaseStartMs = startedAtMs
-    private var restStartMs = startedAtMs
+    private var phaseStartMs = 0L
+    private var restStartMs = 0L
     private var before: BeatStats? = null
     private var connected = true
     private var bpm: Int? = null
@@ -97,9 +97,11 @@ class BreathingSession(val config: BreathingConfig, startedAtMs: Long) {
     private var liveRmssd: Double? = null
     private var curve: List<Pair<Double, Double>> = emptyList()
 
-    val finished: Boolean get() = phase == BreathingPhase.FINISHED
+    override val finished: Boolean get() = phase == BreathingPhase.FINISHED
 
-    fun onMeasurement(m: HeartRateMeasurement, nowMs: Long) {
+    override fun start(nowMs: Long) = enter(BreathingPhase.WAITING, nowMs)
+
+    override fun onMeasurement(m: HeartRateMeasurement, nowMs: Long) {
         if (finished) return
         bpm = m.bpm.takeIf { it > 0 }
         if (!signal.onMessage(m, nowMs)) return
@@ -112,7 +114,7 @@ class BreathingSession(val config: BreathingConfig, startedAtMs: Long) {
         if (!finished) refreshLive(nowMs)
     }
 
-    fun tick(nowMs: Long) {
+    override fun tick(nowMs: Long) {
         if (phase == BreathingPhase.REST && nowMs - phaseStartMs >= config.restMs) beginBreathing(phaseStartMs + config.restMs)
         if (phase == BreathingPhase.BREATHING && nowMs - phaseStartMs >= totalMs()) {
             if (config.findsRate && addEdgeStage()) return
@@ -127,7 +129,7 @@ class BreathingSession(val config: BreathingConfig, startedAtMs: Long) {
         }
     }
 
-    fun onDisconnected(nowMs: Long) {
+    override fun onDisconnected(nowMs: Long) {
         tick(nowMs)
         connected = false
         if (!finished) lose(nowMs, BreathingFailure.DISCONNECTED)
@@ -144,11 +146,11 @@ class BreathingSession(val config: BreathingConfig, startedAtMs: Long) {
         if (!finished) finish(nowMs, null)
     }
 
-    fun cancel(nowMs: Long) {
+    override fun cancel(nowMs: Long) {
         if (!finished) fail(BreathingFailure.CANCELLED, nowMs)
     }
 
-    fun snapshot(nowMs: Long) = BreathingSnapshot(
+    override fun snapshot(nowMs: Long) = BreathingSnapshot(
         phase = phase,
         phaseStartMs = phaseStartMs,
         phaseElapsedMs = (nowMs - phaseStartMs).coerceAtLeast(0),

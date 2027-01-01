@@ -6,6 +6,7 @@ import app.pulse4.android.data.Settings
 import app.pulse4.android.di.CircleSharingService
 import app.pulse4.android.di.ContactPairingService
 import app.pulse4.android.di.ContactServerService
+import app.pulse4.android.di.IntroductionService
 import app.pulse4.android.di.PlanRequests
 import app.pulse4.android.di.ShareService
 import app.pulse4.android.di.SuccessionView
@@ -48,6 +49,7 @@ internal data class NoticeSender(val name: String?, val circleMember: Boolean) {
 internal fun IncomingRequestNotifier.withBuiltInSources(
     pairing: ContactPairingService,
     servers: ContactServerService?,
+    introductions: IntroductionService?,
     db: AppDatabase,
     share: ShareService,
     selfId: () -> String,
@@ -65,6 +67,16 @@ internal fun IncomingRequestNotifier.withBuiltInSources(
             // Nová nabídka téhož kontaktu je nová žádost.
             s.state.value.talks.filterValues { it.status == ContactServerService.Status.INCOMING }
                 .map { (contact, talk) -> IncomingRequest(RequestKind.CONTACT_SERVER, "$contact@${talk.ref}", from = known[contact]) }
+        }
+    }
+    introductions?.let { i ->
+        registerSource(setOf(RequestKind.CONTACT_INTRODUCTION)) {
+            val known = names()
+            i.state.value.waiting.map { IncomingRequest(RequestKind.CONTACT_INTRODUCTION, it.ref, from = known[it.by], subject = it.name) }
+        }
+        registerSource(setOf(RequestKind.CONTACT_INTRODUCED)) {
+            val known = names()
+            i.state.value.origins.filterValues { !it.checked }.keys.map { IncomingRequest(RequestKind.CONTACT_INTRODUCED, it, from = known[it]) }
         }
     }
     registerSource(setOf(RequestKind.FAMILY_LINK)) {

@@ -84,4 +84,8 @@
     <string name="server_contacts_other">On a different server: %1$s</string>
     <string name="mailbox_in_use">You use this one</string>
     <string name="mailbox_continue_note">Once the mailbox on the server announces itself, the app tries it and starts using it by itself. Until then messages arrive only while both phones are connected at the same moment.</string>
+    <string name="notify_introduction_title">Introduction</string>
+    <string name="notify_introduction_text">%1$s wants to introduce you to %2$s. Nothing is passed on without your consent.</string>
+    <string name="notify_introduced_title">New contact</string>
+    <string name="notify_introduced_text">%1$s is now in your contacts. Compare the check code together to know it is really that person.</string>
 </resources>

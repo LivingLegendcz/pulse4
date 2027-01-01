@@ -112,6 +112,7 @@ class ContactPairingService(
      *
      * @param invite pozvánka z kódu protistrany; pozdrav ji vrátí, aby protistrana poznala, že jde o její kód
      * @param mailbox schránka z kódu protistrany; ukládá se do ní už pozdrav
+     * @param checked uživatel porovnal kontrolní kód; `false` u kontaktu, který předal někdo jiný ([IntroductionService])
      */
     fun saveContact(
         pub: String,
@@ -120,6 +121,7 @@ class ContactPairingService(
         invite: String? = null,
         nowMs: Long = System.currentTimeMillis(),
         mailbox: String? = null,
+        checked: Boolean = true,
     ): PairingOutcome {
         val me = self()
         // Adresa se odvodí dřív, než se klíč zapíše do transportu: podvržený kód v něm nesmí nic změnit. Dřív se klíč
@@ -129,16 +131,15 @@ class ContactPairingService(
             pub == me.pub || address == me.id -> PairingOutcome.OwnCode
             address == null || (claimedAddress != null && !Pairing.addressMatches(claimedAddress, address)) -> PairingOutcome.AddressMismatch
             else -> {
-                val contact = ContactRow(address, ContactHello.cleanName(name).ifEmpty { Pairing.fingerprint(pub) }, pub, Pairing.fingerprint(pub), nowMs)
-                storeContact(me, contact, invite, mailbox)
+                val contact = ContactRow(address, ContactHello.cleanName(name).ifEmpty { Pairing.fingerprint(pub) }, pub, Pairing.fingerprint(pub), if (checked) nowMs else -nowMs)
+                storeContact(me, contact, invite, mailbox, nowMs)
             }
         }
     }
 
     /** Zapíše ověřený kontakt (klíč do transportu, řádek do databáze), pošle mu pozdrav a hned zkusí, co pro něj čeká. */
-    private fun storeContact(me: PairingSelf, contact: ContactRow, invite: String?, mailbox: String?): PairingOutcome {
+    private fun storeContact(me: PairingSelf, contact: ContactRow, invite: String?, mailbox: String?, nowMs: Long): PairingOutcome {
         val address = contact.identity
-        val nowMs = contact.verifiedAtMs
         val registered = registerKey(contact.publicKeyB64)
         if (!Pairing.addressMatches(registered, address)) {
             // Transport z klíče odvodil jinou adresu než aplikace: takový kontakt by nešel oslovit. Co se právě

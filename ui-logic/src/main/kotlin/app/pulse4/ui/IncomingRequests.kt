@@ -24,6 +24,12 @@ enum class RequestKind(val route: String, val channel: RequestChannel, val asksF
     /** Kontakt nabízí jiný propojovací server jen pro nás dva. */
     CONTACT_SERVER("groups", RequestChannel.CONTACTS),
 
+    /** Kontakt nás chce seznámit s jiným svým kontaktem. */
+    CONTACT_INTRODUCTION("groups", RequestChannel.CONTACTS),
+
+    /** Seznámení proběhlo: nový kontakt je uložený, jen ještě není porovnaný kontrolní kód. */
+    CONTACT_INTRODUCED("groups", RequestChannel.CONTACTS, asksForDecision = false),
+
     /** Žádost o rodinné propojení od dítěte nebo od rodiče. */
     FAMILY_LINK(REQUESTS_ROUTE, RequestChannel.FAMILY),
 

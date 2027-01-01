@@ -113,6 +113,9 @@ object Kinds {
     /** Kontaktu: domluva na propojovacím serveru jen pro nás dva ([ContactServer]). Starší verze druh nezná. */
     const val CONTACT_SERVER = "contact.server"
 
+    /** Kontaktu: seznámení s jiným kontaktem odesílatele ([Introduction]). Starší verze druh nezná. */
+    const val CONTACT_INTRODUCTION = "contact.introduction"
+
     /** Správce -> členové kruhu: zadání společného cíle ([CircleGoal]), bez naměřených hodnot. Starší verze ho odmítne jako neznámý druh. */
     const val CIRCLE_GOAL = "circle.goal"
 

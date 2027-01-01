@@ -21,7 +21,7 @@ class RequestNotifierWiringTest {
     @Test
     fun `the service locator registers the sources of every area and wires the hooks to a comparison`() {
         val notifier = services.substringAfter("val requestNotifier: IncomingRequestNotifier by lazy {").substringBefore("\n    }")
-        listOf(".withBuiltInSources(contactPairing, contactServers, db, shareService, selfId)", ".withCircleSharing(db, circleSharing, selfId)", ".withPlanProposals(db, settings)", ".withFamilyNotices(").forEach {
+        listOf(".withBuiltInSources(contactPairing, contactServers, introductions, db, shareService, selfId)", ".withCircleSharing(db, circleSharing, selfId)", ".withPlanProposals(db, settings)", ".withFamilyNotices(").forEach {
             assertTrue(it in notifier, "the notifier is built without $it")
         }
         // Identity: a contact's change of key; family continuity: replacement of a guardian and the end of supervision.

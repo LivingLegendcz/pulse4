@@ -207,7 +207,11 @@ internal fun RelayChoiceDialog(sl: ServiceLocator, first: RelayPage, contact: Co
     val saved by rememberSaveable(stateSaver = RelayChoiceEntry.Saver) {
         mutableStateOf<RelayChoiceEntry?>(RelayChoiceEntry(first, contact?.displayName, contactId = contact?.identity))
     }
-    val entry = saved ?: return
+    saved?.let { RelayChoiceDialog(sl, it, onDismiss) }
+}
+
+@Composable
+internal fun RelayChoiceDialog(sl: ServiceLocator, entry: RelayChoiceEntry, onDismiss: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = PanelBackground,

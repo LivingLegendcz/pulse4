@@ -289,6 +289,7 @@ internal fun GlobalSharingSection(
                             if (Category.ACTIVITY in enabledCategories && (diff.activityFieldsChanged || diff.addedByRecipient.values.any { Category.ACTIVITY in it })) {
                                 ActivityDetailsLine(extraActivityFields)
                             }
+                            UncheckedRecipientsWarning(contacts, diff.addedByRecipient.keys)
                             diff.revealedHistory.forEach { history ->
                                 Text(revealedHistoryText(contactName(history.recipient), history), style = MaterialTheme.typography.bodySmall, color = Color(0xFFF59E0B))
                             }

@@ -94,21 +94,27 @@ class PairingBothWaysTest {
             onRequestChanged = { _, _ -> notifier.reconcile() },
         )
 
+        val introductions = IntroductionService(
+            { db }, settings, outbox, { id }, { true }, { emptySet() }, { null }, { Pairing.ownCode(pub, name, null) },
+            { pub, name, mailbox -> pairing.saveContact(pub, null, name, nowMs = now, mailbox = mailbox, checked = false) },
+        )
+
         /** Oznámení, která by telefon ukázal (H2-03). */
         val notices = RecordingPoster()
         val notifier: IncomingRequestNotifier by lazy {
-            IncomingRequestNotifier(settings, notices).withBuiltInSources(pairing, null, db, share, selfId = { id }, nowMs = { now })
+            IncomingRequestNotifier(settings, notices).withBuiltInSources(pairing, null, introductions, db, share, selfId = { id }, nowMs = { now })
         }
         private val transport = ReticulumTransport(
             bridge, settings, db, outbox,
             beforePump = { notifier.reconcile() },
             afterReceive = {
                 pairing.afterReceive()
+                introductions.maintain()
                 notifier.reconcile()
             },
             onNotAContact = { source, content -> pairing.onRefusedHello(source, content, now) },
         ) {
-            buildGuardianConsentHandlers(share) + pairing.handlers()
+            buildGuardianConsentHandlers(share) + pairing.handlers() + introductions.handlers()
         }
 
         init {
@@ -203,6 +209,38 @@ class PairingBothWaysTest {
         )
         assertTrue(parent.pairing.requests.value.requests.isEmpty(), "an accepted request disappears")
         assertNotNull(parent.db.contacts().get(child.id))
+    }
+
+    @Test
+    fun `two contacts introduced by a third phone can write to each other`() {
+        val (alice, bob, carol) = listOf(Phone("Alice", 1), Phone("Bob", 101), Phone("Carol", 151))
+        for (friend in listOf(bob, carol)) {
+            alice.scan(friend)
+            friend.scan(alice)
+        }
+        var at = now
+        fun exchange(vararg all: Phone) = repeat(2) {
+            at += 60_000
+            for (from in all) {
+                all.filter { it != from }.forEach(from::onSameWifiAs)
+                from.pump(at)
+                all.forEach { it.processIncoming() }
+            }
+        }
+        assertTrue(alice.introductions.start(bob.id, carol.id, now))
+        exchange(alice, bob, carol)
+        assertEquals("Carol", bob.introductions.state.value.waiting.single().name)
+        assertEquals(1, bob.notices.visible.values.count { it.kind == RequestKind.CONTACT_INTRODUCTION })
+        for (friend in listOf(bob, carol)) friend.introductions.agree(friend.introductions.state.value.waiting.single().ref, now)
+        exchange(alice, bob, carol)
+        exchange(alice, bob, carol)
+        for ((from, to) in listOf(bob to carol, carol to bob)) {
+            assertEquals(to.pub, from.contactRowOf(to).publicKeyB64)
+            assertTrue(from.contactRowOf(to).unchecked, "their greeting does not replace comparing the code")
+            assertTrue(from.pairing.requests.value.requests.isEmpty())
+            assertEquals("", from.outboxFor(to).split("; ").filter { Kinds.CONTACT_HELLO in it && "ACKED" !in it }.joinToString())
+            assertEquals(1, from.notices.visible.values.count { it.kind == RequestKind.CONTACT_INTRODUCED })
+        }
     }
 
     @Test

@@ -88,7 +88,7 @@ private fun rememberWork(onDone: () -> Unit = {}): Work {
 
 /** První hodnota toku se čte z databáze, proto mimo hlavní vlákno. */
 @Composable
-private fun <T> rememberFlow(initial: T, flow: () -> Flow<T>): State<T> =
+internal fun <T> rememberFlow(initial: T, flow: () -> Flow<T>): State<T> =
     produceState(initial) { withContext(Dispatchers.IO) { flow() }.collect { value = it } }
 
 /** Nabídky kontaktů, že s nimi máme používat jiný server. K nabídnutému serveru se telefon připojí až po klepnutí. */

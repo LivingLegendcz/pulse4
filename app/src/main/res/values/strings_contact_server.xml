@@ -84,4 +84,8 @@
     <string name="server_contacts_other">Jiný server mají: %1$s</string>
     <string name="mailbox_in_use">Tuhle používáte</string>
     <string name="mailbox_continue_note">Jakmile se schránka na serveru ozve, aplikace ji vyzkouší a začne používat sama. Do té doby dorazí zprávy, jen když jsou oba telefony připojené ve stejnou chvíli.</string>
+    <string name="notify_introduction_title">Seznámení</string>
+    <string name="notify_introduction_text">%1$s vás chce seznámit s člověkem jménem %2$s. Bez vašeho souhlasu se nic nepředá.</string>
+    <string name="notify_introduced_title">Nový kontakt</string>
+    <string name="notify_introduced_text">%1$s je ve vašich kontaktech. Porovnejte spolu kontrolní kód, ať víte, že je to opravdu ten člověk.</string>
 </resources>

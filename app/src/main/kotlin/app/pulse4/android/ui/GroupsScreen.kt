@@ -105,6 +105,8 @@ import app.pulse4.android.data.effectiveDurationS
 import app.pulse4.android.data.toDomain
 import app.pulse4.android.di.ConsentUiState
 import app.pulse4.android.di.ServiceLocator
+import app.pulse4.android.di.UNCHECKED_CONTACT
+import app.pulse4.android.di.unchecked
 import app.pulse4.domain.Activity
 import app.pulse4.domain.MetricType
 import app.pulse4.domain.Sport
@@ -547,6 +549,7 @@ private fun GroupsTreeRootView(
         // H2-01: žádosti o spárování a stopy nespárovaných telefonů
         PairingRequestsSection(sl, Modifier.padding(top = 12.dp))
         ContactServerOffers(sl, contacts, Modifier.padding(top = 12.dp))
+        IntroductionCards(sl, contacts, Modifier.padding(top = 12.dp))
 
         // Bez propojovacího serveru: jak se teď posílá a kde to změnit
         RelayStatusSection(sl, contacts.isNotEmpty(), refreshKey = pairingOpen, Modifier.padding(top = 12.dp))
@@ -711,7 +714,7 @@ private fun GroupsTreeRootView(
                 Icon(Icons.Outlined.People, contentDescription = null, tint = Color(0xFF2DD4BF), modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(6.dp))
                 Text(
-                    tr("OVĚŘENÉ KONTAKTY (${contacts.size})", "VERIFIED CONTACTS (${contacts.size})"),
+                    if (contacts.any { it.unchecked }) tr("KONTAKTY (${contacts.size})", "CONTACTS (${contacts.size})") else tr("OVĚŘENÉ KONTAKTY (${contacts.size})", "VERIFIED CONTACTS (${contacts.size})"),
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.ExtraBold,
                     color = Color(0xFFCBD5E1),
@@ -749,6 +752,10 @@ private fun GroupsTreeRootView(
             // Jen sdílení, která opravdu posílají (u dítěte schválená rodičem), stejně jako je bere plánovač.
             val sending by io(activeGrants) { sl.shareService.effectiveGrants() }
             val groupsById = remember(decodedGroups) { decodedGroups.associateBy { it.id } }
+            val people by io(contacts) { sl.introductions.introducible(contacts) }
+            val introducible = people.orEmpty()
+            var introducing by rememberSaveable { mutableStateOf<String?>(null) }
+            introducible.firstOrNull { it.identity == introducing }?.let { IntroducePickDialog(sl, it, introducible - it) { introducing = null } }
             contacts.forEach { c ->
                 val nodeAccent = Color(0xFF38BDF8)
                 Card(
@@ -815,6 +822,8 @@ private fun GroupsTreeRootView(
                         activities = actsByAuthor[c.identity] ?: 0,
                     ) { onOpenContactSharing(c.identity) }
                     ContactServerLine(sl, c)
+                    UncheckedContactNotice(sl, c, Modifier.padding(10.dp))
+                    if (introducible.size > 1 && c in introducible) IntroduceLine { introducing = c.identity }
                 }
             }
         }
@@ -2790,7 +2799,7 @@ private fun AddFamilyLinkModalDialog(
                                 confirmationMessage = resources.getString(familyRequestSentText(again))
                             }.onFailure { e ->
                                 app.pulse4.domain.PLog.w("GroupsScreen", e) { "Sending a family link request failed" }
-                                errorMsg = resources.getString(R.string.family_request_failed)
+                                errorMsg = if (contact.unchecked) UNCHECKED_CONTACT else resources.getString(R.string.family_request_failed)
                             }
                         }
                     }

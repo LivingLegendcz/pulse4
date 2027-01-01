@@ -79,6 +79,7 @@ import app.pulse4.sync.EnqueueResult
 import app.pulse4.sync.HandlerResult
 import app.pulse4.sync.KindHandler
 import app.pulse4.sync.Kinds
+import app.pulse4.sync.Pairing
 import app.pulse4.sync.MessageBuilder
 import app.pulse4.sync.OutboxItem
 import app.pulse4.sync.OutboxManager
@@ -495,6 +496,30 @@ class ServiceLocator internal constructor(
         )
     }
 
+    /** Seznámení dvou kontaktů přes společného známého. */
+    val introductions: IntroductionService by lazy {
+        IntroductionService(
+            db = { db },
+            settings = settings,
+            outbox = outbox,
+            selfId = { bridge.ensureStarted().deliveryHash },
+            isAdult = { shareService.ageState() == app.pulse4.sharing.AgeState.ADULT },
+            ownChildren = {
+                val self = bridge.ensureStarted().deliveryHash
+                shareService.familyLinks().filter { it.parentId == self && it.status == FamilyLinkStatus.VERIFIED }.mapTo(HashSet()) { it.childId }
+            },
+            supports = { transport.capabilities.book.supports(it, Kinds.CONTACT_INTRODUCTION) },
+            ownCode = {
+                Pairing.ownCode(
+                    bridge.ensureStarted().publicKeyB64, settings.displayName, invite = null,
+                    mailbox = contactMailboxes.ownForPairingCode(), relay = relaySelection.state().current,
+                )
+            },
+            save = { pub, name, mailbox -> contactPairing.saveContact(pub, null, name, mailbox = mailbox, checked = false) },
+            onQueued = { shareService.scheduleUrgentShare() },
+        )
+    }
+
     /** Schránky, které jde nabídnout uživateli, dokud žádnou nemá. */
     val mailboxFinder by lazy {
         MailboxFinder(
@@ -575,6 +600,7 @@ class ServiceLocator internal constructor(
                 requestNotifier.reconcileSoon()
                 runCatchingCancellable { contactMailboxes.maintain() }
                 runCatchingCancellable { contactServers.maintain() }
+                runCatchingCancellable { introductions.maintain() }
                 runCatchingCancellable { mailboxFinder.known() }
                 runCatchingCancellable { circleGoals.maintain() }
                 runCatchingCancellable { circleSharing.maintain() }
@@ -584,6 +610,7 @@ class ServiceLocator internal constructor(
             afterReceive = {
                 contactMailboxes.afterReceive()
                 contactServers.afterReceive()
+                runCatchingCancellable { introductions.maintain() }
                 shareService.drainPendingRevokes()
                 contactPairing.afterReceive()
                 requestNotifier.reconcileSoon()
@@ -593,7 +620,7 @@ class ServiceLocator internal constructor(
             suspended = { IdentityTransfer.suspended(settings::getRaw) },
         ) {
             (
-            planHandlers.handlers() + contactMailboxes.handlers() + contactServers.handlers() + circleGoals.handlers() + circleSharing.handlers() + buildGuardianConsentHandlers(shareService) + buildIdentityHandlers({ identity }, { familyContinuity }) + buildFamilyAndWeightHandlers(
+            planHandlers.handlers() + contactMailboxes.handlers() + contactServers.handlers() + introductions.handlers() + circleGoals.handlers() + circleSharing.handlers() + buildGuardianConsentHandlers(shareService) + buildIdentityHandlers({ identity }, { familyContinuity }) + buildFamilyAndWeightHandlers(
                 data = RoomPulseDataAccess(db),
                 settings = RealShareSettingsAccess(settings),
                 onSnapshotRequest = { childId, nowMs ->
@@ -654,7 +681,7 @@ class ServiceLocator internal constructor(
     val requestNotifier: IncomingRequestNotifier by lazy {
         val selfId = { bridge.ensureStarted().deliveryHash }
         IncomingRequestNotifier(context, settings)
-            .withBuiltInSources(contactPairing, contactServers, db, shareService, selfId)
+            .withBuiltInSources(contactPairing, contactServers, introductions, db, shareService, selfId)
             .withCircleSharing(db, circleSharing, selfId)
             .withPlanProposals(db, settings)
             .withFamilyNotices({ familyContinuity }, { identity }, db, selfId, ageState = { shareService.ageState() })
@@ -3019,6 +3046,7 @@ class ShareService internal constructor(
         childAgeProfile: AgeProfile = AgeProfile.MINOR,
         nowMs: Long = System.currentTimeMillis(),
     ): FamilyLink = synchronized(planLock) {
+        check(!consent.isUnchecked(childId)) { UNCHECKED_CONTACT }
         val self = selfIdProvider()
         // H2-12: dvojí klepnutí ani pozdější „Odeslat žádost“ nezakládá další vazbu; vlastní čekající žádost jde znovu.
         FamilyLinkPolicy.openLinkBetween(familyLinks(), self, childId)?.let { open ->

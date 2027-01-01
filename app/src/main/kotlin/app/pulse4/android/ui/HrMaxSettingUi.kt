@@ -1,17 +1,9 @@
 package app.pulse4.android.ui
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -23,12 +15,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import app.pulse4.android.R
 import app.pulse4.android.data.Settings
 import app.pulse4.android.di.ServiceLocator
@@ -62,10 +51,6 @@ internal fun Settings.hrMaxReference(onDate: LocalDate): HrMaxReference? {
     return HrMax.reference(hrMaxUserBpm(), age)
 }
 
-private val HrAccent = Color(0xFFFB7185)
-private val HrCardBackground = Color(0xFF0A101B)
-private val HrMutedText = Color(0xFFCBD5E1)
-
 /** Karta v Nastavení → Obecné: zadání maximálního tepu s kontrolou rozsahu a popisem, odkud hodnota je. */
 @Composable
 internal fun HrMaxSettingCard(sl: ServiceLocator) {
@@ -78,52 +63,37 @@ internal fun HrMaxSettingCard(sl: ServiceLocator) {
     var problem by remember { mutableStateOf<Int?>(null) }
     UnsavedDraft(text != stored?.toString().orEmpty())
 
-    Card(
-        shape = RoundedCornerShape(22.dp),
-        border = BorderStroke(1.dp, HrAccent.copy(alpha = 0.35f)),
-        colors = CardDefaults.cardColors(containerColor = HrCardBackground),
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(
-                stringResource(R.string.misc_hrmax_title),
-                style = MaterialTheme.typography.labelSmall,
-                fontWeight = FontWeight.ExtraBold,
-                color = HrAccent,
-                letterSpacing = 0.8.sp,
-            )
-            Text(stringResource(R.string.misc_hrmax_explanation), style = MaterialTheme.typography.bodySmall, color = HrMutedText)
-            Text(hrMaxStatusText(reference), style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold, color = Color.White)
-            OutlinedTextField(
-                value = text,
-                onValueChange = { value ->
-                    text = value.filter(Char::isDigit).take(MAX_DIGITS)
-                    problem = null
-                },
-                label = { Text(stringResource(R.string.misc_hrmax_field_label)) },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                singleLine = true,
-                isError = problem != null,
-                supportingText = problem?.let { id -> { Text(stringResource(id, HrMax.MIN_BPM, HrMax.MAX_BPM)) } },
-                modifier = Modifier.fillMaxWidth(),
-            )
-            Spacer(Modifier.height(2.dp))
-            HrMaxActions(
-                canReset = stored != null,
-                onSave = {
-                    when (val input = HrMax.parse(text)) {
-                        is HrMax.Input.Valid -> sl.settings.setHrMaxUserBpm(input.bpm).also { revision++ }
-                        HrMax.Input.Cleared -> sl.settings.setHrMaxUserBpm(null).also { revision++ }
-                        HrMax.Input.NotANumber, HrMax.Input.OutOfRange -> problem = R.string.misc_hrmax_out_of_range
-                    }
-                },
-                onReset = {
-                    sl.settings.setHrMaxUserBpm(null)
-                    text = ""
-                    revision++
-                },
-            )
-        }
+    SettingsCard(stringResource(R.string.misc_hrmax_title)) {
+        CardLead(hrMaxStatusText(reference))
+        Text(stringResource(R.string.misc_hrmax_explanation), style = MaterialTheme.typography.bodySmall, color = SettingsMuted)
+        OutlinedTextField(
+            value = text,
+            onValueChange = { value ->
+                text = value.filter(Char::isDigit).take(MAX_DIGITS)
+                problem = null
+            },
+            label = { Text(stringResource(R.string.misc_hrmax_field_label)) },
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+            singleLine = true,
+            isError = problem != null,
+            supportingText = problem?.let { id -> { Text(stringResource(id, HrMax.MIN_BPM, HrMax.MAX_BPM)) } },
+            modifier = Modifier.fillMaxWidth(),
+        )
+        HrMaxActions(
+            canReset = stored != null,
+            onSave = {
+                when (val input = HrMax.parse(text)) {
+                    is HrMax.Input.Valid -> sl.settings.setHrMaxUserBpm(input.bpm).also { revision++ }
+                    HrMax.Input.Cleared -> sl.settings.setHrMaxUserBpm(null).also { revision++ }
+                    HrMax.Input.NotANumber, HrMax.Input.OutOfRange -> problem = R.string.misc_hrmax_out_of_range
+                }
+            },
+            onReset = {
+                sl.settings.setHrMaxUserBpm(null)
+                text = ""
+                revision++
+            },
+        )
     }
 }
 

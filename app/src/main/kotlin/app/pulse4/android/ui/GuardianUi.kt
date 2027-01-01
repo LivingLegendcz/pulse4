@@ -310,7 +310,7 @@ private fun PanelCard(accent: Color = Color(0xFF232A3B), content: @Composable ()
         colors = CardDefaults.cardColors(containerColor = CardBg),
         modifier = Modifier.fillMaxWidth().padding(vertical = 5.dp),
     ) {
-        Column(Modifier.padding(14.dp)) { content() }
+        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) { content() }
     }
 }
 
@@ -1031,11 +1031,10 @@ internal fun FamilySettingsSection(sl: ServiceLocator) {
     }
 
     Column(
-        Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(14.dp),
+        Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(start = 14.dp, end = 14.dp, bottom = 24.dp),
     ) {
         PanelCard {
             Text(stringResource(R.string.ui_vekovy_profil), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.ExtraBold, color = Color.White)
-            Spacer(Modifier.height(4.dp))
             Text(
                 when (ageState) {
                     AgeState.ADULT -> tr("Dospělý (18+). Sdílení nepotřebuje schválení rodiče.", "Adult (18+). Sharing does not need a parent's approval.")
@@ -1045,7 +1044,7 @@ internal fun FamilySettingsSection(sl: ServiceLocator) {
                     )
                     AgeState.UNKNOWN -> tr("Zatím nezvoleno.", "Not chosen yet.")
                 },
-                style = MaterialTheme.typography.bodySmall,
+                style = MaterialTheme.typography.bodyMedium,
                 color = Soft,
             )
         }
@@ -1072,11 +1071,10 @@ internal fun FamilySettingsSection(sl: ServiceLocator) {
                 Text(stringResource(R.string.ui_chcete_byt_rodicem_ditete), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.ExtraBold, color = Color.White)
                 Text(
                     tr(
-                        "Přidejte dítě tady, nebo ať si vás přidá samo ve svém telefonu (Nastavení → Rodina a souhlasy → Moji rodiče). ",
-                        "Add the child here, or let the child add you on their phone (Settings → Family and consents → My parents). ",
-                    ) +
-                        tr("Jeho žádost se vám pak ukáže nahoře v aplikaci.", "Their request then appears at the top of the app."),
-                    style = MaterialTheme.typography.bodySmall,
+                        "Přidejte dítě tady, nebo ať si vás v Nastavení, Rodina a souhlasy přidá samo. Jeho žádost se vám ukáže nahoře v aplikaci.",
+                        "Add the child here, or let the child add you in Settings, Family and consents. Their request appears at the top of the app.",
+                    ),
+                    style = MaterialTheme.typography.bodyMedium,
                     color = Soft,
                 )
                 AddChildButton()

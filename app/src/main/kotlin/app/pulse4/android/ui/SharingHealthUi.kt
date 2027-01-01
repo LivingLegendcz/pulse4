@@ -144,12 +144,11 @@ internal fun DataErasureCard(sl: ServiceLocator) {
         }
     }
 
-    NoticeCard(MaterialTheme.colorScheme.error) {
-        Text(stringResource(R.string.sharing_erase_title), fontWeight = FontWeight.ExtraBold, color = Color.White)
+    SettingsCard(stringResource(R.string.sharing_erase_title)) {
         val state = progress
         if (state == null) {
-            Text(stringResource(R.string.sharing_erase_intro), style = MaterialTheme.typography.bodySmall, color = muted)
-            OutlinedButton(onClick = { scope.launch { preview = withContext(Dispatchers.IO) { erasure.preview() } } }) {
+            CardLead(stringResource(R.string.sharing_erase_intro))
+            OutlinedButton(onClick = { scope.launch { preview = withContext(Dispatchers.IO) { erasure.preview() } } }, modifier = Modifier.fillMaxWidth()) {
                 Text(stringResource(R.string.sharing_erase_start), color = MaterialTheme.colorScheme.error)
             }
         } else {

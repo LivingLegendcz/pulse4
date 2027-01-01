@@ -30,7 +30,7 @@
     "training:main": 1601,
     "training:test": 1714,
     "ui-logic:main": 5877,
-    "ui-logic:test": 5693
+    "ui-logic:test": 5761
   },
   "duplicated": {
     "main": 618,
@@ -92,10 +92,9 @@
     "training/src/main/kotlin/app/pulse4/training/Plan.kt:headRevision"
   ],
   "last_raise": {
-    "reason": "kroky jako druh sdílených dat a kroky a převýšení ve společném cíli kruhu",
+    "reason": "stránka Připojení: test jediného stavu připojení (RemoteHealth)",
     "limits": [
-      "lines sync-protocol:main",
-      "lines ui-logic:main"
+      "lines ui-logic:test"
     ]
   }
 }

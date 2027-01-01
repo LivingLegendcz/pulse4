@@ -117,7 +117,10 @@ internal fun DailyTrainingCard(
                 val shown = option ?: result.options.first()
                 DayHeadline(stringResource(headline(result)))
                 picker()
-                if (!result.doneToday) Suggestion(result, shown, thresholds, zone, today)
+                // Co je v plánu, platí; vedle něj se ukáže návrh, jen když je plán na dnešek moc náročný.
+                val planned = result.planned?.takeUnless { result.doneToday }
+                if (!result.doneToday && (planned == null || result.planTooHard)) Suggestion(result, shown, thresholds, zone, today)
+                planned?.let { DayDetail(plannedText(it, result.planTooHard)) }
                 DailyTrainingActions(result, shown, thresholds, watch, onPrepare)
                 AdviceReasons(result, zone, today, onOpenActivity)
             }
@@ -206,7 +209,8 @@ private fun AdviceBrief(advice: Result.Advice, option: TrainingOption, threshold
             BriefSend(advice, option, thresholds, watch)
         }
     }
-    StaleAndPlanned(advice, onlyTooHard = true)
+    StaleText(advice)
+    advice.planned?.takeIf { advice.planTooHard && !advice.doneToday }?.let { DayDetail(plannedText(it, tooHard = true)) }
 }
 
 /** Co dnes: trénink z vlastního plánu, pokud se na dnešek hodí, jinak návrh. Přesně to pošle tlačítko vedle. */
@@ -242,7 +246,7 @@ private fun AdviceReasons(advice: Result.Advice, zone: ZoneId, today: LocalDate,
         shown.map { reasonText(res, it, advice.level) } + (if (advice.doneToday) emptyList() else recoveryPoints(advice.recovery)) + uncertain(advice, deciding),
     )
     advice.regularFromMs?.let { DayDetail(whenText(R.string.daily_from, it, zone, today)) }
-    StaleAndPlanned(advice, onlyTooHard = false)
+    StaleText(advice)
     Spacer(Modifier.height(8.dp))
 }
 
@@ -343,12 +347,12 @@ private fun uncertain(advice: Result.Advice, deciding: RatedSession?): List<Stri
 
 @Suppress("FunctionNaming")
 @Composable
-private fun StaleAndPlanned(advice: Result.Advice, onlyTooHard: Boolean) {
+private fun StaleText(advice: Result.Advice) {
     advice.staleSinceMs?.let { DayDetail(stringResource(R.string.daily_stale, fmt.dateOf(it))) }
-    advice.planned?.takeUnless { advice.doneToday || (onlyTooHard && !advice.planTooHard) }?.let {
-        DayDetail(stringResource(if (advice.planTooHard) R.string.daily_planned_hard else R.string.daily_planned, it.name))
-    }
 }
+
+@Composable
+private fun plannedText(planned: DailyTraining.Planned, tooHard: Boolean) = stringResource(if (tooHard) R.string.daily_planned_hard else R.string.daily_planned, planned.name)
 
 @Suppress("FunctionNaming")
 @Composable

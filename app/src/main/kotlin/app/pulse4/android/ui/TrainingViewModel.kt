@@ -14,6 +14,7 @@ import app.pulse4.android.di.GarminSyncFailures
 import app.pulse4.android.di.OwnPlanEditor
 import app.pulse4.android.di.ServiceLocator
 import app.pulse4.android.di.ServiceMigrations
+import app.pulse4.android.di.WatchWorkouts
 import app.pulse4.android.work.BleSessions
 import app.pulse4.domain.Sport
 import app.pulse4.domain.runCatchingCancellable
@@ -30,6 +31,7 @@ import app.pulse4.ui.AthleteThresholds
 import app.pulse4.ui.Labels
 import app.pulse4.ui.PlanChanges
 import java.time.LocalDate
+import java.time.ZoneId
 import java.util.UUID
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -69,7 +71,7 @@ class TrainingViewModel(private val sl: ServiceLocator) : ViewModel() {
 
     private val _sending = MutableStateFlow<WatchSend?>(null)
 
-    /** Jak dopadlo poslední odeslání z karty „Dnešní trénink“; `null`, dokud se nic neposílalo. */
+    /** Jak dopadlo poslední odeslání do hodinek, ať začalo kdekoli; `null`, dokud se nic neposílalo. */
     val sending: StateFlow<WatchSend?> = _sending.asStateFlow()
 
     private val _busy = MutableStateFlow(false)
@@ -136,8 +138,17 @@ class TrainingViewModel(private val sl: ServiceLocator) : ViewModel() {
         }
     }
 
-    fun saveToPlan(workout: Workout, date: String) {
-        editPlan(PlanMessages::saved) { self -> listOf(PlanOp.Add(ScheduledWorkout(UUID.randomUUID().toString(), workout.copy(ownerId = self), self, date))) }
+    /** [onSaved] se zavolá, jen když trénink v plánu opravdu je; jinak zůstane otevřený i s důvodem. */
+    fun saveToPlan(workout: Workout, date: String, onSaved: () -> Unit) = act { id ->
+        val result = edit(id) { self -> listOf(PlanOp.Add(ScheduledWorkout(UUID.randomUUID().toString(), workout.copy(ownerId = self), self, date))) }
+        if (result is SubmitResult.Accepted) withContext(Dispatchers.Main) { onSaved() }
+        PlanMessages.saved(result).text(sl.context)
+    }
+
+    /** Zpráva o předchozí akci nepatří k právě otevřenému tréninku. */
+    fun clearStatus() {
+        _status.value = null
+        _sending.update { s -> s.takeUnless { it.unsaved() != null } }
     }
 
     /** Přesune trénink vlastního plánu na jiný den; diváci plánu dostanou novou verzi. */
@@ -196,20 +207,24 @@ class TrainingViewModel(private val sl: ServiceLocator) : ViewModel() {
         viewModelScope.launch { withContext(Dispatchers.IO) { sl.db.plans().deleteTemplate(id) } }
     }
 
-    fun export(sw: ScheduledWorkout) = act { id -> toAccount(id, sw).let { (_, text) -> text } }
+    /** Zápis do Garmin Connect s nejasným výsledkem: nejdřív ho jen ověří, pokračuje až podle toho. */
+    fun recheck(sw: ScheduledWorkout) = act { id -> toAccount(id, sw).let { (_, text) -> text } }
 
-    /** Karta „Dnešní trénink“: uloží [workout] do plánu na [today] a pošle ho do hodinek. */
-    fun sendToday(workout: Workout, today: LocalDate) = act(_sending) { id ->
+    /** Uloží [workout] do plánu na [day], ohlásí to přes [onSaved] a pošle ho do hodinek. */
+    fun send(workout: Workout, day: LocalDate, onSaved: () -> Unit = {}) = act(_sending) { id ->
         // Druhé klepnutí dřív, než se karta přepočítá, pošle trénink uložený prvním; nezaloží další.
-        fun saved() = RoomPlanStore(sl.db).head(id)?.workouts?.firstOrNull { it.date == today.toString() && it.workout.signature() == workout.signature() }
+        fun saved() = RoomPlanStore(sl.db).head(id)?.workouts?.firstOrNull { it.date == day.toString() && it.workout.signature() == workout.signature() }
         val result = if (saved() != null) null else edit(id) { self ->
-            listOf(PlanOp.Add(ScheduledWorkout(UUID.randomUUID().toString(), workout.copy(ownerId = self), self, today.toString())))
+            listOf(PlanOp.Add(ScheduledWorkout(UUID.randomUUID().toString(), workout.copy(ownerId = self), self, day.toString())))
         }
-        saved()?.let { deliver(id, it) }
-            ?: result?.takeUnless { it is SubmitResult.Accepted }?.let { WatchSend.Failed(null, PlanMessages.saved(it).text(sl.context)) }
+        saved()?.let {
+            withContext(Dispatchers.Main) { onSaved() }
+            deliver(id, it)
+        }
+            ?: result?.takeUnless { it is SubmitResult.Accepted }?.let { WatchSend.Failed(day.toString(), null, PlanMessages.saved(it).text(sl.context)) }
     }
 
-    /** Pošle do hodinek trénink, který už v plánu na dnešek je. */
+    /** Pošle do hodinek trénink, který už v plánu je. */
     fun sendPlanned(sw: ScheduledWorkout) = act(_sending) { id -> deliver(id, sw) }
 
     /** Odpověď „ano“ na otázku, jestli trénink poslat přes Garmin Connect, když do hodinek neprošel. */
@@ -219,29 +234,29 @@ class TrainingViewModel(private val sl: ServiceLocator) : ViewModel() {
     fun declineAccount() = _sending.update { (it as? WatchSend.Failed)?.copy(ask = false) ?: it }
 
     /**
-     * Pošle trénink rovnou do hodinek, když je telefon zná; jinak do účtu Garmin. Do účtu se zapíše i při přímém odeslání,
+     * Pošle trénink rovnou do hodinek, když je telefon zná a den už se do nich vejde; jinak do účtu Garmin. Do účtu se zapíše i při přímém odeslání,
      * ale až po spojení s hodinkami: tak v nich zůstane i po synchronizaci Garmin Connect a při neúspěchu se jde zeptat.
      */
     private suspend fun deliver(planId: String, sw: ScheduledWorkout): WatchSend {
-        if (!sl.garminDirect.canUpload) return viaAccount(planId, sw)
-        _sending.value = WatchSend.Running(toWatch = true)
+        if (!sl.garminDirect.canUpload || !WatchWorkouts.fits(LocalDate.parse(sw.date), LocalDate.now(ZoneId.of(sl.settings.zoneId)))) return viaAccount(planId, sw)
+        _sending.value = WatchSend.Running(sw, toWatch = true)
         val connected = sl.garminExt.connected
         var account: Pair<Boolean, String>? = null
         return try {
             BleSessions.runWatchUpload(sl.context) {
                 sl.watchWorkouts.send(planId, sw) { if (connected) account = toAccount(planId, sw) }
             }
-            WatchSend.Done(account?.takeUnless { (done, _) -> done }?.second)
+            WatchSend.Done(sw, account?.takeUnless { (done, _) -> done }?.second)
         } catch (@Suppress("TooGenericExceptionCaught") e: Exception) {
             val inAccount = account?.first == true
-            WatchSend.Failed(sw, GarminSyncFailures.uploadMessage(e) ?: throw e, inAccount = inAccount, canUseAccount = connected && !inAccount)
+            WatchSend.Failed(sw.date, sw, GarminSyncFailures.uploadMessage(e) ?: throw e, inAccount = inAccount, canUseAccount = connected && !inAccount)
         }
     }
 
     private fun viaAccount(planId: String, sw: ScheduledWorkout): WatchSend {
-        _sending.value = WatchSend.Running(toWatch = false)
+        _sending.value = WatchSend.Running(sw, toWatch = false)
         val (done, text) = toAccount(planId, sw)
-        return if (done) WatchSend.Done(null) else WatchSend.Failed(sw, text, toWatch = false)
+        return if (done) WatchSend.Done(sw, null) else WatchSend.Failed(sw.date, sw, text, toWatch = false)
     }
 
     private fun toAccount(planId: String, sw: ScheduledWorkout): Pair<Boolean, String> = try {

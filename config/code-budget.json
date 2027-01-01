@@ -3,7 +3,7 @@
     "analytics:main": 1382,
     "analytics:test": 956,
     "app:main": 84453,
-    "app:test": 42739,
+    "app:test": 43231,
     "backup:main": 577,
     "backup:test": 378,
     "baselineprofile:main": 127,
@@ -27,7 +27,7 @@
     "sharing-policy:test": 4687,
     "sync-protocol:main": 2857,
     "sync-protocol:test": 5456,
-    "training:main": 1601,
+    "training:main": 1638,
     "training:test": 1714,
     "ui-logic:main": 5877,
     "ui-logic:test": 5761
@@ -40,7 +40,7 @@
     "app/src/main/kotlin/app/pulse4/android/di/GuardianConsentService.kt": 1496,
     "app/src/main/kotlin/app/pulse4/android/di/Services.kt": 4339,
     "app/src/main/kotlin/app/pulse4/android/di/WeightServices.kt": 1127,
-    "app/src/main/kotlin/app/pulse4/android/reticulum/ExtendedGarminApi.kt": 1042,
+    "app/src/main/kotlin/app/pulse4/android/reticulum/ExtendedGarminApi.kt": 1092,
     "app/src/main/kotlin/app/pulse4/android/reticulum/ReticulumBridge.kt": 3441,
     "app/src/main/kotlin/app/pulse4/android/ui/Body3DFigure.kt": 1522,
     "app/src/main/kotlin/app/pulse4/android/ui/Common.kt": 2279,
@@ -92,10 +92,11 @@
     "training/src/main/kotlin/app/pulse4/training/Plan.kt:headRevision"
   ],
   "last_raise": {
-    "reason": "pauza podle spánku a zátěže, označená nemoc a postupný návrat po ní",
+    "reason": "posílání vážení do Garminu: soubor FIT, volání účtu a testy",
     "limits": [
-      "lines analytics:main",
-      "lines analytics:test"
+      "lines app:test",
+      "lines training:main",
+      "long_files app/src/main/kotlin/app/pulse4/android/reticulum/ExtendedGarminApi.kt"
     ]
   }
 }

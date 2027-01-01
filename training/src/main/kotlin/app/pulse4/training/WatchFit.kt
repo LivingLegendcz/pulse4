@@ -12,6 +12,9 @@ import java.util.zip.CRC32
 /** Údaje ze souboru tréninku, podle kterých k němu hodinky přiřadí den v kalendáři. */
 data class WatchFileId(val manufacturer: Int, val product: Int, val serial: Long, val createdMs: Long)
 
+/** Začátek času ve FIT (31. 12. 1989) v sekundách od roku 1970. */
+internal const val EPOCH_S = 631_065_600L
+
 /** Trénink připravený pro hodinky na den [date] (ISO). */
 class WatchWorkout(val date: String, val id: WatchFileId, val fit: ByteArray)
 
@@ -29,7 +32,6 @@ object WatchFit {
     private const val KILOGRAM = 1
     private const val POUND = 2
     private const val UNKNOWN = 65_534
-    private const val EPOCH_S = 631_065_600L
     private val INTENSITY = mapOf(StepType.WORK to 0, StepType.REST to 1, StepType.WARMUP to 2, StepType.COOLDOWN to 3, StepType.RECOVERY to 4)
 
     /**
@@ -131,17 +133,17 @@ object WatchFit {
     }
 }
 
-private fun enum(num: Int, v: Int) = FitField(num, 0x00, 1, v.toLong())
-private fun u8(num: Int, v: Int) = FitField(num, 0x02, 1, v.toLong())
-private fun u16(num: Int, v: Int) = FitField(num, 0x84, 2, v.toLong())
-private fun u32(num: Int, v: Long) = FitField(num, 0x86, 4, v)
-private fun u32z(num: Int, v: Long) = FitField(num, 0x8C, 4, v)
+internal fun enum(num: Int, v: Int) = FitField(num, 0x00, 1, v.toLong())
+internal fun u8(num: Int, v: Int) = FitField(num, 0x02, 1, v.toLong())
+internal fun u16(num: Int, v: Int) = FitField(num, 0x84, 2, v.toLong())
+internal fun u32(num: Int, v: Long) = FitField(num, 0x86, 4, v)
+internal fun u32z(num: Int, v: Long) = FitField(num, 0x8C, 4, v)
 
 /** Jedno pole zprávy: číslo, základní typ a velikost podle FIT; text nese [bytes]. */
-private class FitField(val num: Int, val type: Int, val size: Int, val value: Long, val bytes: ByteArray? = null)
+internal class FitField(val num: Int, val type: Int, val size: Int, val value: Long, val bytes: ByteArray? = null)
 
 /** Skládá FIT soubor: hlavička, definice při každé změně tvaru zprávy, data a kontrolní součty. */
-private class FitFile(private val bigEndian: Boolean, private val protocol: Int, private val profile: Int) {
+internal class FitFile(private val bigEndian: Boolean, private val protocol: Int, private val profile: Int) {
     private val body = ByteArrayOutputStream()
     private var defined: List<Int> = emptyList()
 

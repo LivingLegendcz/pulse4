@@ -53,7 +53,7 @@
     <string name="settings_garmin_find">Přihlášení ke Garmin Connect|Osobní API klíč|Jak často stahovat z Garminu|Stav stahování z Garminu|Hodinky Garmin|Spárovat hodinky přes Bluetooth|Čtení vedle Garmin Connect|Tichý režim čtení hodinek|Načíst hodinky přes USB kabel|Surová data z hodinek</string>
     <string name="settings_withings_title">Withings</string>
     <string name="settings_withings_body">Účet Withings a data z vašich zařízení této značky</string>
-    <string name="settings_withings_find">Přihlášení k Withings|Jak často stahovat z Withings|Import CSV z aplikace Withings|Diagnostika Withings</string>
+    <string name="settings_withings_find">Přihlášení k Withings|Jak často stahovat z Withings|Import CSV z aplikace Withings|Diagnostika Withings|Posílat váhu do Garminu</string>
     <string name="settings_health_connect_title">Health Connect</string>
     <string name="settings_health_connect_body">Váha, spánek, tep, kroky a aktivity z jiných aplikací</string>
     <string name="settings_health_connect_find">Váha, tělesný tuk, spánek, tep, klidový tep, HRV, kroky a aktivity z jiných aplikací</string>
@@ -108,4 +108,15 @@
     <string name="settings_order_how">Podržte řádek a přetáhněte ho. První druh, který ten den dává smysl, bude na kartě rovnou vybraný.</string>
     <string name="settings_order_reset">Vrátit automatické pořadí</string>
     <string name="settings_connection_no_mailbox">Chybí schránka</string>
+    <string name="garmin_weight_title">Posílání do Garminu</string>
+    <string name="garmin_weight_switch">Posílat vážení do Garmin Connect</string>
+    <string name="garmin_weight_body">Nová vážení se sama zapíšou do vašeho účtu Garmin, i s tukem, vodou, svaly a kostmi.</string>
+    <string name="garmin_weight_note">Po zapnutí se doplní i posledních 30 dní. Co už v Garminu máte, podruhé se nepřidá.</string>
+    <string name="garmin_weight_sign_in">Nejdřív se přihlaste ke Garmin Connect. Osobní klíč umí data jen číst.</string>
+    <string name="garmin_weight_sign_in_button">Přihlásit ke Garminu</string>
+    <string name="garmin_weight_last">Naposledy odesláno: %1$s</string>
+    <string name="garmin_weight_none">Zatím nebylo co odeslat.</string>
+    <string name="garmin_weight_failed">Odeslání se nepovedlo, zkusí se znovu samo. %1$s</string>
+    <string name="garmin_weight_sent">Vážení odeslaná do Garminu: %1$d</string>
+    <string name="garmin_weight_nothing">V Garminu nic nechybí. Další vážení se odešle samo.</string>
 </resources>

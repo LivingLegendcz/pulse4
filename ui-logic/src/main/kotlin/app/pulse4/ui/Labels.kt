@@ -88,6 +88,7 @@ object Labels {
         Field.ACT_SUMMARY to tr("Aktivita: souhrn", "Activity: summary"), Field.ACT_CHARTS to tr("Aktivita: grafy", "Activity: charts"), Field.ACT_ROUTE to tr("Aktivita: trasa", "Activity: route"),
         Field.ACT_FULL_RECORD to tr("Aktivita: trasa (dříve „úplný záznam“)", "Activity: route (formerly “full recording”)"), Field.ACT_EXACT_TIME to tr("Aktivita: přesný čas", "Activity: exact time"),
         Field.WEIGHT to tr("Váha (výchozí vypnuto)", "Weight (off by default)"), Field.BODY_FAT to tr("Tělesný tuk (výchozí vypnuto)", "Body fat (off by default)"),
+        Field.STEPS_DAILY to tr("Kroky: počet za den", "Steps: daily count"),
     )
 
     fun field(f: Field) = field[f] ?: f.name
@@ -99,6 +100,7 @@ object Labels {
         Category.HRV -> "HRV"
         Category.ACTIVITY -> tr("Aktivity", "Activities")
         Category.BODY_COMPOSITION -> tr("Tělesné složení", "Body composition")
+        Category.STEPS -> tr("Kroky", "Steps")
     }
 
     /** Krátký název pole bez předpony kategorie ("Spánek: délka" -> "délka"). */

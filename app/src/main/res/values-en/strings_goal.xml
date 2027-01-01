@@ -10,11 +10,11 @@
     <string name="goal_reached">Reached</string>
     <string name="goal_last_day">Today is the last day</string>
     <string name="goal_set">Set a shared goal</string>
-    <string name="goal_set_hint">For example 100 km together in a week. Everyone adds what they share in the circle.</string>
+    <string name="goal_set_hint">For example 100 km or 100,000 steps together in a week. Everyone adds what they share in the circle.</string>
     <string name="goal_change">Change</string>
     <string name="goal_end">End goal</string>
     <string name="goal_end_title">End the shared goal?</string>
-    <string name="goal_end_text">The goal disappears for everyone in the circle. Activities and sharing stay as they are.</string>
+    <string name="goal_end_text">The goal disappears for everyone in the circle. Data and sharing stay as they are.</string>
     <string name="goal_close">Close</string>
     <string name="goal_save">Save</string>
     <string name="goal_cancel">Cancel</string>
@@ -22,10 +22,10 @@
     <string name="goal_nothing_yet">nothing yet</string>
     <string name="goal_not_sharing">no shared activities</string>
     <string name="goal_not_sharing_me">you do not share activities</string>
-    <string name="goal_not_sharing_hint">Your activities do not count because you do not share them in this circle. You can set up sharing in the circle, on the members tab.</string>
+    <string name="goal_not_sharing_hint">Your activities do not count because you do not send them to this circle. Turn them on in the circle under “What I share with the circle”.</string>
     <string name="goal_previous_week">Last week: %1$s</string>
     <string name="goal_previous_month">Last month: %1$s</string>
-    <string name="goal_privacy">Counted only from activities members share with you. Nothing more is sent because of the goal, so others may see a slightly different total.</string>
+    <string name="goal_privacy">Counted only from what members share with you, so others may see a slightly different total.</string>
     <string name="goal_what">What is added up</string>
     <string name="goal_metric_distance">Distance</string>
     <string name="goal_metric_time">Time</string>
@@ -56,5 +56,19 @@
     <plurals name="goal_of_activities">
         <item quantity="one">%1$d activity</item>
         <item quantity="other">%1$d activities</item>
+    </plurals>
+    <string name="goal_metric_steps">Steps</string>
+    <string name="goal_metric_ascent">Elevation gain</string>
+    <string name="goal_target_steps">steps</string>
+    <string name="goal_steps_per_day">About %1$s steps a day each for %2$d members.</string>
+    <string name="goal_counts_steps">All steps of the day count, not only from sport. Whoever does not send them to the circle gets a request and confirms it themselves.</string>
+    <string name="goal_counts_activities">Activities count. Whoever does not send them to the circle gets a request and confirms it themselves.</string>
+    <string name="goal_not_sending_steps">does not send steps</string>
+    <string name="goal_not_sending_steps_me">you do not send steps</string>
+    <string name="goal_not_sending_steps_hint">Your steps do not count because you do not send them to this circle. Turn them on in the circle under “What I share with the circle”.</string>
+    <string name="goal_steps_missing">Whoever has no steps here does not send them to the circle or has an older version of the app.</string>
+    <plurals name="goal_steps">
+        <item quantity="one">%1$s step</item>
+        <item quantity="other">%1$s steps</item>
     </plurals>
 </resources>

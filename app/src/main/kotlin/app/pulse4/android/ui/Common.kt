@@ -596,6 +596,7 @@ fun formatDeltaMetric(diff: Double, unit: String): String {
         "%" -> "$sign${String.format(app.pulse4.domain.AppLanguage.locale, "%.1f", absDiff)} %"
         "bpm" -> "$sign${kotlin.math.round(absDiff).toInt()} bpm"
         "ms" -> "$sign${kotlin.math.round(absDiff).toInt()} ms"
+        app.pulse4.ui.ComparisonScale.STEPS_UNIT -> "$sign${String.format(app.pulse4.domain.AppLanguage.locale, "%,.0f", absDiff)}"
         else -> "$sign${String.format(app.pulse4.domain.AppLanguage.locale, "%.1f", absDiff)} $unit"
     }
 }
@@ -1081,7 +1082,7 @@ fun MultiSeriesLineChart(
                             "bpm", "ms", "W", "kcal" -> 0
                             else -> 1
                         }
-                        val valStr = curVal?.let { "${fmt.number(it, decimals)}${if (s.unit.isNotBlank()) " ${s.unit}" else ""}$deltaStr" } ?: "—"
+                        val valStr = curVal?.let { "${if (s.unit == app.pulse4.ui.ComparisonScale.STEPS_UNIT) fmt.grouped(it.toLong()) else fmt.number(it, decimals)}${if (s.unit.isNotBlank()) " ${s.unit}" else ""}$deltaStr" } ?: "—"
                         Row(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(10.dp))
@@ -1140,9 +1141,10 @@ fun MultiSeriesLineChart(
                         ) {
                             for (step in 0..4) {
                                 val tickVal = yTicksHi - yTicksSpan * (step / 4.0)
-                                val suffix = if (axisUnit.isNotBlank()) " $axisUnit" else ""
+                                val steps = axisUnit == app.pulse4.ui.ComparisonScale.STEPS_UNIT
+                                val suffix = if (axisUnit.isNotBlank() && !steps) " $axisUnit" else ""
                                 Text(
-                                    "${fmt.number(tickVal, yDecimals)}$suffix",
+                                    if (steps) fmt.grouped(tickVal.toLong()) else "${fmt.number(tickVal, yDecimals)}$suffix",
                                     style = MaterialTheme.typography.labelSmall,
                                     // Ve „Jen tvar změn“ má osa barvu řady, ke které hodnoty patří.
                                     color = axisColor ?: Color(0xFFCBD5E1),

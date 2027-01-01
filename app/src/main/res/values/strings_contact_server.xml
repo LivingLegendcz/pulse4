@@ -27,8 +27,7 @@
     <string name="server_use_main_now_note">Jen když dosavadní server přestal fungovat. Na dálku se spojíte, až ho nastaví i druhá strana.</string>
     <string name="server_offer_other">Nabídnout jiný server</string>
     <string name="server_offer_other_note">Vyberete server a %1$s dostane nabídku. Do souhlasu a úspěšné zkoušky se posílá po staru.</string>
-    <string name="server_others_title">Kontakty na jiném serveru</string>
-    <string name="server_others_note">S těmito lidmi si posíláte přes jiný server než váš hlavní. Telefon obejde všechny servery při jedné kontrole.</string>
+    <string name="server_others_note">Většinou stačí jeden server pro všechny. Jiný se hodí, jen když s někým používáte jeho.</string>
     <string name="server_others_offer">Nabídnout jim hlavní server</string>
     <string name="server_others_offer_note">Každému přijde nabídka. Kdo ji nepřijme, s tím zůstane dosavadní server.</string>
     <string name="server_leaving_title">Opravdu server odebrat?</string>
@@ -37,7 +36,7 @@
     <string name="server_leaving_keep">Nechat</string>
     <string name="mailbox_title">Schránka pro zprávy</string>
     <string name="mailbox_why">Když máte telefon vypnutý nebo bez internetu, schránka zprávy od blízkých uloží a telefon si je pak vyzvedne. Kdo ji provozuje, vidí, kdy a kolik jich chodí, ale nepřečte je.</string>
-    <string name="mailbox_searching">Připojuji se k serveru a hledám schránku. Trvá to asi čtvrt minuty…</string>
+    <string name="mailbox_searching">Připojuji se k serveru, hledám schránku a zkouším ji. Může to trvat až minutu…</string>
     <string name="mailbox_none">Na serveru %1$s se teď žádná neozvala. Buď tam není, nebo se ještě neohlásila, to dělá třeba jen jednou za šest hodin. Zkuste to později. Pokud znáte její adresu, zadejte ji rovnou.</string>
     <string name="mailbox_none_title">Schránku jsme zatím nenašli</string>
     <string name="mailbox_offline_title">Nepodařilo se připojit k serveru</string>
@@ -64,7 +63,6 @@
     <string name="mailbox_numbered">Schránka %1$d</string>
     <string name="mailbox_distance">Ozvala se. Vzdálenost v síti: %1$d</string>
     <string name="mailbox_use">Použít tuto schránku</string>
-    <string name="mailbox_understood">Rozumím, že bez schránky dorazí zprávy, jen když jsou oba telefony připojené ve stejnou chvíli.</string>
     <string name="mailbox_continue_without">Pokračovat bez schránky</string>
     <string name="mailbox_check_running">Zkouším schránku: posílám si přes ni krátkou zprávu a hned ji zase mažu. Může to trvat i půl minuty…</string>
     <string name="mailbox_check_works">Schránka funguje</string>
@@ -78,9 +76,14 @@
     <string name="mailbox_check_again">Vyzkoušet znovu</string>
     <string name="mailbox_check_other">Vybrat jinou schránku</string>
     <string name="mailbox_check_done">Hotovo</string>
-    <string name="mailbox_later">Schránku můžete kdykoli změnit: Nastavení → Připojení, pokročilé volby.</string>
+    <string name="mailbox_later">Schránku můžete kdykoli změnit v Nastavení → Připojení.</string>
     <string name="notify_contact_server_title">Nabídka jiného serveru</string>
     <string name="notify_contact_server_text">%1$s chce s vámi používat jiný propojovací server. Bez vašeho souhlasu se nic nezmění.</string>
+    <string name="server_contacts_title">Servery u jednotlivých kontaktů</string>
+    <string name="server_contacts_same">Se všemi přes stejný server</string>
+    <string name="server_contacts_other">Jiný server mají: %1$s</string>
+    <string name="mailbox_in_use">Tuhle používáte</string>
+    <string name="mailbox_continue_note">Jakmile se schránka na serveru ozve, aplikace ji vyzkouší a začne používat sama. Do té doby dorazí zprávy, jen když jsou oba telefony připojené ve stejnou chvíli.</string>
     <string name="notify_introduction_title">Seznámení</string>
     <string name="notify_introduction_text">%1$s vás chce seznámit s člověkem jménem %2$s. Bez vašeho souhlasu se nic nepředá.</string>
     <string name="notify_introduced_title">Nový kontakt</string>

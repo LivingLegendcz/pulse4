@@ -453,7 +453,7 @@ class ServiceLocator internal constructor(
             }
             // Schránka na serveru uživatele se hlásí třeba jen jednou za šest hodin: zapsat hned, než proces skončí.
             gatewayHealthScope.launch(Dispatchers.IO) {
-                b.heardMailboxes.found.collect { heard -> if (heard.any { it.server != null }) runCatchingCancellable { mailboxFinder.known() } }
+                b.heardMailboxes.found.collect { heard -> if (heard.any { it.server != null }) runCatchingCancellable { mailboxFinder.known(); adoptMailbox() } }
             }
         }
     }
@@ -556,6 +556,9 @@ class ServiceLocator internal constructor(
         }
         return true
     }
+
+    /** Viz [MailboxFinder.adopt]. Blokující, i půl minuty. */
+    fun adoptMailbox(): FoundMailbox? = mailboxFinder.adopt { checkMailbox(it) == MailboxCheck.WORKS }
 
     /** Pošle si přes schránku zkušební zprávu a zase ji smaže. Blokující. */
     fun checkMailbox(hash: String): MailboxCheck {

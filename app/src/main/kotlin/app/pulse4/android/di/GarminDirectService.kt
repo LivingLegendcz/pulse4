@@ -225,7 +225,7 @@ class GarminDirectService(private val context: Context, private val sl: ServiceL
             _running.value = true
             lastLogSaved = null
             sl.settings.put(K_LAST_ATTEMPT, nowMs.toString())
-            val base = try {
+            val msg = try {
                 if (coexistenceMode) GarminLiveTexts.describe(readLive(addr, nowMs)) else describe(runSync(addr, nowMs, interactive))
             } catch (@Suppress("TooGenericExceptionCaught") e: Exception) {
                 // Skutečné zrušení (uživatel odešel, worker byl zastaven) se propaguje; všechno ostatní se uživateli řekne.
@@ -233,14 +233,8 @@ class GarminDirectService(private val context: Context, private val sl: ServiceL
             } finally {
                 _running.value = false
             }
-            // Potvrzení pro uživatele i pro nás: záznam vznikl (nebo proč ne), takže víme, jestli má smysl posílat balíček.
-            val msg = base + when (lastLogSaved) {
-                true -> tr(" Záznam provozu uložen.", " Traffic log saved.")
-                false -> tr(" Záznam provozu se nepodařilo uložit.", " The traffic log could not be saved.")
-                null -> ""
-            }
             sl.settings.put(K_LAST_RESULT, msg)
-            PLog.i(TAG) { "sync (${if (interactive) "ručně" else "na pozadí"}, koexistence=$coexistenceMode, záznam=$recordTraffic): $msg" }
+            PLog.i(TAG) { "sync (${if (interactive) "ručně" else "na pozadí"}, koexistence=$coexistenceMode, záznam=$recordTraffic, uložen=$lastLogSaved): $msg" }
             msg
         }
     }

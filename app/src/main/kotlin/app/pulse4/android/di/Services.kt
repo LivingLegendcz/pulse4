@@ -699,6 +699,7 @@ class ServiceLocator internal constructor(
     val exportService by lazy { ExportService(this) }
     val watchWorkouts by lazy { WatchWorkouts(this) }
     val withings by lazy { WithingsService(context, this) }
+    val weightToGarmin by lazy { WeightToGarmin.of(this) }
     /** Vlastníkův pohled na váhu a složení těla – jediný zdroj pro obrazovky i sdílení. */
     val bodyComposition by lazy {
         BodyCompositionRepository(
@@ -1907,6 +1908,9 @@ class ImportService(private val context: Context, private val sl: ServiceLocator
                 withingsLostToNetwork = false
                 runCatchingCancellable { withingsLostToNetwork = sl.withings.lostToNetwork(sl.withings.runImport(nowMs)) }
                 runCatchingCancellable { sl.withings.syncAndForwardChildWeights(nowMs) }
+            } else {
+                // Ověření dřív odeslaných vážení a to, co se minule nepovedlo; po importu Withings běží samo.
+                sl.weightToGarmin.run(nowMs)
             }
         }
     }

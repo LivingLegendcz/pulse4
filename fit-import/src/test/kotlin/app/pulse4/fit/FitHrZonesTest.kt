@@ -25,7 +25,7 @@ class FitHrZonesTest {
         listOf(94, 112, 131, 150, 169, 188).forEachIndexed { i, b -> setHrZoneHighBoundary(i, b.toShort()) }
     }
 
-    private fun fit(sessions: Int, zones: List<TimeInZoneMesg>): ByteArray {
+    private fun fit(sessions: Int, zones: List<com.garmin.fit.Mesg>): ByteArray {
         val f = java.io.File.createTempFile("pulse4-zones", ".fit")
         try {
             val enc = FileEncoder(f, Fit.ProtocolVersion.V2_0)
@@ -82,5 +82,15 @@ class FitHrZonesTest {
         assertTrue(FitHrZones.fromTimes(listOf(0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)).isEmpty())
         assertTrue(FitHrZones.fromTimes(emptyList()).isEmpty())
         assertEquals(listOf(0.0, 3.0, 0.0, 0.0, 0.0), FitHrZones.fromTimes(listOf(9.0, null, 3.0, Double.NaN, -4.0, null)))
+    }
+
+    @Test
+    fun `heart rate measured after the activity is read from its event`() {
+        fun event(kind: com.garmin.fit.Event, value: Long) = com.garmin.fit.EventMesg().apply { timestamp = DateTime(t0 + 140); event = kind; data = value }
+        val startMs = DateTime(t0).date.time
+        val events = listOf(event(com.garmin.fit.Event.TIMER, 1), event(com.garmin.fit.Event.RECOVERY_HR, 112))
+        assertEquals(FitRecoveryHr(startMs, startMs + 140_000, 112), FitRecovery.read(fit(1, events)))
+        assertEquals(null, FitRecovery.read(fit(1, emptyList())))
+        assertEquals(null, FitRecovery.read(byteArrayOf(1, 2, 3)))
     }
 }

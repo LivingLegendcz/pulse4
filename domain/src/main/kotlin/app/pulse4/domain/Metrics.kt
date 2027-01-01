@@ -39,6 +39,8 @@ enum class MetricType(val unit: String) {
      * ostatní čísla nese `origin`, viz [HealthSnapshots].
      */
     HEALTH_SNAPSHOT("bpm"),
+    /** O kolik tepů klesl tep za první minutu po zátěži, měřeno v aplikaci bez aktivity. Průběh nese `origin`. */
+    HR_RECOVERY("bpm"),
     STRESS("score"),
     STEPS("count"),
     /** Celkový výdej od půlnoci (klidový i aktivní), jak ho počítají hodinky. */

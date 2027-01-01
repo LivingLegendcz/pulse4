@@ -80,7 +80,7 @@ object MorningHrvRecord {
     private const val MS_PER_S = 1000
     private const val TENTHS = 10.0
 
-    private fun sanitize(s: String) = s.replace(';', ' ').replace('=', ' ').trim().take(MAX_DEVICE_NAME)
+    internal fun sanitize(s: String) = s.replace(';', ' ').replace('=', ' ').trim().take(MAX_DEVICE_NAME)
     private fun fmt(v: Double) = String.format(Locale.ROOT, "%.1f", v)
     private fun round1(v: Double) = Math.round(v * TENTHS) / TENTHS
 }

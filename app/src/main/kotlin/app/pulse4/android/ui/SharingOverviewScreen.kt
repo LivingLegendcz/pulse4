@@ -75,6 +75,8 @@ import app.pulse4.android.data.PendingRequestRow
 import app.pulse4.android.data.ReceivedRow
 import app.pulse4.android.di.ConsentUiState
 import app.pulse4.android.di.ServiceLocator
+import app.pulse4.android.di.UNCHECKED_CONTACT
+import app.pulse4.android.di.unchecked
 import app.pulse4.android.ui.theme.JetBrainsMonoFamily
 import app.pulse4.domain.tr
 import app.pulse4.sharing.AgeProfile
@@ -367,6 +369,7 @@ fun SharingOverviewScreen(
             if (contactId != null) {
                 val sent = app.pulse4.ui.ContactSharing.grantsTo(myActiveGrants, groupsById, contactId)
                 val today by rememberToday(sl)
+                contact?.let { UncheckedContactNotice(sl, it, Modifier.padding(top = 12.dp)) }
                 SectionTitle(stringResource(R.string.sharing_contact_out), Icons.Outlined.Upload)
                 if (sent.isEmpty()) EmptyStateCard(stringResource(R.string.contact_sends_nothing), stringResource(R.string.sharing_contact_out_empty))
                 if (sent.isNotEmpty()) OutgoingGrantsTab(sl, grantStates, { notice = it }, sent, groupsById, contacts, onEdit, { pendingRevokeGrant = it }, overview = false)
@@ -749,6 +752,7 @@ private fun PendingRequestsTab(
                 }
                 onNotice(
                     if (res != null) tr("Rodinné propojení s '$senderName' potvrzeno.", "Family link with '$senderName' confirmed.")
+                    else if (contacts.any { it.identity == req.fromId && it.unchecked }) UNCHECKED_CONTACT
                     else tr("Žádost se nepodařilo potvrdit.", "The request could not be confirmed.")
                 )
             }
@@ -1197,6 +1201,7 @@ private fun EditGrantDialog(
                 }
 
                 if (isNew) NewSharingHistory(grant, contacts, today)
+                UncheckedRecipientsWarning(contacts, grant.recipients)
 
                 if (isMinor) {
                     Text(

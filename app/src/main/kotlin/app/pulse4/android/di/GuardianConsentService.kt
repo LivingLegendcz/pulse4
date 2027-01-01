@@ -853,6 +853,7 @@ internal class GuardianConsentService(
      * link it is asked for ([forLinkId], or the one found by [linkAskedFor]); the approval verifies that link only.
      */
     fun requestGuardianAdd(newParent: ContactRow, nowMs: Long, forLinkId: String? = null): Result<GuardianConsentRequest> {
+        if (isUnchecked(newParent.identity)) return Result.failure(IllegalStateException(UNCHECKED_CONTACT))
         val self = selfIdProvider()
         if (age.state != AgeState.MINOR) return Result.failure(IllegalStateException(tr(
             "Přidat zástupce lze jen na účtu nezletilého.",
@@ -1526,7 +1527,11 @@ internal class GuardianConsentService(
         return verifiedGuardians
     }
 
+    /** Kontakt předaný někým jiným, jehož kontrolní kód uživatel ještě neporovnal, se do rodiny vzít nedá. */
+    fun isUnchecked(id: String): Boolean = data.contacts().get(id)?.unchecked == true
+
     fun sendChildFamilyLinkRequest(parent: ContactRow, nowMs: Long): Result<FamilyLink> {
+        if (isUnchecked(parent.identity)) return Result.failure(IllegalStateException(UNCHECKED_CONTACT))
         val self = selfIdProvider()
         if (age.state != AgeState.MINOR) return Result.failure(IllegalStateException(tr(
             "Žádost o zástupce může poslat jen účet nezletilého.",
@@ -1565,6 +1570,7 @@ internal class GuardianConsentService(
         val row = data.familyLinks().get(linkId) ?: return null
         val link = runCatchingCancellable { json.decodeFromString(FamilyLink.serializer(), row.json) }.getOrNull() ?: return null
         val self = selfIdProvider()
+        if (accept && isUnchecked(link.initiator)) return null
         val updated = runCatchingCancellable { FamilyLinkPolicy.respond(link, self, accept, nowMs) }.getOrNull()
             ?.let { if (it.verifiedAtMs != null) it.copy(verifiedAtMs = verifiedStamp(it, nowMs)) else it }
             ?: return null

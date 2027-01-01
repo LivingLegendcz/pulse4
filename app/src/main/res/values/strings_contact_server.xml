@@ -81,4 +81,8 @@
     <string name="mailbox_later">Schránku můžete kdykoli změnit: Nastavení → Připojení, pokročilé volby.</string>
     <string name="notify_contact_server_title">Nabídka jiného serveru</string>
     <string name="notify_contact_server_text">%1$s chce s vámi používat jiný propojovací server. Bez vašeho souhlasu se nic nezmění.</string>
+    <string name="notify_introduction_title">Seznámení</string>
+    <string name="notify_introduction_text">%1$s vás chce seznámit s člověkem jménem %2$s. Bez vašeho souhlasu se nic nepředá.</string>
+    <string name="notify_introduced_title">Nový kontakt</string>
+    <string name="notify_introduced_text">%1$s je ve vašich kontaktech. Porovnejte spolu kontrolní kód, ať víte, že je to opravdu ten člověk.</string>
 </resources>

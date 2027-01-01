@@ -3,7 +3,7 @@
     "analytics:main": 1649,
     "analytics:test": 1155,
     "app:main": 84765,
-    "app:test": 43231,
+    "app:test": 43760,
     "backup:main": 577,
     "backup:test": 378,
     "baselineprofile:main": 127,
@@ -26,11 +26,11 @@
     "sharing-policy:main": 3450,
     "sharing-policy:test": 4687,
     "sync-protocol:main": 2857,
-    "sync-protocol:test": 5456,
+    "sync-protocol:test": 5515,
     "training:main": 1638,
     "training:test": 1714,
     "ui-logic:main": 5940,
-    "ui-logic:test": 5761
+    "ui-logic:test": 5822
   },
   "duplicated": {
     "main": 607,
@@ -92,10 +92,11 @@
     "training/src/main/kotlin/app/pulse4/training/Plan.kt:headRevision"
   ],
   "last_raise": {
-    "reason": "plán k běžeckému cíli",
+    "reason": "pochvala za aktivitu v kruhu",
     "limits": [
-      "lines analytics:main",
-      "lines analytics:test"
+      "lines app:test",
+      "lines sync-protocol:test",
+      "lines ui-logic:test"
     ]
   }
 }

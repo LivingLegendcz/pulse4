@@ -129,6 +129,7 @@ internal object IdentityBackupContent {
         CircleGoalService.KEY,
         CircleSharingService.KEY,
         CircleSharingService.LOCAL_KEY,
+        PraiseService.KEY,
         CircleSuccessionService.TAKEOVERS_KEY,
         CircleSuccessionService.PROMPT_DISMISSED_KEY,
         RecipientRecheck.KEY,

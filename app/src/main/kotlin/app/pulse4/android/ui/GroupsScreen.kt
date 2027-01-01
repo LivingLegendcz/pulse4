@@ -1233,6 +1233,7 @@ private fun GroupDetailBranchView(
                 receivedDaily = receivedDaily
             )
             1 -> GroupSharedActivitiesSection(
+                praises = rememberPraises(sl),
                 contacts = circleContacts,
                 participantIds = participantIds,
                 receivedActs = receivedActs,
@@ -1623,6 +1624,7 @@ private fun formatGroupFieldValue(field: Field, value: Double): String = when (f
  */
 @Composable
 private fun GroupSharedActivitiesSection(
+    praises: PraiseBoard?,
     contacts: List<ContactRow>,
     participantIds: List<String>,
     receivedActs: List<ReceivedRow>,
@@ -1821,6 +1823,7 @@ private fun GroupSharedActivitiesSection(
                             selectedActsForCompare - act.key
                         }
                     },
+                    praises = praises,
                     onClick = { onOpenActivity(act.key) }
                 )
             }

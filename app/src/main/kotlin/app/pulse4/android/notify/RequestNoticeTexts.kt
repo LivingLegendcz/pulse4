@@ -42,6 +42,7 @@ internal object RequestNoticeTexts {
                 RequestNoticeText(R.string.notify_circle_member_title, R.string.notify_circle_member_text, listOf(from, subject))
             RequestKind.CIRCLE_SHARING ->
                 RequestNoticeText(R.string.notify_circle_sharing_title, R.string.notify_circle_sharing_text, listOf(from, subject))
+            RequestKind.PRAISE -> RequestNoticeText(R.string.notify_praise_title, R.string.notify_praise_text, listOf(from))
             RequestKind.ADMIN_HANDOVER ->
                 RequestNoticeText(R.string.notify_admin_handover_title, R.string.notify_admin_handover_text, listOf(from, subject))
             // Plán nemá jméno: oznámení říká, kdo změnu navrhuje.

@@ -118,6 +118,7 @@ internal object GarminActivityReconcile {
                 store.upsert(moved.toRow(json.encodeToString(Activity.serializer(), moved)))
                 store.track(legId)?.let { store.upsertTrack(TrackRow(moved.id, it.json)) }
             }
+            store.renamed(fileCopy.id, cloud.id)
             remove(store, fileCopy.id)
         }
     }

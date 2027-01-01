@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Pochvala jedním klepnutím za aktivitu, kterou někdo sdílí. -->
+    <string name="praise_give">Pochválit</string>
+    <string name="praise_given">Pochváleno</string>
+    <string name="praise_note">Stačí klepnout, nic se nepíše. Pochvalu uvidí jen %1$s.</string>
+    <string name="praise_given_note">Pochvalu uvidí jen %1$s. Dalším klepnutím ji vezmete zpět.</string>
+    <string name="praise_waits">%1$s má starší verzi aplikace. Pochvala dorazí po její aktualizaci.</string>
+    <string name="praise_received">Chválí vás: %1$s</string>
+    <string name="notify_praise_title">Máte pochvalu</string>
+    <string name="notify_praise_text">%1$s vás chválí za aktivitu.</string>
+</resources>

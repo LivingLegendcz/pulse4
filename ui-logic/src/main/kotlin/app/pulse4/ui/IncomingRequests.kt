@@ -48,6 +48,9 @@ enum class RequestKind(val route: String, val channel: RequestChannel, val asksF
     /** Správce kruhu žádá členy, aby v něm sdíleli některá data; každý si vybírá sám. */
     CIRCLE_SHARING("groups", RequestChannel.CIRCLES),
 
+    /** Někdo pochválil vlastní aktivitu. */
+    PRAISE("activities", RequestChannel.CIRCLES, asksForDecision = false),
+
     /** Nabídka převzít správu kruhu. */
     ADMIN_HANDOVER(REQUESTS_ROUTE, RequestChannel.CIRCLES),
 
@@ -121,7 +124,7 @@ object IncomingRequestPlanner {
      * Kolik ukázaných značek si telefon pamatuje; starší vypadnou. Musí pojmout [MAX_ANNOUNCED_PER_KIND] žádostí
      * každého druhu (hlídá to test), proto roste s počtem druhů.
      */
-    const val MAX_SHOWN = 504
+    const val MAX_SHOWN = 528
 
     /**
      * Kolik čekajících žádostí jednoho druhu smí být ohlášeno najednou. Další se ohlásí, až se některá z ohlášených

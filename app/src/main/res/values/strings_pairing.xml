@@ -65,7 +65,7 @@
     <string name="notify_channel_contacts">Kontakty</string>
     <string name="notify_channel_contacts_description">Žádosti o spárování od lidí, kteří naskenovali váš QR kód, a změny klíče vašich kontaktů.</string>
     <string name="notify_channel_circles">Kruhy a plány</string>
-    <string name="notify_channel_circles_description">Pozvánky do kruhů, noví členové kruhu, předání a převzetí správy kruhu a návrhy změn plánů.</string>
+    <string name="notify_channel_circles_description">Pozvánky do kruhů, noví členové kruhu, předání a převzetí správy kruhu, návrhy změn plánů a pochvaly za aktivity.</string>
     <string name="notify_request_public_title">Pulse4</string>
     <string name="notify_request_public_text">Nová žádost čeká na vaše rozhodnutí.</string>
     <string name="notify_request_someone">Kontakt</string>

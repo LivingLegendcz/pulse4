@@ -237,6 +237,7 @@ internal object HealthConnectCopies {
         val direct = ActivityEditing.activity(row.json) ?: return
         for (copy in near) {
             if (ActivityEditing.activity(copy.json)?.let { HealthConnectActivities.same(it, direct) } != true) continue
+            store.renamed(copy.id, row.id)
             // Název, poznámka a hodnocení, které uživatel ke kopii napsal, přejdou na trénink z přímého zdroje.
             store.edit(copy.id)?.takeIf { store.edit(row.id) == null }?.let { edit ->
                 store.saveEdit(edit.copy(activityId = row.id))

@@ -1,3 +1,5 @@
+@file:Suppress("MagicNumber") // pole oddělená svislítkem v moves.txt
+
 package app.pulse4.figure
 
 import app.pulse4.domain.Tr
@@ -27,6 +29,9 @@ enum class Muscle(private val label: Tr) {
     ;
 
     val title: String get() = label()
+
+    /** Jestli je sval vidět zezadu, ne zepředu. */
+    val behind: Boolean get() = this in setOf(TRICEPS, TRAPS, UPPER_BACK, LATS, LOWER_BACK, GLUTES, HAMSTRINGS, CALVES)
 }
 
 /** Co cvik se svalem dělá, od nejsilnějšího účinku. */

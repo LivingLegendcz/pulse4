@@ -1,5 +1,5 @@
 # Cviky, které Garmin Connect u tréninku uloží beze změny, s čísly z veřejného profilu FIT. Popis v docs/garmin-ble-provenance.md.
-# @KATEGORIE číslo; SKUPINA KATEGORIE/CVIK číslo|český název|anglický název (jen běžné cviky, jinak se složí z klíče); ~anglická slova:další česká slova pro hledání
+# @KATEGORIE číslo; SKUPINA KATEGORIE/CVIK číslo UKÁZKA[:náčiní][:seat nebo wheel]|český název|anglický název (jen běžné cviky, jinak se složí z klíče); ~anglická slova:další česká slova pro hledání
 @BENCH_PRESS 0
 @CALF_RAISE 1
 @CARDIO 2

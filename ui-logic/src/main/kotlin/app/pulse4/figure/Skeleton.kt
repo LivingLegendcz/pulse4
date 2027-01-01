@@ -1,3 +1,5 @@
+@file:Suppress("MagicNumber") // míry těla a náčiní v metrech a stupních
+
 package app.pulse4.figure
 
 import kotlin.math.abs
@@ -63,7 +65,7 @@ class Skeleton private constructor(
             val s = Skeleton(
                 pelvis, chest, head, center,
                 SIDES.map { (side, sign) -> arm(p, side, sign, chest, neck) },
-                SIDES.map { (side, sign) -> leg(p, side, sign, pelvis, center, pitch, yaw) },
+                SIDES.map { (side, sign) -> leg(p, side, sign, pelvis, center, yaw) },
             )
             return if (onGround) s.moved(-s.lowest()) else s
         }
@@ -72,7 +74,7 @@ class Skeleton private constructor(
             val shrug = p.get("s", 0.0, 0.0)
             val rest = neck + chest.u * (shrug[0] - 0.055) + chest.r * (sign * 0.185) + chest.f * shrug[1]
             fun reach(shoulder: V3) = if ("h$side" in p) {
-                bendTo(shoulder, p.point("h$side", sign), UPPER_ARM, FOREARM, p.get("e$side", -0.6, -0.7, 0.5).let { V3(it[0], it[1], it[2] * sign) })
+                bendTo(shoulder, p.point("h$side", sign), UPPER_ARM, FOREARM, p.get("e$side", *Pose.ELBOW).let { V3(it[0], it[1], it[2] * sign) })
             } else {
                 swing(chest, sign, p.get("a$side", 0.0, 8.0, 8.0, 0.0), UPPER_ARM, FOREARM, shoulder, forward = true)
             }
@@ -93,26 +95,29 @@ class Skeleton private constructor(
                 val up = (chest.r cross lower).let { if (it.y > 0) it.unit else -it.unit }
                 return (lower * cos(a) + up * sin(a)).unit
             }
-            val flat = "h$side" in p && wrist.y < 0.12 && abs(lower.y) > 0.45
-            return if (flat) V3(chest.u.x, 0.0, chest.u.z).or({ V3(chest.f.x, 0.0, chest.f.z) }, 0.35) else lower
+            val ground = if ("h$side" in p) fade(0.18 - wrist.y, 0.07) * fade(abs(lower.y) - 0.25, 0.2) else 0.0
+            return (lower * (1 - ground) + V3(chest.u.x, 0.0, chest.u.z).or({ V3(chest.f.x, 0.0, chest.f.z) }, 0.35) * ground).unit
         }
 
+        /** Plynulý náběh od nuly do jedné na úseku [over]. */
+        private fun fade(x: Double, over: Double) = (x / over).coerceIn(0.0, 1.0)
+
         @Suppress("LongParameterList") // noha potřebuje stranu, pánev a její natočení
-        private fun leg(p: Pose, side: String, sign: Double, pelvis: Basis, center: V3, pitch: Double, yaw: Double): Leg {
+        private fun leg(p: Pose, side: String, sign: Double, pelvis: Basis, center: V3, yaw: Double): Leg {
             val hip = center + pelvis.r * (sign * 0.095) - pelvis.u * 0.02
             val tilt = rad(p.get("t$side", 0.0)[0])
             if ("f$side" in p) {
-                val pole = p.get("k$side", 1.0, 0.0, 0.25).let { V3(it[0], it[1], it[2] * sign) }
+                val pole = p.get("k$side", *Pose.KNEE).let { V3(it[0], it[1], it[2] * sign) }
                 val (knee, ankle, bend) = bendTo(hip, p.point("f$side", sign), THIGH, SHIN, pole)
                 val out = rad(p.get("o$side", 8.0)[0])
-                val forward = if (abs(pitch) < 100) V3(cos(rad(yaw)), 0.0, sin(rad(yaw))) else -V3.X
+                val forward = V3(cos(rad(yaw)), 0.0, sin(rad(yaw)))
                 val level = forward * cos(out) + V3(-forward.z, 0.0, forward.x) * (sign * sin(out))
                 return Leg(hip, knee, ankle, bend, level * cos(tilt) + V3.Y * sin(tilt))
             }
             val angles = p.get("l$side", 0.0, 3.0, 0.0, 0.0)
             val (knee, ankle, bend) = swing(pelvis, sign, angles, THIGH, SHIN, hip, forward = false)
             val shin = (ankle - knee).unit
-            val front = (pelvis.f * cos(rad(angles[0])) + pelvis.u * sin(rad(angles[0]))).off(shin).or({ (knee - hip).unit.off(shin) }, 0.05)
+            val front = (knee - hip).unit * sin(rad(angles[2])) - bend * cos(rad(angles[2]))
             return Leg(hip, knee, ankle, bend, front * cos(tilt) - shin * sin(tilt))
         }
 

@@ -1,6 +1,9 @@
 package app.pulse4.ui
 
 import app.pulse4.domain.runCatchingCancellable
+import app.pulse4.figure.Effect
+import app.pulse4.figure.Movements
+import app.pulse4.figure.Muscle
 import app.pulse4.training.ExerciseCatalog
 import app.pulse4.training.ExerciseGroup
 import app.pulse4.training.WorkoutKind
@@ -29,8 +32,8 @@ object ExerciseSearch {
     fun warmUp() { runCatchingCancellable { vocabulary.size } }
 
     /** Prázdný dotaz ukáže běžné cviky partie; když nesedí všechna slova, nabídnou se cviky, kterým sedí nejvíc z nich. */
-    fun find(text: String, group: ExerciseGroup?): List<ExerciseCatalog.Entry> {
-        val pool = index.filter { group == null || it.entry.group == group }
+    fun find(text: String, group: ExerciseGroup?, muscle: Muscle? = null): List<ExerciseCatalog.Entry> {
+        val pool = index.filter { (group == null || it.entry.group == group) && (muscle == null || muscle in it.entry.effects()) }
         val all = words(text)
         val query = all.filter { it !in STOP }.ifEmpty { all }
         return if (query.isEmpty()) pool.map { it.entry }.filter { it.common } else ranked(pool, query, all.joinToString(""))
@@ -131,3 +134,15 @@ object ExerciseSearch {
     private const val LONG = 7
     private const val LIMIT = 80
 }
+
+/** Cviky podle svalu, který na figuríně člověk vybral. */
+object MuscleSearch {
+    /** Podle toho, co cvik s [muscle] dělá, od nejsilnějšího účinku. Napřed běžné cviky, a z nich ty, které míří hlavně na něj. */
+    fun find(text: String, muscle: Muscle): List<Pair<Effect, List<ExerciseCatalog.Entry>>> {
+        val found = if (text.isNotBlank()) ExerciseSearch.find(text, null, muscle)
+        else ExerciseCatalog.entries.sortedWith(compareBy({ !it.common }, { e -> e.effects().let { all -> all.values.count { it == all[muscle] } } }))
+        return found.mapNotNull { e -> e.effects()[muscle]?.to(e) }.groupBy({ it.first }, { it.second }).toSortedMap().toList()
+    }
+}
+
+private fun ExerciseCatalog.Entry.effects(): Map<Muscle, Effect> = Movements.of(this)?.muscles.orEmpty()

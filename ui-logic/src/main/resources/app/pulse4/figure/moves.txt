@@ -129,7 +129,7 @@ c=0,.94 r=0 n=0 h=.50,1.32,.04
 *Zvedněte závaží ze země, prudce se narovnejte a zachyťte ho na ramenou v mírném dřepu.|Lift the weight from the floor, extend fast and catch it on your shoulders in a shallow squat.|Techniku se učte s lehkou vahou, nejlépe s trenérem.|Learn the technique with a light weight, ideally with a coach.
 c=-.24,.62 r=56 u=-2 n=-25 f=-.03,.08,.13 o=10 h=.10,.27,.25 e=0,0,1
 c=0,.99 r=-4 n=0 s=.05 f=0,.14,.13 t=-35 h=.12,1.08,.25 e=-.2,.6,1
-c=-.08,.82 r=10 n=-4 s=0 f=0,.08,.16 t=0 h=.14,1.27,.22 e=1,-.1,.2
+c=-.08,.82 r=10 n=-4 s=0 f=0,.08,.16 t=0 h=.14,1.27,.22 e=.4,-1,.5
 c=0,.935 r=0 n=0 h=.13,1.40,.22
 =SNATCH|Trh|Snatch|-38|barbell+O||GLUTES,QUADS,SHOULDERS;HAMSTRINGS,TRAPS,UPPER_BACK,CALVES;ABS,LOWER_BACK,TRICEPS,FOREARMS;
 *Zvedněte závaží ze země a jedním tahem ho dostaňte nad hlavu. Zachyťte ho v podřepu a vstaňte.|Lift the weight from the floor and bring it overhead in one pull. Catch it in a squat and stand up.|Techniku se učte s lehkou vahou, nejlépe s trenérem.|Learn the technique with a light weight, ideally with a coach.
@@ -596,7 +596,7 @@ l=-6,3,4
 *Vleže držte závaží nad ramenem. Zvedněte se přes loket a ruku do kleku a do stoje, pak se vraťte.|Lie with the weight above your shoulder. Rise via elbow and hand to kneeling and standing, then reverse.|Dívejte se na závaží a loket mějte natažený.|Look at the weight and keep the elbow straight.
 c=0,.11 r=-90 fR=.42,.08,.14 kR=0,1,.1 lL=4,24,2 hR=-.44,.66,.18 eR=0,0,1 aL=10,50,4
 c=-.05,.12 r=-28,-10 fR=.40,.08,.14 lL=62,8,2 hR=-.24,1.06,.10 hL=-.42,.05,.44 eL=-1,0,.5
-c=.0,.52 r=10,-12 fR=.42,.08,.16 fL=-.44,.10,.14 kL=.5,-1,.2 tL=-70 hR=.02,1.52,.14 hL=.10,.05,.62 eL=-1,0,1
+c=.0,.52 r=10,-12 fR=.42,.08,.16 fL=-.44,.10,.14 kL=.5,-1,.2 tL=-70 hR=.02,1.52,.14 hL=-.30,.05,.60 eL=-1,0,1
 c=.08,.56 r=2 fL=-.38,.12,.10 kL=1,-1,0 tL=-50 hR=.10,1.54,.18 aL=10,20,10
 c=0,.94 r=0 fR=.03,.08,.11 fL=-.02,.08,.11 kL=1,0,.2 tL=0 hR=0,1.90,.18 
 =BEAR_CRAWL|Lezení po čtyřech|Bear crawl|-28|||SHOULDERS,ABS,QUADS;CHEST,GLUTES;OBLIQUES,TRICEPS,LOWER_BACK;
@@ -749,6 +749,7 @@ c=-.16,.38 r=66 n=-15 f=0,.08,.12 k=1,.3,.3 h=.36,.05,.20
 c=-.52,.41 r=70 f=-1.32,.12,.10 t=-62 h=-.09,.05,.22
 c=-.47,.18 r=86 h=-.09,.05,.26
 c=-.16,.38 r=66 f=0,.08,.12 t=0 h=.36,.05,.20
+c=-.08,.78 r=24 n=0 h=.42,1.06,.20 e=-.2,-1,.6
 c=0,1.10 r=0 n=0 f=0,.26,.10 t=-50 h=.05,2.06,.18
 =SQUAT_THRUST|Dřep s výskokem do podporu|Squat thrust|-26|||QUADS,ABS;SHOULDERS,GLUTES,CHEST,CALVES;LOWER_BACK,OBLIQUES;
 *Z dřepu s rukama na zemi skočte nohama do podporu a zase zpátky.|From a squat with hands down, jump your feet back to a plank and in again.|Boky v podporu nesmí propadnout.|Do not let the hips sag in the plank.
@@ -935,7 +936,7 @@ c=0,.94 f=0,.08,.10 a=8,10,8
 aR=86,-34,4 hL=.30,1.30,-.06 eL=.2,-1,.4
 =TRICEPS_STRETCH|Protažení tricepsu za hlavou|Triceps stretch|-118|||;;;TRICEPS,LATS
 *Pokrčte paži za hlavu a druhou rukou jemně zatlačte na loket.|Bend one arm behind your head and press gently on the elbow.|Hlavu nepředklánějte.|Do not push your head forward.
-c=0,.94 f=0,.08,.10 a=5,10,6
+c=0,.94 f=0,.08,.10 aR=5,10,6 hL=.36,1.38,.20 eL=-.2,-1,.6
 aR=172,8,138,-10 hL=-.04,1.72,.02 eL=-.3,.2,1
 =LAT_STRETCH|Protažení zad s oporou|Lat stretch|-22||box=.95,.45,0,.4,.90,.7|;;;LATS,SHOULDERS,HAMSTRINGS
 *Chytněte se opory, posuňte boky dozadu a protáhněte bok a záda.|Hold on to a support, push your hips back and stretch your side and back.|Rameno nevytahujte k uchu silou.|Do not force the shoulder towards the ear.
@@ -1103,7 +1104,7 @@ u=0,0,60 aR=86,86,3 aL=88,2,4
 *Přemístěte závaží ze země na ramena, vstaňte a výrazem ho dostaňte nad hlavu.|Bring the weight from the floor to your shoulders, stand up and drive it overhead.|Mezi oběma částmi se ustalte a znovu zpevněte břicho.|Settle between the two parts and brace again.
 c=-.24,.62 r=56 u=-2 n=-25 f=-.03,.08,.13 o=10 h=.10,.27,.25 e=0,0,1
 c=0,.99 r=-4 n=0 s=.05 f=0,.14,.13 t=-35 h=.12,1.08,.25 e=-.2,.6,1
-c=-.08,.82 r=10 n=-4 s=0 f=0,.08,.15 t=0 h=.14,1.27,.22 e=1,-.1,.2
+c=-.08,.82 r=10 n=-4 s=0 f=0,.08,.15 t=0 h=.14,1.27,.22 e=.4,-1,.5
 c=-.02,.85 r=2 n=0 h=.13,1.33,.22 e=.8,-.6,.2
 c=0,.935 r=0 h=0,1.90,.24 e=0,0,1
 =CURL_PRESS|Bicepsový zdvih s tlakem nad hlavu|Curl to press|-45|dumbbell||BICEPS,SHOULDERS;TRICEPS,FOREARMS,TRAPS;ABS,LOWER_BACK,GLUTES;

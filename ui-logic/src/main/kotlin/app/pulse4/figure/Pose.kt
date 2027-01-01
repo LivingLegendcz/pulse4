@@ -36,20 +36,27 @@ class Pose private constructor(private val values: Map<String, DoubleArray>) {
     /** Poloha mezi touto a [o]; co v jedné chybí, je nula, u kloubů platí ta druhá. */
     fun towards(o: Pose, t: Double): Pose = Pose(
         (values.keys + o.values.keys).associateWith { k ->
-            val a = values[k] ?: if (k in FROM_ZERO) doubleArrayOf() else return@associateWith o.values.getValue(k)
-            val b = o.values[k] ?: if (k in FROM_ZERO) doubleArrayOf() else return@associateWith a
+            val a = values[k] ?: usual(k) ?: return@associateWith o.values.getValue(k)
+            val b = o.values[k] ?: usual(k) ?: return@associateWith a
             DoubleArray(maxOf(a.size, b.size)) { i -> a.getOrElse(i) { 0.0 }.let { it + (b.getOrElse(i) { 0.0 } - it) * t } }
         },
     )
 
-    /** Jestli mezi polohami jde plynule přejít: končetina nesmí přeskočit z úhlů na místo v prostoru. */
-    fun continues(o: Pose) = LIMBS.all { k -> (k in values) == (k in o.values) }
-
     companion object {
+        /** Kam míří loket a koleno, když to poloha neříká. */
+        internal val ELBOW = doubleArrayOf(-0.6, -0.7, 0.5)
+        internal val KNEE = doubleArrayOf(1.0, 0.0, 0.25)
+
+        private fun usual(key: String): DoubleArray? = when {
+            key in FROM_ZERO -> doubleArrayOf()
+            key[0] == 'e' -> ELBOW
+            key[0] == 'k' -> KNEE
+            else -> null
+        }
+
         private val BOTH_SIDES = "ahlfekto".map { it.toString() }.toSet()
         private val INSTEAD = mapOf('a' to 'h', 'h' to 'a', 'l' to 'f', 'f' to 'l')
         private val FROM_ZERO = setOf("r", "u", "n", "s", "w", "tL", "tR")
-        private val LIMBS = listOf("hL", "hR", "fL", "fR")
         val EMPTY = Pose(emptyMap())
 
         /** Klidová poloha, ve které je uložený povrch těla. */

@@ -1,3 +1,5 @@
+@file:Suppress("MagicNumber") // rozložení bajtů v body.bin a složek vektorů
+
 package app.pulse4.figure
 
 import java.io.DataInputStream

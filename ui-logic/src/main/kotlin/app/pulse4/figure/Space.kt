@@ -1,7 +1,8 @@
+@file:Suppress("MagicNumber") // míry těla a náčiní v metrech a stupních
+
 package app.pulse4.figure
 
 import kotlin.math.PI
-import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.sin
@@ -110,4 +111,3 @@ class Quat(val w: Double, val x: Double, val y: Double, val z: Double) {
 /** Kost v prostoru: natočení a počátek. */
 class Bone(val basis: Basis, val at: V3)
 
-internal fun near(a: Double, b: Double) = abs(a - b) < 1e-6

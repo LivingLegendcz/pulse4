@@ -1,3 +1,5 @@
+@file:Suppress("MagicNumber", "TooManyFunctions") // míry těla a náčiní v metrech a stupních
+
 package app.pulse4.figure
 
 import kotlin.math.PI
@@ -47,6 +49,7 @@ internal object Gear {
     /** Kde leží činka na zádech. */
     fun backBar(s: Skeleton): V3 = s.neck - s.chest.f * 0.095 - s.chest.u * 0.045
 
+    @Suppress("CyclomaticComplexMethod") // jeden řádek na každý druh náčiní
     private fun held(s: Skeleton, palms: List<Palm>, load: String): List<Part> {
         val grips = s.arms.mapIndexed { i, a -> a.grip(palms[i]) }
         val middle = (grips[0] + grips[1]) * 0.5

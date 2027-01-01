@@ -1,3 +1,5 @@
+@file:Suppress("MagicNumber") // míry těla a náčiní v metrech a stupních
+
 package app.pulse4.figure
 
 /** Kosti, na které je navázaný povrch těla. Pořadí odpovídá číslům v `body.bin`. */

@@ -155,6 +155,11 @@ class GarminDirectService(private val context: Context, private val sl: ServiceL
     private val clientId: Long
         get() = sl.settings.getRaw(K_CLIENT)?.toLongOrNull() ?: SecureRandom().nextLong().also { sl.settings.put(K_CLIENT, it.toString()) }
 
+    /** Zástup za Garmin Connect má vlastní ID, aby mu krátká spojení pulse4 nezavřela kanál. */
+    private val standInId get() = clientId xor 1L
+
+    internal val ownClients: Set<Long> get() = setOf(clientId, clientId.inv(), standInId)
+
     fun status() = GarminDirectStatus(
         address = address,
         name = deviceName,
@@ -277,7 +282,7 @@ class GarminDirectService(private val context: Context, private val sl: ServiceL
      * to tam ještě jednou (jen živé hodnoty; soubory drží Garmin Connect a pulse4 se o ně nehlásí).
      */
     private suspend fun readLive(addr: String, nowMs: Long): LiveSnapshot {
-        val (used, values) = readLive(addr, nowMs, busy = listener.busySources.ifEmpty { setOf(GarminGatt.RX_NOTIFY_V2) })
+        val (used, values) = readLive(addr, nowMs, busy = listener.takenPairs)
         val free = values.tryOn.takeIf { values.isEmpty && it != used } ?: return values
         // Vlastní čas = vlastní záznam provozu; první odmítnutý pokus zůstane pro ladění.
         return readLive(addr, nowMs + 1, busy = allPairs - free).second
@@ -327,7 +332,7 @@ class GarminDirectService(private val context: Context, private val sl: ServiceL
         try {
             val nowMs = System.currentTimeMillis()
             try {
-                attempt(nowMs, busy = listener.busySources.ifEmpty { setOf(GarminGatt.RX_NOTIFY_V2) })
+                attempt(nowMs, busy = listener.takenPairs)
             } catch (e: WatchBeatsUnavailableException) {
                 attempt(nowMs + 1, busy = allPairs - (e.tryOn ?: throw e))
             }
@@ -369,9 +374,33 @@ class GarminDirectService(private val context: Context, private val sl: ServiceL
             work(client, fileSync(GarminBleLink.open(client, this, busy), recorder, can) { atMs })
         }
         return try {
-            attempt(nowMs, if (coexistenceMode) listener.busySources.ifEmpty { setOf(GarminGatt.RX_NOTIFY_V2) } else emptySet())
+            attempt(nowMs, if (coexistenceMode) listener.takenPairs else emptySet())
         } catch (e: GarminChannelBusyException) {
             attempt(nowMs + 1, allPairs - (e.tryOn ?: throw e))
+        }
+    }
+
+    /** Nemá na žádném z [pairs] relaci jiná aplikace? Pár, který hodinky nenabízejí, se přeskočí. */
+    internal suspend fun pairsFree(pairs: Set<UUID>): Boolean = withContext(Dispatchers.IO) {
+        val addr = readyAddress()
+        mutex.withLock {
+            pairs.all { pair ->
+                withWatch(addr, System.currentTimeMillis(), save = false) { client, recorder ->
+                    client.requireBonded()
+                    val link = GarminBleLink.open(client, this, allPairs - pair)
+                    link.rxUuid != pair || fileSync(link, recorder, HostCapabilities.STAND_IN, standInId, System::currentTimeMillis).isFree()
+                }
+            }
+        }
+    }
+
+    /** Drží relaci kvůli hledání telefonu, na páru, který Garmin Connect nepoužívá ([avoid]). Viz `PhoneStandIn`. */
+    internal suspend fun standIn(avoid: Set<UUID>, onLinked: (UUID) -> Unit, onFindPhone: (Int?) -> Unit, onNews: () -> Unit): Unit = withContext(Dispatchers.IO) {
+        withWatch(readyAddress(), System.currentTimeMillis()) { client, recorder ->
+            client.requireBonded()
+            val link = GarminBleLink.open(client, this, avoid.ifEmpty { setOf(GarminGatt.RX_NOTIFY_V2) })
+            if (link.rxUuid in avoid) throw BleException("no pair free for the stand-in")
+            fileSync(link, recorder, HostCapabilities.STAND_IN, standInId, System::currentTimeMillis).standIn({ onLinked(link.rxUuid) }, onFindPhone, onNews)
         }
     }
 
@@ -440,7 +469,7 @@ class GarminDirectService(private val context: Context, private val sl: ServiceL
     private val allPairs get() = GarminGatt.V2_PAIRS.map { it.first }.toSet()
 
     /** Jedno spojení s hodinkami včetně záznamu provozu, který se uloží i po chybě. */
-    private suspend fun <T> withWatch(addr: String, nowMs: Long, block: suspend CoroutineScope.(BleGattClient, TrafficRecorder) -> T): T = coroutineScope {
+    private suspend fun <T> withWatch(addr: String, nowMs: Long, save: Boolean = true, block: suspend CoroutineScope.(BleGattClient, TrafficRecorder) -> T): T = coroutineScope {
         val adapter = context.getSystemService(BluetoothManager::class.java)?.adapter ?: throw BleException(tr("Telefon nemá Bluetooth", "The phone has no Bluetooth"))
         if (!adapter.isEnabled) throw BleException(tr("Bluetooth je vypnutý", "Bluetooth is off"))
         // Záznam provozu jen v paměti (s limitem) a na disk až zapečetěný klíčem z Keystore jako ostatní data.
@@ -451,7 +480,7 @@ class GarminDirectService(private val context: Context, private val sl: ServiceL
         } finally {
             client.close()
             // Záznam se uloží i po chybě (např. odmítnutá registrace): právě ten je pro ladění nejcennější.
-            lastLogSaved = saveTrafficLog(log)
+            if (save) lastLogSaved = saveTrafficLog(log)
         }
     }
 
@@ -479,9 +508,9 @@ class GarminDirectService(private val context: Context, private val sl: ServiceL
         }
     }
 
-    internal fun fileSync(link: GattLink, recorder: TrafficRecorder, capabilities: HostCapabilities, nowMs: () -> Long): GarminDirectSync {
+    internal fun fileSync(link: GattLink, recorder: TrafficRecorder, capabilities: HostCapabilities, client: Long = clientId, nowMs: () -> Long): GarminDirectSync {
         recorder.note("GATT pár: ${(link as? GarminBleLink)?.pairLabel}")
-        val config = GfdiSessionConfig(clientId = clientId, firstPairing = sl.settings.getRaw(K_FIRST_PAIRING) == "1", hostCapabilities = capabilities)
+        val config = GfdiSessionConfig(clientId = client, firstPairing = sl.settings.getRaw(K_FIRST_PAIRING) == "1", hostCapabilities = capabilities)
         return GarminDirectSync(
             link, config, ledger(), sink(nowMs = nowMs), sl.settings.accountId, recorder,
             dataZoneId = sl.settings.zoneId, partials = partialDownloads(),

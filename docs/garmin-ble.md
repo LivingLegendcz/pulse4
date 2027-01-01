@@ -47,7 +47,8 @@ soubory vydají hodinky jen jednomu klientovi a Garmin Connect ho drží po celo
 1. **Odposlech přenosu** (`SharedLinkListener`, `GarminWatchListener`). Telefon má s hodinkami jediné spojení a
    notifikace předává každé aplikaci, která si o ně v telefonu řekla (`setCharacteristicNotification`). pulse4 se
    připojí k existujícímu spojení, zapíše se k charakteristikám `2810` až `2814` a skládá z nich stejné FIT soubory,
-   které si právě stahuje Garmin Connect. **Hodinkám nic nezapisuje**: žádná registrace, potvrzení ani zápis CCCD.
+   které si právě stahuje Garmin Connect. **Do provozu Garmin Connect nic nezapisuje**: žádné potvrzení ani zápis CCCD. (Výjimka, když Garmin Connect
+   připojený není: viz Hledání telefonu vedle Garmin Connect.)
    - Umí GFDI přes ML i MLR (opakované a předběhnuté pakety), připojení uprostřed spojení a novější přenos, kde
      obsah souboru jde vlastním kanálem (služby `0x2018` až `0xE018`), i zabalený. Tak soubory posílá fenix 7
      (2026-12-26): sedm čísel se střídá dokola, tři nulové bajty a za nimi soubor zabalený zlib.
@@ -147,6 +148,20 @@ Na kartě hodinek v Nastavení, přes stálé spojení, jinak krátkou vlastní 
   (`WatchScreen`). Po každé změně se obrazovka načte znovu, platí tedy, co řeknou hodinky. Akce a mazání se potvrzují. Co umí jen
   hodinky nebo Garmin Connect, je zašedlé. Spojení se po minutě nečinnosti pustí. Do záznamu provozu se píše jen složení obrazovek
   (čísla a druhy položek); celé zprávy jen při zapnutém záznamu Bluetooth.
+
+## Hledání telefonu vedle Garmin Connect
+
+Výzvu „najít telefon“ posílají hodinky jen aplikaci, která s nimi má relaci GFDI. Při čtení vedle Garmin Connect ji pulse4
+nemá, proto ho zastoupí, jen když připojený není (`PhoneStandIn`, běží v `GarminWatchListener`):
+
+- 30 s po spojení, když se jiná aplikace neozvala, si pulse4 zkusí na párech, kde naposledy mluvil Garmin Connect, zaregistrovat
+  relaci a hned ji zavře. Odmítnutí (stav 3) znamená, že tam jiná aplikace je, jen mlčí. Další pokus je za 15 minut ticha.
+- Když jsou volné, drží relaci s vlastním ID na jiném páru a přijímá jen 5039/5040 a ohlášení nových dat. Soubory nestahuje.
+- Jakmile uslyší cizí registraci nebo zprávu, kanál zavře. Když Garmin Connect připojený je, zvoní tedy jen on.
+- Násilně ukončený Garmin Connect může v hodinkách nechat otevřený kanál. Výzvu na něm nikdo nepotvrdí a hodinky ji opakují; po
+  druhém opakování stejného paketu zazvoní pulse4. Kanál zmizí vypnutím Bluetooth nebo odchodem z dosahu.
+
+**Neověřeno na hodinkách:** celé převzetí, chování Garmin Connect při návratu a opakování výzvy bez potvrzení.
 
 ## Trénink rovnou do hodinek
 
@@ -308,5 +323,6 @@ a výsledek zapsat do deníku v `docs/garmin-ble-provenance.md`.
 | 21 | Hodinky se vedle Garmin Connect rozezvoní a utiší | „Najít“ u jména hodinek | v logu `ring: own=…, Find Me 0x1802=…` a „Hledání hodinek: odpověď“; zpráva, že rozezvonit nejdou |
 | 22 | Radar reaguje na přibližování, i vedle Garmin Connect | s otevřeným hledáním odejít do jiné místnosti a zpět | kruh se nehýbe, nebo skáče; upravit meze v `SignalRadar` |
 | 23 | Baterie a nastavení hodinek | číslo u jména hodinek; „Nastavení hodinek“, změnit jeden přepínač a zkontrolovat ho na hodinkách | v záznamu „Nastavení hodinek …: druh, odpověď“ jiná než 0, nebo chybějící položky |
+| 24 | Hledání telefonu převezme pulse4 za Garmin Connect | vypnout Garmin Connect, vypnout a zapnout Bluetooth, počkat minutu a spustit hledání na hodinkách; pak totéž se spuštěným Garmin Connect | v logu `another app on …: false`, `watch looks for the phone`; telefon nezvoní, nebo s Garmin Connect zvoní dvakrát |
 | 20 | Silový a kardio trénink s cviky projde na hodinkách celý | poslat jeden silový (série, opakování, váha, pauzy) a jeden kardio trénink, spustit je a projít kroky; totéž přes účet Garmin | hodinky trénink odmítnou, cvik má jiný název nebo chybí opakování, váha či pauza |
 | 21 | Nerušit na hodinkách podle telefonu | Nastavení hodinek → zapnout „Nerušit podle telefonu“, v telefonu zapnout a vypnout Spánek a Nerušit | text, že hodinky přepnutí neumožňují; složení obrazovek je v záznamu provozu („Nastavení hodinek“) |

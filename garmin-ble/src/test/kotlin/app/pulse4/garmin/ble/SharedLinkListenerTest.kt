@@ -65,6 +65,32 @@ class SharedLinkListenerTest {
         assertSameFiles(files, SharedLinkListener().hear(disturbed))
     }
 
+    @Test fun `own traffic is not taken for another app`() = runTest {
+        val packets = syncByOtherApp()
+        val own = SharedLinkListener(ownClients = setOf(1))
+        assertEquals(emptyList(), own.hear(packets))
+        assertEquals(0L to 0, own.messagesHeard to own.othersHeard)
+        assertTrue(SharedLinkListener(ownClients = setOf(2)).also { it.hear(packets) }.othersHeard > 0)
+        val refused = MultiLink.encode(MlMgmt.RegisterResponse(7, MlService.GFDI.code, MlRegisterStatus.ALREADY_IN_USE, 0x10, 0x28))
+        assertEquals(1, own.also { it.onPacket(SOURCE, refused) }.othersHeard, "i odmítnutá registrace znamená, že se Garmin Connect vrátil")
+    }
+
+    @Test fun `a search for the phone that nobody confirms is passed on, a confirmed one is not`() {
+        val calls = ArrayList<Int?>()
+        val listener = SharedLinkListener(onUnansweredFind = { calls += it })
+        listener.onPacket(SOURCE, MultiLink.encode(MlMgmt.RegisterResponse(7, MlService.GFDI.code, 0, 0x86, 1)))
+        val watch = MlrChannel(6)
+        fun packets(id: Int, vararg data: Byte) = watch.prepareData(GfdiCodec.toWire(GfdiMessage(id, data)), 100, 0L)
+        val search = packets(GfdiId.FIND_MY_PHONE_REQUEST, 30)
+        repeat(2) { listener.hear(search) }
+        assertEquals(emptyList(), calls, "jedno opakování může být jen slabý signál")
+        listener.hear(search)
+        listener.hear(search)
+        assertEquals(listOf<Int?>(30), calls, "zvonit se začne jen jednou")
+        listener.hear(packets(GfdiId.FIND_MY_PHONE_CANCEL))
+        assertEquals(listOf(30, null), calls)
+    }
+
     @Test fun `joining after registration still finds the following files`() = runTest {
         for (reliable in listOf(false, true)) {
             val packets = syncByOtherApp(reliable, mtu = 100)

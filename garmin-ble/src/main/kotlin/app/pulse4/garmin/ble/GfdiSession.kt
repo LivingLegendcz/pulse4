@@ -173,6 +173,18 @@ class GfdiSession(
         return GfdiConnected(info, watchConfig, reg.handle, reliable, askSupportedFileTypes())
     }
 
+    /** Zkusí jen získat kanál a hned ho pustí: je ten pár volný, nebo na něm mluví jiná aplikace? */
+    suspend fun isFree(): Boolean {
+        closeChannels()
+        return try {
+            registerGfdiChannel()
+            closeChannels()
+            true
+        } catch (_: GarminChannelBusyException) {
+            false
+        }
+    }
+
     /** Seznam typů je jen informace do záznamu a diagnostiky; hodinky, které neodpoví, synchronizaci neblokují. */
     private suspend fun askSupportedFileTypes(): List<SupportedFileType> {
         send(SupportedFileTypes.request())

@@ -15,8 +15,8 @@
     "domain:test": 665,
     "fit-import:main": 1162,
     "fit-import:test": 644,
-    "garmin-ble:main": 4955,
-    "garmin-ble:test": 2717,
+    "garmin-ble:main": 5064,
+    "garmin-ble:test": 2813,
     "physio:main": 780,
     "physio:test": 942,
     "provider-router:main": 195,
@@ -92,9 +92,10 @@
     "ui-logic/src/main/kotlin/app/pulse4/figure/Space.kt:unaryMinus"
   ],
   "last_raise": {
-    "reason": "čtení hodinek Withings i ovládání hodinek Garmin po Bluetooth: dvě nové funkce spojené dohromady",
+    "reason": "zástup za Garmin Connect při hledání telefonu z hodinek (PhoneStandIn)",
     "limits": [
-      "lines app:main"
+      "lines garmin-ble:main",
+      "lines garmin-ble:test"
     ]
   }
 }

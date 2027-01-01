@@ -16,11 +16,18 @@ import java.util.zip.Inflater
  * Connect, uslyší taky. Zápisy telefonu nevidí, proto se kanály pozná z odpovědí hodinek na registraci a při
  * připojení uprostřed spojení podle platných rámců GFDI. Z provozu si bere jen celé FIT soubory a ohlášení, že
  * hodinky mají nová data; ostatní zprávy
- * (oznámení, nastavení, protobuf) zahazuje bez čtení obsahu.
+ * (oznámení, nastavení, protobuf) zahazuje bez čtení obsahu. Výjimkou je hledání telefonu: když hodinky výzvu na
+ * spolehlivém kanálu opakují, nikdo ji nepotvrdil (Garmin Connect neběží) a má zazvonit pulse4.
  *
  * Čistá třída bez korutin a I/O; volat z jednoho vlákna v pořadí příchodu paketů.
  */
-class SharedLinkListener(private val note: (String) -> Unit = {}) {
+class SharedLinkListener(
+    /** ID, pod kterými s hodinkami mluví samo pulse4: telefon mu předává i jeho vlastní provoz. */
+    private val ownClients: Set<Long> = emptySet(),
+    /** Hodinky hledají telefon a aplikace, které to řekly, neodpovídá; `null` = hledání skončilo. */
+    private val onUnansweredFind: (Int?) -> Unit = {},
+    private val note: (String) -> Unit = {},
+) {
     private data class ChannelKey(val source: Int, val reliable: Boolean, val handle: Int)
 
     /** Kanál, který hodinky přidělily některé aplikaci. [take] vrací soubory, které právě skončily. */
@@ -38,6 +45,10 @@ class SharedLinkListener(private val note: (String) -> Unit = {}) {
 
     /** Počet zpráv GFDI, které šlo přečíst. Víc než nula znamená, že telefon provoz jiné aplikace pulse4 opravdu předává. */
     var messagesHeard = 0L
+        private set
+
+    /** Známky jiné aplikace na spojení: přečtené zprávy a registrace, i odmítnuté. */
+    var othersHeard = 0
         private set
 
     /** Kolikrát hodinky ohlásily nová data. */
@@ -81,11 +92,13 @@ class SharedLinkListener(private val note: (String) -> Unit = {}) {
 
     private fun onManagement(source: Int, m: MlMgmt): List<ByteArray> = when (m) {
         is MlMgmt.RegisterResponse -> {
+            val own = m.clientId in ownClients
+            if (!own) othersHeard++
             if (m.ok) {
                 val key = ChannelKey(source, m.isReliable, m.channel)
                 note("Odposlech: služba 0x%04x na kanálu %d%s".format(m.service, m.channel, if (m.isReliable) " (MLR)" else ""))
                 val finished = streams.remove(key)?.end().orEmpty()
-                streams[key] = newStream(m.service)
+                streams[key] = if (own) Ignored() else newStream(m.service)
                 finished
             } else {
                 emptyList()
@@ -110,8 +123,9 @@ class SharedLinkListener(private val note: (String) -> Unit = {}) {
     private fun onReliable(key: ChannelKey, seq: Int, data: ByteArray): List<ByteArray> {
         val stream = streamOf(key)
         val ready = stream.order.accept(seq, data)
+        if (stream is GfdiStream) stream.onSequence(seq, repeated = ready.payloads.isEmpty())
         if (ready.gap) stream.lost()
-        return ready.payloads.flatMap(stream::take)
+        return ready.payloads.flatMap(stream::take).also { (stream as? GfdiStream)?.findAskedAt(seq) }
     }
 
     private fun finish(bytes: ByteArray): List<ByteArray> {
@@ -139,6 +153,21 @@ class SharedLinkListener(private val note: (String) -> Unit = {}) {
         private val frames = CobsFrameAssembler()
         private var badFrames = 0
         private var transfer: Transfer? = null
+
+        private var asked: FindCall? = null
+        private var justAsked: Int? = null
+
+        /** Paket s výzvou k hledání telefonu právě došel. */
+        fun findAskedAt(seq: Int) {
+            justAsked?.let { asked = FindCall(seq, it) }
+            justAsked = null
+        }
+
+        /** Stejný paket podruhé a potřetí: hodinky nedostaly potvrzení. Jedno opakování může být jen slabý signál. */
+        fun onSequence(seq: Int, repeated: Boolean) {
+            val call = asked?.takeIf { it.seq == seq } ?: return
+            if (!repeated) asked = null else if (++call.repeats == UNANSWERED_REPEATS) onUnansweredFind(call.seconds)
+        }
 
         /** Žádný soubor ještě nezačal: data bez začátku patří souboru, u kterého se pulse4 připojil pozdě. */
         private var fresh = true
@@ -175,7 +204,10 @@ class SharedLinkListener(private val note: (String) -> Unit = {}) {
             }
             confirmed = true
             messagesHeard++
+            othersHeard++
             if (FileNews.announcedBy(msg)) newsHeard++
+            if (msg.id == GfdiId.FIND_MY_PHONE_REQUEST) justAsked = WatchServices.findSeconds(msg)
+            if (msg.id == GfdiId.FIND_MY_PHONE_CANCEL) onUnansweredFind(null)
             return when (msg.id) {
                 GfdiId.RESPONSE -> {
                     val response = GfdiResponse.parse(msg)
@@ -234,6 +266,8 @@ class SharedLinkListener(private val note: (String) -> Unit = {}) {
         }
     }
 
+    private class FindCall(val seq: Int, val seconds: Int, var repeats: Int = 0)
+
     private class Transfer(private val total: Int) {
         enum class Step { MORE, DONE, BROKEN }
 
@@ -269,6 +303,7 @@ class SharedLinkListener(private val note: (String) -> Unit = {}) {
         /** Největší soubor, který se skládá v paměti; stejná mez jako u vlastního stahování. */
         const val MAX_FILE_BYTES = 16L * 1024 * 1024
         private const val INITIAL_BUFFER = 64 * 1024
+        private const val UNANSWERED_REPEATS = 2
 
         /** Po tolika nečitelných rámcích bez jediného platného neznámý kanál není GFDI (např. živý tep). */
         private const val MAX_FOREIGN_FRAMES = 64

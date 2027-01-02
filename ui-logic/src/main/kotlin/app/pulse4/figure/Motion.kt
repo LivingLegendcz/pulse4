@@ -13,7 +13,7 @@ import kotlin.math.sin
  * S [loop] jde dokola (běh, švihadlo), jinak tam a zpátky. Klíč `d` říká, za jak dlouho přijde další poloha (ve skutečném
  * tempu, ukázka je [SLOWER]krát pomalejší), `p` kolik sekund v poloze zůstane. U klidných cviků se v obratu krátce zastaví.
  */
-internal class Motion(private val poses: List<Pose>, private val loop: Boolean, private val slide: Boolean, private val held: (Pose) -> V3) {
+internal class Motion(private val poses: List<Pose>, private val loop: Boolean, private val slide: Boolean, private val arcs: Arcs?, private val held: (Pose) -> V3) {
     /** Každá zastávka a po ní cesta k další poloze: číslo polohy a délka v sekundách. */
     private val stops: List<Pair<Int, Double>> = (if (loop) poses.indices.toList() else poses.indices + (poses.size - 2 downTo 1)).let { way ->
         val travel = way.indices.map { i -> if (poses.size == 1) STILL else SLOWER * poses[if (loop) way[i] else min(way[i], way[(i + 1) % way.size])].get("d", USUAL)[0] }
@@ -39,12 +39,13 @@ internal class Motion(private val poses: List<Pose>, private val loop: Boolean, 
         val t = (left / lengths[i]).coerceIn(0.0, 1.0)
         // Ve výdrži se hýbe jen hrudník, jak figurína dýchá.
         val breath = if (order[i] == order[i + 1] && lengths[i] >= HOLD) sin(left / lengths[i] * PI * (lengths[i] / BREATH).roundToInt()).let { it * it } else 0.0
-        return Pose(
+        val pose = Pose(
             values.filterKeys { it != "b" || flying(i) }.mapValues { (key, v) ->
                 val (a, b) = slopes.getValue(key).let { it[i] to it[(i + 1) % it.size] }
                 between(v[order[i]], a, v[order[i + 1]], b, t, lengths[i]).also { if (key in STEPPING) it[1] += step(key, i, v) * 4 * t * (1 - t) else if (key == "u") it[0] -= breath }
             },
-        ) to time.mod(seconds) / seconds
+        )
+        return (arcs?.bow(pose, order[i], order[i + 1]) ?: pose) to time.mod(seconds) / seconds
     }
 
     /** Míč letí, když ho aspoň na jednom konci úseku ruce nedrží. */

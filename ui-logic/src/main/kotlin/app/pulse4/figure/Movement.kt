@@ -35,14 +35,18 @@ enum class Muscle(private val label: Tr) {
 }
 
 /** Co cvik se svalem dělá, od nejsilnějšího účinku. */
-enum class Effect(private val label: Tr) {
-    STRENGTHENS(Tr("Posiluje", "Strengthens")),
-    HELPS(Tr("Pomáhá", "Helps")),
-    STEADIES(Tr("Zpevňuje", "Steadies")),
-    STRETCHES(Tr("Protahuje", "Stretches")),
+enum class Effect(private val label: Tr, private val ofMuscle: Tr, private val explained: Tr) {
+    STRENGTHENS(Tr("Posiluje", "Strengthens"), Tr("Sval se posiluje", "The muscle gets stronger"), Tr("dělá hlavní práci", "it does the main work")),
+    HELPS(Tr("Pomáhá", "Helps"), Tr("Sval jen pomáhá", "The muscle only helps"), Tr("hlavní práci dělá jiný sval", "another muscle does the main work")),
+    STEADIES(Tr("Zpevňuje", "Steadies"), Tr("Sval jen zpevňuje tělo", "The muscle only steadies the body"), Tr("drží polohu, ale nehýbe s vámi", "it holds the position without moving you")),
+    STRETCHES(Tr("Protahuje", "Stretches"), Tr("Sval se protahuje", "The muscle is stretched"), Tr("cvik ho natahuje", "the exercise lengthens it")),
     ;
 
     val title: String get() = label()
+
+    /** Role jednoho vybraného svalu, srozumitelná i bez okolí, a co přesně znamená. */
+    val role: String get() = ofMuscle()
+    val meaning: String get() = explained()
 }
 
 /** Jak ruka drží: dlaní k tělu, od těla (nadhmat), nebo k sobě (podhmat). */
@@ -58,8 +62,11 @@ class Movement(
     val watchOut: String get() = warning()
 }
 
-/** Ukázka jednoho cviku: pohyb, čím se cvičí a jestli vsedě nebo na vozíku. */
-data class Demo(val movement: Movement, val load: String, val seat: Seat) {
+/** Ukázka jednoho cviku: pohyb, čím se cvičí, jestli vsedě nebo na vozíku a jaké pomůcky ([Aids]) k tomu patří. */
+data class Demo(val movement: Movement, val load: String, val seat: Seat, val aids: Map<String, List<Double>> = emptyMap(), private val without: Set<String> = emptySet()) {
+    /** Co kolem figuríny stojí. Kladka zmizí, když ruce místo jejích držadel drží něco jiného. */
+    val place: Map<String, List<Double>> = (movement.place - without + aids).filterKeys { it != "cable" || movement.load.isEmpty() || load.startsWith("cable") || load == "pullbar" }
+
     enum class Seat { NONE, BENCH, WHEELCHAIR }
 
     /** Na vozíku nohy nepracují, i když je stejný pohyb ve stoji zapojí. */
@@ -69,6 +76,18 @@ data class Demo(val movement: Movement, val load: String, val seat: Seat) {
     val byEffect: List<Pair<Effect, List<Muscle>>> get() = muscles.entries.groupBy({ it.value }, { it.key }).toSortedMap().toList()
 
     companion object {
+        /** Zápis je `POHYB[:náčiní][:seat|wheel][:pomůcky]`. */
+        fun read(text: String, all: Map<String, Movement> = Movements.all): Demo? {
+            val parts = text.split(':')
+            val movement = all[parts[0]] ?: return null
+            val (without, aids) = parts.getOrElse(3) { "" }.split('+').filter { it.isNotEmpty() }.partition { it.startsWith("-") }
+            val seat = when (parts.getOrNull(2)) { "seat" -> Seat.BENCH; "wheel" -> Seat.WHEELCHAIR; else -> Seat.NONE }
+            return Demo(movement, parts.getOrElse(1) { "" }.ifEmpty { movement.load }, seat, placed(aids), without.map { it.drop(1) }.toSet())
+        }
+
+        /** Věci a jejich rozměry: `box=.3,.2` nebo jen `flat`. */
+        internal fun placed(items: List<String>) = items.associate { t -> t.substringBefore('=') to t.substringAfter('=', "").split(',').filter { it.isNotEmpty() }.map { it.toDouble() } }
+
         private val LEGS = setOf(Muscle.GLUTES, Muscle.QUADS, Muscle.HAMSTRINGS, Muscle.ADDUCTORS, Muscle.HIP_FLEXORS, Muscle.CALVES, Muscle.SHINS)
     }
 }
@@ -95,22 +114,15 @@ object Movements {
     /** Postava bez cviku, na které se vybírá sval. */
     val standing: Movement by lazy { Movement("", Tr(""), Tr(""), Tr(""), -75.0, "", null, emptyMap(), emptyMap(), listOf(Pose.EMPTY.then("c=0,.935 f=0,.08,.16 o=14 k=1,0,.3 a=4,24,14,12"))) }
 
-    /** Ukázka cviku z katalogu; zápis je `POHYB[:náčiní][:seat|wheel]`. */
-    fun of(entry: ExerciseCatalog.Entry): Demo? {
-        val parts = entry.demo.split(':')
-        val movement = all[parts[0]] ?: return null
-        return Demo(
-            movement, parts.getOrElse(1) { "" }.ifEmpty { movement.load },
-            when (parts.getOrNull(2)) { "seat" -> Demo.Seat.BENCH; "wheel" -> Demo.Seat.WHEELCHAIR; else -> Demo.Seat.NONE },
-        )
-    }
+    /** Ukázka cviku z katalogu. */
+    fun of(entry: ExerciseCatalog.Entry): Demo? = Demo.read(entry.demo, all)
 
     private fun read(lines: List<String>): Movement {
         val head = lines[0].drop(1).split('|')
         val text = lines[1].drop(1).split('|')
         val load = head[4].split('+')
         val poses = lines.drop(2).runningFold(Pose.EMPTY) { before, line -> before.then(line) }.drop(1)
-        val place = head[5].split(' ').filter { it.isNotEmpty() }.associate { t -> t.substringBefore('=') to t.substringAfter('=', "").split(',').filter { it.isNotEmpty() }.map { it.toDouble() } }
+        val place = Demo.placed(head[5].split(' ').filter { it.isNotEmpty() })
         val muscles = head[6].split(';').flatMapIndexed { i, names -> names.split(',').filter { it.isNotEmpty() }.map { Muscle.valueOf(it) to Effect.entries[i] } }
         return Movement(
             head[0], Tr(head[1], head[2]), Tr(text[0], text[1]), Tr(text[2], text[3]), head[3].toDouble(),

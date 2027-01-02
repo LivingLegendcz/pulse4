@@ -15,13 +15,17 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.Bolt
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Remove
 import androidx.compose.material.icons.outlined.Search
@@ -46,10 +50,18 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import app.pulse4.domain.tr
 import app.pulse4.training.Exercise
@@ -68,12 +80,14 @@ import app.pulse4.ui.StepForm.End
 import app.pulse4.ui.StepForm.Field
 import app.pulse4.ui.StepForm.Goal
 import app.pulse4.ui.WorkoutText
+import app.pulse4.ui.dynamic
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 private val SheetText = Color(0xFFCBD5E1)
 private val SheetMuted = Color(0xFF94A3B8)
 private val SheetGood = Color(0xFF2DD4BF)
+private val Dynamic = Color(0xFFC4B5FD)
 
 /** Panel vysouvaný zdola: nadpis, obsah a tlačítka, která zůstávají vidět i při rolování a s klávesnicí. */
 @Suppress("FunctionNaming")
@@ -82,9 +96,28 @@ internal fun EditorSheet(title: String, onDismiss: () -> Unit, tall: Boolean = f
     ModalBottomSheet(onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Color(0xFF0A101B), contentColor = SheetText) {
         Column((if (tall) Modifier.fillMaxHeight(TALL) else Modifier).fillMaxWidth().imePadding().navigationBarsPadding().padding(horizontal = 18.dp)) {
             Text(title, Modifier.padding(bottom = 10.dp), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold, color = Color.White)
-            Column(Modifier.weight(1f, fill = tall), content = content)
+            Column(Modifier.weight(1f, fill = tall).nestedScroll(remember { SheetFlingGuard() }), content = content)
             actions?.let { Column(Modifier.padding(vertical = 10.dp)) { it() } }
         }
+    }
+}
+
+/**
+ * Setrvačnost, která zbude po dojetí seznamu na kraj, by rozkmitala celý panel a seznam by skákal.
+ * Panel ji dostane jen tehdy, když ho za seznam opravdu táhne prst dolů.
+ */
+internal class SheetFlingGuard : NestedScrollConnection {
+    private var pulled = false
+
+    override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+        if (source == NestedScrollSource.UserInput && available.y > 0f) pulled = true
+        return Offset.Zero
+    }
+
+    override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
+        val toSheet = pulled && available.y > 0f
+        pulled = false
+        return if (toSheet) Velocity.Zero else Velocity(0f, available.y)
     }
 }
 
@@ -292,6 +325,9 @@ private fun ExercisePicker(start: ExerciseGroup?, recent: List<WorkoutNode.Step>
     val own = equipment.copy(limited = onlyOwn)
     LaunchedEffect(Unit) { withContext(Dispatchers.Default) { ExerciseSearch.warmUp() } }
     val found by produceState<List<ExerciseCatalog.Entry>?>(null, text, group, own) { value = withContext(Dispatchers.Default) { ExerciseSearch.find(text, group, own = own) } }
+    val list = rememberLazyListState()
+    // Nový výběr se čte od začátku, ne z místa, kde skončil ten předchozí.
+    LaunchedEffect(found) { list.scrollToItem(0) }
     EditorSheet(tr("Vyberte cvik", "Pick an exercise"), onDismiss, tall = true) {
         OutlinedTextField(
             text, { text = it }, Modifier.fillMaxWidth(), label = { Text(tr("Hledat cvik nebo partii", "Search an exercise or a muscle")) }, singleLine = true,
@@ -301,19 +337,31 @@ private fun ExercisePicker(start: ExerciseGroup?, recent: List<WorkoutNode.Step>
             (listOf(null) + ExerciseGroup.entries).forEach { g -> FilterChip(group == g, { group = g }, { Text(g?.title ?: tr("Vše", "All")) }) }
         }
         OwnEquipmentChip(equipment, onlyOwn) { onlyOwn = it }
-        LazyColumn(Modifier.weight(1f)) {
+        LazyColumn(Modifier.weight(1f), list) {
             if (text.isBlank() && group == start && recent.isNotEmpty()) {
                 item { Section(tr("Naposledy použité", "Recently used")) }
                 items(recent, key = { "last" + it.exercise }) { s -> ExerciseRow(WorkoutText.title(s), WorkoutText.detail(s)) { ExerciseForm.reused(s)?.let(onPick) } }
-                item { Section(tr("Běžné cviky", "Common exercises")) }
             }
             if (found?.isEmpty() == true) item { Text(tr("Žádný cvik neodpovídá. Zkuste jiné slovo nebo jinou partii.", "No exercise matches. Try another word or another muscle group."), Modifier.padding(vertical = 12.dp)) }
-            items(found.orEmpty(), key = { it.key }) { e ->
-                ExerciseRow(e.title, e.note, onInfo = { shown = e }) { onPick(ExerciseForm.new(e, own)) }
-            }
+            exercises(found.orEmpty(), titled = text.isBlank()) { e -> ExerciseRow(e.title, e.note, e.dynamic, onInfo = { shown = e }) { onPick(ExerciseForm.new(e, own)) } }
         }
     }
     shown?.let { e -> ExerciseDetailSheet(e, { shown = null }) { onPick(ExerciseForm.new(e, own)) } }
+}
+
+/** Cviky v pořadí, jak je vrátilo hledání; [titled] nadepíše běžné a ostatní. */
+internal fun LazyListScope.exercises(found: List<ExerciseCatalog.Entry>, titled: Boolean, row: @Composable (ExerciseCatalog.Entry) -> Unit) {
+    val parts = if (titled) found.groupBy { it.common } else mapOf(null to found)
+    parts.forEach { (common, entries) ->
+        if (common != null) item(key = "title$common") { Section((if (common) tr("Běžné cviky", "Common exercises") else tr("Další cviky", "More exercises")) + " · " + exerciseCount(entries.size)) }
+        items(entries, key = { it.key }) { row(it) }
+    }
+}
+
+internal fun exerciseCount(n: Int): String = "$n " + when (n) {
+    1 -> tr("cvik", "exercise")
+    2, 3, 4 -> tr("cviky", "exercises")
+    else -> tr("cviků", "exercises")
 }
 
 /** Ikona, která ukáže, jak se cvik dělá. */
@@ -324,17 +372,28 @@ internal fun ExerciseInfoIcon(title: String, onClick: () -> Unit) =
 
 @Suppress("FunctionNaming")
 @Composable
-internal fun ExerciseRow(title: String, note: String, onInfo: (() -> Unit)? = null, onClick: () -> Unit) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
+internal fun ExerciseRow(title: String, note: String, dynamic: Boolean = false, mark: Color? = null, onInfo: (() -> Unit)? = null, onClick: () -> Unit) {
+    val bar = if (mark == null) Modifier else Modifier.drawBehind {
+        drawRoundRect(mark, Offset(0f, MARK_INSET.toPx()), Size(MARK_WIDTH.toPx(), size.height - 2 * MARK_INSET.toPx()), CornerRadius(MARK_WIDTH.toPx() / 2))
+    }.padding(start = 14.dp)
+    Row(bar, verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f).clickable(onClick = onClick).padding(vertical = 9.dp)) {
             Text(title, style = MaterialTheme.typography.bodyLarge, color = Color.White, textAlign = TextAlign.Start)
-            Text(note, style = MaterialTheme.typography.labelSmall, color = SheetMuted)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (dynamic) {
+                    Icon(Icons.Outlined.Bolt, contentDescription = null, Modifier.size(14.dp), tint = Dynamic)
+                    Text(tr("Dynamika", "Explosive"), Modifier.padding(end = 6.dp), style = MaterialTheme.typography.labelSmall, color = Dynamic)
+                }
+                Text(note, style = MaterialTheme.typography.labelSmall, color = SheetMuted)
+            }
         }
         onInfo?.let { ExerciseInfoIcon(title, it) }
     }
     HorizontalDivider(color = Color.White.copy(alpha = 0.06f))
 }
 
+private val MARK_WIDTH = 4.dp
+private val MARK_INSET = 9.dp
 private const val TALL = 0.94f
 private const val MAX_CHARS = 7
 private const val M_PER_KM = 1000

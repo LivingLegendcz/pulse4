@@ -41,7 +41,7 @@ object GarminWorkoutMapper {
      * (`PUT /workout-service/workout/{id}`, pak je [existingId] i v těle jako `workoutId`).
      */
     fun toGarmin(w: Workout, marker: String, existingId: String? = null): JsonObject {
-        val kind = requireNotNull(w.kind) { tr(
+        val kind = requireNotNull(w.watchKind) { tr(
             "Garmin Connect nemá typ tréninku pro sport ${w.sport}",
             "Garmin Connect has no workout type for the sport ${w.sport}",
         ) }

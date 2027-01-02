@@ -197,7 +197,7 @@ internal fun DiagnosticsSection(sl: ServiceLocator) {
                 }
             }
         }
-        SettingsCard(tr("Balíček pro vývojáře", "Package for the developer")) {
+        SettingsCard(tr("Balíček pro vývojáře", "Package for the developer"), artwork = CardArt.Storage) {
             CardLead(tr(
                 "Balíček obsahuje i zdravotní údaje. Zůstává v telefonu, dokud ho sami nepošlete nebo neuložíte.",
                 "The package also contains health data. It stays on the phone until you send or save it yourself.",

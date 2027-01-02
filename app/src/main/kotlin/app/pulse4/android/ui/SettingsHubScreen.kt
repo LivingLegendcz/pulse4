@@ -14,6 +14,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -62,24 +63,26 @@ fun SettingsHubScreen(
 
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         SettingsHeader(page) { drafts.leave { open(SettingsPage.OVERVIEW) } }
-        when (page) {
-            SettingsPage.OVERVIEW -> SettingsOverview(sl, overviewScroll, query, onQuery = { query = it }, onOpen = ::open)
-            SettingsPage.GARMIN -> GarminSettings(sl, garminDeviceFirst)
-            SettingsPage.WITHINGS -> WithingsSettings(sl)
-            SettingsPage.OTHER_WATCHES -> BrandSourcesSettings(sl)
-            SettingsPage.HEALTH_CONNECT -> SettingsPageColumn { HealthConnectCard(sl) }
-            SettingsPage.WEIGHT -> WeightSettings(sl)
-            SettingsPage.SHARING -> GlobalSharingSection(sl, onOpenSharingOverview, onOpenContactSharing)
-            SettingsPage.CONNECTION -> ConnectionSettings(sl)
-            SettingsPage.FAMILY -> FamilySettingsSection(sl)
-            SettingsPage.HIDDEN_PLACES -> HiddenPlacesSettings(sl)
-            SettingsPage.BACKUP -> BackupSettings(sl)
-            SettingsPage.IDENTITY -> IdentitySettings(sl)
-            SettingsPage.PROFILE -> ProfileSettings(sl)
-            SettingsPage.DISPLAY -> DisplaySettings(sl)
-            SettingsPage.BACKGROUND -> BackgroundSettings(sl, onOpen = ::open)
-            SettingsPage.ABOUT -> AboutSettings(sl)
-            SettingsPage.DIAGNOSTICS -> DiagnosticsSection(sl)
+        CompositionLocalProvider(LocalCardArtwork provides page.artwork()) {
+            when (page) {
+                SettingsPage.OVERVIEW -> SettingsOverview(sl, overviewScroll, query, onQuery = { query = it }, onOpen = ::open)
+                SettingsPage.GARMIN -> GarminSettings(sl, garminDeviceFirst)
+                SettingsPage.WITHINGS -> WithingsSettings(sl)
+                SettingsPage.OTHER_WATCHES -> BrandSourcesSettings(sl)
+                SettingsPage.HEALTH_CONNECT -> SettingsPageColumn { HealthConnectCard(sl) }
+                SettingsPage.WEIGHT -> WeightSettings(sl)
+                SettingsPage.SHARING -> GlobalSharingSection(sl, onOpenSharingOverview, onOpenContactSharing)
+                SettingsPage.CONNECTION -> ConnectionSettings(sl)
+                SettingsPage.FAMILY -> FamilySettingsSection(sl)
+                SettingsPage.HIDDEN_PLACES -> HiddenPlacesSettings(sl)
+                SettingsPage.BACKUP -> BackupSettings(sl)
+                SettingsPage.IDENTITY -> IdentitySettings(sl)
+                SettingsPage.PROFILE -> ProfileSettings(sl)
+                SettingsPage.DISPLAY -> DisplaySettings(sl)
+                SettingsPage.BACKGROUND -> BackgroundSettings(sl, onOpen = ::open)
+                SettingsPage.ABOUT -> AboutSettings(sl)
+                SettingsPage.DIAGNOSTICS -> DiagnosticsSection(sl)
+            }
         }
     }
 }

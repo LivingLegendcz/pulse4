@@ -17,7 +17,7 @@
     <string name="brand_problem_busy">Hodinky teď data nevydají, možná na nich běží trénink. Zkuste to po jeho skončení.</string>
     <string name="brand_problem_unsupported">Tento model uložená data takto nevydává.</string>
     <string name="brand_problem_failed">Čtení se nedokončilo. Nechte hodinky u telefonu a zkuste to znovu.</string>
-    <string name="brand_polar_lead">Pulse4 umí číst hodinky Polar rovnou přes Bluetooth, bez účtu Polar.</string>
+    <string name="brand_polar_lead">Pulse4 umí číst hodinky Polar rovnou přes Bluetooth, bez účtu Polar. Zatím je to experimentální.</string>
     <string name="brand_polar_add_note">Nejdřív úplně zavřete aplikaci Polar Flow. Spárování potvrďte na telefonu i na hodinkách.</string>
     <string name="brand_polar_sign_in">Hodinky nejsou s telefonem spárované. Přidejte je znovu a potvrďte párování na telefonu i na hodinkách.</string>
     <string name="brand_polar_details">Podle modelu se čtou kroky, kalorie, spánek, tep, HRV, dech, kyslík v krvi, teplota kůže v noci a tréninky s trasou. Nejvíc by měly umět Vantage V3 a M3, Grit X2 a Street X. Pacer ukládaná data nevydává.\n\nKlidový tep je u Polaru průměr z prvních hodin spánku, proto bývá o něco vyšší než u jiných značek.\n\nPolar Flow se může o spojení s hodinkami přetahovat. Když se hodinky neozvou, Flow úplně zavřete. Pulse4 v hodinkách nic nemaže a tréninky do nich neposílá.\n\nZkoušeno zatím jen s napodobenými hodinkami. Pulse4 používá knihovnu Polar BLE SDK, se společností Polar ale není nijak spojené.</string>

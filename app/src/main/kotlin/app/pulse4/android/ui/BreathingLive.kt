@@ -72,7 +72,7 @@ internal fun BreathingLive(
     onSkipRest: () -> Unit,
     onFinish: () -> Unit,
     onCancel: () -> Unit,
-) = MeasurePanel {
+) = MeasurePanel(null) {
     val now = remember { mutableLongStateOf(clock()) }
     val time by rememberUpdatedState(clock)
     LaunchedEffect(Unit) { while (true) withFrameMillis { now.longValue = time() } }

@@ -252,7 +252,7 @@ private fun IntroCard(icon: ImageVector, title: String, accent: Color = PairingT
     border = BorderStroke(1.dp, accent.copy(alpha = 0.55f)),
     colors = CardDefaults.cardColors(containerColor = PairingCardBackground),
 ) {
-    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(Modifier.cardArtwork(CardArt.People).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Icon(icon, contentDescription = null, tint = accent, modifier = Modifier.size(18.dp))
             Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.ExtraBold, color = Color.White)

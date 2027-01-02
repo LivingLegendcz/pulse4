@@ -17,7 +17,7 @@
     <string name="brand_problem_busy">The watch cannot hand over data now, a workout may be running. Try again when it ends.</string>
     <string name="brand_problem_unsupported">This model does not hand over stored data this way.</string>
     <string name="brand_problem_failed">Reading did not finish. Keep the watch near the phone and try again.</string>
-    <string name="brand_polar_lead">Pulse4 can read a Polar watch directly over Bluetooth, without a Polar account.</string>
+    <string name="brand_polar_lead">Pulse4 can read a Polar watch directly over Bluetooth, without a Polar account. This is still experimental.</string>
     <string name="brand_polar_add_note">First close the Polar Flow app completely. Confirm the pairing on both the phone and the watch.</string>
     <string name="brand_polar_sign_in">The watch is not paired with the phone. Add it again and confirm the pairing on both the phone and the watch.</string>
     <string name="brand_polar_details">Depending on the model, Pulse4 reads steps, calories, sleep, heart rate, HRV, breathing, blood oxygen, night skin temperature and workouts with the route. Vantage V3 and M3, Grit X2 and Street X should offer the most. Pacer does not hand over stored data.\n\nResting heart rate from Polar is the average of the first hours of sleep, so it tends to be slightly higher than with other brands.\n\nPolar Flow may compete for the connection to the watch. If the watch does not respond, close Flow completely. Pulse4 deletes nothing in the watch and does not send workouts to it.\n\nSo far tested only with a simulated watch. Pulse4 uses the Polar BLE SDK library but is not connected with the Polar company in any way.</string>

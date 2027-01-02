@@ -60,14 +60,14 @@ private fun Modifier.foldTap(fold: DayFold?, open: Boolean): Modifier = if (fold
 /** Rám karet s jednou zprávou na den („Váš den“, „Dnešní trénink“); s [fold] jde sbalit. */
 @Suppress("FunctionNaming")
 @Composable
-internal fun DayCard(title: String, accent: Color, fold: DayFold? = null, content: @Composable ColumnScope.() -> Unit) {
+internal fun DayCard(title: String, accent: Color, artwork: Artwork, fold: DayFold? = null, content: @Composable ColumnScope.() -> Unit) {
     Card(
         modifier = Modifier.fillMaxWidth().clip(CARD_SHAPE).foldTap(fold, open = false),
         shape = CARD_SHAPE,
         border = BorderStroke(1.dp, accent.copy(alpha = 0.55f)),
         colors = CardDefaults.cardColors(containerColor = CARD_BG),
     ) {
-        Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = if (fold?.open == false) 14.dp else 6.dp)) {
+        Column(Modifier.cardArtwork(artwork).padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = if (fold?.open == false) 14.dp else 6.dp)) {
             Row(Modifier.fillMaxWidth().foldTap(fold, open = true), verticalAlignment = Alignment.CenterVertically) {
                 Text(title, Modifier.weight(1f), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = accent)
                 fold?.let { Icon(if (it.open) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore, contentDescription = null, Modifier.size(20.dp), tint = accent) }

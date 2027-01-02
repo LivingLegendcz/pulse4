@@ -661,6 +661,7 @@ private fun GroupsTreeRootView(
                             listOf(Color(0xFF0F243C).copy(alpha = 0.65f), Color(0xFF0A121E))
                         )
                     )
+                    .cardArtwork(CardArt.People)
                     .padding(16.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
@@ -735,7 +736,7 @@ private fun GroupsTreeRootView(
                 colors = CardDefaults.cardColors(containerColor = Color(0xFF0B111C)),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Column(Modifier.padding(16.dp)) {
+                Column(Modifier.cardArtwork(CardArt.People).padding(16.dp)) {
                     Text(stringResource(R.string.ui_zatim_nemate_zadne_sparovane_p2p_kontakty),
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold,
@@ -767,7 +768,7 @@ private fun GroupsTreeRootView(
                     ContentWithActions(
                         Modifier.fillMaxWidth()
                             .background(Brush.horizontalGradient(listOf(nodeAccent.copy(alpha = 0.10f), Color.Transparent)))
-                            .padding(14.dp),
+                            .cardArtwork(CardArt.People).padding(14.dp),
                         actions = {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 IconButton(
@@ -1802,7 +1803,7 @@ private fun GroupSharedActivitiesSection(
                 colors = CardDefaults.cardColors(containerColor = Color(0xFF131722)),
                 modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)
             ) {
-                Column(Modifier.padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Column(Modifier.cardArtwork(CardArt.Run).padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(stringResource(R.string.ui_zatim_zadne_aktivity_v_tomto_filtru), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                     Text(stringResource(R.string.ui_jakmile_clenove_tohoto_kruhu_nasdili_sve),
                         style = MaterialTheme.typography.bodySmall,
@@ -1996,7 +1997,7 @@ private fun GroupBranchMembersAndSharingSection(
                 colors = CardDefaults.cardColors(containerColor = Color(0xFF231807)),
                 modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)
             ) {
-                Column(Modifier.padding(14.dp)) {
+                Column(Modifier.cardArtwork(CardArt.People).padding(14.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Outlined.AdminPanelSettings, contentDescription = null, tint = Color(0xFFF59E0B), modifier = Modifier.size(20.dp))
                         Spacer(Modifier.width(8.dp))
@@ -2052,7 +2053,7 @@ private fun GroupBranchMembersAndSharingSection(
                 colors = CardDefaults.cardColors(containerColor = Color(0xFF0A101B)),
                 modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)
             ) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(Modifier.cardArtwork(CardArt.Privacy).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Outlined.Share, contentDescription = null, tint = Color(0xFF2DD4BF), modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
@@ -2088,7 +2089,7 @@ private fun GroupBranchMembersAndSharingSection(
             colors = CardDefaults.cardColors(containerColor = Color(0xFF0A101B)),
             modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)
         ) {
-            Column(Modifier.padding(16.dp)) {
+            Column(Modifier.cardArtwork(CardArt.People).padding(16.dp)) {
                 FlowRow(
                     Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,

@@ -93,7 +93,7 @@ internal fun SharedPlansSection(
     plans.forEach { shared ->
         val right = shared.right
         val agenda = remember(shared.plan, today) { PlanAgenda.split(shared.plan, today) }
-        PlanSectionCard {
+        PlanSectionCard(CardArt.People) {
             Text(stringResource(R.string.plans_shared_owner, nameOf(shared.ownerId)), fontWeight = FontWeight.Bold, color = Color.White)
             Text(stringResource(R.string.plans_shared_right, planRightLabel(right)), style = MaterialTheme.typography.labelSmall, color = PlanAccent)
             if (shared.replica.trimmedBefore != null) {
@@ -251,7 +251,7 @@ internal fun OutgoingProposalsSection(
         val known = view.proposal.before.ifEmpty {
             plans.firstOrNull { it.ownerId == view.proposal.ownerId && it.plan.planId == p.planId }?.plan?.workouts.orEmpty()
         }
-        PlanSectionCard {
+        PlanSectionCard(CardArt.People) {
             Text(stringResource(R.string.plans_outgoing_to, nameOf(view.proposal.ownerId)), fontWeight = FontWeight.Bold, color = Color.White)
             PlanChanges.describe(p.ops, known).forEach { Text("• " + planChangeText(it), style = MaterialTheme.typography.bodySmall, color = PlanText) }
             p.note?.let { Text(stringResource(R.string.plans_note, it), style = MaterialTheme.typography.bodySmall, color = PlanMuted) }

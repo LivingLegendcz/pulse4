@@ -334,8 +334,8 @@ private fun GarminAccountCards(sl: ServiceLocator) {
             }
         }
     }
-    if (garminLoggedIn == true && !editingGarminLogin) SettingsExpandableCard(signInTitle, email.ifBlank { tr("Přihlášeno", "Signed in") }, SettingsGood, content = signIn)
-    else SettingsCard(signInTitle, content = signIn)
+    if (garminLoggedIn == true && !editingGarminLogin) SettingsExpandableCard(signInTitle, email.ifBlank { tr("Přihlášeno", "Signed in") }, SettingsGood, content = signIn, artwork = CardArt.Identity)
+    else SettingsCard(signInTitle, content = signIn, artwork = CardArt.Identity)
 
     SyncIntervalCard(SyncProvider.GARMIN, sl)
 
@@ -343,6 +343,7 @@ private fun GarminAccountCards(sl: ServiceLocator) {
         tr("Osobní API klíč", "Personal API key"),
         stringResource(if (hasGarminKey) R.string.ui_ulozen else R.string.settings_api_key_optional),
         if (hasGarminKey) SettingsGood else SettingsMuted,
+        artwork = CardArt.Privacy,
     ) {
         Text(stringResource(R.string.ui_oficialni_personal_api_klic_pro_cteni),
             style = MaterialTheme.typography.bodySmall,
@@ -503,7 +504,7 @@ private fun GarminAccountCards(sl: ServiceLocator) {
 @Composable
 private fun GarminSyncStatusCard(states: List<AreaStateRow>) {
     val health = garminHealth(connected = true, states)
-    SettingsExpandableCard(stringResource(R.string.settings_status_title), stringResource(R.string.settings_status_body), startOpen = health.needsAttention) {
+    SettingsExpandableCard(stringResource(R.string.settings_status_title), stringResource(R.string.settings_status_body), startOpen = health.needsAttention, artwork = CardArt.Connection) {
         // Váha chodí hlavně odjinud, z Garminu se ukáže jen tehdy, když se ji nepovedlo stáhnout.
         val weightFailed = states.any { it.area == SyncArea.WEIGHT.name && !it.lastError.isNullOrBlank() }
         (garminAreas + listOfNotNull((SyncArea.WEIGHT to tr("Váha", "Weight")).takeIf { weightFailed })).forEach { (area, label) ->

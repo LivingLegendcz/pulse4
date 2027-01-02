@@ -58,7 +58,7 @@ internal fun NearbyHandoffCard(sl: ServiceLocator, modifier: Modifier = Modifier
     val handoff = remember(sl) { sl.nearbyHandoff } ?: return
     var open by rememberSaveable { mutableStateOf(false) }
     Box(modifier) {
-        SettingsCard(stringResource(R.string.nearby_title)) {
+        SettingsCard(stringResource(R.string.nearby_title), artwork = CardArt.Phone) {
             CardLead(stringResource(R.string.nearby_card_body))
             OutlinedButton(onClick = { open = true }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.nearby_card_button)) }
         }

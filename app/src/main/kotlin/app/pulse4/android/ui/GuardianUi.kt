@@ -310,7 +310,7 @@ private fun PanelCard(accent: Color = Color(0xFF232A3B), content: @Composable ()
         colors = CardDefaults.cardColors(containerColor = CardBg),
         modifier = Modifier.fillMaxWidth().padding(vertical = 5.dp),
     ) {
-        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) { content() }
+        Column(Modifier.cardArtwork(CardArt.Family).fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) { content() }
     }
 }
 

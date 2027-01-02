@@ -138,7 +138,7 @@ private fun SharingCard(accent: Color, content: @Composable () -> Unit) = Card(
     colors = CardDefaults.cardColors(containerColor = CardBackground),
     modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
 ) {
-    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) { content() }
+    Column(Modifier.cardArtwork(CardArt.People).padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) { content() }
 }
 
 @Composable

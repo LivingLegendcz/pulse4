@@ -223,6 +223,12 @@ private class FakeGarmin : GarminWorkoutApi {
         if (timeoutAfterSchedule) { timeoutAfterSchedule = false; throw ProviderError.Timeout() }
         return id
     }
+    var deleteFails = false
+    override fun deleteWorkout(id: String) {
+        if (deleteFails) throw ProviderError.Network("down")
+        workouts -= id
+        calendar.removeAll { it.workoutId == id }
+    }
     override fun requestDeviceSync() { syncRequests++ }
 }
 
@@ -236,6 +242,27 @@ class ExportTest {
         assertEquals(1, g.workouts.size); assertEquals(1, g.calendar.size); assertEquals(1, g.syncRequests)
         assertTrue(g.workouts.values.single().first.contains("[p4-abcdef]"))
         assertEquals(ExportLevel.DEVICE_VERIFIED, out.record.copy(deviceVerifiedEvidence = "hodinky ukázaly trénink").level)
+    }
+
+    @Test fun `another activity on the watch replaces the workout in Garmin instead of adding a second one`() {
+        val g = FakeGarmin()
+        val strength = Workout("w", "Síla", Sport.STRENGTH, listOf(WorkoutNode.Step(StepType.WORK, DurationSpec.LapButton, exercise = Exercise("SQUAT", "GOBLET_SQUAT", 10, 16_000))), "me")
+        val cardio = strength.inWatchAs(WorkoutKind.CARDIO)
+        fun planned(w: Workout) = ScheduledWorkout("w1", w, "me", rec.date)
+        // Záznam ze starší verze druh nenese; platí vlastní druh tréninku.
+        val sent = ExportRunner(g).run(rec, strength).record.copy(sentAs = null)
+        assertEquals(sent, sent.current(planned(strength)))
+        assertEquals(ExportLevel.LOCAL_ONLY, sent.copy(deviceVerifiedEvidence = "bluetooth 1").current(planned(cardio)).level)
+
+        g.deleteFails = true
+        val failed = assertIs<ExportOutcome.Failed>(ExportRunner(g).run(sent, cardio)).record
+        assertEquals(1, g.workouts.size)
+        g.deleteFails = false
+        val moved = assertIs<ExportOutcome.Finished>(ExportRunner(g).run(failed, cardio)).record
+        assertEquals(listOf(WorkoutKind.CARDIO), g.workouts.values.map { it.second.watchKind })
+        assertEquals(g.workouts.keys.single(), g.calendar.single().workoutId)
+        assertEquals(moved, moved.current(planned(cardio)))
+        assertEquals(WorkoutKind.RUN, run1().inWatchAs(WorkoutKind.SWIM).watchKind, "běh jako plavání hodinky neumí")
     }
 
     @Test fun `export state survives serialization so it can be stored and resumed`() {

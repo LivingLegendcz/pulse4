@@ -148,7 +148,7 @@ internal fun HrDevicePanel(choice: HrDeviceChoice, connection: HrConnectionState
     DeviceCard(choice, connection, enabled, beatTimes)
     choice.message?.let { Text(it, color = Bad, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 8.dp)) }
     if (choice.tips.isEmpty()) return
-    MeasurePanel {
+    MeasurePanel(CardArt.Watch) {
         Text(tr("Zařízení se nenašlo? Zkuste:", "Device not found? Try:"), fontWeight = FontWeight.Bold, color = Color.White)
         choice.tips.forEach { Text("• $it", style = MaterialTheme.typography.bodySmall, color = Muted, modifier = Modifier.padding(top = 4.dp)) }
         if (!HeartRateScanner.isAvailable()) OutlinedButton(onClick = {
@@ -159,7 +159,7 @@ internal fun HrDevicePanel(choice: HrDeviceChoice, connection: HrConnectionState
 
 @Suppress("FunctionNaming") // Composable funkce se píší s velkým písmenem
 @Composable
-private fun DeviceCard(choice: HrDeviceChoice, connection: HrConnectionState, enabled: Boolean, beatTimes: Boolean) = MeasurePanel {
+private fun DeviceCard(choice: HrDeviceChoice, connection: HrConnectionState, enabled: Boolean, beatTimes: Boolean) = MeasurePanel(CardArt.Watch) {
     val device = choice.device
     Row(verticalAlignment = Alignment.CenterVertically) {
         Icon(Icons.Outlined.Bluetooth, contentDescription = null, tint = Accent, modifier = Modifier.size(18.dp))

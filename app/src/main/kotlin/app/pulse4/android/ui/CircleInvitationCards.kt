@@ -97,7 +97,7 @@ private fun InvitationCard(invitation: CircleInvitation, inviter: String, onAcce
         colors = CardDefaults.cardColors(containerColor = InvitationBackground),
         modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
     ) {
-        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Column(Modifier.cardArtwork(CardArt.People).padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(
                 stringResource(R.string.circles_invitation_title, inviter, invitation.circleName),
                 style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = Color.White,

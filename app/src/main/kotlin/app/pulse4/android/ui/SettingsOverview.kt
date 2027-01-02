@@ -117,7 +117,7 @@ internal fun SettingsOverview(
             SettingsGroup.entries.forEach { group ->
                 SettingsSection(stringResource(group.title()))
                 val pages = SettingsPage.of(group)
-                RowsCard {
+                RowsCard(group.artwork()) {
                     pages.forEachIndexed { i, page ->
                         val texts = page.texts() ?: return@forEachIndexed
                         if (i > 0) RowDivider()
@@ -135,6 +135,13 @@ private fun SettingsGroup.title(): Int = when (this) {
     SettingsGroup.SHARING -> R.string.settings_group_sharing
     SettingsGroup.PRIVACY -> R.string.settings_group_privacy
     SettingsGroup.APP -> R.string.settings_group_app
+}
+
+private fun SettingsGroup.artwork(): Artwork = when (this) {
+    SettingsGroup.SOURCES -> CardArt.Watch
+    SettingsGroup.SHARING -> CardArt.People
+    SettingsGroup.PRIVACY -> CardArt.Privacy
+    SettingsGroup.APP -> CardArt.App
 }
 
 @Composable
@@ -163,7 +170,7 @@ private fun SearchResults(query: String, onOpen: (SettingsPage) -> Unit) {
         Text(stringResource(R.string.settings_search_none), Modifier.padding(8.dp), style = MaterialTheme.typography.bodyMedium, color = SettingsMuted)
         return
     }
-    RowsCard {
+    RowsCard(CardArt.App) {
         hits.forEachIndexed { i, hit ->
             val texts = hit.page.texts() ?: return@forEachIndexed
             if (i > 0) RowDivider()
@@ -174,13 +181,12 @@ private fun SearchResults(query: String, onOpen: (SettingsPage) -> Unit) {
 }
 
 @Composable
-private fun RowsCard(content: @Composable ColumnScope.() -> Unit) = Card(
+private fun RowsCard(artwork: Artwork, content: @Composable ColumnScope.() -> Unit) = Card(
     shape = RoundedCornerShape(18.dp),
     border = BorderStroke(1.dp, Color(0xFF1E293B)),
     colors = CardDefaults.cardColors(containerColor = SettingsSurface),
     modifier = Modifier.fillMaxWidth(),
-    content = content,
-)
+) { Column(Modifier.cardArtwork(artwork), content = content) }
 
 @Composable
 private fun RowDivider() = HorizontalDivider(Modifier.padding(start = 52.dp), color = Color(0xFF1E293B))

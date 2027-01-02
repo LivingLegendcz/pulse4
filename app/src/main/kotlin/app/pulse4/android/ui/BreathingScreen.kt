@@ -146,7 +146,7 @@ internal class BreathingEntryRow(val details: BreathingDetails, val whenText: St
 @Composable
 internal fun BreathingSetupCards(s: BreathingSetup, canStart: Boolean, onChange: (BreathingSetup) -> Unit, onStart: () -> Unit, onFind: () -> Unit) {
     val rate = s.rate ?: BreathPace.DEFAULT_RATE
-    MeasurePanel {
+    MeasurePanel(metricArtwork(MetricType.BREATHING_HRV)) {
         PaceStepper(rate) { onChange(s.copy(rate = it)) }
         Spacer(Modifier.height(8.dp))
         FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)) {
@@ -169,7 +169,7 @@ internal fun BreathingSetupCards(s: BreathingSetup, canStart: Boolean, onChange:
             },
         )
     }
-    MeasurePanel {
+    MeasurePanel(metricArtwork(MetricType.BREATHING_HRV)) {
         Text(tr("Najít moje tempo", "Find my pace"), fontWeight = FontWeight.Bold, color = Color.White)
         DayDetail(
             tr(
@@ -203,7 +203,7 @@ private fun PaceStepper(rate: Double, onRate: (Double) -> Unit) {
 
 @Suppress("FunctionNaming") // Composable funkce se píší s velkým písmenem
 @Composable
-private fun SafetyCard() = MeasurePanel {
+private fun SafetyCard() = MeasurePanel(metricArtwork(MetricType.BREATHING_HRV)) {
     var open by rememberSaveable { mutableStateOf(false) }
     Text(tr("Dýchejte lehce, ne zhluboka", "Breathe lightly, not deeply"), fontWeight = FontWeight.Bold, color = Color.White)
     DayNote(tr("Když se vám zamotá hlava, přestaňte a dýchejte normálně.", "If you feel dizzy, stop and breathe normally."))
@@ -234,7 +234,7 @@ private fun SafetyCard() = MeasurePanel {
 private fun FailureCard(reason: BreathingFailure, watchFailure: String?) {
     // Kdo cvičení sám zrušil, vysvětlení nepotřebuje.
     if (reason == BreathingFailure.CANCELLED) return
-    MeasurePanel {
+    MeasurePanel(metricArtwork(MetricType.BREATHING_HRV)) {
         Text(tr("Výsledek tentokrát není", "No result this time"), fontWeight = FontWeight.Bold, color = Color.White)
         WarningLine(failureText(reason))
         watchFailure?.let { DayNote(tr("Přímé čtení z hodinek: $it", "Direct reading from the watch: $it")) }
@@ -265,7 +265,7 @@ private fun failureText(r: BreathingFailure) = when (r) {
 
 @Suppress("FunctionNaming") // Composable funkce se píší s velkým písmenem
 @Composable
-internal fun BreathingResultCard(r: BreathingResult, rate: Double?, onRate: (Double) -> Unit, actions: @Composable () -> Unit) = MeasurePanel {
+internal fun BreathingResultCard(r: BreathingResult, rate: Double?, onRate: (Double) -> Unit, actions: @Composable () -> Unit) = MeasurePanel(metricArtwork(MetricType.BREATHING_HRV)) {
     if (r.findsRate) {
         Text(tr("Vaše tempo", "Your pace"), color = MetricPalette.Breathing, fontWeight = FontWeight.Bold)
         DayHeadline(perMinute(r.rate))
@@ -352,7 +352,7 @@ internal fun BreathingReadings(d: BreathingDetails) {
 @Composable
 internal fun BreathingHistory(rows: List<BreathingEntryRow>) {
     if (rows.isEmpty()) return
-    MeasurePanel {
+    MeasurePanel(metricArtwork(MetricType.BREATHING_HRV)) {
         Text(tr("Poslední cvičení", "Latest exercises"), fontWeight = FontWeight.Bold, color = Color.White)
         DayNote(tr("Tempo a o kolik se tep s dechem vlnil", "Pace and how much your heart rate moved with your breath"))
         rows.take(HISTORY_SHOWN).forEach { row ->

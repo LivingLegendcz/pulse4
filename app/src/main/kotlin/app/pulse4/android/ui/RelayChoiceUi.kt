@@ -619,7 +619,7 @@ private fun PanelCard(line: Color = CardLine, content: @Composable () -> Unit) {
         shape = RoundedCornerShape(14.dp),
         border = BorderStroke(1.dp, line),
         colors = CardDefaults.cardColors(containerColor = PairingCardBackground),
-    ) { Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) { content() } }
+    ) { Column(Modifier.cardArtwork(CardArt.Connection).padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) { content() } }
 }
 
 @Composable

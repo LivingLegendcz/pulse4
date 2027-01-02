@@ -302,7 +302,7 @@ internal fun GarminDirectCard(sl: ServiceLocator) {
     }
     LastReadingCard(s, readFailed)
     if (s.coexistenceMode && on) {
-        SettingsExpandableCard(tr("Chybí spánek nebo aktivita?", "Is sleep or an activity missing?"), tr("Jak je z hodinek dostat hned", "How to get them from the watch right away")) {
+        SettingsExpandableCard(tr("Chybí spánek nebo aktivita?", "Is sleep or an activity missing?"), tr("Jak je z hodinek dostat hned", "How to get them from the watch right away"), artwork = CardArt.Day) {
             CardLead(GarminDirectTexts.CONNECT_NOTE)
             OpenGarminConnect()
         }
@@ -371,7 +371,7 @@ internal fun GarminDirectCard(sl: ServiceLocator) {
 @Composable
 private fun LastReadingCard(s: GarminDirectStatus, failed: Boolean) {
     val result = s.lastResult?.takeIf { it.isNotBlank() && !failed } ?: return
-    SettingsExpandableCard(tr("Co se z hodinek načetlo", "What was read from the watch"), s.lastSyncMs?.let { tr("Naposledy ${activeFmt.time(it)}", "Last ${activeFmt.time(it)}") }.orEmpty()) {
+    SettingsExpandableCard(tr("Co se z hodinek načetlo", "What was read from the watch"), s.lastSyncMs?.let { tr("Naposledy ${activeFmt.time(it)}", "Last ${activeFmt.time(it)}") }.orEmpty(), artwork = CardArt.Comparison) {
         val values = GarminLiveTexts.values(result)
         values.forEach { (label, value) -> SettingsValueRow(label, value, Color.White) }
         if (values.isEmpty()) Text(result, style = MaterialTheme.typography.bodySmall, color = SettingsSoft)
@@ -400,6 +400,7 @@ internal fun GarminUsbMtpCard(sl: ServiceLocator, open: Boolean) {
         connection,
         if (s.connectedName != null) SettingsGood else SettingsMuted,
         startOpen = open || s.connectedName != null,
+        artwork = CardArt.Storage,
     ) {
         CardLead(
             tr(

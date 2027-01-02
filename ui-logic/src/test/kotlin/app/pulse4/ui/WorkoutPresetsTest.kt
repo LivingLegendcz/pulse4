@@ -185,6 +185,7 @@ class WorkoutPresetsTest {
         val run = WorkoutPreset.THRESHOLD_RUN.build(known)
         assertSame(run, run.kind(WorkoutKind.RUN))
         for (k in WorkoutKind.entries - WorkoutKind.RUN) run.kind(k).workout.let { assertTrue(it.nodes.isEmpty() && it.kind == k && k.title in it.name, "$k") }
+        for (p in WorkoutPreset.entries) assertEquals(p.kind, p.build(known).workout.watchKind, "do hodinek jde tam, kam patří")
     }
 
     private companion object {         /** Uvolnění vleže, při kterém žádný sval nepracuje ani se neprotahuje. */

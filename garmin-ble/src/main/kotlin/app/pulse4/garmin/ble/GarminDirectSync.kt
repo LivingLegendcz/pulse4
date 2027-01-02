@@ -99,6 +99,29 @@ class GarminDirectSync(
         briefly(control::onMessage) { session, connected -> control.serve(session, connected) { work(control) } }
     }
 
+    /** Nemá na tomto páru relaci jiná aplikace? */
+    suspend fun isFree(): Boolean = coroutineScope {
+        val session = GfdiSession(link, config, recorder, clock)
+        session.start(this)
+        try {
+            session.isFree()
+        } finally {
+            session.stop()
+        }
+    }
+
+    /** Drží relaci jen kvůli hledání telefonu a ohlášení nových dat, soubory nechává být. Viz [PhoneStandIn]. */
+    suspend fun standIn(onLinked: () -> Unit, onFindPhone: (Int?) -> Unit, onNews: () -> Unit): Unit = briefly({
+        when {
+            it.id == GfdiId.FIND_MY_PHONE_REQUEST -> onFindPhone(WatchServices.findSeconds(it))
+            it.id == GfdiId.FIND_MY_PHONE_CANCEL -> onFindPhone(null)
+            FileNews.announcedBy(it) -> onNews()
+        }
+    }) { session, _ ->
+        onLinked()
+        session.awaitEnd()
+    }
+
     private suspend fun <T> briefly(onService: ((GfdiMessage) -> Unit)?, work: suspend (GfdiSession, GfdiConnected) -> T): T = coroutineScope {
         val session = GfdiSession(link, config, recorder, clock, onService)
         session.start(this)

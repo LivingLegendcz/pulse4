@@ -169,7 +169,7 @@ class WatchServices(
     /** Zpráva z relace ([GfdiSession] ji už potvrdila). */
     internal fun onMessage(msg: GfdiMessage) {
         when (msg.id) {
-            GfdiId.FIND_MY_PHONE_REQUEST -> events.findPhone(msg.payload.firstOrNull()?.toUByte()?.toInt()?.takeIf { it > 0 } ?: FIND_SECONDS)
+            GfdiId.FIND_MY_PHONE_REQUEST -> events.findPhone(findSeconds(msg))
             GfdiId.NOTIFICATION_SUBSCRIPTION -> wake.trySend(Unit)
             GfdiId.FIND_MY_PHONE_CANCEL -> events.findPhone(null)
             GfdiId.NOTIFICATION_CONTROL -> {
@@ -257,7 +257,7 @@ class WatchServices(
         withTimeoutOrNull(ANSWER_MS) { answers.receive() }?.let { it.ack && it.extra.firstOrNull()?.toInt() == 0 } ?: false
     }
 
-    private companion object {
+    internal companion object {
         /** Zobrazit hned (bit 1) a nabídnout zavření (bit 4). */
         const val FLAGS = 0x12
         /** Upozornění má vlastní tlačítka (údaj ACTIONS). */
@@ -265,7 +265,10 @@ class WatchServices(
         const val CHUNK = 300
         const val MAX_ACTIVE = 50
         const val MAX_REQUESTS = 64
-        const val FIND_SECONDS = 60
+        private const val FIND_SECONDS = 60
+
+        /** Jak dlouho má podle hodinek telefon zvonit. */
+        fun findSeconds(msg: GfdiMessage): Int = msg.payload.firstOrNull()?.toUByte()?.toInt()?.takeIf { it > 0 } ?: FIND_SECONDS
         const val SUBSCRIBED_MS = 200L
         const val ANSWER_MS = 5_000L
         const val MAX_AGE_MS = 30 * 60_000L

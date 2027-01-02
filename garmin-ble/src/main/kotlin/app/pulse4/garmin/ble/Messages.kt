@@ -125,6 +125,9 @@ enum class HostCapabilities(val bits: List<Int>) {
     /** Krátké spojení kvůli ovládání ([WatchControl]): navíc hledání hodinek (9) a jejich nastavení (92). */
     CONTROL(SYNC_AND_TIME.bits + listOf(9, 92)),
 
+    /** Zástup za Garmin Connect ([PhoneStandIn]): navíc jen hledání telefonu (8). */
+    STAND_IN(SYNC_AND_TIME.bits + listOf(8)),
+
     /** Trvalé spojení ([WatchCompanion]): navíc upozornění (6, GNCS) a hledání telefonu (8). */
     COMPANION(CONTROL.bits + listOf(6, 8)),
     ;

@@ -141,7 +141,7 @@ class WatchCompanion(private val context: Context, private val sl: ServiceLocato
         val client = BleGattClient(context, adapter.getRemoteDevice(address))
         try {
             val link = GarminBleLink.open(client, this) { connect(CONNECT_WAIT_MS, requireBond = true, whenAvailable = true, onLinked = linked) }
-            garmin.fileSync(link, recorder, HostCapabilities.COMPANION, System::currentTimeMillis).stay(
+            garmin.fileSync(link, recorder, HostCapabilities.COMPANION, nowMs = System::currentTimeMillis).stay(
                 services,
                 options = {
                     wakeLock.hold(context, SYNC_WAKE_MS)

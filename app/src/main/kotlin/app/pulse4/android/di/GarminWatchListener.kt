@@ -7,6 +7,7 @@ import app.pulse4.android.ble.BleException
 import app.pulse4.android.ble.BleGattClient
 import app.pulse4.android.ble.bluetoothOn
 import app.pulse4.android.work.BoundedWakeLock
+import app.pulse4.android.work.FindPhone
 import app.pulse4.domain.PLog
 import app.pulse4.domain.runCatchingCancellable
 import app.pulse4.domain.tr
@@ -16,6 +17,7 @@ import app.pulse4.garmin.ble.GarminWatchFiles
 import app.pulse4.garmin.ble.HeardFiles
 import app.pulse4.garmin.ble.LinkKeeper
 import app.pulse4.garmin.ble.MlrHeader
+import app.pulse4.garmin.ble.PhoneStandIn
 import app.pulse4.garmin.ble.RadioOffException
 import app.pulse4.garmin.ble.SharedLinkListener
 import app.pulse4.garmin.ble.TrafficRecorder
@@ -53,7 +55,8 @@ data class WatchListenStatus(
 
 /**
  * Čtení vedle Garmin Connect: pulse4 se připojí ke spojení, které telefon s hodinkami už má, a poslouchá, co
- * hodinky posílají. Hodinkám nic nezapisuje. Skládání souborů je v [SharedLinkListener], tady je Android lepidlo:
+ * hodinky posílají. Tomu, co běží pro Garmin Connect, do hodinek nic nezapisuje; když připojený není, zastoupí ho při
+ * hledání telefonu. Skládání souborů je v [SharedLinkListener], tady je Android lepidlo:
  * připojení, opakování po odpojení a uložení stejnou cestou jako soubory z USB.
  *
  * Hostitelem je `BleSessionService` (viz `BleSessions.startListening`).
@@ -75,6 +78,17 @@ class GarminWatchListener(private val context: Context, private val sl: ServiceL
     /** Páry charakteristik, na kterých hodinky mluví s jinou aplikací (vlastní kanály si pulse4 otevře jinde). */
     @Volatile var busySources: Set<UUID> = emptySet()
         private set
+
+    /** Pár, na kterém pulse4 zastupuje Garmin Connect při hledání telefonu. */
+    @Volatile private var standInPair: UUID? = null
+
+    /** Páry, kterým se mají krátká vlastní spojení vyhnout. */
+    val takenPairs: Set<UUID> get() = (busySources + listOfNotNull(standInPair)).ifEmpty { setOf(GarminGatt.RX_NOTIFY_V2) }
+
+    /** Páry, na kterých naposledy mluvil Garmin Connect, třeba i v dřívějším spojení. */
+    private var connectPairs: Set<UUID>
+        get() = GarminGatt.V2_PAIRS.map { it.first }.filter { "%04x".format(shortId(it)) in sl.settings.getRaw(K_CONNECT_PAIRS).orEmpty() }.toSet()
+        set(v) = sl.settings.put(K_CONNECT_PAIRS, v.joinToString(",") { "%04x".format(shortId(it)) })
 
     /** Je proč přečíst živé hodnoty. Žádost přežije i dobu, kdy jsou hodinky mimo dosah: čte se hned po jejich návratu. */
     private val readAsked = Channel<Unit>(Channel.CONFLATED)
@@ -155,7 +169,8 @@ class GarminWatchListener(private val context: Context, private val sl: ServiceL
         val adapter = context.getSystemService(BluetoothManager::class.java)?.adapter?.takeIf { it.isEnabled } ?: throw BleException(tr("Bluetooth je vypnutý", "Bluetooth is off"))
         val recorder = garmin.trafficLog()
         val client = BleGattClient(context, adapter.getRemoteDevice(address))
-        val listener = SharedLinkListener { recorder.note(it) }
+        val listener = SharedLinkListener(garmin.ownClients, ::findPhone) { recorder.note(it) }
+        val others = MutableStateFlow(0)
         val files = HeardFiles()
         val saving = launch {
             files.forEach { bytes ->
@@ -183,6 +198,7 @@ class GarminWatchListener(private val context: Context, private val sl: ServiceL
             }
         }
         var live: Job? = null
+        var standIn: Job? = null
         try {
             client.connect(CONNECT_WAIT_MS, requireBond = true, whenAvailable = true, onLinked = linked)
             client.discoverServices()
@@ -193,13 +209,15 @@ class GarminWatchListener(private val context: Context, private val sl: ServiceL
             PLog.i(TAG) { "watch link open, listening on ${sources.size} characteristics" }
             _phase.value = WatchListenPhase.CONNECTED
             live = launch { for (ask in readAsked) readLive() }
-            hear(client, listener, recorder, files)
+            standIn = launch { standIn(others) }
+            hear(client, listener, recorder, files, others)
         } finally {
             client.close()
             listener.onDisconnected().forEach { queue(files, it) }
             files.close()
             checkpoints.cancel()
             live?.cancel()
+            standIn?.cancel()
             checkpoint()
             busySources = emptySet()
             // Celé zachycené soubory se uloží i při odpojení nebo vypnutí: ukládání doběhne a zbytek fronty se vybere tady.
@@ -210,7 +228,31 @@ class GarminWatchListener(private val context: Context, private val sl: ServiceL
         }
     }
 
-    private suspend fun hear(client: BleGattClient, listener: SharedLinkListener, recorder: TrafficRecorder, files: HeardFiles) {
+    /** Když Garmin Connect připojený není, převezme hledání telefonu z hodinek. Viz [PhoneStandIn]. */
+    private suspend fun standIn(others: StateFlow<Int>) = PhoneStandIn(
+        others,
+        absent = {
+            val pairs = connectPairs.ifEmpty { GarminGatt.V2_PAIRS.take(2).map { it.first }.toSet() }
+            garmin.pairsFree(pairs).also { free -> PLog.i(TAG) { "another app on ${pairs.map { "%04x".format(shortId(it)) }}: ${!free}" } }
+        },
+        hold = {
+            try {
+                garmin.standIn(avoid = connectPairs, onLinked = { standInPair = it }, onFindPhone = ::findPhone, onNews = { readAsked.trySend(Unit) })
+            } finally {
+                standInPair = null
+                PLog.i(TAG) { "stand-in for find phone ended" }
+            }
+        },
+        onError = { PLog.i(TAG) { "stand-in for find phone: ${it.message}" } },
+    ).run()
+
+    private fun findPhone(seconds: Int?) {
+        PLog.i(TAG) { "watch looks for the phone: $seconds" }
+        wakeLock.hold(context, WAKE_MS)
+        if (seconds == null) FindPhone.stop(context) else FindPhone.ring(context, seconds)
+    }
+
+    private suspend fun hear(client: BleGattClient, listener: SharedLinkListener, recorder: TrafficRecorder, files: HeardFiles, others: MutableStateFlow<Int>) {
         var source: UUID? = null
         var awakeUntil = 0L
         for ((uuid, packet) in client.notifications) {
@@ -221,9 +263,13 @@ class GarminWatchListener(private val context: Context, private val sl: ServiceL
             val heard = listener.onPacket(shortId(uuid), packet)
             recorder.rx(if (listener.recordable(shortId(uuid), packet)) packet else packet.copyOf(MlrHeader.HEADER_SIZE))
             heard.forEach { queue(files, it) }
+            others.value = listener.othersHeard
             if (listener.newsHeard != news) readAsked.trySend(Unit)
             if (listener.messagesHeard == before) continue
-            if (uuid !in busySources) busySources = busySources + uuid
+            if (uuid !in busySources) {
+                busySources = busySources + uuid
+                connectPairs = busySources
+            }
             // Přenos běží: nenechat telefon usnout uprostřed souboru.
             val now = SystemClock.elapsedRealtime()
             lastHeardElapsed = now
@@ -296,6 +342,7 @@ class GarminWatchListener(private val context: Context, private val sl: ServiceL
         private const val K_FILE = "garminBle.listen.fileMs"
         private const val K_FILES = "garminBle.listen.files"
         private const val K_INCOMPLETE = "garminBle.listen.incomplete"
+        private const val K_CONNECT_PAIRS = "garminBle.connectPairs"
         private const val CONNECT_WAIT_MS = 30L * 60_000L
         private const val CHECKPOINT_MS = 15_000L
         private const val WAKE_MS = 20_000L

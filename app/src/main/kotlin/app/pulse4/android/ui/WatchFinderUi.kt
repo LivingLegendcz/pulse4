@@ -1,5 +1,7 @@
 package app.pulse4.android.ui
 
+import android.content.Intent
+import android.provider.Settings
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloat
@@ -36,6 +38,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
@@ -43,7 +46,9 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.core.app.NotificationManagerCompat
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
@@ -59,6 +64,12 @@ internal object WatchFinderTexts {
         "Čím menší kruh, tím jste blíž. Směr z Bluetooth poznat nejde a zdi signál oslabují.",
         "The smaller the circle, the closer you are. Bluetooth cannot tell the direction, and walls weaken the signal.",
     )
+
+    val PHONE_BESIDE get() = tr(
+        "Spusťte hledání telefonu na hodinkách. Když není připojený Garmin Connect, telefon rozezvoní Pulse4.",
+        "Start the phone search on the watch. When Garmin Connect is not connected, Pulse4 rings the phone.",
+    )
+    val PHONE_ALONE get() = tr("Spusťte hledání telefonu na hodinkách a Pulse4 telefon rozezvoní.", "Start the phone search on the watch and Pulse4 rings the phone.")
 
     fun headline(s: WatchFindState): String = when (s.signal?.zone) {
         SignalZone.AT_HAND -> tr("Jsou u vás", "Right by you")
@@ -81,7 +92,7 @@ internal object WatchFinderTexts {
 
 /** Hledání hodinek přes celou obrazovku. Měří a zvoní, jen dokud je vidět. */
 @Composable
-internal fun WatchFinderDialog(finder: WatchFinder, lastHeardMs: Long?, onDismiss: () -> Unit) {
+internal fun WatchFinderDialog(finder: WatchFinder, lastHeardMs: Long?, below: @Composable () -> Unit = {}, onDismiss: () -> Unit) {
     val state by finder.state.collectAsStateWithLifecycle()
     val owner = LocalLifecycleOwner.current
     val haptic = LocalHapticFeedback.current
@@ -95,12 +106,12 @@ internal fun WatchFinderDialog(finder: WatchFinder, lastHeardMs: Long?, onDismis
     }
     val lastHeard = remember(lastHeardMs) { lastHeardMs?.let(activeFmt::time) }
     FullScreenDialog(tr("Najít hodinky", "Find the watch"), nested = false, onBack = onDismiss) {
-        WatchFinderContent(state, lastHeard, finder::ring)
+        WatchFinderContent(state, lastHeard, finder::ring, below)
     }
 }
 
 @Composable
-internal fun WatchFinderContent(state: WatchFindState, lastHeard: String?, onRing: (Boolean) -> Unit) {
+internal fun WatchFinderContent(state: WatchFindState, lastHeard: String?, onRing: (Boolean) -> Unit, below: @Composable () -> Unit = {}) {
     val color by animateColorAsState(
         when (state.signal?.zone) {
             SignalZone.AT_HAND, SignalZone.NEAR -> SettingsGood
@@ -124,7 +135,30 @@ internal fun WatchFinderContent(state: WatchFindState, lastHeard: String?, onRin
         if (state.ringing) OutlinedButton(onClick = { onRing(false) }, modifier = Modifier.fillMaxWidth()) { Text(tr("Hodinky zvoní, utišit", "The watch is ringing, silence it")) }
         else Button(onClick = { onRing(true) }, enabled = state.signal != null, modifier = Modifier.fillMaxWidth()) { Text(tr("Rozezvonit hodinky", "Ring the watch")) }
         Text(WatchFinderTexts.NOTE, style = MaterialTheme.typography.bodySmall, color = SettingsMuted, textAlign = TextAlign.Center)
+        below()
     }
+}
+
+/** Opačný směr: hledání telefonu se spouští na hodinkách, tady je jen vysvětlené a případně povolené. */
+@Composable
+internal fun FindPhoneNote(besideConnect: Boolean) {
+    val ctx = LocalContext.current
+    var canRing by remember { mutableStateOf(true) }
+    LifecycleResumeEffect(Unit) {
+        canRing = NotificationManagerCompat.from(ctx).areNotificationsEnabled()
+        onPauseOrDispose {}
+    }
+    FindPhoneNote(besideConnect, canRing) {
+        ctx.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, ctx.packageName))
+    }
+}
+
+@Composable
+internal fun FindPhoneNote(besideConnect: Boolean, canRing: Boolean, onAllow: () -> Unit) = SettingsCard(tr("Najít telefon z hodinek", "Find the phone from the watch")) {
+    CardLead(if (besideConnect) WatchFinderTexts.PHONE_BESIDE else WatchFinderTexts.PHONE_ALONE)
+    if (canRing) return@SettingsCard
+    CardLead(tr("Pulse4 ale teď zvonit nemůže, má vypnutá oznámení.", "But Pulse4 cannot ring now, its notifications are off."), SettingsWarn)
+    OutlinedButton(onClick = onAllow, modifier = Modifier.fillMaxWidth()) { Text(tr("Povolit oznámení", "Allow notifications")) }
 }
 
 /**

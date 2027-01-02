@@ -16,6 +16,9 @@ object DailySources {
         Provider.GARMIN_DIRECT,
         Provider.WITHINGS_API,
         Provider.WITHINGS_DIRECT,
+        Provider.COROS,
+        Provider.POLAR_DIRECT,
+        Provider.SUUNTO_DIRECT,
         Provider.HEALTH_CONNECT,
         Provider.MANUAL,
     )

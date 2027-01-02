@@ -52,7 +52,7 @@ import kotlinx.coroutines.withContext
  * hodinek a vypíná tam nebo tlačítkem v oznámení. Procesor nedrží, probouzí ho až data z hodinek.
  */
 internal object BleSessions {
-    enum class Kind { WATCH_SYNC, WATCH_UPLOAD, MORNING_HRV, BREATHING, HR_RECOVERY, WATCH_LISTEN }
+    enum class Kind { WATCH_SYNC, WATCH_UPLOAD, MORNING_HRV, BREATHING, HR_RECOVERY, BRAND_READ, WATCH_LISTEN }
 
     private const val TAG = "BleSessions"
     private val lock = Any()
@@ -243,12 +243,12 @@ internal object BleSessions {
         }
     }
 
-    /** Zápis do hodinek na přání uživatele: doběhne i po odchodu z obrazovky. Ukončení z oznámení je chyba, ne zrušení. */
-    suspend fun runWatchUpload(context: Context, work: suspend () -> Unit) {
+    /** Práce s hodinkami na přání uživatele: doběhne i po odchodu z obrazovky. Ukončení z oznámení je chyba, ne zrušení. */
+    suspend fun runWatchTask(context: Context, kind: Kind, work: suspend () -> Unit) {
         val appCtx = context.applicationContext
         val job = scope.async(start = CoroutineStart.LAZY) { work() }
-        begin(appCtx, Kind.WATCH_UPLOAD) { job.cancel() }
-        job.invokeOnCompletion { end(Kind.WATCH_UPLOAD) }
+        begin(appCtx, kind) { job.cancel() }
+        job.invokeOnCompletion { end(kind) }
         try {
             job.await()
         } catch (@Suppress("SwallowedException") e: CancellationException) {

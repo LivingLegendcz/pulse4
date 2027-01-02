@@ -4,6 +4,7 @@ import app.pulse4.android.data.ActivityRow
 import app.pulse4.android.data.TrackRow
 import app.pulse4.android.data.toRow
 import app.pulse4.domain.Activity
+import app.pulse4.domain.ActivityCopies
 import app.pulse4.domain.Provider
 import app.pulse4.domain.Sport
 import app.pulse4.domain.TrimWindow
@@ -79,6 +80,7 @@ internal object GarminActivityReconcile {
         around(store, startMs - TWIN_TOLERANCE_MS, startMs + TWIN_TOLERANCE_MS)
             .filter { it.id != excludeId && !ImportService.isMultisportLegId(it.id) && !isLeg(it) }
             .filter { !onlyFileCopies || it.id.startsWith("fit-") }
+            .filterNot { ActivityCopies.isBrand(it.id) } // ustoupí až při uložení, viz WeakerCopies
             .sortedWith(compareBy<ActivityRow> { if (CLOUD_ID.matches(it.id)) 0 else 1 }.thenBy { abs(it.startUtcMs - startMs) })
             .firstOrNull()
 

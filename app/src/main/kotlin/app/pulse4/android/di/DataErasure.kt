@@ -2,6 +2,7 @@ package app.pulse4.android.di
 
 import androidx.room.execSQL
 import androidx.room.useWriterConnection
+import app.pulse4.android.brand.BrandSources
 import app.pulse4.android.data.AppDatabase
 import app.pulse4.android.data.ShareChangeLog
 import app.pulse4.android.map.OfflineMaps
@@ -146,6 +147,7 @@ class DataErasure internal constructor(
             File(noBackupDir, "garmin-ble/logs"),
             File(noBackupDir, "garmin-ble/partial"), // rozpracovaná stažení z hodinek (začátky FIT souborů)
             File(noBackupDir, WithingsWatchService.DIR), // surové záznamy z hodinek Withings
+            File(noBackupDir, BrandSources.DIR),
             OfflineMaps.dir(noBackupDir), // uložené oblasti prozrazují, kde uživatel sportuje
             File(cacheDir, "backup"),
             File(cacheDir, "diagnostics"),
@@ -158,6 +160,7 @@ class DataErasure internal constructor(
         fun signOutSources(sl: ServiceLocator) {
             runCatchingCancellable { sl.withings.disconnect() }
             runCatchingCancellable { sl.garminExt.logout() }
+            runCatchingCancellable { sl.brandSources.forgetAll() }
         }
 
         /**

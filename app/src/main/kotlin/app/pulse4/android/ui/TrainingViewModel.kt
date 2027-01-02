@@ -257,7 +257,7 @@ class TrainingViewModel(private val sl: ServiceLocator) : ViewModel() {
         val connected = sl.garminExt.connected
         var account: Pair<Boolean, String>? = null
         return try {
-            BleSessions.runWatchUpload(sl.context) {
+            BleSessions.runWatchTask(sl.context, BleSessions.Kind.WATCH_UPLOAD) {
                 sl.watchWorkouts.send(planId, sw) { if (connected) account = toAccount(planId, sw) }
             }
             WatchSend.Done(sw, account?.takeUnless { (done, _) -> done }?.second)

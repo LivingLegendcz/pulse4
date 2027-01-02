@@ -66,6 +66,7 @@ fun SettingsHubScreen(
             SettingsPage.OVERVIEW -> SettingsOverview(sl, overviewScroll, query, onQuery = { query = it }, onOpen = ::open)
             SettingsPage.GARMIN -> GarminSettings(sl, garminDeviceFirst)
             SettingsPage.WITHINGS -> WithingsSettings(sl)
+            SettingsPage.OTHER_WATCHES -> BrandSourcesSettings(sl)
             SettingsPage.HEALTH_CONNECT -> SettingsPageColumn { HealthConnectCard(sl) }
             SettingsPage.WEIGHT -> WeightSettings(sl)
             SettingsPage.SHARING -> GlobalSharingSection(sl, onOpenSharingOverview, onOpenContactSharing)

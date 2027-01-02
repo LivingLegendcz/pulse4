@@ -137,6 +137,10 @@ Když vy a váš kontakt otevřete „Předat přes Bluetooth“, telefony se na
 - **Kdy.** Jen na váš pokyn a jen při otevřené obrazovce. Na pozadí aplikace takto nic nevysílá ani nehledá.
 - **Poloha.** Z nalezených zařízení aplikace polohu neodvozuje a seznam zařízení neukládá.
 
+### 5.3c Hodinky dalších značek
+
+Když si v aplikaci přidáte hodinky Polar, čte je Pulse4 přímo přes Bluetooth: kroky, kalorie, spánek, tep, noční zotavení, teplotu kůže, SpO2 a aktivity s trasou. Nepotřebuje k tomu účet u výrobce a nic neposílá do internetu. V hodinkách nic nemaže ani nemění. Data jsou uložená v šifrované databázi v telefonu a sdílejí se stejně jako ostatní údaje v tabulce v oddílu 3. Po odebrání hodinek už stažená data v aplikaci zůstanou.
+
 ### 5.4 Poskytovatelé mapových dlaždic
 
 **Dospělým je mapa ve výchozím stavu zapnutá a dodává ji OpenStreetMap.** Poprvé aplikace pod mapou vysvětlí, co se mapový server dozví, a nabídne vypnutí. Jiný zdroj nebo trasu bez mapy zvolíte kdykoli nad trasou nebo v nastavení. V telefonu nastaveném pro dítě, a dokud není zadané datum narození, se trasy kreslí na prázdné plátno, žádný mapový server se nekontaktuje a nabídka se nezobrazuje; mapový zdroj lze zvolit jen záměrně v nastavení.
@@ -353,7 +357,7 @@ Když se aplikace změní způsobem, který se týká vašich údajů, zásady s
 
 ## 16. Názvy třetích stran
 
-Garmin, Withings, Google, OpenStreetMap, OpenTopoMap, CyclOSM a Reticulum jsou majetkem svých vlastníků. Pulse4 je nezávislý projekt a není s nimi spojen ani jimi schválen.
+Garmin, Withings, Polar, Google, OpenStreetMap, OpenTopoMap, CyclOSM a Reticulum jsou majetkem svých vlastníků. Pulse4 je nezávislý projekt a není s nimi spojen ani jimi schválen.
 
 ---
 

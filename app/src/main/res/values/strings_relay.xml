@@ -17,7 +17,7 @@
     <string name="relay_different_note">Váš hlavní je %1$s. Aby data mezi vámi prošla na dálku, použijte s tímto kontaktem jeho server.</string>
     <string name="relay_different_keep">Nechat můj server</string>
     <string name="relay_parent_title">Posílání na dálku nastaví rodič</string>
-    <string name="relay_parent_note">Na společné Wi-Fi se telefony spojí samy. Aby to šlo i na dálku, požádejte rodiče, ať vybere propojovací server na svém telefonu. Pak naskenujte jeho párovací kód znovu.</string>
+    <string name="relay_parent_note">Na společné Wi-Fi se telefony spojí samy.\n\nAby to šlo i na dálku, požádejte rodiče, ať vybere propojovací server na svém telefonu. Pak naskenujte jeho párovací kód znovu.</string>
     <string name="relay_parent_ok">Rozumím</string>
 
     <string name="relay_sources_title">Vyberte propojovací server</string>
@@ -62,7 +62,7 @@
 
     <string name="relay_done_title">Hotovo</string>
     <string name="relay_done_note">Server odpovídá. Data na dálku dorazí, když budou oba telefony připojené k internetu.</string>
-    <string name="relay_done_connected">Spojení se serverem funguje. Že data opravdu procházejí, poznáte podle první zprávy, která na dálku dorazí. Oba telefony musí být připojené k internetu.</string>
+    <string name="relay_done_connected">Spojení se serverem funguje. Že data opravdu procházejí, poznáte podle první zprávy, která na dálku dorazí.\n\nOba telefony musí být připojené k internetu.</string>
     <string name="relay_done_share">Server je teď i ve vašem párovacím kódu. Kdo ho naskenuje, může použít stejný.</string>
     <string name="relay_continue">Pokračovat</string>
 

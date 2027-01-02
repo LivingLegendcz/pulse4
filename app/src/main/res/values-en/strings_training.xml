@@ -11,7 +11,7 @@
     <string name="training_thresholds_none">There is nothing to estimate your pace from yet. One run in the last year is enough, at least 10 minutes and 1.5 km. Or enter it yourself.</string>
     <string name="training_thresholds_rough">A rough estimate from your latest runs so far. It gets better with more runs, or enter your own value.</string>
     <string name="training_thresholds_edit">Edit</string>
-    <string name="training_thresholds_dialog_text">Threshold pace is what you can hold for about an hour at full effort; FTP is the same for cycling, in watts. Leave a field empty to use an estimate from your workouts, for cycling only with power data. The estimate may be more cautious than reality.</string>
+    <string name="training_thresholds_dialog_text">• Threshold pace: what you can hold for about an hour at full effort.\n• FTP: the same for cycling, in watts.\n\nAn empty field means an estimate from your workouts, for cycling only with power data. The estimate may be more cautious than reality.</string>
     <string name="training_thresholds_pace_label">Threshold pace (min:s per km)</string>
     <string name="training_thresholds_ftp_label">FTP (W)</string>
     <string name="training_thresholds_pace_error">Enter a pace from 2:00 to 15:00, for example 4:35.</string>

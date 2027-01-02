@@ -35,7 +35,7 @@
     "sync-protocol:test": 5515,
     "training:main": 1683,
     "training:test": 1764,
-    "ui-logic:main": 7552,
+    "ui-logic:main": 7645,
     "ui-logic:test": 6163
   },
   "duplicated": {
@@ -98,9 +98,9 @@
     "ui-logic/src/main/kotlin/app/pulse4/figure/Space.kt:unaryMinus"
   ],
   "last_raise": {
-    "reason": "grafy krátkých měření místo seznamu karet",
+    "reason": "rozdělení delších textů do odstavců, bodů a nadpisů (TextBlocks)",
     "limits": [
-      "lines ui-logic:test"
+      "lines ui-logic:main"
     ]
   }
 }

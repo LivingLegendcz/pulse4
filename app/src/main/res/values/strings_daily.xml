@@ -165,7 +165,7 @@
     <string name="daily_how_strength_title">Posilování</string>
     <string name="daily_how_strength">Stejné svaly mají mezi tréninky 48 hodin pauzu. Po běhu nebo kole nabídneme jen horní polovinu těla, to je naše pravidlo.</string>
     <string name="daily_how_sources_title">Studie</string>
-    <string name="daily_how_sources">Zotavení: přehled studií, Stanley a kol., 2013. Nejdelší běh: 5 205 běžců, Frandsen a kol., 2025. Krátký spánek: souhrn studií z roku 2022. Posilování: Morán-Navarro a kol., 2017, a doporučení ACSM. Sprinty: 16 běžců, Koral a kol., 2018.</string>
+    <string name="daily_how_sources">• Zotavení: přehled studií, Stanley a kol., 2013\n• Nejdelší běh: 5 205 běžců, Frandsen a kol., 2025\n• Krátký spánek: souhrn studií z roku 2022\n• Posilování: Morán-Navarro a kol., 2017, a doporučení ACSM\n• Sprinty: 16 běžců, Koral a kol., 2018</string>
     <string name="daily_style_tempo">V tempu</string>
     <string name="daily_style_intervals">Intervaly</string>
     <string name="daily_style_sprints">Sprinty</string>
@@ -197,5 +197,5 @@
     <string name="daily_how_pause_title">Pauza</string>
     <string name="daily_how_pause">Když po včerejší zátěži hůř spíte, po dvou náročných dnech za sebou nebo po šesti dnech zátěže v řadě. V náročném týdnu už po třech.</string>
     <string name="daily_how_illness_title">Po nemoci</string>
-    <string name="daily_how_illness">Návrat trvá stejně dlouho jako nemoc, 3 až 14 dní: nejdřív krátce a zlehka, potom lehké dny, nakonec běžné. Postupný návrat radí Mezinárodní olympijský výbor (2022), počet dní jsme zvolili sami.</string>
+    <string name="daily_how_illness">Návrat trvá stejně dlouho jako nemoc, 3 až 14 dní: nejdřív krátce a zlehka, potom lehké dny, nakonec běžné.\n\nPostupný návrat radí Mezinárodní olympijský výbor (2022), počet dní jsme zvolili sami.</string>
 </resources>

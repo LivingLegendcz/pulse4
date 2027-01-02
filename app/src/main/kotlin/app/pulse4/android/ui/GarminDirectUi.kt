@@ -44,8 +44,8 @@ internal object GarminDirectTexts {
         "Pulse4 reads data directly from the watch over Bluetooth, without a cloud: heart rate, steps, stress, Body Battery, ",
     ) +
         tr(
-            "dech, SpO2, spánek, HRV a aktivity. Fáze spánku jen u hodinek, které je samy počítají; ",
-            "breathing, SpO2, sleep, HRV and activities. Sleep stages only on watches that work them out themselves; ",
+            "dech, SpO2, spánek, HRV a aktivity.\n\nFáze spánku jen u hodinek, které je samy počítají; ",
+            "breathing, SpO2, sleep, HRV and activities.\n\nSleep stages only on watches that work them out themselves; ",
         ) +
         tr("u ostatních se uloží odhad délky spánku.", "on others an estimate of sleep length is saved.")
     val WARNING get() = tr(
@@ -53,8 +53,8 @@ internal object GarminDirectTexts {
         "Do you use Garmin Connect? Leave the watch as it is and choose reading next to it.",
     )
     val COEXIST_DETAILS get() = tr(
-        "Když si Garmin Connect bere data z hodinek, Pulse4 si uloží jejich kopii a do přenosu nezasahuje. ",
-        "When Garmin Connect takes data from the watch, Pulse4 saves a copy and does not interfere with the transfer. ",
+        "Když si Garmin Connect bere data z hodinek, Pulse4 si uloží jejich kopii a do přenosu nezasahuje.\n\n",
+        "When Garmin Connect takes data from the watch, Pulse4 saves a copy and does not interfere with the transfer.\n\n",
     ) +
         tr(
             "Nemusí to fungovat se všemi modely hodinek; stejná data jdou stáhnout i z účtu Garmin nebo kabelem USB-C.",
@@ -67,15 +67,15 @@ internal object GarminDirectTexts {
         "They arrive when Garmin Connect takes them from the watch. Open it and pull the screen down to start that right away.",
     )
     val LISTEN_OFF get() = tr(
-        "Spánek, HRV, aktivity ani podrobný průběh dne teď z hodinek nechodí. Zapněte čtení jedním ze způsobů níže. ",
-        "Sleep, HRV, activities and the detailed course of the day are not coming from the watch now. Turn reading on in one of the ways below. ",
+        "Spánek, HRV, aktivity ani podrobný průběh dne teď z hodinek nechodí.\n\nZapněte čtení jedním ze způsobů níže. ",
+        "Sleep, HRV, activities and the detailed course of the day are not coming from the watch now.\n\nTurn reading on in one of the ways below. ",
     ) +
         tr("Co si Garmin Connect vzal dřív, už se zpětně nedočte.", "What Garmin Connect took earlier cannot be read back.")
 
     // Pod každým tlačítkem: co se po klepnutí stane. Způsoby čtení popisuje stejně i Práce na pozadí (play_mode_quiet_body).
     val QUIET_START_NOTE get() = tr(
-        "Zkušební. Bez stálého oznámení, telefon se jen jednou zeptá na souhlas. Když Pulse4 ukončí, čtení se má samo ",
-        "Trial feature. No permanent notification, the phone asks for your consent just once. When the phone closes Pulse4, reading should ",
+        "Zkušební. Bez stálého oznámení, telefon se jen jednou zeptá na souhlas.\n\nKdyž Pulse4 ukončí, čtení se má samo ",
+        "Trial feature. No permanent notification, the phone asks for your consent just once.\n\nWhen the phone closes Pulse4, reading should ",
     ) +
         tr(
             "obnovit, část dat ale může chybět. Baterii zatěžuje podobně jako s oznámením.",

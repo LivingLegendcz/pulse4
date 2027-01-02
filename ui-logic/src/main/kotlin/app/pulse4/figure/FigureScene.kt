@@ -49,27 +49,22 @@ class Frame(val bones: FloatArray, val parts: List<Part>, val shadows: FloatArra
 class FigureScene(val demo: Demo) {
     private val movement = demo.movement
     private val poses = joined(movement.poses.map(::seated))
+    private val motion = Motion(poses, "loop" in movement.place || "mirror" in movement.place, "slide" in movement.place) { p -> Skeleton.solve(p).let { Gear.ball(it.arms) } }
 
-    /** Jak dlouho trvá jedno opakování; u výdrže a jediné polohy je to klidné dýchání. */
-    val seconds: Double = max(2.6, (poses.size - 1) * 2 * 1.3)
+    /** Jak dlouho trvá jedno opakování; u jediné polohy je to klidné dýchání. */
+    val seconds: Double get() = motion.seconds
     val still: Boolean get() = poses.size == 1
 
-    /** [time] v sekundách. Pohyb jde polohami tam a zpátky a v krajních se na chvíli zdrží. */
-    fun at(time: Double): Frame {
-        val t = (time / seconds).mod(1.0) * 2
-        val way = (if (t <= 1) t else 2 - t) * (poses.size - 1)
-        val from = way.toInt().coerceIn(0, max(0, poses.size - 2))
-        val part = way - from
-        return frame(if (still) poses[0] else poses[from].towards(poses[from + 1], (1 - cos(PI * part)) / 2))
-    }
+    /** [time] v sekundách. */
+    fun at(time: Double): Frame = motion.at(time).let { (pose, passed) -> frame(pose, passed) }
 
     /** Poloha číslo [index] přesně tak, jak je zapsaná. */
-    fun pose(index: Int): Frame = frame(poses[index])
+    fun pose(index: Int): Frame = frame(poses[index], 0.0)
 
-    private fun frame(pose: Pose): Frame {
+    private fun frame(pose: Pose, passed: Double): Frame {
         val s = Skeleton.solve(holding(pose))
         val palms = Hands.of(s, demo.load, movement.hold, movement.place)
-        val parts = Gear.parts(s, palms, demo.load, movement.place, demo.seat)
+        val parts = Gear.parts(s, palms, demo.load, movement.place, demo.seat, Moment(passed, if ("b" in pose) pose.point("b") else null))
         val bones = FloatArray(Rig.size * 8).also { Rig.write(s, palms, it) }
         return Frame(bones, parts, shadows(s), palms, listOf(s.head + s.headBasis.u * 0.1, s.neck, s.center + s.pelvis.f * 0.14, s.center - s.pelvis.f * 0.16) + s.arms.flatMap { listOf(it.shoulder, it.elbow, it.wrist + it.hand * 0.1) } + s.legs.flatMap { listOf(it.knee, it.ankle, it.ankle + it.toe * 0.15) })
     }
@@ -80,7 +75,8 @@ class FigureScene(val demo: Demo) {
      */
     private fun joined(poses: List<Pose>): List<Pose> {
         val mixed = PLACED.filter { key -> poses.map { key in it }.distinct().size > 1 }
-        if (mixed.isEmpty()) return poses
+        val hovering = poses.map { it.get("c", 0.0, Double.NaN)[1].isNaN() }.distinct().size > 1
+        if (mixed.isEmpty() && !hovering) return poses
         return poses.map { pose ->
             val s = Skeleton.solve(pose)
             val lift = if (pose.get("c", 0.0, Double.NaN)[1].isNaN()) V3(0.0, s.center.y, 0.0) else V3(0.0, 0.0, 0.0)
@@ -134,7 +130,12 @@ class FigureScene(val demo: Demo) {
 
     /** Střed pohybu, jeho největší vzdálenost od svislé osy a odstup, při kterém se vejde na výšku. */
     private val bounds: Triple<V3, Double, Double> by lazy {
-        val all = poses.indices.flatMap { i -> pose(i).let { f -> f.joints + f.parts.filter { it.shape == Shape.Barbell }.flatMap { p -> listOf(-1, 1).flatMap { end -> listOf(-1, 1).map { edge -> p.at + p.basis.r * (end * 0.72) + V3.Y * (edge * 0.12) } } } } }
+        val all = (0 until SAMPLES).flatMap { i ->
+            at(seconds * i / SAMPLES).let { f ->
+                f.joints + (if ("tire" in movement.place) listOf(V3(1.18, 0.1, 0.0)) else emptyList()) + f.parts.filter { it.shape == Shape.Barbell }.flatMap { p -> listOf(-1, 1).flatMap { end -> listOf(-1, 1).map { edge -> p.at + p.basis.r * (end * 0.72) + V3.Y * (edge * 0.12) } } } +
+                    f.parts.filter { it.shape is Shape.Ball || demo.load == "jumprope" }.flatMap { listOf(it.at, it.at + V3(0.0, 0.1, 0.0), it.at + V3(0.1, 0.0, 0.1), it.at - V3(0.1, 0.0, 0.1)) }
+            }
+        }
         val center = V3((all.minOf { it.x } + all.maxOf { it.x }) / 2, (all.minOf { it.y }.coerceAtLeast(0.0) + all.maxOf { it.y }) / 2, (all.minOf { it.z } + all.maxOf { it.z }) / 2)
         fun aside(p: V3) = hypot(p.x - center.x, p.z - center.z)
         Triple(center, max(all.maxOf(::aside) + 0.14, SMALLEST), max(all.maxOf { (abs(it.y - center.y) + 0.15) / HALF + aside(it) * 1.3 }, SMALLEST / HALF))
@@ -143,6 +144,7 @@ class FigureScene(val demo: Demo) {
     companion object {
         const val SHADOWS = 20
         private val PLACED = listOf("hL", "hR", "fL", "fR")
+        private const val SAMPLES = 24
         private const val SMALLEST = 0.45
         private val HALF = tan(rad(Camera.FOV) / 2)
         private const val STANDING = 0.935

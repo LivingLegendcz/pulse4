@@ -30,14 +30,17 @@ varying vec3 vPoint;
 varying vec4 vEffect;
 varying vec4 vMark;
 vec3 turn(vec4 q, vec3 v) { return v + 2.0 * cross(q.xyz, cross(q.xyz, v) + q.w * v); }
+vec3 moved(vec4 q, vec4 d, vec3 v) { return turn(q, v) + 2.0 * (q.w * d.xyz - d.w * q.xyz + cross(q.xyz, d.xyz)); }
 void main() {
   vec4 first = bones[int(joint.x + 0.5) * 2];
   vec4 r = vec4(0.0);
   vec4 d = vec4(0.0);
+  vec3 straight = vec3(0.0);
   for (int i = 0; i < 4; i++) {
     float j = i == 0 ? joint.x : i == 1 ? joint.y : i == 2 ? joint.z : joint.w;
     float w = i == 0 ? weight.x : i == 1 ? weight.y : i == 2 ? weight.z : weight.w;
     int b = int(j + 0.5) * 2;
+    straight += moved(bones[b], bones[b + 1], position) * w;
     if (dot(first, bones[b]) < 0.0) w = -w;
     r += bones[b] * w;
     d += bones[b + 1] * w;
@@ -45,7 +48,8 @@ void main() {
   float s = 1.0 / length(r);
   r *= s;
   d *= s;
-  vec3 p = turn(r, position) + 2.0 * (r.w * d.xyz - d.w * r.xyz + cross(r.xyz, d.xyz));
+  // Samotné kvaterniony v podpaží a v tříslech kůži nafouknou, samotný průměr ji zbortí; směs drží tvar (stejně jako Skin).
+  vec3 p = mix(moved(r, d, position), straight, 0.8);
   vNormal = turn(r, normal);
   vPoint = p;
   vEffect = effect;

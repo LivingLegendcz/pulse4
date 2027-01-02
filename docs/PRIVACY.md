@@ -2,7 +2,7 @@
 
 *Czech version: [PRIVACY.cs.md](PRIVACY.cs.md)*
 
-*Status: in effect. Last updated: 1 January 2027. Describes the app as of version 0.2.27.*
+*Status: in effect. Last updated: 2 January 2027. Describes the app as of version 0.2.28.*
 
 Pulse4 is a privacy-first Android app that gathers your fitness and health data from Garmin, Withings and Health Connect in one place. It has **no server of its own, no user accounts, no advertising and no analytics of its own**. This policy explains what the app does with your data, in plain terms and without promising more than the code does.
 

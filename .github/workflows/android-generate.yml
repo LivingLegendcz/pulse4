@@ -58,7 +58,7 @@ jobs:
           echo no | avdmanager create avd -n pulse4-gen -k 'system-images;android-34;google_apis;x86_64' -d pixel_6 --force
 
       - name: Gradle cache and wrapper validation
-        uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6
+        uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6
         with:
           cache-provider: basic
 

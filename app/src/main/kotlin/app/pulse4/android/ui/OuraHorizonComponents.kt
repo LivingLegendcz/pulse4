@@ -198,8 +198,8 @@ data class OuraPillarState(
     val ratingLabel: String? = null,
     /** Breakdown shown as a visual progress bar under the Aktivita ring. */
     val activityProgress: ActivityProgressBreakdown? = null,
-    /** Short unobtrusive explanation of how the pillar value is calculated (revealed on tap). */
-    val calculationHint: String? = null,
+    /** How the pillar value is calculated (revealed on tap). */
+    val explanation: PillarExplanation? = null,
 )
 
 /**
@@ -354,10 +354,14 @@ object OuraScoreCalculator {
             todaySleepScore != null -> tr("Kvalita poslední zaznamenané noci.", "Quality of the last recorded night.")
             else -> tr("Podle délky posledního spánku.", "Based on the length of your last sleep.")
         }
-        val sleepCalcHint = if (todaySleepScore != null) {
-            tr("Používá přímo skóre kvality spánku z vašeho zařízení.", "Uses the sleep quality score directly from your device.")
-        } else {
-            tr("Pokud zařízení neposílá skóre spánku, odhaduje se z délky spánku.", "If the device does not send a sleep score, it is estimated from sleep length.")
+        val sleepExplanation = when {
+            todaySleepScore != null -> PillarExplanation(tr("Číslo je skóre kvality spánku přímo z vašeho zařízení.", "The number is the sleep quality score directly from your device."))
+            sleepScoreVal != null && todaySleepS != null -> PillarExplanation(
+                lead = tr("Zařízení skóre spánku neposlalo, proto ho odhadujeme z délky spánku.", "The device did not send a sleep score, so we estimate it from sleep length."),
+                rows = listOf(PillarExplanation.Row(tr("8 hodin spánku", "8 hours of sleep"), null, tr("88 b.", "88 pts"))),
+                total = PillarExplanation.Row(tr("Dnešní noc", "Last night"), fmt.sleep(todaySleepS), tr("$sleepScoreVal b.", "$sleepScoreVal pts")),
+            )
+            else -> PillarExplanation(tr("Skóre spánku posílá vaše zařízení. Když ho nepošle, odhadne se z délky spánku.", "Your device sends the sleep score. If it does not, it is estimated from sleep length."))
         }
 
         // 3. AKTIVITA (kroky + dnešní aktivity dle náročnosti; 0 bez umělého základu)
@@ -400,11 +404,23 @@ object OuraScoreCalculator {
             }
             else -> ""
         }
-        val activityCalcHint =
-            tr(
-                "10 000 kroků = 60 bodů (nad 10 tis. až +10 b.). Další body přidávají dnešní aktivity podle náročnosti – dýchání a relaxace lištu téměř neposouvají.",
-                "10,000 steps = 60 points (above 10k up to +10 pts). Today's activities add more points depending on how demanding they are – breathing and relaxation hardly move the bar.",
-            )
+        val activityExplanation = PillarExplanation(
+            lead = tr("Body za dnešní pohyb, dohromady nejvýš 100.", "Points for today's movement, 100 at most."),
+            rows = listOf(
+                PillarExplanation.Row(
+                    tr("Kroky", "Steps"),
+                    tr("Za 10 000 kroků 60 b., za další až 10 b.", "60 pts for 10,000 steps, up to 10 pts for more"),
+                    activityBreakdown?.let { signedPoints(it.stepsPoints) } ?: "–", activityBreakdown?.stepsPoints,
+                ),
+                PillarExplanation.Row(
+                    tr("Dnešní aktivity", "Today's activities"),
+                    tr("Podle náročnosti, nejvýš 50 b.", "By how demanding they are, 50 pts at most"),
+                    activityBreakdown?.let { signedPoints(it.activitiesPoints) } ?: "–", activityBreakdown?.activitiesPoints,
+                ),
+            ),
+            total = activityScore?.let { PillarExplanation.Row(tr("Aktivita", "Activity"), null, tr("$it b.", "$it pts")) },
+            note = tr("Dýchání a relaxace skóre téměř neposouvají.", "Breathing and relaxation hardly change the score."),
+        )
 
         // 4. TĚLO & CÉVY
         val wKg = latestWeightObs?.value
@@ -454,13 +470,13 @@ object OuraScoreCalculator {
         }
         val bodyNarrative = if (afibDetected) {
             tr(
-                "Poslední záznam EKG přístroj označil jako možnou fibrilaci síní (AFib). Aplikace záznam nehodnotí a nejde o lékařskou diagnózu; výsledek proberte s lékařem. $baseBodyNarrative",
-                "The device marked the latest ECG recording as possible atrial fibrillation (AFib). The app does not evaluate the recording and this is not a medical diagnosis; discuss the result with a doctor. $baseBodyNarrative",
+                "Poslední záznam EKG přístroj označil jako možnou fibrilaci síní (AFib). Aplikace záznam nehodnotí a nejde o lékařskou diagnózu.\n\nVýsledek proberte s lékařem.\n\n$baseBodyNarrative",
+                "The device marked the latest ECG recording as possible atrial fibrillation (AFib). The app does not evaluate the recording and this is not a medical diagnosis.\n\nDiscuss the result with a doctor.\n\n$baseBodyNarrative",
             )
         } else {
             baseBodyNarrative
         }
-        val bodyCalcHint = tr("Zobrazuje přímo poslední naměřenou hmotnost bez dopočítaného skóre.", "Shows the last measured weight directly, without a calculated score.")
+        val bodyExplanation = PillarExplanation(tr("Číslo je poslední naměřená hmotnost, žádné dopočítané skóre.", "The number is your last measured weight, not a calculated score."))
 
         return mapOf(
             OuraPillar.READINESS to readinessState,
@@ -471,7 +487,7 @@ object OuraScoreCalculator {
                 deltaLabel = sleepDeltaLabel,
                 narrative = sleepNarrative,
                 contributors = emptyList(),
-                calculationHint = sleepCalcHint,
+                explanation = sleepExplanation,
             ),
             OuraPillar.ACTIVITY to OuraPillarState(
                 pillar = OuraPillar.ACTIVITY,
@@ -482,7 +498,7 @@ object OuraScoreCalculator {
                 contributors = emptyList(),
                 ratingLabel = activityRatingLabel,
                 activityProgress = activityBreakdown,
-                calculationHint = activityCalcHint,
+                explanation = activityExplanation,
             ),
             OuraPillar.BODY to OuraPillarState(
                 pillar = OuraPillar.BODY,
@@ -493,7 +509,7 @@ object OuraScoreCalculator {
                 contributors = emptyList(),
                 ratingLabel = bodyRatingLabel,
                 displayValue = bodyDisplayValue,
-                calculationHint = bodyCalcHint,
+                explanation = bodyExplanation,
             )
         )
     }
@@ -688,7 +704,7 @@ fun OuraHorizonHeroCard(
 
                     // Skleněná kapsle s přehledem dne; klepnutím nenásilně rozbalí/skryje popis výpočtu
                     var showCalcHint by remember(selectedPillar) { mutableStateOf(false) }
-                    val hasHint = !currentPillarState.calculationHint.isNullOrBlank()
+                    val hasHint = currentPillarState.explanation != null
                     Surface(
                         shape = RoundedCornerShape(18.dp),
                         color = Color(0x99060C15),
@@ -748,16 +764,8 @@ fun OuraHorizonHeroCard(
                                     modifier = Modifier.padding(top = 2.dp)
                                 )
                             }
-                            val hintText = currentPillarState.calculationHint
-                            if (showCalcHint && !hintText.isNullOrBlank()) {
-                                Spacer(Modifier.height(6.dp))
-                                Text(
-                                    text = hintText,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = Color(0xFF94A3B8),
-                                    textAlign = TextAlign.Center,
-                                    lineHeight = 16.sp
-                                )
+                            currentPillarState.explanation?.takeIf { showCalcHint }?.let {
+                                PillarExplanationView(it, Modifier.padding(top = 10.dp, bottom = 4.dp))
                             }
                         }
                     }

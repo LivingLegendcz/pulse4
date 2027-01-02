@@ -8,6 +8,7 @@ import app.pulse4.domain.tr
 import app.pulse4.ui.Fmt
 import app.pulse4.ui.ReadinessWindow
 import java.time.LocalDate
+import kotlin.math.floor
 import kotlin.math.roundToInt
 
 /**
@@ -27,8 +28,6 @@ internal fun loadReadinessInputs(db: AppDatabase, today: LocalDate): Readiness.I
  * dělat, a bez základny neukazují žádné číslo.
  */
 internal object ReadinessPillar {
-    private const val MINUS = "−"
-
     fun state(inputs: Readiness.Inputs, fmt: Fmt): OuraPillarState {
         val result = Readiness.evaluate(inputs)
         val rating = when (result.verdict) {
@@ -46,7 +45,7 @@ internal object ReadinessPillar {
             narrative = narrative(result, fmt),
             contributors = result.terms.map { contributor(it, fmt) },
             ratingLabel = ratingLabel(result),
-            calculationHint = calculationHint(result, fmt),
+            explanation = explanation(result, fmt),
         )
     }
 
@@ -112,31 +111,48 @@ internal object ReadinessPillar {
         }
     }
 
-    private fun calculationHint(result: Readiness.Result, fmt: Fmt): String {
-        if (result.score == null) {
-            return tr(
-                "Orientační odhad: noční HRV, klidový tep, skóre spánku a denní maximum Body Battery se srovnávají s vaším ",
-                "A rough estimate: nightly HRV, resting heart rate, sleep score and the daily maximum of Body Battery are compared with your ",
-            ) +
-                tr(
-                    "průměrem za posledních ${Readiness.BASELINE_DAYS} dní. Potřebuje aspoň ${Readiness.MIN_BASELINE} dní HRV nebo klidového tepu.",
-                    "average over the last ${Readiness.BASELINE_DAYS} days. It needs at least ${Readiness.MIN_BASELINE} days of HRV or resting heart rate.",
-                )
+    private fun explanation(result: Readiness.Result, fmt: Fmt): PillarExplanation {
+        val score = result.score ?: return PillarExplanation(
+            lead = tr(
+                "Skóre srovná dnešek s vaším průměrem za posledních ${Readiness.BASELINE_DAYS} dní:\n" +
+                    "• noční HRV\n• klidový tep\n• skóre spánku\n• nejvyšší Body Battery za den\n\n" +
+                    "Potřebuje aspoň ${Readiness.MIN_BASELINE} dní HRV nebo klidového tepu.",
+                "The score compares today with your average over the last ${Readiness.BASELINE_DAYS} days:\n" +
+                    "• nightly HRV\n• resting heart rate\n• sleep score\n• the day's highest Body Battery\n\n" +
+                    "It needs at least ${Readiness.MIN_BASELINE} days of HRV or resting heart rate.",
+            ),
+            note = NOT_ADVICE,
+        )
+        val base = PillarExplanation.Row(
+            tr("Základ", "Base"), tr("Obvyklý den", "A usual day"),
+            tr("${Readiness.NEUTRAL_SCORE} b.", "${Readiness.NEUTRAL_SCORE} pts"),
+        )
+        val rows = result.terms.zip(shownPoints(result.terms.map { it.points }, score)) { t, points ->
+            val today = value(t.signal, t.today, fmt)
+            val usual = value(t.signal, t.usual, fmt)
+            PillarExplanation.Row(name(t.signal), tr("Dnes $today · obvykle $usual", "Today $today · usually $usual"), signedPoints(points), points)
         }
-        val parts = result.terms.joinToString(", ") { t ->
-            tr(
-                "${name(t.signal).lowercaseFirst()} ${value(t.signal, t.today, fmt)} (obvykle ${value(t.signal, t.usual, fmt)}, ${points(t.points)} b.)",
-                "${name(t.signal).lowercaseFirst()} ${value(t.signal, t.today, fmt)} (usually ${value(t.signal, t.usual, fmt)}, ${points(t.points)} pts)",
-            )
-        }
-        return tr(
-            "Orientační odhad, ne lékařské ani tréninkové doporučení. Dnešek proti vašemu průměru za posledních ",
-            "A rough estimate, not medical or training advice. Today against your average over the last ",
-        ) +
-            tr(
-                "${Readiness.BASELINE_DAYS} dní, základ ${Readiness.NEUTRAL_SCORE} bodů: $parts.",
-                "${Readiness.BASELINE_DAYS} days, base ${Readiness.NEUTRAL_SCORE} points: ${parts}.",
-            )
+        return PillarExplanation(
+            lead = tr(
+                "Dnešek proti vašemu průměru za posledních ${Readiness.BASELINE_DAYS} dní.",
+                "Today against your average over the last ${Readiness.BASELINE_DAYS} days.",
+            ),
+            rows = listOf(base) + rows,
+            total = PillarExplanation.Row(tr("Připravenost", "Readiness"), null, tr("$score b.", "$score pts")),
+            note = NOT_ADVICE,
+        )
+    }
+
+    private val NOT_ADVICE
+        get() = tr("Orientační odhad, ne lékařské ani tréninkové doporučení.", "A rough estimate, not medical or training advice.")
+
+    /** Celé body, které se základem dají přesně [score]: samostatně zaokrouhlené by se o bod rozcházely. */
+    internal fun shownPoints(points: List<Double>, score: Int): List<Int> {
+        val down = points.map { floor(it).toInt() }
+        val missing = score - Readiness.NEUTRAL_SCORE - down.sum()
+        if (missing !in 0..points.size) return points.map { it.roundToInt() }
+        val up = points.indices.sortedByDescending { points[it] - down[it] }.take(missing).toSet()
+        return down.mapIndexed { i, p -> if (i in up) p + 1 else p }
     }
 
     private fun contributor(term: Readiness.Term, fmt: Fmt): OuraContributor = OuraContributor(
@@ -155,7 +171,7 @@ internal object ReadinessPillar {
             Readiness.Signal.SLEEP_SCORE -> MetricType.SLEEP_SCORE
             Readiness.Signal.BODY_BATTERY_PEAK -> MetricType.BODY_BATTERY
         },
-        note = tr("Obvykle ${value(term.signal, term.usual, fmt)} · ${points(term.points)} b.", "Usually ${value(term.signal, term.usual, fmt)} · ${points(term.points)} pts"),
+        note = tr("Obvykle ${value(term.signal, term.usual, fmt)} · ${signedPoints(term.points.roundToInt())}", "Usually ${value(term.signal, term.usual, fmt)} · ${signedPoints(term.points.roundToInt())}"),
     )
 
     private fun name(signal: Readiness.Signal): String = when (signal) {
@@ -170,11 +186,6 @@ internal object ReadinessPillar {
         Readiness.Signal.RESTING_HR -> "${fmt.number(v, 0)} bpm"
         Readiness.Signal.SLEEP_SCORE -> fmt.number(v, 0)
         Readiness.Signal.BODY_BATTERY_PEAK -> "${fmt.number(v, 0)}/100"
-    }
-
-    private fun points(p: Double): String {
-        val rounded = p.roundToInt()
-        return if (rounded < 0) "$MINUS${-rounded}" else "+$rounded"
     }
 
     private fun String.lowercaseFirst(): String = if (startsWith("Body")) this else replaceFirstChar { it.lowercase() }

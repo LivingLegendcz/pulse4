@@ -12,16 +12,16 @@
         <item quantity="one">You are not paired with %d circle member</item>
         <item quantity="other">You are not paired with %d circle members</item>
     </plurals>
-    <string name="sharing_unpaired_members_explanation">Your data is not sent to these members: you are not paired with them and the circle admin has not passed their key on to you yet. Pair via QR code, or wait until the admin sends the circle again.</string>
+    <string name="sharing_unpaired_members_explanation">Your data is not sent to these members: you are not paired with them and the circle admin has not passed their key on to you yet.\n\nPair via QR code, or wait until the admin sends the circle again.</string>
     <string name="sharing_pair_now">Pair</string>
     <string name="sharing_silent_title">%1$s has been silent for a long time</string>
-    <string name="sharing_silent_explanation">The recipient\'s app has not fetched any message for %1$s, so new messages for them are no longer created. When they return, everything missing is sent automatically.</string>
+    <string name="sharing_silent_explanation">The recipient\'s app has not fetched any message for %1$s, so new messages for them are no longer created.\n\nWhen they return, everything missing is sent automatically.</string>
     <string name="sharing_silent_retry">Try again</string>
     <string name="sharing_silent_wait">Keep waiting</string>
     <string name="sharing_silent_retry_done">Messages for the recipient will be created and sent again.</string>
     <string name="sharing_silent_wait_done">All right, we will ask again in 30 days.</string>
     <string name="sharing_erase_title">Delete all my data</string>
-    <string name="sharing_erase_intro">Revokes your sharing, leaves your circles, asks recipients to remove your data and deletes it here too. Just uninstalling the app leaves your data with the recipients.</string>
+    <string name="sharing_erase_intro">Revokes your sharing, leaves your circles, asks recipients to remove your data and deletes it here too.\n\nJust uninstalling the app leaves your data with the recipients.</string>
     <string name="sharing_erase_start">Start deleting…</string>
     <string name="sharing_erase_confirm_steps">Your shares will be revoked (%1$d), you will leave circles (%2$d) and circles where you are the only admin will be handed to another member (%3$d).</string>
     <string name="sharing_erase_confirm_backup">To keep your data, create an encrypted backup above first.</string>
@@ -34,7 +34,7 @@
     <string name="sharing_erase_keep_data">Keep my data</string>
     <string name="sharing_erase_wipe_early">Some removal requests have not been sent yet. If you continue, those recipients will not get them and will keep your data.</string>
     <string name="sharing_erase_wipe_adult">Everything the app holds on this phone is deleted: data, source accounts, contacts, keys and your network identity. The app closes and starts from scratch.</string>
-    <string name="sharing_erase_wipe_minor">Your health data, activities and received data are deleted and the app signs out of Garmin Connect and Withings, so the data is not downloaded again. A minor\'s account keeps its contacts, family link and age setting; only a guardian can end those.</string>
+    <string name="sharing_erase_wipe_minor">Your health data, activities and received data are deleted. The app signs out of Garmin Connect and Withings, so the data is not downloaded again.\n\nA minor\'s account keeps its contacts, family link and age setting. Only a guardian can end those.</string>
     <!-- Sharing with one contact: the card in Circles and the screen it opens. -->
     <string name="contact_sends">You send: %1$s</string>
     <string name="contact_sends_nothing">You send nothing</string>

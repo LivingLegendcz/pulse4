@@ -12,7 +12,7 @@ import app.pulse4.android.data.Settings
 import app.pulse4.android.ui.OuraPillar
 import app.pulse4.android.ui.OuraRating
 import app.pulse4.android.ui.OuraScoreCalculator
-import app.pulse4.android.ui.getMetricUiConfig
+import app.pulse4.android.ui.metricInfo
 import app.pulse4.android.ui.isDateInMetricsWindow
 import app.pulse4.android.ui.metricsPeriodLabel
 import app.pulse4.domain.MetricObservation
@@ -146,7 +146,7 @@ class V0213RegressionTest {
         assertTrue(body.narrative.contains("lékař"))
         assertTrue(body.deltaLabel.contains("18"))
 
-        val ecgText = getMetricUiConfig(MetricType.ECG).explanation
+        val ecgText = metricInfo(MetricType.ECG).reading
         assertFalse(ecgText.contains("vylučuje fibrilaci", ignoreCase = true))
         assertTrue(ecgText.contains("nenahrazuje lékařské", ignoreCase = true))
     }

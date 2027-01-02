@@ -1300,7 +1300,7 @@ fun LineChart(
     val effectiveDecimals = decimals ?: when (unit) {
         "kg", "lb" -> 2
         "%", "m/s", "h" -> 1
-        "bpm", "ms", "W", "kcal", "let", "spm" -> 0
+        "bpm", "ms", "W", "kcal", "let", "years", "spm" -> 0
         else -> if ((dataHi - dataLo) in 0.001..3.0) 2 else 1
     }
 

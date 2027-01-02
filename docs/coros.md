@@ -28,6 +28,11 @@ službu Bluetooth funguje nezávisle na účtu, pokud ho hodinky vysílají.
 - `CorosSession` patří jen do úložiště tajemství. Přístup se posílá výhradně na `https://*.coros.com`, k souborům aktivit ne.
   Obnovovací klíč se při každé obnově mění a nový se hned ukládá. Odpojení ho zneplatní i na serveru.
 - Coros nenabízí přístup jen pro čtení. Proto je seznam volání uzavřený (`CorosTool`) a jediný zápis je přidání tréninku.
+- **Najít hodinky** (`WatchSignalSearch`) jen měří signál: spojení, které drží aplikace výrobce, jinak ohlašování hodinek.
+  Rozezvonit je Pulse4 umí, jen když na otevřeném spojení nabízejí standardní Find Me. Účet
+  adresu hodinek nezná, poznají se jen podle názvu „COROS …“ ([rozbor SySS](https://blog.syss.com/posts/bluetooth-analysis-coros-pace-3)
+  uvádí „COROS PACE 3 7A8F48“), takže to mohou být i cizí. Aplikace Coros je [rozezvonit umí](https://support.coros.com/hc/en-us/articles/6174368045588-Find-My-Phone-Find-My-Watch);
+  její neveřejný příkaz se nepoužívá. **Nevyzkoušeno na hodinkách.**
 - Odpovědi jsou texty a jejich tvar se smí změnit. Nerozpoznaná odpověď se neuloží; diagnostika nese jen názvy položek.
 - První čtení: 30 dnů souhrnů, 14 dnů průběhů, 90 dnů aktivit. Další jen nové dny, nejdřív po hodině. Souborů FIT je nejvýš
   40 za den (Coros dovolí 50) a 20 v jednom čtení, od nejnovějších. Aktivita bez souboru přijde jako souhrn.

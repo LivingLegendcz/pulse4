@@ -5,9 +5,11 @@ import app.pulse4.android.data.ActivityEditRow
 import app.pulse4.android.data.TrackRow
 import app.pulse4.android.data.toRow
 import app.pulse4.domain.Activity
+import app.pulse4.domain.DistanceFrom
 import app.pulse4.domain.Sport
 import app.pulse4.domain.TrackPoint
 import app.pulse4.domain.TrimWindow
+import app.pulse4.domain.durationS
 import app.pulse4.domain.runCatchingCancellable
 import app.pulse4.sync.Wire
 import kotlinx.serialization.Serializable
@@ -17,9 +19,14 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.doubleOrNull
+import kotlin.math.abs
+import kotlin.math.roundToLong
 
 @Serializable
-enum class EditField { TITLE, TYPE, NOTES, EFFORT, FEEL, TRIM }
+enum class EditField { TITLE, TYPE, NOTES, EFFORT, FEEL, TRIM, DISTANCE }
+
+/** Dopočítaná vzdálenost celé aktivity; bez [from] se odhad odebere. */
+data class DistanceChange(val meters: Double, val from: DistanceFrom?)
 
 /** Nové hodnoty z editoru; `null` = beze změny, prázdná poznámka a [ActivityEditing.CLEARED] = smazat. */
 data class ActivityChange(
@@ -28,6 +35,7 @@ data class ActivityChange(
     val notes: String? = null,
     val effort: Int? = null,
     val feel: Int? = null,
+    val distance: DistanceChange? = null,
 ) {
     val fields: Set<EditField> get() = buildSet {
         if (title != null) add(EditField.TITLE)
@@ -35,6 +43,7 @@ data class ActivityChange(
         if (notes != null) add(EditField.NOTES)
         if (effort != null) add(EditField.EFFORT)
         if (feel != null) add(EditField.FEEL)
+        if (distance != null) add(EditField.DISTANCE)
     }
 }
 
@@ -46,6 +55,10 @@ data class ActivityEdit(
     val notes: String? = null,
     val effort: Int? = null,
     val feel: Int? = null,
+    /** Dopočítaná vzdálenost jako průměrná rychlost, aby platila i po ořezu; [ActivityEditing.NO_DISTANCE] = odebraná. */
+    val distanceMps: Double? = null,
+    /** Zůstává i po potvrzení Garminem: podle toho se vzdálenost ukazuje jako odhad. */
+    val distanceFrom: DistanceFrom? = null,
     val trim: TrimWindow? = null,
     /** Zkrácenou podobu má i účet Garmin; jeho souhrn má přednost a když ji tam někdo vrátí, vrátí se i tady. */
     val trimInGarmin: Boolean = false,
@@ -58,14 +71,17 @@ data class ActivityEdit(
     /** Aktivitu uživatel smazal, viz [DeletedActivities]. */
     val deletion: ActivityDeletion? = null,
 ) {
-    val isEmpty: Boolean get() = deletion == null && trim == null && waiting.isEmpty() && sent.isEmpty() && rejected.isEmpty()
+    val isEmpty: Boolean get() = deletion == null && trim == null && distanceFrom == null && waiting.isEmpty() && sent.isEmpty() && rejected.isEmpty()
 
-    fun with(change: ActivityChange) = copy(
+    /** [lengthS] je délka aktivity tak, jak ji uživatel vidí. */
+    fun with(change: ActivityChange, lengthS: Double) = copy(
         title = change.title?.trim() ?: title,
         garminType = change.garminType ?: garminType,
         notes = change.notes?.trim() ?: notes,
         effort = change.effort ?: effort,
         feel = change.feel ?: feel,
+        distanceMps = change.distance?.let { if (it.from == null || lengthS <= 0.0) ActivityEditing.NO_DISTANCE else it.meters / lengthS } ?: distanceMps,
+        distanceFrom = if (change.distance != null) change.distance.from else distanceFrom,
         waiting = waiting + change.fields,
         sent = sent - change.fields,
         rejected = rejected - change.fields,
@@ -77,6 +93,7 @@ data class ActivityEdit(
         notes = notes.takeIf { EditField.NOTES !in fields },
         effort = effort.takeIf { EditField.EFFORT !in fields },
         feel = feel.takeIf { EditField.FEEL !in fields },
+        distanceMps = distanceMps.takeIf { EditField.DISTANCE !in fields },
         waiting = waiting - fields,
         sent = sent - fields,
         rejected = rejected - fields,
@@ -89,7 +106,13 @@ data class ActivityEdit(
         notes = if (notes != null) notes.ifEmpty { null } else a.notes,
         perceivedEffort = if (effort != null) effort.takeIf { it != ActivityEditing.CLEARED } else a.perceivedEffort,
         feel = if (feel != null) feel.takeIf { it != ActivityEditing.CLEARED } else a.feel,
-    )
+    ).let(::withDistance)
+
+    /** Tempo i rychlost se jinde počítají ze vzdálenosti a délky, průměr proto musí odpovídat. */
+    fun withDistance(a: Activity): Activity = if (distanceMps == null) a.copy(distanceFrom = distanceFrom ?: a.distanceFrom) else {
+        val mps = distanceMps.takeIf { it > ActivityEditing.NO_DISTANCE }
+        a.copy(distanceM = mps?.let { (it * a.durationS).roundToLong().toDouble() }, avgSpeedMps = mps, distanceFrom = distanceFrom)
+    }
 
     fun value(field: EditField): Any? = when (field) {
         EditField.TITLE -> title
@@ -98,6 +121,7 @@ data class ActivityEdit(
         EditField.EFFORT -> effort
         EditField.FEEL -> feel
         EditField.TRIM -> trim
+        EditField.DISTANCE -> distanceMps
     }
 
     /** Délka se v Garminu mění nebo teprve má změnit, takže jeho starý souhrn o ní nic neříká. */
@@ -121,6 +145,12 @@ internal object ActivityEditing {
 
     /** Hodnocení, které uživatel smazal. */
     const val CLEARED = -1
+
+    /** Odebraná vzdálenost. */
+    const val NO_DISTANCE = 0.0
+
+    /** Garmin vzdálenost zaokrouhluje. */
+    private const val DISTANCE_TOLERANCE = 0.01
 
     /** Jak dlouho po odeslání platí naše hodnota, i když seznam Garminu ještě nese starou. */
     const val SENT_GRACE_MS = 10 * 60_000L
@@ -164,7 +194,8 @@ internal object ActivityEditing {
             return
         }
         store.saveEdit(row.copy(originalStartUtcMs = named.startUtcMs, originalJson = encode(named), originalTrack = wholeTrack))
-        store.upsert(cut.activity.toRow(encode(cut.activity)))
+        val kept = edit.withDistance(cut.activity)
+        store.upsert(kept.toRow(encode(kept)))
         store.upsertTrack(TrackRow(full.id, json.encodeToString(points, cut.points)))
     }
 
@@ -182,8 +213,9 @@ internal object ActivityEditing {
         var saved = false
         store.inTransaction {
             val row = store.edit(id)
-            val full = row?.let(::original) ?: store.get(id)?.let { activity(it.json) } ?: return@inTransaction
-            write(store, id, row, (row?.let(::decode) ?: ActivityEdit()).with(change))
+            val shown = store.get(id)?.let { activity(it.json) } ?: return@inTransaction
+            val full = row?.let(::original) ?: shown
+            write(store, id, row, (row?.let(::decode) ?: ActivityEdit()).with(change, shown.durationS))
             put(store, full)
             saved = true
         }
@@ -262,6 +294,8 @@ internal object ActivityEditing {
         store.inTransaction {
             val editRow = store.edit(id)
             val edit = editRow?.let { settle(decode(it), whole, fresh, nowMs) }
+                // Potvrzenou vzdálenost pak někdo v Garminu přepsal: už to není náš odhad.
+                ?.let { if (replaced(it, current, fresh)) it.copy(distanceFrom = null) else it }
             if (edit != null) write(store, id, editRow, edit)
             // Souhrn ještě popisuje jinou délku, než jakou uživatel zvolil; platí až další.
             if (inside && edit?.lengthPending(nowMs) == true) return@inTransaction
@@ -274,7 +308,7 @@ internal object ActivityEditing {
                 if (merged != full) put(store, merged)
             } else {
                 // Neoříznutá aktivita, nebo ořez, který už má i Garmin: jeho čísla platí tak, jak jsou.
-                val merged = overlay(stored, fresh, sportKnown).let { edit?.applyTo(it) ?: it }
+                val merged = overlay(stored, fresh, sportKnown).let { edit?.applyTo(it.copy(distanceFrom = null)) ?: it }
                 if (merged != stored) store.upsert(merged.toRow(encode(merged)))
             }
         }
@@ -298,7 +332,10 @@ internal object ActivityEditing {
 
     /** Pole, která už Garmin ukazuje (nebo měl dost času), přestávají být výjimkou. */
     private fun settle(edit: ActivityEdit, whole: Activity, fresh: Activity, nowMs: Long): ActivityEdit {
-        val named = edit.without((edit.sent - EditField.TRIM).filter { (field, at) -> nowMs - at > SENT_GRACE_MS || shows(fresh, edit, field) }.keys)
+        val (shown, late) = (edit.sent - EditField.TRIM).filter { (field, at) -> nowMs - at > SENT_GRACE_MS || shows(fresh, edit, field) }.keys
+            .partition { it != EditField.DISTANCE || shows(fresh, edit, it) }
+        // Vzdálenost, kterou Garmin přijal, ale neukazuje, se nesmí ztratit: tady platí dál.
+        val named = edit.without(shown.toSet()).let { it.copy(sent = it.sent - late.toSet(), rejected = it.rejected + late) }
         return when {
             EditField.TRIM in named.waiting || EditField.TRIM !in named.sent.keys + named.rejected -> named
             showsLength(fresh, whole, named.trim) -> named.lengthSettled(named.trim, named.trim != null)
@@ -313,6 +350,11 @@ internal object ActivityEditing {
             kotlin.math.abs(fresh.startUtcMs - trim.fromMs) <= TRIM_TOLERANCE_MS &&
             fresh.totalTimeS <= (trim.toMs - trim.fromMs + TRIM_TOLERANCE_MS) / MS_PER_S
 
+    private fun replaced(edit: ActivityEdit, current: Activity, fresh: Activity): Boolean =
+        edit.distanceMps == null && fresh.distanceM != null && sameLength(current, fresh) && !sameDistance(current.distanceM, fresh.distanceM)
+
+    private fun sameDistance(a: Double?, b: Double?): Boolean = abs((a ?: 0.0) - (b ?: 0.0)) <= DISTANCE_TOLERANCE * maxOf(a ?: 0.0, b ?: 0.0)
+
     private fun shows(fresh: Activity, edit: ActivityEdit, field: EditField): Boolean {
         val ours = edit.applyTo(fresh)
         return when (field) {
@@ -321,6 +363,7 @@ internal object ActivityEditing {
             EditField.NOTES -> fresh.notes == ours.notes
             EditField.EFFORT -> fresh.perceivedEffort == ours.perceivedEffort
             EditField.FEEL -> fresh.feel == ours.feel
+            EditField.DISTANCE -> sameDistance(fresh.distanceM, ours.distanceM)
             EditField.TRIM -> false // délku posuzuje showsLength
         }
     }

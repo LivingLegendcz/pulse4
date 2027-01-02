@@ -29,7 +29,7 @@ internal object WithingsWatchScanner {
     class Found(val device: BluetoothDevice?, val key: WithingsWatchKey?, val others: Int)
 
     /** [fast] hledá naplno, když uživatel čeká; na pozadí úsporněji. */
-    suspend fun find(context: Context, keys: List<WithingsWatchKey>, fast: Boolean): Found {
+    suspend fun find(context: Context, keys: List<WithingsWatchKey>, fast: Boolean, timeoutMs: Long = if (fast) FAST_MS else BACKGROUND_MS): Found {
         val scanner = context.getSystemService(BluetoothManager::class.java)?.adapter?.takeIf { it.isEnabled }?.bluetoothLeScanner
             ?: throw BleException(tr("Bluetooth je vypnutý", "Bluetooth is off"))
         val service = ParcelUuid.fromString(WithingsWatchAdvert.SERVICE)
@@ -47,7 +47,7 @@ internal object WithingsWatchScanner {
             ScanSettings.Builder().setScanMode(if (fast) ScanSettings.SCAN_MODE_LOW_LATENCY else ScanSettings.SCAN_MODE_BALANCED).build(), callback,
         )
         try {
-            return withTimeoutOrNull(if (fast) FAST_MS else BACKGROUND_MS) {
+            return withTimeoutOrNull(timeoutMs) {
                 var found: Found? = null
                 while (found == null) {
                     val r = seen.receive().getOrThrow()
@@ -62,10 +62,10 @@ internal object WithingsWatchScanner {
         }
     }
 
-    /** Kolik hodinek Withings drží spojení s telefonem: takové se nemusí ohlašovat, a pak je hledání nenajde. */
-    fun linked(context: Context): Int = runCatchingCancellable {
-        context.getSystemService(BluetoothManager::class.java).getConnectedDevices(BluetoothProfile.GATT).count { it.name.orEmpty().startsWith("ScanWatch") }
-    }.getOrDefault(0)
+    /** Hodinky Withings, které drží spojení s telefonem: takové se nemusí ohlašovat, a pak je hledání nenajde. */
+    fun linked(context: Context): List<BluetoothDevice> = runCatchingCancellable {
+        context.getSystemService(BluetoothManager::class.java).getConnectedDevices(BluetoothProfile.GATT).filter { it.name.orEmpty().startsWith("ScanWatch") }
+    }.getOrDefault(emptyList())
 
     private const val FAST_MS = 60_000L
     private const val BACKGROUND_MS = 30_000L

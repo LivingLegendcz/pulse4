@@ -49,6 +49,8 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -138,10 +140,15 @@ class GarminDirectService(private val context: Context, private val sl: ServiceL
     val listener by lazy { GarminWatchListener(context, sl, this) }
 
     /** Hledání hodinek podle signálu a zvonění. */
-    val finder by lazy { WatchFinder(this) }
+    val finder by lazy { WatchFinder({ readyAddress() }, ::find) }
 
     /** Nerušit na hodinkách podle režimu telefonu. */
-    val phoneMode by lazy { PhoneModeToWatch(context, sl, this) }
+    val phoneMode: PhoneModeToWatch by lazy {
+        fun connected() = listening &&
+            if (coexistenceMode) listener.phase.value == WatchListenPhase.CONNECTED else companion.phase.value == WatchLinkPhase.CONNECTED
+        val returned = combine(listener.phase, companion.phase) { _, _ -> connected() }.distinctUntilChanged()
+        PhoneModeToWatch(context, sl, "garminBle.phoneMode", ::connected, returned) { control { phoneMode.apply(it) } }
+    }
 
     /** Trvalé spojení bez Garmin Connect. */
     val companion by lazy { WatchCompanion(context, sl, this) }
@@ -392,16 +399,16 @@ class GarminDirectService(private val context: Context, private val sl: ServiceL
      *
      * @param ring obsluha zvonění; `null` místo [WatchRinger] znamená, že hodinky rozezvonit nejde
      */
-    suspend fun find(onSignal: (Int) -> Unit, ring: suspend (WatchRinger?) -> Unit): Unit = withContext(Dispatchers.IO) {
+    suspend fun find(onSignal: (Int) -> Unit, ring: suspend (Ringer?) -> Unit): Unit = withContext(Dispatchers.IO) {
         val addr = readyAddress()
         if (permanent) {
             val (client, control) = companion.linked()
-            launch { measure(client, onSignal) }
+            launch { measureSignal(client, onSignal) }
             return@withContext ring(WatchRinger(control, client))
         }
         mutex.withLock {
             briefly(addr, HostCapabilities.CONTROL) { client, sync ->
-                launch { measure(client, onSignal) }
+                launch { measureSignal(client, onSignal) }
                 try {
                     sync.control { control ->
                         readBattery(control)
@@ -413,15 +420,6 @@ class GarminDirectService(private val context: Context, private val sl: ServiceL
                     ring(WatchRinger(null, client).takeIf { it.standard })
                 }
             }
-        }
-    }
-
-    private suspend fun measure(client: BleGattClient, onSignal: (Int) -> Unit) {
-        while (true) {
-            val dbm = client.signal()
-            if (!client.isConnected) throw BleException(tr("Hodinky jsou mimo dosah", "The watch is out of range"))
-            dbm?.let(onSignal)
-            delay(SIGNAL_STEP_MS)
         }
     }
 
@@ -633,7 +631,6 @@ class GarminDirectService(private val context: Context, private val sl: ServiceL
         private const val K_COEXISTENCE = "garminBle.coexistence"
         private const val K_LISTENING = "garminBle.listening"
         private const val K_BATTERY = "garminBle.battery"
-        private const val SIGNAL_STEP_MS = 500L
         private const val K_CLIENT = "garminBle.clientId"
         private val GARMIN_NAME_HINTS = listOf(
             "garmin", "fenix", "fēnix", "forerunner", "venu", "epix", "instinct", "edge", "marq", "vivo", "tactix", "enduro", "descent", "hrm",

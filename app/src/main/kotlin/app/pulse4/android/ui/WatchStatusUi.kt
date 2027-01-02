@@ -159,7 +159,7 @@ internal fun batteryLine(b: WatchBattery, nowMs: Long): String =
 
 /** Malé tlačítko přímo u jména hodinek. */
 @Composable
-private fun FindButton(onFind: () -> Unit) {
+internal fun FindButton(onFind: () -> Unit) {
     Column(
         Modifier.clip(RoundedCornerShape(14.dp)).clickable(role = Role.Button, onClickLabel = tr("Najít hodinky", "Find the watch"), onClick = onFind).padding(4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,

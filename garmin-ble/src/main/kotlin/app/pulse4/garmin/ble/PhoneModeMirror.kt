@@ -3,14 +3,16 @@ package app.pulse4.garmin.ble
 /** Proč se režim telefonu na hodinky nepřenáší. */
 enum class PhoneModeProblem { NOT_OFFERED, REFUSED }
 
-/** @param ready volba Nerušit se v hodinkách našla; [byPhone] = na hodinkách ji zapnul telefon */
+/** @param ready volba se v hodinkách našla; [byPhone] = na hodinkách ji zapnul telefon */
 data class PhoneModeState(val enabled: Boolean, val ready: Boolean, val byPhone: Boolean, val problem: PhoneModeProblem?)
 
 /**
  * Co se má na hodinkách stát. Vypíná se jen to, co telefon sám zapnul: Nerušit, které si uživatel zapnul na hodinkách,
- * zůstane. Každá změna režimu telefonu se vyřídí jednou, takže ruční vypnutí na hodinkách nikdo nevrací.
+ * zůstane. Hodinky jiné značky použijí jen [settle] a vlastní [prefix] klíčů. Každá změna režimu telefonu se vyřídí jednou, takže ruční vypnutí na hodinkách nikdo nevrací.
  */
-class PhoneModeMirror(private val get: (String) -> String?, private val put: (String, String) -> Unit) {
+class PhoneModeMirror(private val prefix: String, private val load: (String) -> String?, private val save: (String, String) -> Unit) {
+    private fun get(key: String) = load("$prefix.$key")
+    private fun put(key: String, value: String) = save("$prefix.$key", value)
     private fun flag(key: String) = get(key) == "1"
     private fun flag(key: String, on: Boolean) = put(key, if (on) "1" else "0")
 
@@ -30,6 +32,10 @@ class PhoneModeMirror(private val get: (String) -> String?, private val put: (St
         get() = flag(K_BY_PHONE)
         set(v) = flag(K_BY_PHONE, v)
 
+    private var ready: Boolean
+        get() = flag(K_READY)
+        set(v) = flag(K_READY, v)
+
     private var problem: PhoneModeProblem?
         get() = PhoneModeProblem.entries.firstOrNull { it.name == get(K_PROBLEM) }
         set(v) = put(K_PROBLEM, v?.name.orEmpty())
@@ -38,9 +44,9 @@ class PhoneModeMirror(private val get: (String) -> String?, private val put: (St
         get() = get(K_SPOT)?.split('/')?.mapNotNull(String::toIntOrNull)?.takeIf { it.size == 2 }?.let { (screen, entry) -> WatchQuiet.Spot(screen, entry) }
         set(v) = put(K_SPOT, v?.let { "${it.screen}/${it.entry}" }.orEmpty())
 
-    fun state() = PhoneModeState(enabled, spot != null, byPhone, problem)
+    fun state() = PhoneModeState(enabled, ready, byPhone, problem)
 
-    fun forget() = listOf(K_ENABLED, K_HANDLED, K_BY_PHONE, K_PROBLEM, K_SPOT).forEach { put(it, "") }
+    fun forget() = listOf(K_ENABLED, K_HANDLED, K_BY_PHONE, K_PROBLEM, K_READY, K_SPOT).forEach { put(it, "") }
 
     private fun wanted(phoneQuiet: Boolean) = enabled && phoneQuiet
 
@@ -60,8 +66,17 @@ class PhoneModeMirror(private val get: (String) -> String?, private val put: (St
             spot = at
             now = at?.let { WatchQuiet.read(control, it) }
         }
+        settle(now, phoneQuiet) { on -> at?.let { WatchQuiet.set(control, it, on) } }
+    }
+
+    /**
+     * Srovná hodinky s telefonem. [now] = je na hodinkách ticho, `null` = nejde zjistit ani přepnout. [set] ho přepne,
+     * odmítnutí ohlásí [WatchDeclinedException].
+     */
+    suspend fun settle(now: Boolean?, phoneQuiet: () -> Boolean, set: suspend (Boolean) -> Unit) {
         val quiet = phoneQuiet()
-        if (at == null || now == null) {
+        ready = now != null
+        if (now == null) {
             problem = PhoneModeProblem.NOT_OFFERED
             byPhone = false
             return
@@ -72,10 +87,10 @@ class PhoneModeMirror(private val get: (String) -> String?, private val put: (St
         try {
             if (wanted && !now) {
                 byPhone = true // předem: kdyby spojení spadlo po zápisu, musí jít Nerušit zase vypnout
-                WatchQuiet.set(control, at, on = true)
+                set(true)
             }
             if (!wanted) {
-                if (now) WatchQuiet.set(control, at, on = false)
+                if (now) set(false)
                 byPhone = false
             }
             handled = wanted
@@ -87,10 +102,11 @@ class PhoneModeMirror(private val get: (String) -> String?, private val put: (St
     }
 
     private companion object {
-        const val K_ENABLED = "garminBle.phoneMode.on"
-        const val K_HANDLED = "garminBle.phoneMode.handled"
-        const val K_BY_PHONE = "garminBle.phoneMode.byPhone"
-        const val K_PROBLEM = "garminBle.phoneMode.problem"
-        const val K_SPOT = "garminBle.phoneMode.spot"
+        const val K_ENABLED = "on"
+        const val K_HANDLED = "handled"
+        const val K_BY_PHONE = "byPhone"
+        const val K_PROBLEM = "problem"
+        const val K_READY = "ready"
+        const val K_SPOT = "spot"
     }
 }

@@ -7,6 +7,7 @@ import app.pulse4.domain.tr
 import app.pulse4.ui.SettingsPage
 import app.pulse4.domain.shownTitle
 import app.pulse4.domain.hasLegs
+import app.pulse4.domain.kindOf
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -34,10 +35,12 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import app.pulse4.analytics.ActivityTrim
+import app.pulse4.analytics.DistanceEstimate
 import app.pulse4.android.R
 import app.pulse4.android.di.ActivityChange
 import app.pulse4.android.di.ActivityEdit
 import app.pulse4.android.di.ActivityEditing
+import app.pulse4.android.di.DistanceChange
 import app.pulse4.android.di.EditField
 import app.pulse4.android.di.ImportService
 import app.pulse4.android.di.ServiceLocator
@@ -125,7 +128,7 @@ internal fun ActivityEditSection(sl: ServiceLocator, activity: Activity, track: 
         }
     }
     if (editing) {
-        ActivityEditDialog(activity, target, onDismiss = { editing = false }) { change ->
+        ActivityEditDialog(sl, activity, track, target, onDismiss = { editing = false }) { change ->
             val ok = withContext(Dispatchers.IO) { sl.importService.saveActivityChange(activity.id, change) }
             if (ok) {
                 editing = false
@@ -169,6 +172,7 @@ private val EditField.label: Int get() = when (this) {
     EditField.EFFORT -> R.string.edit_effort
     EditField.FEEL -> R.string.edit_feel
     EditField.TRIM -> R.string.edit_length
+    EditField.DISTANCE -> R.string.edit_distance
 }
 
 @Composable
@@ -184,7 +188,9 @@ private fun OwnRating(a: Activity) {
 }
 
 @Composable
-private fun ActivityEditDialog(a: Activity, target: EditTarget, onDismiss: () -> Unit, onSave: suspend (ActivityChange) -> Boolean) {
+private fun ActivityEditDialog(
+    sl: ServiceLocator, a: Activity, track: List<TrackPoint>, target: EditTarget, onDismiss: () -> Unit, onSave: suspend (ActivityChange) -> Boolean,
+) {
     val oldTitle = a.shownTitle
     var title by rememberSaveable { mutableStateOf(oldTitle) }
     var sport by rememberSaveable { mutableStateOf(a.sport) }
@@ -195,6 +201,9 @@ private fun ActivityEditDialog(a: Activity, target: EditTarget, onDismiss: () ->
     var saving by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+    var distance by remember { mutableStateOf<DistanceChange?>(null) }
+    var counting by rememberSaveable { mutableStateOf(false) }
+    val kind = sport.kindOf(type, title)
     // Vícesportovní aktivitu drží pohromadě její typ; změna by v Garminu rozpojila úseky.
     val canChangeType = !a.hasLegs
     val save: () -> Unit = {
@@ -204,6 +213,7 @@ private fun ActivityEditDialog(a: Activity, target: EditTarget, onDismiss: () ->
             notes = notes.trim().takeIf { it != a.notes.orEmpty().trim() },
             effort = effort.takeIf { it != (a.perceivedEffort ?: ActivityEditing.CLEARED) },
             feel = feel.takeIf { it != (a.feel ?: ActivityEditing.CLEARED) },
+            distance = distance,
         )
         saving = true
         scope.launch {
@@ -224,6 +234,9 @@ private fun ActivityEditDialog(a: Activity, target: EditTarget, onDismiss: () ->
             val exact = activityTypesOf(sport)
             if (exact.size > 1) Chips(stringResource(R.string.edit_type), exact, type) { type = it }
         }
+        if (DistanceEstimate.possible(a, sport, kind)) {
+            DistanceField(a, distance, onCount = { counting = true }) { distance = if (a.distanceFrom == null) null else DistanceChange(0.0, null) }
+        }
         OutlinedTextField(
             notes, { notes = it.take(MAX_NOTES) }, Modifier.fillMaxWidth(), label = { Text(stringResource(R.string.edit_notes)) }, minLines = 2,
         )
@@ -237,6 +250,12 @@ private fun ActivityEditDialog(a: Activity, target: EditTarget, onDismiss: () ->
         }
         Text(stringResource(note), style = MaterialTheme.typography.bodySmall, color = EditDialogMuted)
         if (failed) Text(stringResource(R.string.edit_failed), style = MaterialTheme.typography.bodySmall, color = Amber)
+    }
+    if (counting) {
+        DistanceDialog(sl, a, sport, kind, track, onDismiss = { counting = false }) {
+            distance = it
+            counting = false
+        }
     }
 }
 
@@ -265,7 +284,7 @@ internal fun EditDialog(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun <T> Chips(title: String, options: List<Pair<T, String>>, selected: T, onSelect: (T) -> Unit) {
+internal fun <T> Chips(title: String, options: List<Pair<T, String>>, selected: T, onSelect: (T) -> Unit) {
     Column {
         Text(title, style = MaterialTheme.typography.labelMedium, color = EditDialogMuted)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

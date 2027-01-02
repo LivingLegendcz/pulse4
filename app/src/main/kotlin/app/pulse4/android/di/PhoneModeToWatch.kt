@@ -16,10 +16,9 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -29,9 +28,20 @@ import kotlinx.coroutines.withTimeoutOrNull
  * Režim telefonu na hodinkách: když telefon začne omezovat upozornění (Nerušit, Spánek a další režimy, které Nerušit
  * zapínají), zapne se Nerušit i na hodinkách, a po skončení se zase vypne. Který režim to je, Android jiným aplikacím
  * neřekne. Změnu hlásí jen běžící aplikaci, proto přenos potřebuje zapnuté čtení hodinek, které proces drží.
+ *
+ * @param reachable má teď smysl to zkoušet
+ * @param returned hodinky jsou zase na dosah
+ * @param pass spojí se s hodinkami a zavolá [apply]
  */
-class PhoneModeToWatch(private val context: Context, sl: ServiceLocator, private val garmin: GarminDirectService) {
-    private val mirror = PhoneModeMirror(sl.settings::getRaw, sl.settings::put)
+class PhoneModeToWatch(
+    private val context: Context,
+    sl: ServiceLocator,
+    prefix: String,
+    private val reachable: () -> Boolean,
+    private val returned: Flow<Boolean>,
+    private val pass: suspend () -> Unit,
+) {
+    private val mirror = PhoneModeMirror(prefix, sl.settings::getRaw, sl.settings::put)
     private val _state = MutableStateFlow<PhoneModeState?>(null)
     val state: StateFlow<PhoneModeState?> get() = _state
 
@@ -50,8 +60,8 @@ class PhoneModeToWatch(private val context: Context, sl: ServiceLocator, private
         else -> true
     }
 
-    private val connected get() = garmin.listening &&
-        if (garmin.coexistenceMode) garmin.listener.phase.value == WatchListenPhase.CONNECTED else garmin.companion.phase.value == WatchLinkPhase.CONNECTED
+    /** Je co vyřídit, nebo se ještě neví, jestli to hodinky umí? */
+    val due get() = mirror.due(phoneQuiet()) || mirror.state().run { enabled && !ready && problem == null }
 
     /** Zapnout a vypnout; vypnutí vrátí i to, co telefon na hodinkách zapnul. Volat mimo hlavní vlákno. */
     fun enable(on: Boolean) {
@@ -70,9 +80,14 @@ class PhoneModeToWatch(private val context: Context, sl: ServiceLocator, private
     }
 
     /** Ověří volbu v hodinkách a srovná ji s telefonem přes už otevřené spojení. */
-    suspend fun apply(control: WatchControl) = turn.withLock {
+    suspend fun apply(control: WatchControl) = applying { mirror.apply(control, ::phoneQuiet) }
+
+    /** Totéž pro hodinky, které se neovládají nabídkou, viz [PhoneModeMirror.settle]. */
+    suspend fun apply(now: Boolean?, set: suspend (Boolean) -> Unit) = applying { mirror.settle(now, ::phoneQuiet, set) }
+
+    private suspend fun applying(block: suspend () -> Unit) = turn.withLock {
         try {
-            mirror.apply(control, ::phoneQuiet)
+            block()
         } finally {
             refresh()
         }
@@ -85,19 +100,19 @@ class PhoneModeToWatch(private val context: Context, sl: ServiceLocator, private
         ContextCompat.registerReceiver(context, changed, IntentFilter(NotificationManager.ACTION_INTERRUPTION_FILTER_CHANGED), ContextCompat.RECEIVER_NOT_EXPORTED)
         try {
             // Změna, která přišla, když byly hodinky mimo dosah, se vyřídí po jejich návratu.
-            launch { combine(garmin.listener.phase, garmin.companion.phase) { _, _ -> connected }.distinctUntilChanged().collect { if (it) asked.trySend(Unit) } }
+            launch { returned.collect { if (it) asked.trySend(Unit) } }
             var failures = 0
             while (true) {
                 val wait = RETRY_MS.getOrNull(failures - 1)
                 if (wait == null) asked.receive() else withTimeoutOrNull(wait) { asked.receive() }
                 delay(SETTLE_MS) // režimy telefonu se často přepnou dvakrát po sobě
-                if (!connected || !mirror.due(phoneQuiet())) {
+                if (!reachable() || !mirror.due(phoneQuiet())) {
                     failures = 0
                     continue
                 }
                 wakeLock.hold(context, WAKE_MS)
                 failures = try {
-                    garmin.control(::apply)
+                    pass()
                     0
                 } catch (@Suppress("TooGenericExceptionCaught") e: Exception) {
                     currentCoroutineContext().ensureActive() // vypršení lhůty smyčku neukončí, zrušení ano

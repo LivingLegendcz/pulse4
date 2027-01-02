@@ -128,6 +128,8 @@ data class ActivityProjection(
     val bestEfforts: List<SharedBestEffort>? = null,
     val gapPaceSPerKm: Double? = null,
     val gapFromDevice: Boolean? = null,
+    /** `true`, když vlastník vzdálenost jen dopočítal; starší verze ji ukážou bez označení. */
+    val distanceEstimated: Boolean? = null,
     /** Důvod, proč se něco z požadovaného neodeslalo (zobrazí se v náhledu). */
     val omitted: List<String> = emptyList(),
 ) {
@@ -205,6 +207,7 @@ object ActivityProjector {
             bestEfforts = ActivityShareInsights.efforts(insights),
             gapPaceSPerKm = insights.gapPaceSPerKm,
             gapFromDevice = insights.gapFromDevice.takeIf { insights.gapPaceSPerKm != null },
+            distanceEstimated = true.takeIf { wantsSummary && activity.distanceFrom != null },
             omitted = omitted,
         )
     }

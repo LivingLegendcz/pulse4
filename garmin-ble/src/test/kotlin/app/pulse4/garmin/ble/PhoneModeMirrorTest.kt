@@ -30,7 +30,7 @@ class PhoneModeMirrorTest {
     private var phone = false
 
     private val stored = HashMap<String, String>()
-    private val mirror = PhoneModeMirror(stored::get) { k, v -> stored[k] = v }
+    private val mirror = PhoneModeMirror("test", stored::get) { k, v -> stored[k] = v }
 
     private fun label(text: String) = Proto.build(2 to text)
 
@@ -168,5 +168,33 @@ class PhoneModeMirrorTest {
             }
         }
         assertTrue(mirror.due(true))
+    }
+
+    /** Hodinky bez nabídky nastavení, třeba Withings. */
+    @Test fun `a plain switch is muted and restored, one already off stays off`() = runTest {
+        var quiet: Boolean? = false
+        suspend fun settle() = mirror.settle(quiet, { phone }) { quiet = it }
+        mirror.enabled = true
+        settle()
+        assertTrue(mirror.state().ready)
+        phone = true
+        settle()
+        assertEquals(true, quiet)
+        phone = false
+        assertTrue(mirror.due(false))
+        settle()
+        assertEquals(false, quiet)
+
+        quiet = true // vypnul si je uživatel
+        phone = true
+        settle()
+        assertFalse(mirror.state().byPhone)
+        phone = false
+        settle()
+        assertEquals(true, quiet)
+
+        quiet = null
+        settle()
+        assertEquals(PhoneModeProblem.NOT_OFFERED, mirror.state().problem)
     }
 }

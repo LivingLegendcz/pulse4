@@ -1,8 +1,8 @@
 {
   "lines": {
-    "analytics:main": 1649,
-    "analytics:test": 1155,
-    "app:main": 87804,
+    "analytics:main": 1807,
+    "analytics:test": 1226,
+    "app:main": 88874,
     "app:test": 43760,
     "backup:main": 577,
     "backup:test": 378,
@@ -10,15 +10,15 @@
     "connector-garmin-personal:main": 420,
     "connector-garmin-personal:test": 872,
     "connector-withings:main": 2485,
-    "connector-withings:test": 1765,
-    "domain:main": 1097,
+    "connector-withings:test": 1786,
+    "domain:main": 1122,
     "domain:test": 665,
-    "fit-import:main": 1193,
+    "fit-import:main": 1194,
     "fit-import:test": 644,
     "garmin-ble:main": 4955,
     "garmin-ble:test": 2717,
-    "physio:main": 1650,
-    "physio:test": 1289,
+    "physio:main": 1682,
+    "physio:test": 1326,
     "provider-router:main": 195,
     "provider-router:test": 198,
     "rns-core:main": 2980,
@@ -92,8 +92,10 @@
     "ui-logic/src/main/kotlin/app/pulse4/figure/Space.kt:unaryMinus"
   ],
   "last_raise": {
-    "reason": "sloučení: pokles tepu po zátěži a dechové cvičení v jedné verzi",
+    "reason": "sloučení: pokles tepu po zátěži vedle dýchání a ustálení ranního HRV",
     "limits": [
+      "lines app:main",
+      "lines fit-import:main",
       "lines physio:main",
       "lines physio:test"
     ]

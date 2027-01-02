@@ -4,6 +4,7 @@ import app.pulse4.analytics.Baseline
 import app.pulse4.domain.DailySources
 import app.pulse4.domain.MetricObservation
 import app.pulse4.domain.MetricType
+import app.pulse4.domain.MorningHrvDay
 import app.pulse4.domain.Reading
 import app.pulse4.domain.SleepWindows
 import app.pulse4.domain.WatchWindows
@@ -63,7 +64,11 @@ object Aggregation {
                 // Spánek: překrývající se okna téhož zdroje jsou tatáž noc uložená dvakrát, nesmí se sečíst.
                 (if (t == MetricType.SLEEP_DURATION) SleepWindows.distinctNights(deduped) else deduped).sumOf { it.value }
             }
-            Agg.LAST -> (if (t in dailySummaryTypes) ofPreferredProvider(s) else s).last().value
+            Agg.LAST -> when (t) {
+                MetricType.HRV_MORNING -> MorningHrvDay.of(s)?.value
+                in dailySummaryTypes -> ofPreferredProvider(s).last().value
+                else -> s.last().value
+            }
             Agg.AVG -> DailySources.withoutRepeatedWatch(s).map { it.value }.average()
             Agg.MAX -> if (WatchWindows.coverDayPeak(s)) s.maxOf { it.value } else null
         }

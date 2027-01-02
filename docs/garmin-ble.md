@@ -160,7 +160,8 @@ Na kartě hodinek v Nastavení, přes stálé spojení, jinak krátkou vlastní 
   55 s opakuje, nejdéle 10 minut. Když vlastní hledání
   odmítnou, zkusí se standardní profil Bluetooth Find Me (služba 0x1802), pokud ho nabízejí. Radar kreslí sílu signálu
   (`SignalRadar`), kterou měří telefon sám, takže funguje i bez zvonění. Ukazuje jen blíž a dál: směr ani metry ze síly signálu
-  poznat nejdou a fenix 7 UWB nemá. Běží jen s otevřenou obrazovkou a ztracené spojení zkouší znovu.
+  poznat nejdou a fenix 7 UWB nemá. Barva jde plynule od oranžové po zelenou podle síly signálu a graf drží poslední minutu
+  (sloupec za sekundu, po výpadku mezera) s čárou nejsilnějšího signálu celého hledání, jako při směrování antény. Běží jen s otevřenou obrazovkou a ztracené spojení zkouší znovu.
 - **Baterie**: přečte se po synchronizaci, po „Přečíst hodnoty teď“ a při ovládání. Údaj starší než 3 hodiny má u sebe čas.
 - **Nastavení hodinek** (`WatchSettingsSession`): obrazovky, popisky i hodnoty posílají hodinky, pulse4 je jen kreslí
   (`WatchScreen`). Po každé změně se obrazovka načte znovu, platí tedy, co řeknou hodinky. Akce a mazání se potvrzují. Co umí jen
@@ -339,7 +340,7 @@ a výsledek zapsat do deníku v `docs/garmin-ble-provenance.md`.
 | 16 | Upozornění jde na hodinkách smazat a zmizí i po zavření v telefonu | vybrat aplikaci, poslat si zprávu | v záznamu chybí 5034 s příkazem 128 nebo odpověď na 5033 s druhem 2 |
 | 17 | Hledání telefonu | ovládací prvek na hodinkách při stálém spojení | v záznamu chybí 5039 |
 | 21 | Hodinky se vedle Garmin Connect rozezvoní a utiší | „Najít“ u jména hodinek | v logu `ring: own=…, Find Me 0x1802=…` a „Hledání hodinek: odpověď“; zpráva, že rozezvonit nejdou |
-| 22 | Radar reaguje na přibližování, i vedle Garmin Connect | s otevřeným hledáním odejít do jiné místnosti a zpět | kruh se nehýbe, nebo skáče; upravit meze v `SignalRadar` |
+| 22 | Radar reaguje na přibližování, i vedle Garmin Connect | s otevřeným hledáním odejít do jiné místnosti a zpět | kruh, barva ani graf se nehýbou, nebo skáčou; upravit meze v `SignalRadar` |
 | 23 | Baterie a nastavení hodinek | číslo u jména hodinek; „Nastavení hodinek“, změnit jeden přepínač a zkontrolovat ho na hodinkách | v záznamu „Nastavení hodinek …: druh, odpověď“ jiná než 0, nebo chybějící položky |
 | 24 | Hledání telefonu převezme pulse4 za Garmin Connect | vypnout Garmin Connect, vypnout a zapnout Bluetooth, počkat minutu a spustit hledání na hodinkách; pak totéž se spuštěným Garmin Connect | v logu `another app on …: false`, `watch looks for the phone`; telefon nezvoní, nebo s Garmin Connect zvoní dvakrát |
 | 20 | Silový a kardio trénink s cviky projde na hodinkách celý | poslat jeden silový (série, opakování, váha, pauzy) a jeden kardio trénink, spustit je a projít kroky; totéž přes účet Garmin | hodinky trénink odmítnou, cvik má jiný název nebo chybí opakování, váha či pauza |

@@ -23,6 +23,9 @@ a v `app/.../android/brand`.
 - SDK smí v procesu běžet jen jednou, proto žije po dobu jednoho hledání nebo čtení.
 - Údaj, který hodinky třikrát po sobě nevydají, se dál nepočítá za chybu. Trénink se potom už nezkouší.
 - Hrudní pásy se v nabídce neukazují (`hasSAGRFCFileSystem`), nemají co číst.
+- **Najít hodinky** (`WatchSignalSearch`) jen měří signál: spojení, které drží aplikace výrobce, jinak ohlašování hodinek.
+  Rozezvonit je Pulse4 umí, jen když na otevřeném spojení nabízejí standardní Find Me. SDK zvonění nenabízí.
+  Hodinky se poznají podle čísla na konci názvu. **Nevyzkoušeno na hodinkách.**
 
 - SDK si ukládá seznam modelů do sdílené složky Dokumenty/PolarConfig. Pulse4 svou kopii po čtení zase smaže.
 - SDK používá Gson a reflexi; pravidla v `app/proguard-rules.pro` nemazat, chyba by byla vidět jen ve vydané verzi.

@@ -140,7 +140,7 @@ class GarminDirectService(private val context: Context, private val sl: ServiceL
     val listener by lazy { GarminWatchListener(context, sl, this) }
 
     /** Hledání hodinek podle signálu a zvonění. */
-    val finder by lazy { WatchFinder({ readyAddress() }, ::find) }
+    val finder by lazy { WatchFinder({ readyAddress() }, find = ::find) }
 
     /** Nerušit na hodinkách podle režimu telefonu. */
     val phoneMode: PhoneModeToWatch by lazy {

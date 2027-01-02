@@ -42,4 +42,6 @@
     <string name="brand_coros_failed">The read did not finish. Check the internet connection and try again. What was already read is saved.</string>
     <string name="brand_coros_details">The watch has to sync with the COROS app first, only then does Pulse4 see new data.\n\nThe first read takes the last month, and activities from the last 90 days. Activities are added gradually from the newest, at most 40 a day, because COROS limits how many it hands out.\n\nYou can send running and cycling workouts to the COROS calendar with the watch arrow in Training. They can only be deleted in the COROS app.\n\nTried only with a simulated server so far. Pulse4 uses the official COROS connection for other apps, but is not affiliated with COROS.</string>
     <string name="ui_licence_suunto">• Reading Suunto watches is based on PolkuSync (© 2026 PolkuSync contributors) and harbour-suuntosync (© 2026 Jarno) — MIT License</string>
+    <string name="brand_coros_find_title">COROS watches</string>
+    <string name="brand_coros_find_note">Pulse4 recognises them only by name. If someone nearby also has a COROS, the radar may show their watch.\n\nThe COROS app can make yours ring from its device page.</string>
 </resources>

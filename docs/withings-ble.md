@@ -10,8 +10,8 @@ zapíná se v Nastavení, Withings. Potřebuje Android 12 a novější.
 | Rámce, přihlášení klíčem, čtení, mapování, přednosti zdrojů | testy s napodobenými hodinkami |
 | Protokol na ScanWatch 2 | podle autora MitWit, v Pulse4 nevyzkoušeno |
 | ScanWatch Nova (stejné označení HWA10) | **nevyzkoušeno** |
-| Klíč hodinek z webové relace účtu (`association?action=getbyaccountid`, `kl`) | **nevyzkoušeno**, popsané u vah |
-| Hodinky spojené s aplikací Withings se neohlašují a hledání v okolí je nenajde, ani když se aplikace zavře | **potvrzeno** na telefonu se ScanWatch 2 (2. 1. 2027) |
+| Klíč hodinek z webové relace účtu (`association?action=getbyaccountid`, `kl`) | účet ho **vydal** (2. 1. 2027, model 94); přihlášení s ním k hodinkám **nevyzkoušeno** |
+| Hodinky spojené s aplikací Withings se neohlašují a hledání v okolí je nenajde, ani když se aplikace zavře | **potvrzeno** na telefonu se ScanWatch 2 (2. 1. 2027); mezi připojenými je Pulse4 vidí |
 | Čtení přes spojení, které drží aplikace Withings (níže) | testy s napodobenými hodinkami, na skutečných **nevyzkoušeno** |
 | Zavibrování (`2490`) a vypnutí upozornění (`2345`) | **nevyzkoušeno**, druhé popsáno na ScanWatch 2 v scanwatch-offline |
 | Vliv čtení po 15 minutách na výdrž hodinek | **nezměřeno** |

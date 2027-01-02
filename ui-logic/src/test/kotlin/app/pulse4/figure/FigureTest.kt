@@ -53,6 +53,20 @@ class FigureTest {
 
     private fun over(scene: FigureScene, count: Int = (scene.seconds * 60).toInt()) = (0..count).map { scene.at(scene.seconds * it / count) }
 
+    /** Kde je výdrž cílem cviku, tam figurína opravdu zůstane stát. */
+    @Test
+    fun holdsStopInThePosition() {
+        fun rest(demo: Demo): Double {
+            val frames = over(FigureScene(demo), 200).map { f -> f.joints.drop(LIMBS) }
+            val still = frames.zipWithNext { a, b -> a.zip(b).all { (x, y) -> (x - y).length < 0.002 } }
+            return still.fold(0 to 0) { (best, run), now -> (if (now) run + 1 else 0).let { maxOf(best, it) to it } }.first * FigureScene(demo).seconds / 200
+        }
+        val named = ExerciseCatalog.entries.filter { Regex("STATIC_(?!.*ALTERN)|ISOMETRIC|WALL_SIT|_HOLDS?$").containsMatchIn(it.name) && "WITH_STATIC" !in it.name && "KNEE_HOLD" !in it.name }.map { Movements.of(it)!! }
+        assertEquals(emptyList(), named.filter { rest(it) < 2.5 }.map { it.movement.id })
+        assertEquals(emptyList(), listOf("WALL_SQUAT", "PLANK", "SIDE_PLANK", "WARRIOR_2", "CALF_STRETCH").filter { rest(demo(it)) < 7 })
+        assertTrue(rest(demo("SQUAT")) < 1.5)
+    }
+
     /** Nic neprochází zemí ani bednou, ani u cviku s vlastním náčiním nebo vsedě. */
     @Test
     fun limbsStayAboveTheFloorAndOutOfBoxes() {

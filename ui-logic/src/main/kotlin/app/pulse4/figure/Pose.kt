@@ -4,7 +4,7 @@ package app.pulse4.figure
  * Jedna poloha těla z `moves.txt`. Klíče jsou krátké, protože se píšou ručně: `c` pánev (x, y, z; `?` místo y postaví
  * figurínu na zem), `r` a `u` natočení pánve a trupu, `n` hlava, `s` ramena, `a`/`l` úhly paže a nohy, `h`/`f` místo
  * zápěstí a kotníku, `e`/`k` kam míří loket a koleno, `t` a `o` chodidlo, `w` zápěstí, `g` výška opory pod rukou, `b` místo
- * míče, který ruce pustily (`b=-` je zase v rukou), `d` sekundy do další polohy. `L`/`R` na konci je strana.
+ * míče, který ruce pustily (`b=-` je zase v rukou), `d` sekundy do další polohy, `p` výdrž v ní v sekundách. `L`/`R` na konci je strana.
  */
 class Pose internal constructor(private val values: Map<String, DoubleArray>) {
     internal val keys: Set<String> get() = values.keys

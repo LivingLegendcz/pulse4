@@ -2,23 +2,32 @@
 
 package app.pulse4.figure
 
+import kotlin.math.PI
 import kotlin.math.hypot
 import kotlin.math.min
+import kotlin.math.roundToInt
+import kotlin.math.sin
 
 /**
  * Plynulý pohyb mezi polohami. Polohou uprostřed projde bez zastavení a nikdy ji nepřestřelí, takže noha nezajede pod zem.
- * S [loop] jde dokola (běh, švihadlo), jinak tam a zpátky. Klíč `d` říká, za kolik sekund přijde další poloha.
+ * S [loop] jde dokola (běh, švihadlo), jinak tam a zpátky. Klíč `d` říká, za jak dlouho přijde další poloha (ve skutečném
+ * tempu, ukázka je [SLOWER]krát pomalejší), `p` kolik sekund v poloze zůstane. U klidných cviků se v obratu krátce zastaví.
  */
 internal class Motion(private val poses: List<Pose>, private val loop: Boolean, private val slide: Boolean, private val held: (Pose) -> V3) {
-    private val order = when {
-        poses.size == 1 -> listOf(0, 0)
-        loop -> poses.indices + 0
-        else -> poses.indices + (poses.size - 2 downTo 0)
+    /** Každá zastávka a po ní cesta k další poloze: číslo polohy a délka v sekundách. */
+    private val stops: List<Pair<Int, Double>> = (if (loop) poses.indices.toList() else poses.indices + (poses.size - 2 downTo 1)).let { way ->
+        val travel = way.indices.map { i -> if (poses.size == 1) STILL else SLOWER * poses[if (loop) way[i] else min(way[i], way[(i + 1) % way.size])].get("d", USUAL)[0] }
+        way.flatMapIndexed { i, pose ->
+            val turn = loop || pose == 0 || pose == poses.size - 1
+            val calm = poses.size > 1 && turn && min(travel[i], travel[(i + way.size - 1) % way.size]) >= CALM
+            listOf(pose to poses[pose].get("p", if (calm) PAUSE else 0.0)[0], pose to travel[i])
+        }.filter { it.second > 0 }
     }
-    private val lengths = order.zipWithNext { a, b -> if (poses.size == 1) STILL else poses[if (loop) a else min(a, b)].get("d", USUAL)[0] }
+    private val order = stops.map { it.first } + 0
+    private val lengths = stops.map { it.second }
     val seconds: Double = lengths.sum()
 
-    private val keys = poses.flatMap { it.keys }.toSet() - "d"
+    private val keys = poses.flatMap { it.keys }.toSet() - "d" - "p"
     private val values: Map<String, List<DoubleArray>> = keys.associateWith { key -> filled(key) }
     private val slopes: Map<String, List<DoubleArray>> = values.mapValues { (_, v) -> order.dropLast(1).indices.map { at -> slope(v, at) } }
 
@@ -28,10 +37,12 @@ internal class Motion(private val poses: List<Pose>, private val loop: Boolean, 
         var i = 0
         while (i < lengths.size - 1 && left >= lengths[i]) left -= lengths[i++]
         val t = (left / lengths[i]).coerceIn(0.0, 1.0)
+        // Ve výdrži se hýbe jen hrudník, jak figurína dýchá.
+        val breath = if (order[i] == order[i + 1] && lengths[i] >= HOLD) sin(left / lengths[i] * PI * (lengths[i] / BREATH).roundToInt()).let { it * it } else 0.0
         return Pose(
             values.filterKeys { it != "b" || flying(i) }.mapValues { (key, v) ->
                 val (a, b) = slopes.getValue(key).let { it[i] to it[(i + 1) % it.size] }
-                between(v[order[i]], a, v[order[i + 1]], b, t, lengths[i]).also { if (key in STEPPING) it[1] += step(key, i, v) * 4 * t * (1 - t) }
+                between(v[order[i]], a, v[order[i + 1]], b, t, lengths[i]).also { if (key in STEPPING) it[1] += step(key, i, v) * 4 * t * (1 - t) else if (key == "u") it[0] -= breath }
             },
         ) to time.mod(seconds) / seconds
     }
@@ -79,7 +90,12 @@ internal class Motion(private val poses: List<Pose>, private val loop: Boolean, 
         const val STILL = 2.6
         const val LOW = 0.15
         const val NEAR = 0.06
-        const val HOP = 0.5
+        const val HOP = 0.8
+        const val SLOWER = 1.6
+        const val CALM = 1.4
+        const val PAUSE = 0.4
+        const val HOLD = 4.0
+        const val BREATH = 4.0
         val STEPPING = setOf("fL", "fR", "hL", "hR")
     }
 }

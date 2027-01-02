@@ -93,6 +93,7 @@ internal fun metricArtworkRes(type: MetricType): Int = when (type) {
     MetricType.RESTING_HEART_RATE -> R.drawable.img_motif_heart_real
     MetricType.HEART_RATE -> R.drawable.img_motif_heart_pulse
     MetricType.HEALTH_SNAPSHOT -> R.drawable.img_metric_snapshot
+    MetricType.BREATHING_HRV -> R.drawable.img_metric_breathing
     MetricType.SLEEP_DURATION, MetricType.SLEEP_DEEP, MetricType.SLEEP_LIGHT, MetricType.SLEEP_REM,
     MetricType.SLEEP_AWAKE, MetricType.SLEEP_AWAKE_COUNT, MetricType.SLEEP_NAP -> R.drawable.img_motif_sleep_night
     MetricType.SLEEP_SCORE -> R.drawable.img_metric_sleep_score

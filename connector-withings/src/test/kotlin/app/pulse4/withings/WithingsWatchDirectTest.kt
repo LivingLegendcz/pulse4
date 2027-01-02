@@ -152,7 +152,7 @@ class WithingsWatchDirectTest {
 
     @Test fun `login, split frames and reading of every series`() = runTest {
         val t = sec("2027-01-02T08:00:00")
-        val watch = FakeWithingsWatch { cmd, type, _ ->
+        fun fake() = FakeWithingsWatch { cmd, type, _ ->
             fun item(id: Int, size: Int, fill: ByteBuffer.() -> Unit) = WppItem(id, ByteBuffer.allocate(size).apply(fill).array())
             when {
                 cmd == 1286 -> listOf(
@@ -166,6 +166,7 @@ class WithingsWatchDirectTest {
                 else -> listOf(head(t), item(2521, 2) { putShort(14) })
             }
         }
+        val watch = fake()
         val session = WppSession(watch)
         assertEquals("ScanWatch Nova", session.authenticate(FakeWithingsWatch.KEY))
         val read = WithingsWatchReader.read(session, samples(), t * 1000 + 600_000)
@@ -177,6 +178,18 @@ class WithingsWatchDirectTest {
         assertEquals(listOf(WatchSample(t, 60, 110.0, 80.5), WatchSample(t + 60, sleep = 2), WatchSample(t + 180, sleep = 3)), motion)
         val single = (WatchSeries.entries - WatchSeries.MOTION).map { s -> read.samples.of(s).single().value }
         assertEquals(listOf(61.0, 97.3, 36.42, 48.0, 14.0), single)
+
+        // Totéž opakovaně přes stálé spojení pro upozornění, na kterém je i aplikace Withings.
+        val shared = fake()
+        val link = WppStandingLink(shared, this, guest = true, { _, _, _ -> null }) {}
+        val guest = WppSession(link, guest = true).also { it.authenticate(FakeWithingsWatch.KEY) }
+        repeat(2) {
+            link.forgetOld()
+            assertEquals(read.samples, WithingsWatchReader.read(guest, samples(), t * 1000 + 600_000).samples)
+            guest.finish()
+        }
+        assertEquals(0, shared.syncAnswers)
+        shared.incoming.close()
     }
 
     @Test fun `next to the Withings app the free channel goes first and the shared one is used as a guest`() = runTest {

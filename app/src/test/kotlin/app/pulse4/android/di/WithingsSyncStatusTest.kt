@@ -10,6 +10,9 @@ import app.pulse4.android.ui.withingsSyncNotice
 import app.pulse4.withings.WithingsSubArea
 import app.pulse4.withings.WithingsSyncOutcome
 import kotlin.test.AfterTest
+import app.pulse4.sync.Wire
+import app.pulse4.withings.watch.WithingsWatchKey
+import app.pulse4.withings.watch.WppChannel
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -78,6 +81,14 @@ class WithingsSyncStatusTest {
         val text = env.withings.authDiagnosticsText()
         assertTrue("SESSION alive(age=" in text && "SESSION dead(age=" in text, text)
         assertTrue("interval=1 h" in text, text)
+        assertTrue("verze=" in text && "Hodinky:" !in text, text)
+
+        // Čtení hodinek na pozadí píše řádek jen při změně, kdy proběhlo naposledy, proto musí být poznat z hlavičky.
+        val watch = WithingsWatchState(WithingsWatchKey("tajny-klic"), lastReadMs = 1_798_905_138_000L, lastTryMs = 1_798_912_780_000L, channel = WppChannel.BONDED)
+        env.sl.secrets.putString("withings.watch", Wire.json.encodeToString(WithingsWatchState.serializer(), watch))
+        val withWatch = env.withings.authDiagnosticsText()
+        assertTrue(Regex("Hodinky: čteno=2027-01-02T\\S+, pokus=2027-01-02T\\S+, čte se=ne, kanál=BONDED, upozornění=OFF").containsMatchIn(withWatch), withWatch)
+        assertTrue("tajny" !in withWatch)
         assertTrue("REAUTH" !in text, text)
     }
 

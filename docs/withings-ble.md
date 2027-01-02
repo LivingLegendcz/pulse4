@@ -77,6 +77,11 @@ Volba na kartě hodinek, ve výchozím stavu vypnutá. Aplikace vybírá uživat
 
 Řádky `WATCH`: `KEYS account=…,list=…,devices=…,keys=…,models=…` (stavy a počty, nikdy klíč), `join 3 ok`, `join 4 failed(…)`
 (připojení vedle aplikace Withings, číslo je charakteristika; zapíše se jen změna), `scan none,others=…` (hodinky se neohlásily), `read ok(…)` (počty záznamů podle druhu), `read failed(…)`.
+`read` a `scan` jsou čtení spuštěná uživatelem. Čtení na pozadí a po otevření aplikace píšou `auto ok`, `auto none` (hodinky se
+neohlásily) nebo `auto failed(…)`, a to jen při změně nebo po novém spuštění aplikace. `link join …` je stálé spojení pro upozornění.
+Do verze 0.2.31 se povedené čtení na pozadí nezapisovalo vůbec, takže chybějící řádek neznamená, že se hodinky nečetly.
+
+Řádek `Hodinky:` v hlavičce: poslední povedené čtení, poslední pokus, jestli se právě čte, kanál a stav spojení pro upozornění.
 
 ## Původ a licence
 

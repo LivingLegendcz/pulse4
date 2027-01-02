@@ -2,6 +2,7 @@ package app.pulse4.android.di
 
 import app.pulse4.domain.runCatchingCancellable
 import android.content.Context
+import app.pulse4.android.BuildConfig
 import app.pulse4.android.data.RoomAreaStateStore
 import app.pulse4.android.data.toDomain
 import app.pulse4.android.data.toRow
@@ -195,7 +196,8 @@ class WithingsService internal constructor(
         val hasKeyCookie = ws?.cookies?.contains("session_key=") == true
         val status = runCatchingCancellable { sessionCoordinator.diagnosticSummary(hasSession, hasKeyCookie) }.getOrNull()
         val interval = app.pulse4.ui.SyncSchedule.label(sl.settings.syncIntervalMinutes(app.pulse4.ui.SyncProvider.WITHINGS))
-        return authDiagnostics.export(statusLine = status?.let { "$it, interval=$interval" })
+        val watch = runCatchingCancellable { sl.withingsWatch.diagnosticSummary() }.getOrNull()
+        return authDiagnostics.export(statusLine = status?.let { listOfNotNull("$it, interval=$interval, verze=${BuildConfig.VERSION_NAME}", watch).joinToString("\n") })
     }
 
     internal fun markWatch(step: String) = authDiagnostics.mark(WithingsAuthDiagnostics.Flow.WATCH, step)

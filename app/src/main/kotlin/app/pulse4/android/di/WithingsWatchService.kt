@@ -38,6 +38,9 @@ import app.pulse4.withings.watch.WppSession
 import app.pulse4.withings.watch.WppWrongKeyException
 import app.pulse4.withings.watch.joinWatch
 import java.io.File
+import java.time.Instant
+import java.time.ZoneId
+import java.time.temporal.ChronoUnit
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -89,7 +92,7 @@ class WithingsWatchService internal constructor(private val context: Context, pr
     private val mutex = Mutex()
     private val _running = MutableStateFlow(false)
     @Volatile private var spoken: WppChannel? = null
-    private val joins = ConcurrentHashMap<String, String>()
+    private val noted = ConcurrentHashMap<String, String>()
     val running: StateFlow<Boolean> get() = _running
     private val file get() = File(context.noBackupFilesDir, "$DIR/samples.enc")
 
@@ -255,7 +258,7 @@ class WithingsWatchService internal constructor(private val context: Context, pr
         val before = state()
         val problem = runCatchingCancellable { connect(keys, fast, nowMs) }.getOrElse { e ->
             PLog.w(TAG, e) { "Withings watch read failed" }
-            sl.withings.markWatch("read failed(${(e as? WppException)?.message ?: e.javaClass.simpleName})")
+            noteRead(fast, "failed(${(e as? WppException)?.message ?: e.javaClass.simpleName})")
             when {
                 e is WppWrongKeyException -> WithingsWatchProblem.WRONG_KEY
                 e is WatchHeldException -> WithingsWatchProblem.HELD
@@ -323,7 +326,7 @@ class WithingsWatchService internal constructor(private val context: Context, pr
             if (standing == null) client.connect() else client.connect(STAY_CONNECT_MS, requireBond = true, whenAvailable = true, onLinked = standing.linked)
             val bonded = device.bondState == BluetoothDevice.BOND_BONDED
             suspend fun signIn(): Pair<WppSession, String> = if (shared) {
-                joinWatch(key.secret, bonded, ::open, { client.isConnected }, spoken ?: state().channel, ::noteJoin).also { spoken = channel }
+                joinWatch(key.secret, bonded, ::open, { client.isConnected }, spoken ?: state().channel) { note(it.take(JOIN_KEY) + (standing != null), if (standing == null) it else "link $it") }.also { spoken = channel }
             } else {
                 WppSession(open(if (bonded) WppChannel.BONDED else WppChannel.OPEN)).let { it to it.authenticate(key.secret) }
             }
@@ -386,9 +389,18 @@ class WithingsWatchService internal constructor(private val context: Context, pr
         var link: WppStandingLink? = null
     }
 
-    /** Výsledek připojení vedle aplikace Withings; opakuje se každých 15 minut, zapíše se proto jen změna. */
-    private fun noteJoin(result: String) {
-        if (joins.put(result.take(JOIN_KEY), result) != result) sl.withings.markWatch(result)
+    /** Co se opakuje každých 15 minut, zapíše se jen při změně, jinak by to z diagnostiky vytlačilo všechno ostatní. */
+    private fun note(about: String, result: String) {
+        if (noted.put(about, result) != result) sl.withings.markWatch(result)
+    }
+
+    /** [byUser] = čtení spuštěné uživatelem, to se zapíše vždy. */
+    private fun noteRead(byUser: Boolean, result: String) = if (byUser) sl.withings.markWatch("read $result") else note("auto", "auto $result")
+
+    /** Řádek do hlavičky diagnostiky: poslední čtení i pokus, ať je spustil kdokoli, a co se děje právě teď. */
+    internal fun diagnosticSummary(): String? = state().takeIf { it.key != null }?.let { s ->
+        fun at(ms: Long?) = ms?.takeIf { it > 0 }?.let { Instant.ofEpochMilli(it).atZone(ZoneId.of(sl.settings.zoneId)).toLocalDateTime().truncatedTo(ChronoUnit.SECONDS) } ?: "ne"
+        "Hodinky: čteno=${at(s.lastReadMs)}, pokus=${at(s.lastTryMs)}, čte se=${if (running.value) "ano" else "ne"}, kanál=${s.channel ?: "?"}, upozornění=${companion.phase.value}"
     }
 
     private suspend fun connect(keys: List<WithingsWatchKey>, fast: Boolean, nowMs: Long): WithingsWatchProblem? {
@@ -403,9 +415,9 @@ class WithingsWatchService internal constructor(private val context: Context, pr
             save(WithingsWatchState(key, account, name, lastReadMs = nowMs, lastTryMs = nowMs, channel = spoken ?: state().channel))
             if (added == null) WithingsWatchSyncWorker.schedule(context, enabled = true)
             if (key != added) companion.retry()
-            if (fast) sl.withings.markWatch("read ok(${read.samples.series.entries.joinToString(",") { "${it.key}=${it.value.size}" }},refused=${read.failed.size})")
+            noteRead(fast, if (fast) "ok(${read.samples.series.entries.joinToString(",") { "${it.key}=${it.value.size}" }},refused=${read.failed.size})" else "ok")
         } ?: return null
-        if (fast) sl.withings.markWatch("scan none,others=${missing.others}")
+        if (fast) sl.withings.markWatch("scan none,others=${missing.others}") else noteRead(byUser = false, "none")
         return if (missing.others > 0) WithingsWatchProblem.OTHER_WATCH else WithingsWatchProblem.NOT_FOUND
     }
 

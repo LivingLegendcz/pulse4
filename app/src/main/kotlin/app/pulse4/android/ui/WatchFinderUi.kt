@@ -13,15 +13,20 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.TrendingDown
+import androidx.compose.material.icons.automirrored.outlined.TrendingUp
 import androidx.compose.material.icons.outlined.PhoneAndroid
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
@@ -35,8 +40,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -56,13 +66,14 @@ import app.pulse4.android.di.WatchFindState
 import app.pulse4.android.di.WatchFinder
 import app.pulse4.domain.tr
 import app.pulse4.ui.SignalReading
+import app.pulse4.ui.SignalTrack
 import app.pulse4.ui.SignalTrend
 import app.pulse4.ui.SignalZone
 
 internal object WatchFinderTexts {
     val NOTE get() = tr(
-        "Čím menší kruh, tím jste blíž. Směr z Bluetooth poznat nejde a zdi signál oslabují.",
-        "The smaller the circle, the closer you are. Bluetooth cannot tell the direction, and walls weaken the signal.",
+        "Čím menší a zelenější kruh, tím jste blíž. Čárkovaná čára v grafu je nejsilnější signál, jaký jste zatím našli. Směr z Bluetooth poznat nejde a zdi signál oslabují.",
+        "The smaller and greener the circle, the closer you are. The dashed line in the chart is the strongest signal found so far. Bluetooth cannot tell the direction, and walls weaken the signal.",
     )
 
     val PHONE_BESIDE get() = tr(
@@ -112,15 +123,7 @@ internal fun WatchFinderDialog(finder: WatchFinder, lastHeardMs: Long?, below: @
 
 @Composable
 internal fun WatchFinderContent(state: WatchFindState, lastHeard: String?, onRing: (Boolean) -> Unit, below: @Composable () -> Unit = {}) {
-    val color by animateColorAsState(
-        when (state.signal?.zone) {
-            SignalZone.AT_HAND, SignalZone.NEAR -> SettingsGood
-            SignalZone.AROUND -> SettingsAccent
-            SignalZone.FAR -> SettingsWarn
-            null -> SettingsMuted
-        },
-        label = "zone",
-    )
+    val color by animateColorAsState(state.signal?.let { signalColor(it.closeness) } ?: SettingsMuted, tween(600), label = "closeness")
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(vertical = 12.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -129,10 +132,15 @@ internal fun WatchFinderContent(state: WatchFindState, lastHeard: String?, onRin
         Radar(state.signal, color, sweeping = state.searching || state.signal != null)
         Column(Modifier.fillMaxWidth().semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }, horizontalAlignment = Alignment.CenterHorizontally) {
             Text(WatchFinderTexts.headline(state), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.ExtraBold, color = color, textAlign = TextAlign.Center)
-            Text(WatchFinderTexts.hint(state, lastHeard), style = MaterialTheme.typography.titleMedium, color = SettingsSoft, textAlign = TextAlign.Center)
+            TrendHint(state.signal?.trend, WatchFinderTexts.hint(state, lastHeard))
         }
+        state.track?.let { SignalChart(it, state.signal) }
         state.problem?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = SettingsWarn, textAlign = TextAlign.Center) }
-        if (state.ringing) OutlinedButton(onClick = { onRing(false) }, modifier = Modifier.fillMaxWidth()) { Text(tr("Hodinky zvoní, utišit", "The watch is ringing, silence it")) }
+        if (state.quiet) Text(
+            tr("Tyhle hodinky teď rozezvonit nejde, hledejte je podle signálu.", "This watch cannot be made to ring now, look for it by the signal."),
+            style = MaterialTheme.typography.bodyMedium, color = SettingsSoft, textAlign = TextAlign.Center,
+        )
+        else if (state.ringing) OutlinedButton(onClick = { onRing(false) }, modifier = Modifier.fillMaxWidth()) { Text(tr("Hodinky zvoní, utišit", "The watch is ringing, silence it")) }
         else Button(onClick = { onRing(true) }, enabled = state.signal != null, modifier = Modifier.fillMaxWidth()) { Text(tr("Rozezvonit hodinky", "Ring the watch")) }
         Text(WatchFinderTexts.NOTE, style = MaterialTheme.typography.bodySmall, color = SettingsMuted, textAlign = TextAlign.Center)
         below()
@@ -169,7 +177,7 @@ internal fun FindPhoneNote(besideConnect: Boolean, canRing: Boolean, onAllow: ()
 private fun Radar(signal: SignalReading?, color: Color, sweeping: Boolean) {
     val closeness by animateFloatAsState(signal?.closeness ?: 0f, tween(600), label = "closeness")
     val wave by rememberInfiniteTransition(label = "wave").animateFloat(0f, 1f, infiniteRepeatable(tween(2_200, easing = LinearEasing)), label = "wave")
-    Box(Modifier.widthIn(max = 340.dp).fillMaxWidth().aspectRatio(1f), contentAlignment = Alignment.Center) {
+    Box(Modifier.widthIn(max = 240.dp).fillMaxWidth().aspectRatio(1f), contentAlignment = Alignment.Center) {
         Canvas(Modifier.fillMaxSize()) {
             val full = size.minDimension / 2 - 8.dp.toPx()
             val core = 40.dp.toPx()
@@ -187,4 +195,55 @@ private fun Radar(signal: SignalReading?, color: Color, sweeping: Boolean) {
     }
 }
 
+@Composable
+private fun TrendHint(trend: SignalTrend?, text: String) {
+    val (icon, color) = when (trend) {
+        SignalTrend.CLOSER -> Icons.AutoMirrored.Outlined.TrendingUp to SettingsGood
+        SignalTrend.AWAY -> Icons.AutoMirrored.Outlined.TrendingDown to SettingsWarn
+        else -> null to SettingsSoft
+    }
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        icon?.let { Icon(it, contentDescription = null, tint = color, modifier = Modifier.size(20.dp)) }
+        Text(text, style = MaterialTheme.typography.titleMedium, color = color, textAlign = TextAlign.Center)
+    }
+}
+
+/** Síla signálu za poslední minutu jako při směrování antény: vyšší a zelenější sloupec = blíž, čára = zatím nejlepší. */
+@Composable
+private fun SignalChart(track: SignalTrack, signal: SignalReading?) = Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    ChartEnds(
+        signal?.let { tr("Signál ${it.dbm} dBm", "Signal ${it.dbm} dBm") } ?: tr("Bez signálu", "No signal"),
+        tr("Nejsilnější ${track.bestDbm} dBm", "Strongest ${track.bestDbm} dBm"),
+        SettingsSoft,
+    )
+    Canvas(Modifier.fillMaxWidth().height(88.dp)) {
+        val step = size.width / track.bars.size
+        val bar = Size(step * 0.7f, 0f)
+        fun top(closeness: Float) = size.height * (1 - closeness.coerceAtLeast(0.04f))
+        drawLine(Color(0xFF1E293B), Offset(0f, size.height), Offset(size.width, size.height), 1.5.dp.toPx())
+        track.bars.forEachIndexed { i, closeness ->
+            if (closeness == null) return@forEachIndexed
+            val y = top(closeness)
+            drawRoundRect(signalColor(closeness), Offset(i * step + step * 0.15f, y), bar.copy(height = size.height - y), CornerRadius(bar.width / 2), alpha = if (signal == null) 0.4f else 1f)
+        }
+        val best = top(track.best).coerceAtLeast(1.dp.toPx())
+        drawLine(SettingsSoft, Offset(0f, best), Offset(size.width, best), 1.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 4.dp.toPx())))
+    }
+    ChartEnds(tr("Před minutou", "A minute ago"), if (signal == null) tr("Naposledy", "Last heard") else tr("Teď", "Now"), SettingsMuted)
+}
+
+@Composable
+private fun ChartEnds(start: String, end: String, color: Color) = FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+    Text(start, style = MaterialTheme.typography.bodySmall, color = color)
+    Text(end, style = MaterialTheme.typography.bodySmall, color = color)
+}
+
+/** Plynule od oranžové (na hraně dosahu) přes žlutou do zelené (u telefonu). */
+private fun signalColor(closeness: Float): Color {
+    val at = closeness.coerceIn(0f, 1f) * (SIGNAL_COLORS.size - 1)
+    val i = at.toInt().coerceAtMost(SIGNAL_COLORS.size - 2)
+    return lerp(SIGNAL_COLORS[i], SIGNAL_COLORS[i + 1], at - i)
+}
+
+private val SIGNAL_COLORS = listOf(Color(0xFFF97316), Color(0xFFF59E0B), Color(0xFFFACC15), Color(0xFF84CC16), Color(0xFF10B981))
 private const val RINGS = 4

@@ -104,7 +104,7 @@ class WithingsWatchService internal constructor(private val context: Context, pr
 
     private class Held(val session: WppSession, val client: BleGattClient, val name: String, val key: WithingsWatchKey, val link: WppStandingLink)
 
-    val finder by lazy { WatchFinder({ ready() }, ::find) }
+    val finder by lazy { WatchFinder({ ready() }, find = ::find) }
 
     internal fun state(): WithingsWatchState = sl.secrets.getString(KEY)
         ?.let { runCatchingCancellable { Wire.json.decodeFromString(WithingsWatchState.serializer(), it) }.getOrNull() } ?: WithingsWatchState()

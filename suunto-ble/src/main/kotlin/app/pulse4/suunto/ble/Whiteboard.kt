@@ -3,6 +3,7 @@
 package app.pulse4.suunto.ble
 
 import app.pulse4.domain.runCatchingCancellable
+import app.pulse4.domain.tr
 import java.io.ByteArrayOutputStream
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.NonCancellable
@@ -56,7 +57,7 @@ internal class Whiteboard(private val transport: SuuntoTransport) {
 
     suspend fun start() {
         val ack = exchange(0, HANDSHAKE, TIMEOUT_MS)
-        if (ack.type != FrameType.HANDSHAKE_ACK) throw SuuntoException("Hodinky odmítly úvodní pozdrav (typ ${ack.type}).")
+        if (ack.type != FrameType.HANDSHAKE_ACK) throw SuuntoException(tr("Hodinky odmítly úvodní pozdrav (typ ${ack.type}).", "The watch refused the greeting (type ${ack.type})."))
     }
 
     suspend fun request(type: Int, body: ByteArray, timeoutMs: Long = TIMEOUT_MS): Frame {
@@ -70,7 +71,7 @@ internal class Whiteboard(private val transport: SuuntoTransport) {
         synchronized(lock) { pendingId = id; pending = reply }
         try {
             transport.write(data)
-            return withTimeoutOrNull(timeoutMs) { reply.await() } ?: throw SuuntoSilentException("Hodinky neodpověděly.")
+            return withTimeoutOrNull(timeoutMs) { reply.await() } ?: throw SuuntoSilentException(tr("Hodinky neodpověděly.", "The watch did not answer."))
         } finally {
             synchronized(lock) { pendingId = -1; pending = null }
         }
@@ -136,7 +137,7 @@ internal class Whiteboard(private val transport: SuuntoTransport) {
             if (reply.status != CONTINUE && reply.status !in SUCCESS) throw refused(path, reply)
             if (reply.body.size <= PAGE_HEADER) break
             out.write(reply.body, PAGE_HEADER, reply.body.size - PAGE_HEADER)
-            if (out.size() > MAX_BYTES) throw SuuntoException("$path je větší, než čekáme.")
+            if (out.size() > MAX_BYTES) throw SuuntoException(tr("$path je větší, než čekáme.", "$path is larger than expected."))
             if (reply.status != CONTINUE) break
         }
         return out.toByteArray()
@@ -154,11 +155,11 @@ internal class Whiteboard(private val transport: SuuntoTransport) {
             while (true) {
                 val body = withTimeoutOrNull(wait) { bulk.receive() }?.body ?: break
                 wait = NEXT_CHUNK_MS
-                if (body.size < CHUNK_HEADER) throw SuuntoException("$path: neznámý kus dat.")
+                if (body.size < CHUNK_HEADER) throw SuuntoException(tr("$path: neznámý kus dat.", "$path: unknown piece of data."))
                 val size = u16(body, 14)
-                if (u32(body, 10) != out.size().toLong() || CHUNK_HEADER + size > body.size) throw SuuntoException("$path: v přenosu něco chybí.")
+                if (u32(body, 10) != out.size().toLong() || CHUNK_HEADER + size > body.size) throw SuuntoException(tr("$path: v přenosu něco chybí.", "$path: something is missing in the transfer."))
                 out.write(body, CHUNK_HEADER, size)
-                if (out.size() > MAX_BYTES) throw SuuntoException("$path je větší, než čekáme.")
+                if (out.size() > MAX_BYTES) throw SuuntoException(tr("$path je větší, než čekáme.", "$path is larger than expected."))
                 progress(out.size())
             }
         } finally {
@@ -212,11 +213,11 @@ internal class Whiteboard(private val transport: SuuntoTransport) {
                 if (reply.status != CONTINUE && reply.status != OK) throw refused(SLEEP_FILE, reply)
                 val body = reply.body
                 if (body.size < FILE_HEADER || u16(body, 8) != 0x0D || FILE_HEADER + u16(body, 17) != body.size) {
-                    throw SuuntoException("$SLEEP_FILE: neznámý kus souboru.")
+                    throw SuuntoException(tr("$SLEEP_FILE: neznámý kus souboru.", "$SLEEP_FILE: unknown piece of the file."))
                 }
                 out.write(body, FILE_HEADER, body.size - FILE_HEADER)
                 if (reply.status == OK) return out.toByteArray()
-                if (body.size == FILE_HEADER || out.size() > MAX_BYTES) throw SuuntoException("$SLEEP_FILE: soubor nemá konec.")
+                if (body.size == FILE_HEADER || out.size() > MAX_BYTES) throw SuuntoException(tr("$SLEEP_FILE: soubor nemá konec.", "$SLEEP_FILE: the file has no end."))
             }
         } finally {
             withContext(NonCancellable) {

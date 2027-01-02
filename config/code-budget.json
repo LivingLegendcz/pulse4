@@ -62,6 +62,7 @@
     "app/src/main/kotlin/app/pulse4/android/di/DiagnosticsService.kt:purgeExpired",
     "app/src/main/kotlin/app/pulse4/android/ui/MainActivity.kt:currentBackStackEntryAsState",
     "app/src/main/kotlin/app/pulse4/android/ui/MainActivity.kt:observedFmt",
+    "app/src/main/kotlin/app/pulse4/android/ui/SuuntoUi.kt:SuuntoPairingNote",
     "baselineprofile/src/main/kotlin/app/pulse4/baselineprofile/BaselineProfileGenerator.kt:BaselineProfileGenerator",
     "baselineprofile/src/main/kotlin/app/pulse4/baselineprofile/BaselineProfileGenerator.kt:generateStartupProfile",
     "baselineprofile/src/main/kotlin/app/pulse4/baselineprofile/StartupBenchmark.kt:StartupBenchmark",

@@ -2,6 +2,7 @@
 
 package app.pulse4.suunto.ble
 
+import app.pulse4.domain.tr
 import kotlin.math.abs
 import kotlin.math.pow
 
@@ -16,7 +17,7 @@ internal class SbemChunk(val id: Int, val value: ByteArray)
 @Suppress("CyclomaticComplexMethod") // dvě šířky čísla a dvě délky
 internal fun sbemChunks(file: ByteArray, magic: String, strict: Boolean = true): Sequence<SbemChunk> {
     val head = magic.toByteArray(Charsets.US_ASCII)
-    if (file.size < head.size || !head.indices.all { file[it] == head[it] }) throw SuuntoException("Neznámý formát dat z hodinek.")
+    if (file.size < head.size || !head.indices.all { file[it] == head[it] }) throw SuuntoException(tr("Neznámý formát dat z hodinek.", "Unknown format of the watch data."))
     return sequence {
         var pos = head.size
         while (pos < file.size) {
@@ -27,7 +28,7 @@ internal fun sbemChunks(file: ByteArray, magic: String, strict: Boolean = true):
             val id = take(1).let { if (it == 0xFFL) take(2) else it }
             val length = take(1).let { if (it == 0xFFL) take(4) else it }
             if (id == null || length == null || at + length > file.size) {
-                if (strict) throw SuuntoException("Data z hodinek jsou neúplná.")
+                if (strict) throw SuuntoException(tr("Data z hodinek jsou neúplná.", "The watch data are incomplete."))
                 return@sequence
             }
             pos = at + length.toInt()
@@ -154,7 +155,7 @@ internal class SbemTable(raw: ByteArray) {
             val group = tags["GRP"]
             if (group != null) groups[id] = group.split(',').mapNotNull { it.trim().toIntOrNull() } else fields[id] = field(tags)
         }
-        if (groups.isEmpty()) throw SuuntoException("Tabulka polí z hodinek je prázdná.")
+        if (groups.isEmpty()) throw SuuntoException(tr("Tabulka polí z hodinek je prázdná.", "The field table from the watch is empty."))
     }
 
     private fun field(tags: Map<String, String>): Field {

@@ -6,6 +6,7 @@ import app.pulse4.domain.Activity
 import app.pulse4.domain.ActivityLap
 import app.pulse4.domain.Provider
 import app.pulse4.domain.TrackPoint
+import app.pulse4.domain.tr
 import java.time.Instant
 import java.time.ZoneId
 import java.time.ZoneOffset
@@ -103,7 +104,7 @@ internal class SuuntoWorkoutReader(
                 in LAP_KINDS -> laps += (time ?: 0L) to HashMap(values)
             }
         }
-        if (header.isEmpty()) throw SuuntoException("Trénink $id nemá souhrn.")
+        if (header.isEmpty()) throw SuuntoException(tr("Trénink $id nemá souhrn.", "Workout $id has no summary."))
         table.read(unpack(data)) { time, _, values ->
             if (time == null) return@read
             for ((name, series) in samples) values[name]?.let { series.add(time, it) }

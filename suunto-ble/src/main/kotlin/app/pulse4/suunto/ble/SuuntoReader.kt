@@ -4,6 +4,7 @@ package app.pulse4.suunto.ble
 
 import app.pulse4.domain.Provider
 import app.pulse4.domain.runCatchingCancellable
+import app.pulse4.domain.tr
 import java.time.ZoneId
 
 /** Kam čtení průběžně předává hotové části, aby přerušené spojení nezahodilo, co už je přečtené. */
@@ -43,7 +44,7 @@ class SuuntoReader(
      */
     suspend fun read(sinceMs: Long, sink: SuuntoSink, maxWorkouts: Int = Int.MAX_VALUE, skip: (Long) -> Boolean): SuuntoReport {
         board.start()
-        part("denní data") {
+        part(tr("denní data", "daily data")) {
             val blocks = LinkedHashMap<Long, SuuntoBlock>()
             board.readSince("/Activity/TrendData", sinceMs) { body ->
                 val (page, newest) = SuuntoSeries.blocks(body, now())
@@ -53,7 +54,7 @@ class SuuntoReader(
             // Hodinky začínají celou stránkou, takže i kusem předchozího dne. Jeho součet by byl neúplný.
             blocks.values.filter { it.timeMs >= sinceMs }.takeIf { it.isNotEmpty() }?.let { sink.blocks(it) }
         }
-        part("spánek") {
+        part(tr("spánek", "sleep")) {
             val sleep = board.readSleepFile()?.let(SuuntoSleepFile::read).orEmpty()
             sleep.filter { it.endMs >= sinceMs }.takeIf { it.isNotEmpty() }?.let { sink.sleep(it) }
         }
@@ -68,10 +69,10 @@ class SuuntoReader(
         }
         val failed = LinkedHashSet<Long>()
         var stored = 0
-        part("tréninky") {
+        part(tr("tréninky", "workouts")) {
             val wanted = board.entries().filterNot { skip(it.id) }.sortedByDescending { it.id }.take(maxWorkouts)
             wanted.forEachIndexed { i, entry ->
-                part("trénink") {
+                part(tr("trénink", "workout")) {
                     failed += entry.id
                     sink.workout(workout(entry) { sink.progress(i + 1, wanted.size, it) })
                     failed -= entry.id
@@ -93,7 +94,7 @@ class SuuntoReader(
         val data = board.readStream("$path/Data") { if (expected > 0) progress((it * 100L / expected).toInt().coerceAtMost(100)) }
         val reader = SuuntoWorkoutReader(entry.id, descriptors, summary, data, provider, zone)
         // Délka v seznamu se potvrdila na dvou modelech; kde nesedí, rozhodne, jestli data sahají do konce tréninku.
-        if (data.size.toLong() != expected && !reader.reachesEnd()) throw SuuntoException("Přenos tréninku skončil předčasně.")
+        if (data.size.toLong() != expected && !reader.reachesEnd()) throw SuuntoException(tr("Přenos tréninku skončil předčasně.", "The workout transfer ended too early."))
         return reader.read()
     }
 

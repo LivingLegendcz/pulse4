@@ -75,4 +75,9 @@
     <string name="note_backup_save">Připraví zašifrovaný soubor a zeptá se, kam ho uložit.</string>
     <string name="note_backup_restore">Nejdřív ukáže, co by se změnilo. Zapíše to až po potvrzení.</string>
     <string name="note_withings_profile">Určí, čí měření patří do tohoto telefonu a který profil je dítěte.</string>
+    <string name="suunto_pairing_title">Hodinky umí jen jednu aplikaci</string>
+    <string name="suunto_pairing_note">Hodinky Suunto si pamatují jediné spárování. Po spárování s Pulse4 je aplikace Suunto přestane číst, a platí to i obráceně.</string>
+    <string name="suunto_pairing_before">Než začnete párovat</string>
+    <string name="suunto_pairing_steps">V hodinkách otevřete Nastavení, Připojení, Spárovaná zařízení, vyberte MobileApp a Zapomenout.\nV nastavení Bluetooth v telefonu hodinky odeberte.\nMáte-li aplikaci Suunto, vezměte jí oprávnění Zařízení v okolí, jinak se k hodinkám může znovu hlásit.\nKlepněte na párování a opište kód z hodinek.</string>
+    <string name="suunto_pairing_more">Bez aplikace Suunto hodinky nedostanou nové verze, mapy, trasy ani upozornění z telefonu a první určení polohy může trvat déle.\n\nZaznamenané tréninky v hodinkách zůstanou. K aplikaci Suunto se můžete vrátit stejným postupem: odebrat spárování a spárovat znovu v ní.\n\nKdyž jsou hodinky spárované, ale neodpovídají, odeberte je v telefonu i v hodinkách a spárujte je znovu.\n\nChcete zůstat u aplikace Suunto? Jednotlivé tréninky z ní jde uložit jako soubor FIT a načíst v Aktivitách.</string>
 </resources>

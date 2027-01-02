@@ -47,7 +47,7 @@ Bez aplikace Suunto proto hodinky nedostanou novou verzi, mapy, trasy, upozorně
 ## Kdo chce zůstat u aplikace Suunto
 
 Podle nápovědy výrobce jde trénink z aplikace Suunto vyvézt jako FIT. V Pulse4 se načte stejným importem souboru jako
-jakýkoli jiný FIT (Tréninky); se skutečným souborem ze Suunta to **není vyzkoušené**. Hodinkám spárovaným s aplikací Suunto
+jakýkoli jiný FIT (Aktivity); se skutečným souborem ze Suunta to **není vyzkoušené**. Hodinkám spárovaným s aplikací Suunto
 Pulse4 nevadí a nic z nich nečte. Oficiální rozhraní Suunta (apizone.suunto.com) je jen pro firmy a organizace.
 
 ## Původ a licence

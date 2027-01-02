@@ -2,6 +2,7 @@ package app.pulse4.android.ui
 
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -15,6 +16,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -95,9 +97,12 @@ private fun BrandCard(service: BrandSourceService) {
         notice = null
         if (service.driver.link == BrandLink.ACCOUNT) action() else gate.ready(HeartRateScanner.permissions, action)
     }
+    var finding by remember { mutableStateOf(false) }
+    if (finding) WatchFinderDialog(service.finder, state.lastReadMs.takeIf { service.driver.link == BrandLink.BLUETOOTH }, below = { FinderNote(service.brand) }) { finding = false }
     if (now.choices.isNotEmpty()) BrandChoiceDialog(now.choices, service::answer)
     BrandCardContent(
         service.brand, state, now, notice,
+        onSeek = { notice = null; gate.ready(HeartRateScanner.permissions) { finding = true } }.takeIf { HeartRateScanner.isAvailable() },
         onAdd = { start { service.connect() } },
         onRead = { start { service.readNow() } },
         onCancel = service::cancel,
@@ -107,17 +112,22 @@ private fun BrandCard(service: BrandSourceService) {
 
 @Composable
 internal fun BrandCardContent(
-    brand: SourceBrand, state: BrandState, now: BrandActivityNow, notice: String?, onAdd: () -> Unit, onRead: () -> Unit, onCancel: () -> Unit, onForget: () -> Unit,
+    brand: SourceBrand, state: BrandState, now: BrandActivityNow, notice: String?, onSeek: (() -> Unit)?, onAdd: () -> Unit, onRead: () -> Unit, onCancel: () -> Unit, onForget: () -> Unit,
 ) = SettingsCard(brand.title) {
     val texts = brand.texts()
     val source = state.source
     val problem = state.problem.takeUnless { now.running }
     if (source != null) {
-        StateHeading(source.name, if (problem == null) SettingsGood else SettingsWarn)
-        listOfNotNull(
-            state.lastReadMs?.let { stringResource(R.string.withings_watch_last, activeFmt.time(it)) },
-            state.batteryPercent?.let { stringResource(R.string.brand_battery, it) },
-        ).takeIf { it.isNotEmpty() }?.let { CardLead(it.joinToString(" · ")) }
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                StateHeading(source.name, if (problem == null) SettingsGood else SettingsWarn)
+                listOfNotNull(
+                    state.lastReadMs?.let { stringResource(R.string.withings_watch_last, activeFmt.time(it)) },
+                    state.batteryPercent?.let { stringResource(R.string.brand_battery, it) },
+                ).takeIf { it.isNotEmpty() }?.let { CardLead(it.joinToString(" · ")) }
+            }
+            onSeek?.let { FindButton(it) }
+        }
     } else {
         CardLead(stringResource(texts.lead))
     }
@@ -141,6 +151,12 @@ internal fun BrandCardContent(
         }
     }
     MoreInfo(stringResource(texts.details))
+}
+
+/** Hodinky Coros zná Pulse4 jen z účtu, proto je nemůže odlišit od cizích. */
+@Composable
+internal fun FinderNote(brand: SourceBrand) {
+    if (brand == SourceBrand.COROS) SettingsCard(stringResource(R.string.brand_coros_find_title)) { CardLead(stringResource(R.string.brand_coros_find_note)) }
 }
 
 /** Poblízku je víc hodinek téže značky. */

@@ -34,6 +34,9 @@ spojení v `SuuntoWatchLink`.
 - Tabulka polí se čte u každého tréninku znovu, protože se liší podle verze hodinek. Je v ní sériové číslo, a tak se
   nikam neukládá; do diagnostiky nejde ani číslo tréninku (je to čas jeho začátku).
 - Trénink s neúplným přenosem se neuloží a zkusí se příště.
+- **Najít hodinky** (`WatchSignalSearch`) jen měří signál: spojení, které drží aplikace výrobce, jinak ohlašování hodinek.
+  Rozezvonit je Pulse4 umí, jen když na otevřeném spojení nabízejí standardní Find Me. Jiný
+  způsob zvonění u Suunta neznáme. Hodinky se poznají podle adresy. **Nevyzkoušeno na hodinkách.**
 
 ## Zápis do hodinek
 

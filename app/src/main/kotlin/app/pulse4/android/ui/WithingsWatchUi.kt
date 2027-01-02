@@ -65,7 +65,7 @@ internal fun WithingsWatchCard(sl: ServiceLocator, connected: Boolean) {
 internal fun WithingsWatchContent(
     state: WithingsWatchState, running: Boolean, notice: String?, mode: PhoneModeState?, onSeek: () -> Unit, onMode: (Boolean) -> Unit,
     onFind: (WithingsWatchKey?) -> Unit, onRead: () -> Unit, onForget: () -> Unit,
-) = SettingsCard(stringResource(R.string.withings_watch_title)) {
+) = SettingsCard(stringResource(R.string.withings_watch_title), artwork = CardArt.Watch) {
     val added = state.key != null
     val problem = state.problem.takeUnless { running }
     if (added) {

@@ -1878,7 +1878,7 @@ fun WeightCompositionStackedAreaChart(
         border = BorderStroke(1.dp, MineralOutlineDark),
         colors = CardDefaults.cardColors(containerColor = MineralSurfaceDark)
     ) {
-        Column(Modifier.padding(12.dp)) {
+        Column(Modifier.cardArtwork(metricArtwork(app.pulse4.domain.MetricType.WEIGHT)).padding(12.dp)) {
             // 1. Horní lišta: Titulek nalevo, přepínač měřítka napravo (FlowRow: na úzkém displeji se přepínač zalomí)
             FlowRow(
                 Modifier.fillMaxWidth().padding(bottom = 6.dp),

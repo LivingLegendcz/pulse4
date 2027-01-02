@@ -139,7 +139,7 @@ private fun PendingContactCard(
         border = BorderStroke(1.dp, PairingTeal.copy(alpha = PENDING_BORDER_ALPHA)),
         colors = CardDefaults.cardColors(containerColor = PairingCardBackground),
     ) {
-        Column(Modifier.padding(10.dp)) {
+        Column(Modifier.cardArtwork(CardArt.People).padding(10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Outlined.Person, contentDescription = null, tint = PairingTeal, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(6.dp))

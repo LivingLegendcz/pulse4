@@ -67,7 +67,7 @@ internal fun CircleMembersNoticeCards(sl: ServiceLocator, childId: String, conta
             colors = CardDefaults.cardColors(containerColor = NoticeBackground),
             modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
         ) {
-            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Column(Modifier.cardArtwork(CardArt.Family).padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(
                     stringResource(R.string.circles_guardian_notice_title, n.notice.circleName),
                     style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = Color.White,

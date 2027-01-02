@@ -45,7 +45,7 @@ private const val MAX_ROWS = 2
 @Composable
 internal fun DaySummaryCard(summary: DaySummary, progress: DayProgress?, readinessLowered: Boolean, lastSyncMs: Long?, onOpenMetric: (MetricType) -> Unit) {
     val night = summary.night
-    DayCard(stringResource(R.string.day_title), nightAccent(night)) {
+    DayCard(stringResource(R.string.day_title), nightAccent(night), CardArt.Day) {
         if (progress != null) return@DayCard ProgressBody(progress, night, readinessLowered)
         DayHeadline(stringResource(nightHeadline(night, readinessLowered)))
         when (night) {

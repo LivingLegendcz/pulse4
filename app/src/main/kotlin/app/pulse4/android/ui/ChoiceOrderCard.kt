@@ -42,7 +42,7 @@ internal fun ChoiceOrderCard(settings: Settings) {
         if (next != order) settings.trainingChoiceOrder = ChoiceOrder.format(next)
         return next != order
     }
-    SettingsExpandableCard(stringResource(R.string.settings_order_title), stringResource(if (own == null) R.string.settings_order_auto else R.string.settings_order_own)) {
+    SettingsExpandableCard(stringResource(R.string.settings_order_title), stringResource(if (own == null) R.string.settings_order_auto else R.string.settings_order_own), artwork = CardArt.Plan) {
         Text(stringResource(R.string.settings_order_how), style = MaterialTheme.typography.bodySmall, color = SettingsSoft)
         MovableColumn(order, onMove = { i, by -> move(i, by) }) { i, choice ->
             val actions = listOfNotNull(

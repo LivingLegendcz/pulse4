@@ -134,7 +134,7 @@ private fun OfferCard(sl: ServiceLocator, contact: ContactRow, talk: Talk) {
         border = BorderStroke(1.dp, PairingTeal.copy(alpha = 0.55f)),
         colors = CardDefaults.cardColors(containerColor = PairingCardBackground),
     ) {
-        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Column(Modifier.cardArtwork(CardArt.Connection).padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             CardTitle(stringResource(R.string.server_offer_title, contact.displayName))
             Text(talk.server, style = MaterialTheme.typography.bodyMedium, fontFamily = JetBrainsMonoFamily, fontWeight = FontWeight.Bold, color = PairingTeal)
             current?.let { Small(if (it.isEmpty()) stringResource(R.string.server_offer_first) else stringResource(R.string.server_offer_note, it)) }
@@ -237,7 +237,7 @@ internal fun ContactServersCard(sl: ServiceLocator) {
     if (contacts.isEmpty()) return
     val work = rememberWork()
     val summary = if (rows.isEmpty()) stringResource(R.string.server_contacts_same) else stringResource(R.string.server_contacts_other, rows.joinToString(", ") { it.displayName })
-    SettingsExpandableCard(stringResource(R.string.server_contacts_title), summary) {
+    SettingsExpandableCard(stringResource(R.string.server_contacts_title), summary, artwork = CardArt.People) {
         Small(stringResource(R.string.server_others_note))
         contacts.forEach { c ->
             CardTitle(c.displayName)

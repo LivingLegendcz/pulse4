@@ -110,7 +110,7 @@ internal fun WatchStatusCard(s: GarminDirectStatus, state: WatchState, onFix: ()
         colors = CardDefaults.cardColors(containerColor = state.color.copy(alpha = 0.09f).compositeOver(SettingsSurface)),
         modifier = Modifier.fillMaxWidth(),
     ) {
-        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(Modifier.cardArtwork(CardArt.Watch).fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(52.dp).background(state.color.copy(alpha = 0.18f), CircleShape), contentAlignment = Alignment.Center) {
                     Icon(Icons.Outlined.Watch, contentDescription = null, tint = state.color, modifier = Modifier.size(28.dp))

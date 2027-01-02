@@ -76,7 +76,7 @@ internal fun RunPlanCard(day: TrainingDay, thresholds: AthleteThresholds, onGoal
     var editing by rememberSaveable { mutableStateOf(false) }
     var open by rememberSaveable { mutableStateOf(false) }
     val plan = day.plan
-    DayCard(stringResource(R.string.run_plan_title), if (plan == null) DAY_QUIET else DAY_CALM, plan?.let { DayFold(open) { open = !open } }) {
+    DayCard(stringResource(R.string.run_plan_title), if (plan == null) DAY_QUIET else DAY_CALM, CardArt.Goal, plan?.let { DayFold(open) { open = !open } }) {
         if (plan == null) {
             DayHeadline(stringResource(if (day.goal == null) R.string.run_plan_none else R.string.run_plan_over))
             DayDetail(stringResource(if (day.goal == null) R.string.run_plan_none_detail else R.string.run_plan_over_detail))

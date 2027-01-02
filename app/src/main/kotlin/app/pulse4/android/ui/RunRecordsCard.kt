@@ -34,7 +34,7 @@ internal fun RunRecordsCard(ownRuns: StateFlow<List<RunRecords.Run>>, pace: Athl
     val records = RunRecords.DISTANCES_M.map { it to RunRecords.best(runs, it) }
     if (records.all { (_, r) -> r == null }) return
     var open by rememberSaveable { mutableStateOf(false) }
-    DayCard(stringResource(R.string.records_title), ACCENT, DayFold(open) { open = !open }) {
+    DayCard(stringResource(R.string.records_title), ACCENT, CardArt.Records, DayFold(open) { open = !open }) {
         if (!open) return@DayCard DayFacts(records.mapNotNull { (d, r) -> r?.let { RaceTimes.distance(d) to recordTime(it) } })
         records.forEach { (d, r) -> DistanceRecord(d, r, pace, onOpenActivity) }
         HorizontalDivider(Modifier.padding(vertical = 8.dp), color = DAY_QUIET.copy(alpha = 0.3f))

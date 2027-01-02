@@ -424,6 +424,7 @@ internal fun GlobalSharingSection(
             tr("Přehled aktivních oprávnění", "Active permissions"),
             if (activeGrants.isEmpty()) stringResource(R.string.settings_sharing_none) else stringResource(R.string.settings_sharing_some, activeGrants.size),
             if (activeGrants.isEmpty()) SettingsMuted else SettingsGood,
+            artwork = CardArt.Privacy,
         ) {
             if (activeGrants.isEmpty()) CardLead(stringResource(R.string.ui_momentalne_nejsou_aktivni_zadna_opravneni_ke))
             activeGrants.forEachIndexed { i, g ->

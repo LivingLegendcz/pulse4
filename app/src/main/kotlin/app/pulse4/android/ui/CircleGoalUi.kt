@@ -131,7 +131,7 @@ private fun GoalCard(progress: CircleGoalProgress, onClick: () -> Unit) {
         colors = CardDefaults.cardColors(containerColor = CardBackground),
         modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp).clickable(role = Role.Button, onClick = onClick),
     ) {
-        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Column(Modifier.cardArtwork(CardArt.Goal).padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text(stringResource(R.string.goal_title), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.ExtraBold, color = Color.White)
                 Text(
@@ -153,7 +153,7 @@ private fun SetGoalCard(onClick: () -> Unit) {
         colors = CardDefaults.cardColors(containerColor = CardBackground),
         modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp).clickable(role = Role.Button, onClick = onClick),
     ) {
-        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Column(Modifier.cardArtwork(CardArt.Goal).padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(stringResource(R.string.goal_set), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = Sky)
             Text(stringResource(R.string.goal_set_hint), style = MaterialTheme.typography.bodySmall, color = Muted)
         }

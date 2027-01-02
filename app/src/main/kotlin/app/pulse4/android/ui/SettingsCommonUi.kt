@@ -110,14 +110,15 @@ internal fun SettingsNotice(text: String?, onShown: () -> Unit) {
     }
 }
 
-/** Jednotná karta: nadpis, volitelný stav vpravo a volitelné tlačítko nápovědy. */
+/** Jednotná karta: obrázek [artwork] (jinak ten, který má celá stránka), nadpis, volitelný stav vpravo a volitelné tlačítko nápovědy. */
 @Composable
 internal fun SettingsCard(
     title: String? = null,
     status: String? = null,
     onHelp: (() -> Unit)? = null,
+    artwork: Artwork? = null,
     content: @Composable ColumnScope.() -> Unit,
-) = CardFrame {
+) = CardFrame(artwork) {
     if (title != null) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         CardHeading(title, Modifier.weight(1f))
         status?.let { Text(it, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = SettingsGood) }
@@ -160,10 +161,11 @@ internal fun SettingsExpandableCard(
     summary: String,
     summaryColor: Color = SettingsMuted,
     startOpen: Boolean = false,
+    artwork: Artwork? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     var expanded by rememberSaveable(startOpen) { mutableStateOf(startOpen) }
-    CardFrame {
+    CardFrame(artwork) {
         Row(
             Modifier.fillMaxWidth().clickable(role = Role.Button) { expanded = !expanded },
             verticalAlignment = Alignment.CenterVertically,
@@ -183,14 +185,14 @@ internal fun SettingsExpandableCard(
 }
 
 @Composable
-private fun CardFrame(content: @Composable ColumnScope.() -> Unit) {
+private fun CardFrame(artwork: Artwork?, content: @Composable ColumnScope.() -> Unit) {
     Card(
         shape = RoundedCornerShape(18.dp),
         border = BorderStroke(1.dp, Color(0xFF1E293B)),
         colors = CardDefaults.cardColors(containerColor = SettingsSurface),
         modifier = Modifier.fillMaxWidth(),
     ) {
-        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp), content = content)
+        Column(Modifier.cardArtwork(artwork ?: LocalCardArtwork.current).fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp), content = content)
     }
 }
 
@@ -290,7 +292,7 @@ internal fun SyncIntervalCard(provider: SyncProvider, sl: ServiceLocator) {
         SyncSchedule.OFF -> stringResource(R.string.play_web_off)
         else -> stringResource(R.string.play_web_every, SyncSchedule.label(current))
     }
-    SettingsExpandableCard(stringResource(R.string.settings_interval_title), summary) {
+    SettingsExpandableCard(stringResource(R.string.settings_interval_title), summary, artwork = CardArt.Day) {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             SyncSchedule.OPTIONS.forEach { option ->
                 FilterChip(

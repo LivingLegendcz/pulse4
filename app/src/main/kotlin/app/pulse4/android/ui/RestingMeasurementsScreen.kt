@@ -42,6 +42,7 @@ import app.pulse4.domain.HealthSnapshot
 import app.pulse4.domain.HealthSnapshots
 import app.pulse4.domain.MetricObservation
 import app.pulse4.domain.MetricType
+import app.pulse4.domain.MorningHrvDay
 import app.pulse4.domain.Quality
 import app.pulse4.domain.SnapshotReading
 import app.pulse4.domain.tr
@@ -88,6 +89,18 @@ private sealed interface RestingMeasurement {
     data class Breathing(val data: BreathingDetails, override val startMs: Long) : RestingMeasurement
 }
 
+private fun RestingMeasurement.artwork(): Artwork = metricArtwork(
+    when (this) {
+        is RestingMeasurement.Snapshot -> MetricType.HEALTH_SNAPSHOT
+        is RestingMeasurement.MorningHrv -> MetricType.HRV_MORNING
+        is RestingMeasurement.Recovery -> MetricType.HR_RECOVERY
+        is RestingMeasurement.Breathing -> MetricType.BREATHING_HRV
+    },
+)
+
+/** Měření pásem nebo hodinkami; „ranní“ je jen to, které se počítá jako ranní hodnota ([MorningHrvDay]). */
+private fun hrvTitle(o: MetricObservation): String = if (MorningHrvDay.isMorning(o)) tr("Ranní HRV", "Morning HRV") else tr("HRV v klidu", "Resting HRV")
+
 /** Všechna měření od nejnovějšího. */
 private fun load(sl: ServiceLocator, rows: Int = MAX_ROWS): List<RestingMeasurement> {
     fun latest(type: MetricType) = sl.db.observations().latestRows(type.name, rows).map { it.toDomain() }
@@ -129,7 +142,7 @@ fun RestingMeasurementsScreen(sl: ServiceLocator, onBack: () -> Unit, onOpenMorn
         val measurements = loaded ?: return@LazyColumn
         if (measurements.none { it is RestingMeasurement.Snapshot }) item(key = "how_to") { SnapshotHowTo() }
         items(measurements, key = { "${it::class.simpleName}-${it.startMs}" }) { m ->
-            MeasurementCard {
+            MeasurementCard(m.artwork()) {
                 when (m) {
                     is RestingMeasurement.Snapshot -> SnapshotReadings(m.data, zone)
                     is RestingMeasurement.MorningHrv -> MorningHrvReadings(m.data, zone)
@@ -165,7 +178,7 @@ private fun Header(onBack: () -> Unit) = Column {
 
 @Suppress("FunctionNaming") // Composable funkce se píší s velkým písmenem
 @Composable
-private fun SnapshotHowTo() = MeasurementCard {
+private fun SnapshotHowTo() = MeasurementCard(metricArtwork(MetricType.HEALTH_SNAPSHOT)) {
     Text(tr("Zatím tu žádný zdravotní snímek není", "No Health Snapshots yet"), fontWeight = FontWeight.Bold, color = Color.White)
     Text(
         tr(
@@ -179,12 +192,12 @@ private fun SnapshotHowTo() = MeasurementCard {
 
 @Suppress("FunctionNaming") // Composable funkce se píší s velkým písmenem
 @Composable
-private fun MeasurementCard(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) = Card(
+private fun MeasurementCard(artwork: Artwork, modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) = Card(
     modifier = modifier.fillMaxWidth(),
     shape = RoundedCornerShape(16.dp),
     border = BorderStroke(1.dp, CardBorder),
     colors = CardDefaults.cardColors(containerColor = CardBg),
-) { Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp), content = content) }
+) { Column(Modifier.cardArtwork(artwork).padding(horizontal = 14.dp, vertical = 12.dp), content = content) }
 
 @Suppress("FunctionNaming") // Composable funkce se píší s velkým písmenem
 @Composable
@@ -209,7 +222,7 @@ private fun SnapshotReadings(s: HealthSnapshot, zone: ZoneId) {
 @Suppress("FunctionNaming") // Composable funkce se píší s velkým písmenem
 @Composable
 private fun MorningHrvReadings(o: MetricObservation, zone: ZoneId) {
-    MeasurementTitle(tr("Ranní HRV", "Morning HRV"), o.startUtcMs, zone)
+    MeasurementTitle(hrvTitle(o), o.startUtcMs, zone)
     LabeledRow("HRV (RMSSD)", "${fmt.number(o.value, 0)} ms")
     MorningHrvRecord.parseOrigin(o.origin)?.meanHrBpm?.let { LabeledRow(tr("Tep", "Heart rate"), "${fmt.number(it, 0)} bpm") }
     if (o.quality != Quality.OK) LabeledRow(tr("Kvalita", "Quality"), qualityLabel(o.quality))
@@ -231,12 +244,12 @@ internal fun RestingMeasurementsEntry(sl: ServiceLocator, revision: Any?, onClic
     val last by io(revision) { load(sl, rows = 2).firstOrNull() }
     val (name, value) = when (val m = last) {
         is RestingMeasurement.Snapshot -> tr("Zdravotní snímek", "Health Snapshot") to "${fmt.number(m.data.heartRate.average, 0)} bpm"
-        is RestingMeasurement.MorningHrv -> tr("Ranní HRV", "Morning HRV") to "${fmt.number(m.data.value, 0)} ms"
+        is RestingMeasurement.MorningHrv -> hrvTitle(m.data) to "${fmt.number(m.data.value, 0)} ms"
         is RestingMeasurement.Breathing -> tr("Dýchání", "Breathing") to "${fmt.number(m.data.swingBpm, 0)} bpm"
         is RestingMeasurement.Recovery -> tr("Pokles tepu", "HR recovery") to "${m.data.drop} bpm"
         null -> null to null
     }
-    MeasurementCard(Modifier.clickable(onClick = onClick)) {
+    MeasurementCard(last?.artwork() ?: metricArtwork(MetricType.HEALTH_SNAPSHOT), Modifier.clickable(onClick = onClick)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(PulseIcons.HeartRate, contentDescription = null, tint = MetricPalette.HealthSnapshot, modifier = Modifier.size(20.dp))
             Spacer(Modifier.width(10.dp))

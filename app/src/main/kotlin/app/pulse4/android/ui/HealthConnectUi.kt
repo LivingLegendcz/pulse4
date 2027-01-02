@@ -204,7 +204,7 @@ internal fun HealthConnectCard(sl: ServiceLocator) {
             syncNow()
         }
     }
-    SettingsExpandableCard(tr("Co smí Pulse4 číst", "What Pulse4 may read"), if (status.granted) HealthConnectTexts.allowed(status) else tr("Zatím nic", "Nothing yet")) {
+    SettingsExpandableCard(tr("Co smí Pulse4 číst", "What Pulse4 may read"), if (status.granted) HealthConnectTexts.allowed(status) else tr("Zatím nic", "Nothing yet"), artwork = CardArt.Privacy) {
         if (reading && status.missing) WithNote(stringResource(R.string.note_hc_allow_more)) {
             OutlinedButton(enabled = !busy, onClick = { askFor(sl.healthConnect.requestedPermissions) }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.hc_allow_more)) }
         }
@@ -232,7 +232,7 @@ private data class HealthConnectCardSnapshot(
  */
 @Composable
 private fun HealthConnectOriginsCard(origins: List<Pair<HcOrigin, String>>, enabled: Boolean, onToggle: (packageName: String, counted: Boolean) -> Unit) =
-    SettingsExpandableCard(stringResource(R.string.hc_origins_title), origins.filter { it.first.counted }.joinToString(", ") { it.second }.ifEmpty { stringResource(R.string.settings_off) }) {
+    SettingsExpandableCard(stringResource(R.string.hc_origins_title), origins.filter { it.first.counted }.joinToString(", ") { it.second }.ifEmpty { stringResource(R.string.settings_off) }, artwork = CardArt.Storage) {
         CardLead(stringResource(R.string.hc_origins_lead))
         origins.forEach { (origin, label) ->
             SettingsSwitch(label, HealthConnectTexts.brought(origin), origin.counted, enabled) { onToggle(origin.packageName, it) }

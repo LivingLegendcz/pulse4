@@ -152,7 +152,7 @@ private fun PairingRequestCard(
         border = BorderStroke(1.dp, Teal.copy(alpha = 0.55f)),
         colors = CardDefaults.cardColors(containerColor = PairingCardBackground),
     ) {
-        Column(Modifier.padding(12.dp)) {
+        Column(Modifier.cardArtwork(CardArt.People).padding(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Outlined.PersonAdd, contentDescription = null, tint = Teal, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
@@ -215,7 +215,7 @@ private fun UnknownSenderCard(trace: PairingRequest, onDismiss: () -> Unit) {
         border = BorderStroke(1.dp, Amber.copy(alpha = 0.45f)),
         colors = CardDefaults.cardColors(containerColor = TraceCardBackground),
     ) {
-        Column(Modifier.padding(12.dp)) {
+        Column(Modifier.cardArtwork(CardArt.Privacy).padding(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Outlined.WarningAmber, contentDescription = null, tint = Amber, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
@@ -286,7 +286,7 @@ internal fun PairingStepTwoNotice(sl: ServiceLocator, name: String) {
         border = BorderStroke(1.dp, Teal.copy(alpha = 0.6f)),
         colors = CardDefaults.cardColors(containerColor = StepTwoCardBackground),
     ) {
-        Column(Modifier.padding(12.dp)) {
+        Column(Modifier.cardArtwork(CardArt.Phone).padding(12.dp)) {
             Text(
                 stringResource(R.string.pairing_step_two_title),
                 style = MaterialTheme.typography.titleSmall,

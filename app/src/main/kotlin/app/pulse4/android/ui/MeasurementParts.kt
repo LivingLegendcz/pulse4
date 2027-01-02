@@ -57,13 +57,13 @@ private val Bad = Color(0xFFEF4444)
 
 @Suppress("FunctionNaming") // Composable funkce se píší s velkým písmenem
 @Composable
-internal fun MeasurePanel(content: @Composable ColumnScope.() -> Unit) {
+internal fun MeasurePanel(artwork: Artwork?, content: @Composable ColumnScope.() -> Unit) {
     Card(
         modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
         shape = RoundedCornerShape(16.dp),
         border = BorderStroke(1.dp, CardBorder),
         colors = CardDefaults.cardColors(containerColor = CardBg),
-    ) { Column(Modifier.padding(14.dp), content = content) }
+    ) { Column(Modifier.cardArtwork(artwork).padding(14.dp), content = content) }
 }
 
 @Suppress("FunctionNaming") // Composable funkce se píší s velkým písmenem
@@ -186,24 +186,21 @@ internal fun MeasurementHeader(title: String, subtitle: String, onBack: () -> Un
 @Suppress("FunctionNaming") // Composable funkce se píší s velkým písmenem
 @Composable
 internal fun MeasurementEntryCard(
-    icon: @Composable () -> Unit, title: String, subtitle: String, value: String?, onClick: () -> Unit, action: String = tr("Změřit", "Measure"), artwork: Artwork? = null,
+    icon: @Composable () -> Unit, title: String, subtitle: String, value: String?, onClick: () -> Unit, artwork: Artwork, action: String = tr("Změřit", "Measure"),
 ) = Card(
     modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
     shape = RoundedCornerShape(16.dp),
     border = BorderStroke(1.dp, CardBorder),
     colors = CardDefaults.cardColors(containerColor = CardBg),
 ) {
-    Box {
-        artwork?.let { ArtworkImage(it, null, Modifier.matchParentSize(), alpha = 0.3f) }
-        Row(Modifier.padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            icon()
-            Spacer(Modifier.width(10.dp))
-            Column(Modifier.weight(1f)) {
-                Text(title, fontWeight = FontWeight.Bold, color = Color.White)
-                Text(subtitle, style = MaterialTheme.typography.bodySmall, color = if (artwork == null) Muted else Color(0xFFCBD5E1))
-            }
-            if (value != null) Text(value, fontWeight = FontWeight.ExtraBold, color = Color.White, fontSize = 20.sp)
-            else Text(action, fontWeight = FontWeight.Bold, color = if (artwork == null) Accent else Color.White)
+    Row(Modifier.cardArtwork(artwork).padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        icon()
+        Spacer(Modifier.width(10.dp))
+        Column(Modifier.weight(1f)) {
+            Text(title, fontWeight = FontWeight.Bold, color = Color.White)
+            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = Color(0xFFCBD5E1))
         }
+        if (value != null) Text(value, fontWeight = FontWeight.ExtraBold, color = Color.White, fontSize = 20.sp)
+        else Text(action, fontWeight = FontWeight.Bold, color = Color.White)
     }
 }

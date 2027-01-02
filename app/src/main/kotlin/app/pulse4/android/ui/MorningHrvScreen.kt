@@ -166,7 +166,7 @@ fun MorningHrvScreen(sl: ServiceLocator, onBack: () -> Unit) {
 }
 
 @Composable
-private fun SetupCard(durationMs: Long, canStart: Boolean, onDuration: (Long) -> Unit, onStart: () -> Unit) = MeasurePanel {
+private fun SetupCard(durationMs: Long, canStart: Boolean, onDuration: (Long) -> Unit, onStart: () -> Unit) = MeasurePanel(metricArtwork(MetricType.HRV_MORNING)) {
     Text(tr("Postup", "Steps to follow"), fontWeight = FontWeight.Bold, color = Color.White)
     Text(
         tr(
@@ -201,7 +201,7 @@ private fun LiveCard(
     onReconnect: () -> Unit,
     onFinish: () -> Unit,
     onCancel: () -> Unit,
-) = MeasurePanel {
+) = MeasurePanel(metricArtwork(MetricType.HRV_MORNING)) {
     val waitingLong = snap.silent && snap.phase == MorningHrvPhase.WAITING_FOR_SIGNAL
     val noBeatYet = waitingLong && !viaWatch
     val phaseLabel = when (snap.phase) {
@@ -271,7 +271,7 @@ private fun ResultCard(
     onSave: () -> Unit,
     onDelete: () -> Unit,
     onAgain: () -> Unit,
-) = MeasurePanel {
+) = MeasurePanel(metricArtwork(MetricType.HRV_MORNING)) {
     when (outcome) {
         is MorningHrvOutcome.Accepted -> {
             val m = outcome.metrics
@@ -352,7 +352,7 @@ private fun TrendLine(trend: MorningHrvTrend.Evaluation) {
 @Composable
 private fun HistoryCard(history: List<MetricObservation>, zone: ZoneId, today: LocalDate) {
     if (history.isEmpty()) return
-    MeasurePanel {
+    MeasurePanel(metricArtwork(MetricType.HRV_MORNING)) {
         Text(tr("Poslední měření", "Latest measurements"), fontWeight = FontWeight.Bold, color = Color.White)
         TrendLine(MorningHrvTrend.evaluate(MorningHrvTrend.dailyValues(history, zone), today))
         Spacer(Modifier.height(6.dp))
@@ -431,5 +431,6 @@ fun MorningHrvTodayEntry(sl: ServiceLocator, dateKey: String, revision: Any?, on
         else tr("Změřit vleže hrudním pásem nebo hodinkami (2–5 min)", "Measure lying down with a chest strap or watch (2–5 min)"),
         value = t?.let { "${fmt0(it.value)} ms" },
         onClick = onClick,
+        artwork = metricArtwork(MetricType.HRV_MORNING),
     )
 }

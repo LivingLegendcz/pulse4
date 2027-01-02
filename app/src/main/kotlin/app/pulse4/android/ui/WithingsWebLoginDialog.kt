@@ -1438,7 +1438,7 @@ fun WithingsDiagnosticsCard(sl: ServiceLocator, refreshKey: Any? = null) {
     fun currentTimeLabel(): String =
         java.time.LocalTime.now().format(java.time.format.DateTimeFormatter.ofPattern("HH:mm:ss"))
 
-    SettingsExpandableCard(stringResource(R.string.ui_diagnostika_withings), stringResource(R.string.settings_withings_diagnostics_body)) {
+    SettingsExpandableCard(stringResource(R.string.ui_diagnostika_withings), stringResource(R.string.settings_withings_diagnostics_body), artwork = CardArt.Diagnostics) {
         LaunchedEffect(refreshKey) {
             copied = false
             text = withContext(Dispatchers.IO) { sl.withings.authDiagnosticsText() }

@@ -105,7 +105,7 @@ internal fun DailyTrainingCard(
             if (styles.size > 1) StylePicker(styles, option.styles.first()) { style = it }
         }
     }
-    DayCard(stringResource(R.string.daily_title), trainingAccent(result), advice?.let { DayFold(open) { open = !open } }) {
+    DayCard(stringResource(R.string.daily_title), trainingAccent(result), option?.choice.artwork(), advice?.let { DayFold(open) { open = !open } }) {
         if (advice != null && option != null && !open) return@DayCard Column {
             AdviceBrief(advice, option, draft, thresholds, watch, picker)
             if (option.choice == TrainingChoice.REST && !advice.doneToday && advice.planned == null) MarkIllness(today, onIllness)

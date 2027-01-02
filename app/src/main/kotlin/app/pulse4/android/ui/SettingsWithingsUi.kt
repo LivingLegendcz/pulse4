@@ -163,7 +163,7 @@ internal fun WithingsSettings(sl: ServiceLocator) {
 
             // Adult profiles are intentionally never listed or switchable here: Withings shares data
             // between the adults of an account, so only the (bound) child is shown.
-            SettingsExpandableCard(tr("Účet a profil", "Account and profile"), profName ?: tr("Withings Uživatel", "Withings user"), SettingsGood) {
+            SettingsExpandableCard(tr("Účet a profil", "Account and profile"), profName ?: tr("Withings Uživatel", "Withings user"), SettingsGood, artwork = CardArt.Identity) {
                 CardLead(stringResource(R.string.ui_stahuje_kompletni_telesna_data_vahu_tuku))
                 LabeledRow(tr("Číslo účtu", "Account number"), conn?.userId ?: webSession?.primaryUserId?.toString().orEmpty())
                 shownChild?.displayName?.let { LabeledRow(tr("Dětský profil", "Child profile"), it) }
@@ -181,7 +181,7 @@ internal fun WithingsSettings(sl: ServiceLocator) {
                 }
             }
         } else {
-            SettingsCard(tr("E-mail a heslo k Withings", "Withings email and password")) {
+            SettingsCard(tr("E-mail a heslo k Withings", "Withings email and password"), artwork = CardArt.Identity) {
                 WithingsNativeLoginForm(
                     sl = sl,
                     onLoggedIn = { res ->
@@ -206,7 +206,7 @@ internal fun WithingsSettings(sl: ServiceLocator) {
 
         SyncIntervalCard(SyncProvider.WITHINGS, sl)
 
-        SettingsExpandableCard(stringResource(R.string.settings_withings_csv_title), stringResource(R.string.settings_withings_csv_body)) {
+        SettingsExpandableCard(stringResource(R.string.settings_withings_csv_title), stringResource(R.string.settings_withings_csv_body), artwork = CardArt.Storage) {
             OutlinedButton(
                 onClick = { csvLauncher.launch(arrayOf("text/*", "application/*")) },
                 modifier = Modifier.fillMaxWidth()

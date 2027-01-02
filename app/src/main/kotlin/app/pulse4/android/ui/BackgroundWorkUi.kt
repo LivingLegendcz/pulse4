@@ -112,7 +112,7 @@ private fun CardNote(text: String, color: Color = MutedText) {
 private fun WebDownloadSection(sl: ServiceLocator, onOpen: (SettingsPage) -> Unit) {
     val sources = webSources(sl).filter { it.health != SourceHealth.OFF }
     if (sources.isEmpty()) return
-    SettingsCard(stringResource(R.string.play_web_title)) {
+    SettingsCard(stringResource(R.string.play_web_title), artwork = CardArt.Connection) {
         sources.forEach { source ->
             val texts = source.page.texts() ?: return@forEach
             val every = if (source.minutes == SyncSchedule.OFF) stringResource(R.string.play_web_off) else stringResource(R.string.play_web_every, SyncSchedule.label(source.minutes))
@@ -151,7 +151,7 @@ private fun BackgroundModeSection(sl: ServiceLocator, refresh: Int, onRefresh: (
     val gate = rememberBluetoothGate(onFeedback)
     val w = watch
     val selected = w?.let { BackgroundMode.of(it.quiet) }
-    SettingsCard(stringResource(R.string.play_mode_title)) {
+    SettingsCard(stringResource(R.string.play_mode_title), artwork = CardArt.Watch) {
         CardLead(stringResource(R.string.play_bg_body))
         Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             BackgroundMode.entries.forEach { mode ->

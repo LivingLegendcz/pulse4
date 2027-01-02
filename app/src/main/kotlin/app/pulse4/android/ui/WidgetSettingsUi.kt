@@ -36,7 +36,7 @@ internal fun WidgetSettingsCard(settings: Settings, canAdd: Boolean = true) {
     io(Unit) { settings.widgetDetail } // naplní tok uloženou hodnotou
     val chosen by settings.widgetDetailFlow.collectAsStateWithLifecycle()
     val context = LocalContext.current
-    SettingsCard(stringResource(R.string.widget_settings_title)) {
+    SettingsCard(stringResource(R.string.widget_settings_title), artwork = CardArt.Phone) {
         CardLead(stringResource(R.string.widget_settings_how))
         WidgetDetail.entries.forEach { d ->
             val (title, body) = when (d) {

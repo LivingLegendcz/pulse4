@@ -2725,7 +2725,7 @@ fun DedicatedMetricDetailScreen(
                 shape = RoundedCornerShape(16.dp),
                 colors = CardDefaults.cardColors(containerColor = Color(0xFF131722))
             ) {
-                Column(Modifier.padding(16.dp)) {
+                Column(Modifier.cardArtwork(metricArtwork(type)).padding(16.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Box(
                             modifier = Modifier
@@ -2796,7 +2796,7 @@ fun DedicatedMetricDetailScreen(
                     colors = CardDefaults.cardColors(containerColor = cfg.color.copy(alpha = 0.12f)),
                     border = BorderStroke(1.dp, cfg.color.copy(alpha = 0.35f))
                 ) {
-                    Column(Modifier.padding(16.dp)) {
+                    Column(Modifier.cardArtwork(metricArtwork(type)).padding(16.dp)) {
                         FlowRow(
                             Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
@@ -2939,7 +2939,7 @@ fun DedicatedMetricDetailScreen(
                     colors = CardDefaults.cardColors(containerColor = cfg.color.copy(alpha = 0.14f)),
                     border = BorderStroke(1.dp, cfg.color.copy(alpha = 0.4f))
                 ) {
-                    Column(Modifier.padding(16.dp)) {
+                    Column(Modifier.cardArtwork(metricArtwork(type)).padding(16.dp)) {
                         FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, itemVerticalAlignment = Alignment.CenterVertically) {
                             Column {
                                 Text(stringResource(R.string.ui_posledni_zaznamenany_spanek), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = Color(0xFFBAE6FD))
@@ -3021,7 +3021,7 @@ fun DedicatedMetricDetailScreen(
                         border = BorderStroke(1.dp, Color(0xFF232A3B)),
                         colors = CardDefaults.cardColors(containerColor = Color(0xFF131722))
                     ) {
-                        Column(Modifier.padding(14.dp)) {
+                        Column(Modifier.cardArtwork(metricArtwork(MetricType.SLEEP_DEEP)).padding(14.dp)) {
                             Row(
                                 Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -3087,7 +3087,7 @@ fun DedicatedMetricDetailScreen(
                     border = BorderStroke(1.dp, Color(0xFF232A3B)),
                     colors = CardDefaults.cardColors(containerColor = Color(0xFF131722))
                 ) {
-                    Column(Modifier.padding(14.dp)) {
+                    Column(Modifier.cardArtwork(metricArtwork(MetricType.SLEEP_SCORE)).padding(14.dp)) {
                         Text(tr("SOUHRN SPÁNKU ZA ${daysCount} DNÍ", "SLEEP SUMMARY FOR $daysCount DAYS"), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = Color(0xFF94A3B8))
                         Spacer(Modifier.height(10.dp))
                         Row(Modifier.fillMaxWidth()) {
@@ -3155,7 +3155,7 @@ fun DedicatedMetricDetailScreen(
                     colors = CardDefaults.cardColors(containerColor = cfg.color.copy(alpha = 0.14f)),
                     border = BorderStroke(1.dp, cfg.color.copy(alpha = 0.4f))
                 ) {
-                    Column(Modifier.padding(16.dp)) {
+                    Column(Modifier.cardArtwork(metricArtwork(type)).padding(16.dp)) {
                         Text(stringResource(R.string.ui_telesna_hmotnost_slozeni_tela), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = Color(0xFF99F6E4))
                         Spacer(Modifier.height(10.dp))
                         FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, itemVerticalAlignment = Alignment.Bottom) {
@@ -3198,7 +3198,7 @@ fun DedicatedMetricDetailScreen(
                     border = BorderStroke(1.dp, Color(0xFF232A3B)),
                     colors = CardDefaults.cardColors(containerColor = Color(0xFF131722))
                 ) {
-                    Column(Modifier.padding(12.dp)) {
+                    Column(Modifier.cardArtwork(CardArt.Scale).padding(12.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(Icons.Outlined.Scale, contentDescription = null, tint = Color(0xFF94A3B8), modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(6.dp))
@@ -3309,7 +3309,7 @@ fun DedicatedMetricDetailScreen(
                         border = BorderStroke(1.dp, Color(0xFFF59E0B).copy(alpha = 0.5f)),
                         colors = CardDefaults.cardColors(containerColor = Color(0xFF1E1B18))
                     ) {
-                        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Column(Modifier.cardArtwork(CardArt.Family).padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Text(stringResource(R.string.ui_tato_vazeni_vaha_withings_oznacila_jako),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = Color(0xFFFDE68A)
@@ -3512,7 +3512,7 @@ fun DedicatedMetricDetailScreen(
                     border = BorderStroke(1.dp, cfg.color.copy(alpha = 0.35f)),
                     colors = CardDefaults.cardColors(containerColor = Color(0xFF0A101D))
                 ) {
-                    Column(Modifier.padding(14.dp)) {
+                    Column(Modifier.cardArtwork(metricArtwork(type)).padding(14.dp)) {
                         Text(tr("STATISTIKA OBDOBÍ (${daysCount} DNÍ)", "PERIOD STATISTICS ($daysCount DAYS)"), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = cfg.color)
                         Spacer(Modifier.height(10.dp))
                         Row(Modifier.fillMaxWidth()) {
@@ -3771,7 +3771,7 @@ fun LazyMetricHistoryListCard(
             )
         )
     ) {
-        Column(Modifier.fillMaxWidth()) {
+        Column(Modifier.cardArtwork(metricArtwork(type))) {
             // Klikací hlavička pro rozbalení / sbalení seznamu hodnot
             Row(
                 Modifier
@@ -7063,7 +7063,7 @@ fun ActivitiesScreen(
                     border = BorderStroke(1.dp, Color(0xFF1E293B)),
                     modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp)
                 ) {
-                    Column(Modifier.padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Column(Modifier.cardArtwork(CardArt.Run).padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(stringResource(R.string.ui_zadne_aktivity_v_tomto_filtru), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                         Spacer(Modifier.height(4.dp))
                         Text(stringResource(R.string.ui_kliknete_na_garmin_pro_stazeni_aktivit),
@@ -8311,7 +8311,7 @@ fun ActivityDetailScreen(sl: ServiceLocator, id: String, onBack: () -> Unit = {}
                     colors = CardDefaults.cardColors(containerColor = Color(0xFF070D18)),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Column(Modifier.cardArtwork(CardArt.Goal).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(
                             tr("ÚSEKY MULTISPORTU (${legs.size})", "MULTISPORT LEGS (${legs.size})"),
                             style = MaterialTheme.typography.labelSmall,
@@ -9371,7 +9371,7 @@ fun ActivityDetailScreen(sl: ServiceLocator, id: String, onBack: () -> Unit = {}
                     colors = CardDefaults.cardColors(containerColor = Color(0xFF060B13)),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Column(Modifier.padding(16.dp)) {
+                    Column(Modifier.cardArtwork(CardArt.Pace).padding(16.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Box(Modifier.size(9.dp).background(Color(0xFF38BDF8), CircleShape))
                             Spacer(Modifier.width(8.dp))
@@ -9979,7 +9979,7 @@ fun ActivityCompareScreen(
             colors = CardDefaults.cardColors(containerColor = Color(0xFF070C14)),
             modifier = Modifier.fillMaxWidth()
         ) {
-            Column(Modifier.padding(16.dp)) {
+            Column(Modifier.cardArtwork(CardArt.Comparison).padding(16.dp)) {
                 Text(stringResource(R.string.ui_srovnavaci_matice_ukazatelu),
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.ExtraBold,
@@ -10137,7 +10137,7 @@ fun ActivityCompareScreen(
                 colors = CardDefaults.cardColors(containerColor = Color(0xFF070C14)),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Column(Modifier.padding(16.dp)) {
+                Column(Modifier.cardArtwork(CardArt.Place).padding(16.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Box(Modifier.size(8.dp).background(Color(0xFF38BDF8), CircleShape))
                         Text(

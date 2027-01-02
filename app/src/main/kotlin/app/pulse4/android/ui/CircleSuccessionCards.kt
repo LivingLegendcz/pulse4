@@ -164,7 +164,7 @@ private fun SuccessionCard(
         colors = CardDefaults.cardColors(containerColor = CardBackground),
         modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
     ) {
-        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Column(Modifier.cardArtwork(CardArt.People).padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             title?.let { Text(it, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.ExtraBold, color = Color.White) }
             Text(text, style = MaterialTheme.typography.bodySmall, color = BodyText)
             action?.let {

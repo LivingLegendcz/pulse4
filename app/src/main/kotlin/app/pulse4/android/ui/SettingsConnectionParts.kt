@@ -73,7 +73,7 @@ private fun NetworkMode.title(): Int? = when (this) {
 @Composable
 internal fun ConnectionModeCard(sl: ServiceLocator, mode: NetworkMode, hasServer: Boolean, onChanged: (String?) -> Unit) {
     val scope = rememberCoroutineScope()
-    SettingsExpandableCard(stringResource(R.string.connection_mode_title), stringResource(mode.title() ?: R.string.remote_off)) {
+    SettingsExpandableCard(stringResource(R.string.connection_mode_title), stringResource(mode.title() ?: R.string.remote_off), artwork = CardArt.Phone) {
         Column(Modifier.selectableGroup()) {
             for (option in listOf(NetworkMode.AUTO, NetworkMode.LOCAL_ONLY, NetworkMode.OWN_NODE)) {
                 val title = stringResource(option.title()!!)
@@ -111,6 +111,7 @@ internal fun EndpointListsCard(sl: ServiceLocator, servers: Int, mailboxes: Int,
     SettingsExpandableCard(
         stringResource(R.string.connection_lists_title),
         tr("Servery: $servers, schránky: $mailboxes", "Servers: $servers, mailboxes: $mailboxes"),
+        artwork = CardArt.Storage,
     ) {
         ButtonNote(stringResource(R.string.connection_lists_note))
         CardTitle(stringResource(R.string.connection_servers))

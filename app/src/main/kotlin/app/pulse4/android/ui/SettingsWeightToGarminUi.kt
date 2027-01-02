@@ -30,7 +30,7 @@ internal fun WeightToGarminCard(sl: ServiceLocator, refreshKey: Int, onNotice: (
     val view = loaded ?: return
     // Přepínač ukazuje volbu hned; po uložení ho vystřídá načtený stav.
     var switched by remember(loaded) { mutableStateOf<Boolean?>(null) }
-    SettingsCard(stringResource(R.string.garmin_weight_title)) {
+    SettingsCard(stringResource(R.string.garmin_weight_title), artwork = CardArt.Scale) {
         if (!view.canWrite) {
             Text(stringResource(R.string.garmin_weight_sign_in), style = MaterialTheme.typography.bodySmall, color = SettingsMuted)
             PlaceButton(stringResource(R.string.garmin_weight_sign_in_button)) { openSettings(SettingsPage.GARMIN) }

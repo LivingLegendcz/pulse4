@@ -141,13 +141,13 @@ data class ExerciseNeed(val gear: Set<Gear>, val pieces: Int = 0, val kinds: Set
         private val BY_PLACE = mapOf("bar" to Gear.BAR, "rails" to Gear.DIP_BARS, "cable" to Gear.MACHINES, "box" to Gear.BOX, "slope" to Gear.BENCH, "band" to Gear.BANDS, "bike" to Gear.CARDIO_MACHINES, "rope" to Gear.FUNCTIONAL)
         private val BY_LOAD = mapOf(
             "barbell" to Gear.BARBELL, "backbar" to Gear.BARBELL, "hipbar" to Gear.BARBELL, "medball" to Gear.MEDICINE_BALL, "jumprope" to Gear.JUMP_ROPE, "wheel" to Gear.AB_WHEEL,
-            "ropes" to Gear.FUNCTIONAL, "hammer" to Gear.FUNCTIONAL, "poles" to Gear.CARDIO_MACHINES, "band" to Gear.BANDS, "handband" to Gear.BANDS,
+            "ropes" to Gear.FUNCTIONAL, "hammer" to Gear.FUNCTIONAL, "poles" to Gear.CARDIO_MACHINES, "band" to Gear.BANDS, "handband" to Gear.BANDS, "bandR" to Gear.BANDS,
         )
         private val BY_MOVEMENT = mapOf(
             "LEG_CURL" to Gear.MACHINES, "LEG_EXTENSION" to Gear.MACHINES, "LEG_PRESS" to Gear.MACHINES, "ROWING" to Gear.CARDIO_MACHINES, "STAIRS" to null, "ROW_ONE_ARM" to null, "L_SIT" to null,
             "BENCH_PRESS" to Gear.BENCH, "FLYE" to Gear.BENCH, "SKULLCRUSHER" to Gear.BENCH, "PULLOVER" to Gear.BENCH, "HIP_THRUST" to Gear.BENCH, "REVERSE_HYPER" to Gear.BENCH,
         )
-        private val WEIGHTS = setOf("dumbbell", "dumbbellR", "kettlebell", "kettle2", "plate", "goblet")
+        private val WEIGHTS = setOf("dumbbell", "dumbbellR", "kettlebell", "kettleR", "kettle2", "plate", "goblet")
 
         /** Pohyby a názvy, na které stačí jeden kus; jinak se s jednoručkami cvičí po jedné v každé ruce. */
         private val ONE_MOVEMENT = setOf(

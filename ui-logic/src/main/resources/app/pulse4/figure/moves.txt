@@ -782,9 +782,9 @@ c=0,.89 r=4 h=0,.86,.24 e=-1,0,.2 l=30,3,60
 l=92,3,4 p=8
 =SIDE_BEND|Úklon do strany|Side bend|-75|dumbbellR||OBLIQUES;LOWER_BACK,ABS;FOREARMS,GLUTES;
 *Stůjte vzpřímeně, jednu ruku nechte klouzat po stehně a narovnejte se druhým bokem.|Stand tall, slide one hand down your thigh and straighten up with the other side.|Nepředklánějte se ani nezaklánějte.|Do not lean forward or back.
-c=0,.94 f=0,.08,.12 aR=0,8,4 hL=-.07,1.60,.09 eL=-.2,.2,1
-r=0,6 u=0,26 aR=0,38,4 hL=-.07,1.55,-.16
-c=0,.94,-.03 r=0,-6 u=0,-20 aR=0,-10,4 hL=-.07,1.57,.28
+c=0,.94 f=0,.08,.12 aR=0,8,4 hL=.05,1.0,.15 eL=-.2,0,1
+r=0,6 u=0,26 aR=0,38,4
+c=0,.94,-.03 r=0,-6 u=0,-20 aR=0,-10,4 hL=.05,1.0,.18
 =WOODCHOP|Sekání shora dolů|Wood chop|-55|cableone|cable=-.1,1.95,1.1|OBLIQUES;ABS,SHOULDERS,GLUTES;LOWER_BACK,QUADS;
 *Táhněte oběma rukama shora od jednoho ramene šikmo dolů k opačnému boku.|Pull with both hands from above one shoulder diagonally down to the opposite hip.|Otáčí se trup i boky, paže jen vedou.|Turn the torso and hips, the arms only guide.
 c=0,.90 r=0,0,0 u=2,0,42 f=0,.08,.20 k=1,0,.3 h=.28,1.62,.0 hR=.30,1.62,.46 hL=.30,1.62,-.40 e=.2,-1,.6

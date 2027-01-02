@@ -54,6 +54,7 @@ include(
     ":provider-router",
     ":connector-garmin-personal",
     ":connector-withings",
+    ":connector-coros",
     ":training",
     ":fit-import",
     ":garmin-ble",

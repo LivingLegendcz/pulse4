@@ -7,6 +7,8 @@
     "backup:main": 577,
     "backup:test": 378,
     "baselineprofile:main": 127,
+    "connector-coros:main": 900,
+    "connector-coros:test": 386,
     "connector-garmin-personal:main": 420,
     "connector-garmin-personal:test": 872,
     "connector-withings:main": 2485,
@@ -92,10 +94,10 @@
     "ui-logic/src/main/kotlin/app/pulse4/figure/Space.kt:unaryMinus"
   ],
   "last_raise": {
-    "reason": "výběr aktivity v hodinkách pro trénink a zapamatovaná volba pro mobilitu",
+    "reason": "nový modul účtu Coros (přihlášení, čtení dat, tréninky, napodobený server)",
     "limits": [
-      "lines training:main",
-      "lines training:test"
+      "lines connector-coros:main",
+      "lines connector-coros:test"
     ]
   }
 }

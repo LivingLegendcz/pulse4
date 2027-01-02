@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -27,9 +28,14 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.Dns
+import androidx.compose.material.icons.outlined.Inbox
 import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.MobileOff
+import androidx.compose.material.icons.outlined.PhoneAndroid
 import androidx.compose.material.icons.outlined.TouchApp
 import androidx.compose.material.icons.outlined.Watch
+import androidx.compose.material.icons.outlined.Wifi
 import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -52,6 +58,8 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.pulse4.analytics.TrainingChoice
@@ -67,6 +75,7 @@ private enum class GuideStep(@StringRes val title: Int, @StringRes val body: Int
     PLACES(R.string.guide_places_title, R.string.guide_places_body),
     TRAINING(R.string.guide_training_title, R.string.guide_training_body),
     CIRCLES(R.string.guide_circles_title, R.string.guide_circles_body),
+    DELIVERY(R.string.guide_delivery_title, R.string.guide_delivery_body),
     SOURCES(R.string.guide_sources_title, R.string.guide_sources_body),
 }
 
@@ -105,6 +114,7 @@ internal fun AppGuide(settings: Settings, firstRun: Boolean, modifier: Modifier 
                         GuideStep.PLACES -> Places()
                         GuideStep.TRAINING -> TrainingSample()
                         GuideStep.CIRCLES -> CirclesExplained(settings)
+                        GuideStep.DELIVERY -> DeliveryExplained(settings)
                         GuideStep.SOURCES -> Sources(firstRun, onFinish)
                     }
                 }
@@ -232,19 +242,62 @@ private fun CirclesExplained(settings: Settings) {
     Hint(Icons.Outlined.Lock, stringResource(R.string.guide_circles_private) + " " + stringResource(if (age == AgeState.MINOR) R.string.guide_circles_minor else R.string.guide_circles_child))
 }
 
+/** Kdo v ukázkovém kruhu co ukazuje: každý něco jiného, podle sebe. */
 @Composable
-private fun Members() {
-    val people = listOf(R.string.guide_circle_first to CardArt.Family.tint, R.string.guide_circle_me to DAY_CALM, R.string.guide_circle_second to CardArt.Day.tint)
-    Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        people.forEachIndexed { i, (name, tint) ->
-            if (i > 0) HorizontalDivider(Modifier.weight(1f).padding(horizontal = 6.dp), thickness = 2.dp, color = DAY_CALM.copy(alpha = 0.5f))
-            val color = tint ?: DAY_CALM
-            Box(Modifier.size(64.dp).background(color.copy(alpha = 0.22f).compositeOver(SettingsSurface), CircleShape), contentAlignment = Alignment.Center) {
-                Text(stringResource(name), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = color, maxLines = 1)
-            }
-        }
-    }
+private fun Members() = Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    Member(R.string.guide_circle_first, CardArt.Family.tint, R.string.guide_circle_shares, R.string.guide_circle_share_first)
+    Member(R.string.guide_circle_me, DAY_CALM, R.string.guide_circle_shares_me, R.string.guide_circle_share_mine)
+    Member(R.string.guide_circle_second, CardArt.Day.tint, R.string.guide_circle_shares, R.string.guide_circle_share_second)
 }
+
+@Composable
+private fun RowScope.Member(@StringRes name: Int, tint: Color?, @StringRes verb: Int, @StringRes shares: Int) =
+    Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+        Bubble(tint ?: DAY_CALM) { Text(stringResource(name), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = it, maxLines = 1) }
+        Text(stringResource(verb), Modifier.padding(top = 6.dp), style = MaterialTheme.typography.labelMedium, color = SettingsMuted)
+        Text(stringResource(shares), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, color = Color.White, textAlign = TextAlign.Center)
+    }
+
+@Composable
+private fun Bubble(color: Color, size: Dp = 60.dp, content: @Composable (Color) -> Unit) =
+    Box(Modifier.size(size).background(color.copy(alpha = 0.22f).compositeOver(SettingsSurface), CircleShape), contentAlignment = Alignment.Center) { content(color) }
+
+/** Kudy data jdou: tři situace, každá s obrázkem, a co k tomu nastavit. */
+@Composable
+private fun DeliveryExplained(settings: Settings) {
+    val age by settings.ageStateFlow.collectAsStateWithLifecycle()
+    Situation(R.string.guide_delivery_wifi, R.string.guide_delivery_wifi_body, Icons.Outlined.Wifi, R.string.guide_node_wifi, SettingsGood)
+    Situation(R.string.guide_delivery_server, R.string.guide_delivery_server_body, Icons.Outlined.Dns, R.string.guide_node_server, SettingsAccent)
+    Situation(R.string.guide_delivery_mailbox, R.string.guide_delivery_mailbox_body, Icons.Outlined.Inbox, R.string.guide_node_mailbox, SettingsWarn, delivered = false)
+    DaySection(stringResource(R.string.guide_delivery_setup))
+    DayDetail(stringResource(if (age == AgeState.MINOR) R.string.guide_delivery_setup_minor else R.string.guide_delivery_setup_body))
+    MoreInfo(stringResource(R.string.guide_delivery_more_body), stringResource(R.string.guide_delivery_more))
+}
+
+/** Cesta ode mě k Petrovi přes [through]; nedoručená zásilka ([delivered] = ne) zatím čeká uprostřed. */
+@Composable
+private fun Situation(@StringRes title: Int, @StringRes body: Int, icon: ImageVector, @StringRes through: Int, color: Color, delivered: Boolean = true) {
+    SettingsCard(stringResource(title), artwork = CardArt.Connection) {
+        Row(Modifier.fillMaxWidth().clearAndSetSemantics {}, verticalAlignment = Alignment.CenterVertically) {
+            PathNode(Icons.Outlined.PhoneAndroid, stringResource(R.string.guide_circle_me), DAY_CALM)
+            PathLine(color)
+            PathNode(icon, stringResource(through), color)
+            PathLine(if (delivered) color else SettingsMuted.copy(alpha = 0.35f))
+            PathNode(if (delivered) Icons.Outlined.PhoneAndroid else Icons.Outlined.MobileOff, stringResource(R.string.guide_circle_second), if (delivered) CardArt.Day.tint ?: DAY_CALM else SettingsMuted)
+        }
+        CardLead(stringResource(body))
+    }
+    Spacer(Modifier.height(10.dp))
+}
+
+@Composable
+private fun PathNode(icon: ImageVector, label: String, color: Color) = Column(horizontalAlignment = Alignment.CenterHorizontally) {
+    Bubble(color, 44.dp) { Icon(icon, contentDescription = null, tint = it, modifier = Modifier.size(24.dp)) }
+    Text(label, style = MaterialTheme.typography.labelMedium, color = SettingsSoft, maxLines = 1)
+}
+
+@Composable
+private fun RowScope.PathLine(color: Color) = HorizontalDivider(Modifier.weight(1f).padding(start = 6.dp, end = 6.dp, bottom = 16.dp), thickness = 2.dp, color = color)
 
 @Composable
 private fun NumberedStep(number: Int, @StringRes title: Int, @StringRes body: Int, example: @Composable () -> Unit = {}) =
@@ -284,16 +337,31 @@ private fun Sources(firstRun: Boolean, onPick: (SettingsPage) -> Unit) {
     if (firstRun) DayNote(stringResource(R.string.guide_sources_again))
 }
 
-/** Odkaz na stránce Kruhy, který otevře jen vysvětlení kruhů. */
+/** Odkaz na stránce Kruhy, který otevře jen vysvětlení kruhů a cesty dat. */
 @Composable
-internal fun CirclesGuideLink(settings: Settings) {
+internal fun CirclesGuideLink(settings: Settings) = GuideLink(R.string.guide_circles_open, R.string.guide_circles_title) {
+    DayDetail(stringResource(R.string.guide_circles_body))
+    Spacer(Modifier.height(12.dp))
+    CirclesExplained(settings)
+    DayHeadline(stringResource(R.string.guide_delivery_title), Modifier.padding(top = 28.dp, bottom = 4.dp))
+    DayDetail(stringResource(R.string.guide_delivery_body))
+    Spacer(Modifier.height(12.dp))
+    DeliveryExplained(settings)
+}
+
+/** Odkaz na stránce Připojení: k čemu je server a schránka. */
+@Composable
+internal fun DeliveryGuideLink(settings: Settings) = GuideLink(R.string.guide_delivery_open, R.string.guide_delivery_title) {
+    DayDetail(stringResource(R.string.guide_delivery_body))
+    Spacer(Modifier.height(12.dp))
+    DeliveryExplained(settings)
+}
+
+@Composable
+private fun GuideLink(@StringRes label: Int, @StringRes title: Int, content: @Composable ColumnScope.() -> Unit) {
     var open by rememberSaveable { mutableStateOf(false) }
-    DayLink(R.string.guide_circles_open) { open = true }
-    if (open) FullScreenDialog(stringResource(R.string.guide_circles_title), nested = false, onBack = { open = false }) {
-        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(vertical = 8.dp)) {
-            DayDetail(stringResource(R.string.guide_circles_body))
-            Spacer(Modifier.height(12.dp))
-            CirclesExplained(settings)
-        }
+    DayLink(label) { open = true }
+    if (open) FullScreenDialog(stringResource(title), nested = false, onBack = { open = false }) {
+        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(vertical = 8.dp), content = content)
     }
 }

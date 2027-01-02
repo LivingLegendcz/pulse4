@@ -80,8 +80,8 @@ internal fun DayCard(title: String, accent: Color, artwork: Artwork, fold: DayFo
 
 @Suppress("FunctionNaming")
 @Composable
-internal fun DayHeadline(text: String) =
-    Text(text, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = Color.White)
+internal fun DayHeadline(text: String, modifier: Modifier = Modifier) =
+    Text(text, modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = Color.White)
 
 @Suppress("FunctionNaming")
 @Composable

@@ -43,7 +43,6 @@ import androidx.compose.material.icons.automirrored.outlined.DirectionsRun
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.AdminPanelSettings
 import androidx.compose.material.icons.outlined.ContentCopy
-import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.EmojiEvents
 import androidx.compose.material.icons.outlined.Equalizer
 import androidx.compose.material.icons.outlined.FamilyRestroom
@@ -66,7 +65,6 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -323,7 +321,7 @@ private fun GroupsTreeRootView(
         activeGrants.flatMap { it.fields }.map { it.category }.distinct().size
     }
     val scope = rememberCoroutineScope()
-    var contactToDelete by remember { mutableStateOf<ContactRow?>(null) }
+    var contactToDelete by rememberSaveable { mutableStateOf<String?>(null) }
     var contactActionMessage by remember { mutableStateOf<String?>(null) }
     var contactActionIsError by remember { mutableStateOf(false) }
 
@@ -750,83 +748,15 @@ private fun GroupsTreeRootView(
                 }
             }
         } else {
-            // Jen sdílení, která opravdu posílají (u dítěte schválená rodičem), stejně jako je bere plánovač.
-            val sending by io(activeGrants) { sl.shareService.effectiveGrants() }
-            val groupsById = remember(decodedGroups) { decodedGroups.associateBy { it.id } }
-            val people by io(contacts) { sl.introductions.introducible(contacts) }
-            val introducible = people.orEmpty()
-            var introducing by rememberSaveable { mutableStateOf<String?>(null) }
-            introducible.firstOrNull { it.identity == introducing }?.let { IntroducePickDialog(sl, it, introducible - it) { introducing = null } }
-            contacts.forEach { c ->
-                val nodeAccent = Color(0xFF38BDF8)
-                Card(
-                    shape = RoundedCornerShape(18.dp),
-                    border = BorderStroke(1.dp, nodeAccent.copy(alpha = 0.32f)),
-                    colors = CardDefaults.cardColors(containerColor = Color(0xFF0C121E)),
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)
-                ) {
-                    ContentWithActions(
-                        Modifier.fillMaxWidth()
-                            .background(Brush.horizontalGradient(listOf(nodeAccent.copy(alpha = 0.10f), Color.Transparent)))
-                            .cardArtwork(CardArt.People).padding(14.dp),
-                        actions = {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                IconButton(
-                                    onClick = { contactToDelete = c },
-                                    modifier = Modifier.size(48.dp)
-                                ) {
-                                    Icon(
-                                        Icons.Outlined.DeleteOutline,
-                                        contentDescription = tr("Odebrat kontakt", "Remove contact"),
-                                        tint = Color(0xFF94A3B8),
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                }
-                            }
-                        },
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Box(
-                                modifier = Modifier
-                                    .size(42.dp)
-                                    .background(nodeAccent.copy(alpha = 0.18f), CircleShape),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    c.displayName.take(1).uppercase(),
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    color = nodeAccent
-                                )
-                            }
-                            Spacer(Modifier.width(12.dp))
-                            Column {
-                                Text(
-                                    c.displayName,
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    color = Color.White
-                                )
-                                Text(
-                                    tr("Kontrolní kód: ${c.fingerprint}", "Check code: ${c.fingerprint}"),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontFamily = JetBrainsMonoFamily,
-                                    color = Color(0xFF94A3B8),
-                                    fontSize = 10.sp
-                                )
-                            }
-                        }
-                    }
-                    ContactSharingLine(
-                        sent = sending?.let { app.pulse4.ui.ContactSharing.grantsTo(it, groupsById, c.identity) },
-                        sendsDaily = c.identity in dailyAuthors,
-                        activities = actsByAuthor[c.identity] ?: 0,
-                    ) { onOpenContactSharing(c.identity) }
-                    ContactServerLine(sl, c)
-                    UncheckedContactNotice(sl, c, Modifier.padding(10.dp))
-                    if (introducible.size > 1 && c in introducible) IntroduceLine { introducing = c.identity }
-                }
-            }
+            ContactList(
+                sl, contacts,
+                activeGrants = activeGrants,
+                groups = decodedGroups,
+                dailyAuthors = dailyAuthors,
+                actsByAuthor = actsByAuthor,
+                onOpenSharing = onOpenContactSharing,
+                onRemove = { contactToDelete = it.identity },
+            )
         }
         contactActionMessage?.let { msg ->
             Spacer(Modifier.height(8.dp))
@@ -836,7 +766,7 @@ private fun GroupsTreeRootView(
                 color = if (contactActionIsError) Color(0xFFEF4444) else Color(0xFF2DD4BF)
             )
         }
-        contactToDelete?.let { target ->
+        contacts.firstOrNull { it.identity == contactToDelete }?.let { target ->
             AlertDialog(
                 onDismissRequest = { contactToDelete = null },
                 containerColor = Color(0xFF0A101B),

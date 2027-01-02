@@ -17,6 +17,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Flag
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -88,9 +90,9 @@ private fun rememberGoalProgress(sl: ServiceLocator, group: Group, meId: String,
     return progress
 }
 
-/** Společný cíl v detailu kruhu: karta s průběhem, u správce bez cíle nabídka ho nastavit, u ostatních nic. */
+/** Společný cíl v detailu kruhu: karta s průběhem; správci bez cíle nabídka ho nastavit, mimo záložku členů ([full]) jen jako odkaz. */
 @Composable
-internal fun CircleGoalSection(sl: ServiceLocator, group: Group, meId: String, contacts: List<ContactRow>, received: ReceivedForGoal) {
+internal fun CircleGoalSection(sl: ServiceLocator, group: Group, meId: String, contacts: List<ContactRow>, received: ReceivedForGoal, full: Boolean) {
     val progress = rememberGoalProgress(sl, group, meId, received)
     val canManage by io(group to meId) { sl.circleGoals.canManage(meId, group) }
     var detail by rememberSaveable(group.id) { mutableStateOf(false) }
@@ -104,7 +106,7 @@ internal fun CircleGoalSection(sl: ServiceLocator, group: Group, meId: String, c
             )
         }
     } else if (canManage == true) {
-        SetGoalCard { editing = true }
+        if (full) SetGoalCard { editing = true } else CircleLink(Icons.Outlined.Flag, stringResource(R.string.goal_set), Sky) { editing = true }
     }
     if (editing) GoalEditorDialog(sl, group.id, progress?.goal, group.activeMembers.size) { editing = false }
 }

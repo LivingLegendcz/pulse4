@@ -11,6 +11,7 @@
     <string name="circle_share_new_members">Čeká na vás: %1$s ještě nedostává všechno, co do kruhu posíláte.</string>
     <string name="circle_share_open">Vybrat, co sdílet</string>
     <string name="circle_share_answer">Vybrat a potvrdit</string>
+    <string name="circle_share_link">Co sdílím (%1$d)</string>
     <string name="circle_share_change">Změnit, co sdílím</string>
     <string name="circle_share_request_title">%1$s: vyberte, co sdílet</string>
     <string name="circle_share_all_note">Tlačítka jen přepnou volby níže. Nic neodejde, dokud výběr nepotvrdíte.</string>

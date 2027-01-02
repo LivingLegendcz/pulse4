@@ -218,15 +218,16 @@ internal fun UncheckedContactNotice(sl: ServiceLocator, contact: ContactRow, mod
     }
 }
 
+/** Co je potřeba rozhodnout, když je seznámený kontakt na serveru [offered]. */
+internal fun serverQuestion(sl: ServiceLocator, contact: String, offered: RelayAddress): RelayQuestion =
+    if (sl.contactServers.serverOf(contact) == offered.toString()) RelayQuestion.NONE else RelayChoice.afterPairing(sl.relaySelection.state(), offered)
+
 /** Seznámený kontakt je na jiném serveru: stejná otázka jako po naskenování jeho kódu, jen na klepnutí. */
 @Composable
 private fun OtherServerButton(sl: ServiceLocator, contact: ContactRow, relay: String?) {
     val offered = relay?.let(RelayAddress::parse) ?: return
     var entry by rememberSaveable(stateSaver = RelayChoiceEntry.Saver) { mutableStateOf<RelayChoiceEntry?>(null) }
-    val question by io(contact.identity to (entry == null)) {
-        val news = offered.takeIf { sl.contactServers.serverOf(contact.identity) != it.toString() }
-        if (news == null) RelayQuestion.NONE else RelayChoice.afterPairing(sl.relaySelection.state(), news)
-    }
+    val question by io(contact.identity to (entry == null)) { serverQuestion(sl, contact.identity, offered) }
     question?.takeIf { it != RelayQuestion.NONE }?.let { q ->
         Body(tr("${contact.displayName} používá jiný server: $relay. Zprávy zatím nemusí docházet.", "${contact.displayName} uses a different server: $relay. Messages may not arrive yet."), Amber)
         OutlinedButton({ entry = RelayChoiceEntry.forQuestion(q, contact.displayName, offered, contact.identity) }, Modifier.fillMaxWidth()) {

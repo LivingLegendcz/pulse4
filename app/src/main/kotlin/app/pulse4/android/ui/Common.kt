@@ -2,6 +2,8 @@
 
 package app.pulse4.android.ui
 
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Close
 import app.pulse4.android.R
 import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.BorderStroke
@@ -558,6 +560,8 @@ data class SeriesItem(
     val color: Color,
     val values: List<Double?>,
     val unit: String = "",
+    /** Proč řada nemá žádnou hodnotu; `null` = v legendě stojí jen „bez dat“. */
+    val missing: String? = null,
 )
 
 /** Line style of a series in [MultiSeriesLineChart]. */
@@ -907,6 +911,8 @@ fun MultiSeriesLineChart(
     embedded: Boolean = false,
     // null = podle jednotek všech řad: stejná veličina na společné ose, různé jednotky na vlastních měřítkách (H1-V05).
     defaultIndependentScale: Boolean? = null,
+    /** V legendě i změna proti předchozímu bodu. */
+    showChange: Boolean = true,
 ) {
     var hiddenIds by rememberSaveable(stateSaver = StringSetSaver) { mutableStateOf(setOf<String>()) }
     val maxPoints = remember(series) { series.maxOfOrNull { it.values.size } ?: 0 }
@@ -986,12 +992,16 @@ fun MultiSeriesLineChart(
                             )
                             selectedIdx?.let { idx ->
                                 val dateText = xLabels.getOrNull(idx) ?: tr("Bod #${idx + 1}", "Point #${idx + 1}")
-                                Text(
-                                    tr("Odečet: $dateText (klepnutím zrušíte)", "Reading: $dateText (tap to clear)"),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = Color(0xFF38BDF8),
-                                    fontWeight = FontWeight.SemiBold
-                                )
+                                Row(Modifier.clickable { selectedIdx = null }.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Text(
+                                        tr("Vybráno: $dateText", "Selected: $dateText"),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = Color(0xFF38BDF8),
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                    Spacer(Modifier.width(4.dp))
+                                    Icon(Icons.Outlined.Close, tr("Zrušit výběr", "Clear selection"), Modifier.size(14.dp), tint = Color(0xFF38BDF8))
+                                }
                             }
                         }
                         if (showInfo) {
@@ -1002,7 +1012,8 @@ fun MultiSeriesLineChart(
                         }
                     }
 
-                    Row(
+                    // Jediná křivka nemá s čím osu sdílet.
+                    if (visibleSeries.size > 1) Row(
                         modifier = Modifier
                             .clip(RoundedCornerShape(10.dp))
                             .background(Color(0xCC0B1322))
@@ -1032,7 +1043,7 @@ fun MultiSeriesLineChart(
                         val activeIdx = selectedIdx ?: s.values.indexOfLast { it != null && it.isFinite() }.takeIf { it >= 0 }
                         val curVal = activeIdx?.let { s.values.getOrNull(it) }
                         val prevVal = activeIdx?.let { if (it > 0) s.values.getOrNull(it - 1) else null }
-                        val delta = if (curVal != null && prevVal != null) curVal - prevVal else null
+                        val delta = if (showChange && curVal != null && prevVal != null) curVal - prevVal else null
                         val deltaStr = if (delta != null) " (${formatDeltaMetric(delta, s.unit)})" else ""
 
                         val decimals = when (s.unit) {
@@ -1041,7 +1052,8 @@ fun MultiSeriesLineChart(
                             "bpm", "ms", "W", "kcal" -> 0
                             else -> 1
                         }
-                        val valStr = curVal?.let { "${if (s.unit == app.pulse4.ui.ComparisonScale.STEPS_UNIT) fmt.grouped(it.toLong()) else fmt.number(it, decimals)}${if (s.unit.isNotBlank()) " ${s.unit}" else ""}$deltaStr" } ?: "—"
+                        val valStr = curVal?.let { "${if (s.unit == app.pulse4.ui.ComparisonScale.STEPS_UNIT) fmt.grouped(it.toLong()) else fmt.number(it, decimals)}${if (s.unit.isNotBlank()) " ${s.unit}" else ""}$deltaStr" }
+                            ?: s.missing?.takeIf { s.values.all { v -> v == null } } ?: tr("bez dat", "no data")
                         Row(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(10.dp))

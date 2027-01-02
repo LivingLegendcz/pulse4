@@ -183,19 +183,22 @@ class WatchControl(private val recorder: TrafficRecorder = TrafficRecorder.None)
     suspend fun battery(): Int? = ask(STATUS, 2 to ByteArray(0)) { it.message(3) }.int(2)?.takeIf { it in 0..100 }
 
     /**
-     * Nechá hodinky zvonit a vibrovat, nejdéle [RING_S] sekund; zrušení je hned utiší. Skončí dřív, když uživatel hodinky
-     * najde a hledání na nich ukončí, nebo když se ztratí spojení.
+     * Nechá hodinky zvonit a vibrovat; zrušení je hned utiší. Hlasitost žádost určit neumí, jen dobu, proto se před
+     * koncem opakuje, nejdéle [LONGEST_S] sekund. Skončí dřív, když uživatel hodinky najde a hledání na nich ukončí, nebo
+     * když se ztratí spojení.
      *
      * @param onRinging hodinky hledání přijaly
      */
     suspend fun ring(onRinging: () -> Unit) {
         val end = CompletableDeferred<Unit>().also { found = it }
         try {
-            val status = ask(FIND, 1 to Proto.build(1 to RING_S)) { it.message(2) }.int(1)
-            recorder.note("Hledání hodinek: odpověď $status")
-            if (status == FIND_ERROR) throw declined()
-            onRinging()
-            withTimeoutOrNull(RING_S * 1000L) { end.await() }
+            for (round in 1..LONGEST_S / REPEAT_S) {
+                val status = ask(FIND, 1 to Proto.build(1 to RING_S)) { it.message(2) }.int(1)
+                recorder.note("Hledání hodinek: odpověď $status")
+                if (status == FIND_ERROR && round == 1) throw declined()
+                if (round == 1) onRinging()
+                if (status == FIND_ERROR || withTimeoutOrNull(REPEAT_S * 1000L) { end.await() } != null) break
+            }
         } finally {
             // Utišit i po chybě a zrušení: odpověď se mohla jen ztratit a hodinky by dál zvonily.
             if (!end.isCompleted) withContext(NonCancellable) { link?.let { send(it.session, ids.incrementAndGet() and 0xFFFF, FIND, FIND_STOP to ByteArray(0)) } }
@@ -246,7 +249,11 @@ class WatchControl(private val recorder: TrafficRecorder = TrafficRecorder.None)
         private const val REGION = "us" // jediná hodnota, se kterou to jinde prokazatelně funguje
         private const val ANSWER_MS = 10_000L
 
-        /** Jak dlouho hodinky nejvýš zvoní. */
-        const val RING_S = 60
+        /** Jak dlouho hodinky zvoní na jednu žádost. */
+        private const val RING_S = 60
+        private const val REPEAT_S = 55
+
+        /** Jak dlouho hodinky nejvýš zvoní, když je nikdo neutiší. */
+        const val LONGEST_S = 600
     }
 }

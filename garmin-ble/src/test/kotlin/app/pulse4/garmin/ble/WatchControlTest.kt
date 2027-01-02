@@ -11,6 +11,7 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** Krátké vlastní spojení kvůli ovládání ([GarminDirectSync.control]) proti simulátoru: baterie, hledání a nastavení. */
 class WatchControlTest {
@@ -120,6 +121,20 @@ class WatchControlTest {
             assertFailsWith<WatchDeclinedException> { c.change(7, 99, WatchChange.Tap) }
             assertFailsWith<WatchDeclinedException> { c.screen(5, "cs_CZ") }
             assertEquals(78, c.battery())
+        }
+    }
+
+    @Test fun `the watch keeps ringing until silenced, but not forever`() = runTest {
+        fun commands() = asked.map { Proto.of(it.hexToBytes()).message(12)!! }.map { if (3 in it) "konec" else "zvoň" }
+        val ringing = watch { asked += it.toHex(); "620412020864".hexToBytes() }
+        control(ringing) { c ->
+            var started = 0
+            withTimeoutOrNull(120_000) { c.ring { started++ } }
+            assertEquals(1, started)
+            assertEquals(listOf("zvoň", "zvoň", "zvoň", "konec"), commands())
+            asked.clear()
+            c.ring {}
+            assertEquals(List(10) { "zvoň" } + "konec", commands())
         }
     }
 

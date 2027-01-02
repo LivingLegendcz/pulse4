@@ -54,7 +54,7 @@ class WatchRinger(private val control: WatchControl?, private val client: BleGat
             try {
                 client.write(ALERT_SERVICE, ALERT_LEVEL, byteArrayOf(HIGH_ALERT))
                 onRinging()
-                delay(WatchControl.RING_S * MS_PER_S)
+                delay(WatchControl.LONGEST_S * MS_PER_S)
             } finally {
                 withContext(NonCancellable) { if (client.isConnected) client.write(ALERT_SERVICE, ALERT_LEVEL, byteArrayOf(0)) }
             }

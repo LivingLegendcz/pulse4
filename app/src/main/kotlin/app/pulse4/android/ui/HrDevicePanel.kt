@@ -163,38 +163,42 @@ internal fun HrDevicePanel(choice: HrDeviceChoice, connection: HrConnectionState
 
 @Suppress("FunctionNaming") // Composable funkce se píší s velkým písmenem
 @Composable
-private fun DeviceCard(choice: HrDeviceChoice, connection: HrConnectionState, enabled: Boolean, beatTimes: Boolean) = MeasurePanel(CardArt.Watch) {
+private fun DeviceCard(choice: HrDeviceChoice, connection: HrConnectionState, enabled: Boolean, beatTimes: Boolean) {
     val device = choice.device
     var changing by rememberSaveable { mutableStateOf(false) }
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Icon(Icons.Outlined.Bluetooth, contentDescription = null, tint = Accent, modifier = Modifier.size(18.dp))
-        Spacer(Modifier.width(8.dp))
-        Column(Modifier.weight(1f)) {
-            Text(device?.name ?: device?.address ?: tr("Žádné zařízení", "No device"), fontWeight = FontWeight.Bold, color = Color.White)
-            Text(connectionLabel(connection, device != null), style = MaterialTheme.typography.bodySmall, color = Muted)
+    val open = enabled && (device == null || changing)
+    // Na úzkém řádku by kresba ležela přímo pod „Změnit“ a tlačítko by se špatně četlo.
+    MeasurePanel(CardArt.Watch.takeIf { open }) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Outlined.Bluetooth, contentDescription = null, tint = Accent, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(8.dp))
+            Column(Modifier.weight(1f)) {
+                Text(device?.name ?: device?.address ?: tr("Žádné zařízení", "No device"), fontWeight = FontWeight.Bold, color = Color.White)
+                Text(connectionLabel(connection, device != null), style = MaterialTheme.typography.bodySmall, color = Muted)
+            }
+            if (device != null && enabled) TextButton(onClick = { changing = !changing }) { Text(if (changing) tr("Skrýt", "Hide") else tr("Změnit", "Change")) }
         }
-        if (device != null && enabled) TextButton(onClick = { changing = !changing }) { Text(if (changing) tr("Skrýt", "Hide") else tr("Změnit", "Change")) }
+        if (!open) return@MeasurePanel
+        FlowRow(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(onClick = { changing = false; choice.pick() }) { Text(if (device == null) tr("Vybrat zařízení", "Choose device") else tr("Vybrat jiné", "Choose another")) }
+            if (device != null) OutlinedButton(onClick = { changing = false; choice.forget() }) { Text(tr("Zapomenout", "Forget")) }
+        }
+        if (device != null) ButtonNote(stringResource(R.string.note_hrv_forget))
+        // Od Androidu 12 je tahle volba přímo v seznamu nalezených zařízení, systémový výběr ji nemá.
+        if (!HeartRateScanner.isAvailable()) {
+            FilterChip(selected = choice.anyDevice, onClick = { choice.onAnyDevice(!choice.anyDevice) }, label = { Text(HrDeviceSearch.allDevicesLabel()) })
+            ButtonNote(stringResource(R.string.note_hrv_all_devices))
+        }
+        DayPoints(
+            tr("Co vybrat", "What to choose"),
+            listOfNotNull(
+                tr("Nejpřesnější je hrudní pás.", "A chest strap is the most accurate."),
+                tr("Hodinky Garmin spárované s telefonem zkusí aplikace číst přímo.", "The app tries to read a Garmin watch paired with the phone directly."),
+                tr("Na ostatních hodinkách zapněte vysílání tepu.", "On other watches, turn on heart rate broadcasting."),
+                if (beatTimes) tr("Některé hodinky posílají jen tep bez časů mezi údery, z něj HRV spočítat nejde.", "Some watches send only heart rate without the times between beats, and HRV cannot be calculated from that.") else null,
+            ),
+        )
     }
-    if (!enabled || (device != null && !changing)) return@MeasurePanel
-    FlowRow(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Button(onClick = { changing = false; choice.pick() }) { Text(if (device == null) tr("Vybrat zařízení", "Choose device") else tr("Vybrat jiné", "Choose another")) }
-        if (device != null) OutlinedButton(onClick = { changing = false; choice.forget() }) { Text(tr("Zapomenout", "Forget")) }
-    }
-    if (device != null) ButtonNote(stringResource(R.string.note_hrv_forget))
-    // Od Androidu 12 je tahle volba přímo v seznamu nalezených zařízení, systémový výběr ji nemá.
-    if (!HeartRateScanner.isAvailable()) {
-        FilterChip(selected = choice.anyDevice, onClick = { choice.onAnyDevice(!choice.anyDevice) }, label = { Text(HrDeviceSearch.allDevicesLabel()) })
-        ButtonNote(stringResource(R.string.note_hrv_all_devices))
-    }
-    DayPoints(
-        tr("Co vybrat", "What to choose"),
-        listOfNotNull(
-            tr("Nejpřesnější je hrudní pás.", "A chest strap is the most accurate."),
-            tr("Hodinky Garmin spárované s telefonem zkusí aplikace číst přímo.", "The app tries to read a Garmin watch paired with the phone directly."),
-            tr("Na ostatních hodinkách zapněte vysílání tepu.", "On other watches, turn on heart rate broadcasting."),
-            if (beatTimes) tr("Některé hodinky posílají jen tep bez časů mezi údery, z něj HRV spočítat nejde.", "Some watches send only heart rate without the times between beats, and HRV cannot be calculated from that.") else null,
-        ),
-    )
 }
 
 internal fun connectionLabel(c: HrConnectionState, hasDevice: Boolean): String = when (c) {

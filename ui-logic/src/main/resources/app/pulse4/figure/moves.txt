@@ -1307,8 +1307,8 @@ c=-.10,.48 r=84 n=-10 h=.58,.05,.15 e=-1,-1,.2 f=-.50,.07,.16 k=1,-1,.3 t=-165
 c=-.16,.27 r=90 n=-14 f=-.42,.07,.46 k=.4,0,1 t=-165 p=8
 =DEEP_SQUAT|Hluboký podřep|Deep squat hold|-45|||;QUADS,GLUTES;ABS,LOWER_BACK;ADDUCTORS,CALVES,GLUTES
 *Klesněte do hlubokého dřepu, lokty opřete zevnitř o kolena a vydržte.|Sink into a deep squat, press your elbows inside your knees and hold.|Když se paty zvedají, podložte je.|Support your heels if they lift.
-c=0,.93 f=0,.08,.20 o=30 k=1,0,.8 h=.20,1.20,.03 e=0,-.5,1
-c=-.16,.28 r=22 n=-10 h=.20,.66,.03 p=8
+c=0,.93 f=0,.08,.20 o=30 k=1,0,.8 h=.20,1.22,.03 e=0,-1,.7 w=60
+c=-.16,.28 r=22 n=-10 h=.24,.70,.03 p=8
 =FULL_SPLIT|Rozštěp|Front split|-22|||;;ABS;HAMSTRINGS,HIP_FLEXORS,ADDUCTORS
 *Jednu nohu posouvejte dopředu a druhou dozadu, rukama se opírejte o zem.|Slide one leg forward and the other back with your hands on the floor.|Postupujte velmi pomalu a před tím se zahřejte.|Go very slowly and warm up first.
 c=0,.48 r=6 lR=62,3,8 lL=-42,3,40 tL=-70 h=.05,.05,.26 e=-1,0,.4
@@ -1316,7 +1316,7 @@ c=0,.14 r=0 lR=88,3,2 lL=-84,3,3 h=.05,.06,.26 p=8
 =HERO|Klek se sedem na patách|Hero pose|-35|||;;ABS,LOWER_BACK;QUADS,SHINS
 *Klekněte si a posaďte se mezi paty nebo na ně s rovnými zády.|Kneel and sit between or on your heels with a tall back.|Když bolí kolena, sedněte si na polštář.|Sit on a cushion if your knees hurt.
 c=-.10,.50 f=-.54,.06,.09 k=1,-1,.1 t=-165 a=10,8,20
-c=-.40,.24 a=34,6,20 p=8
+c=-.40,.24 h=-.10,.29,.13 e=-1,-.2,.5 p=8
 =BOW|Luk|Bow pose|-22|||LOWER_BACK,GLUTES;HAMSTRINGS,UPPER_BACK;;ABS,CHEST,HIP_FLEXORS,QUADS
 *Vleže na břiše chytněte kotníky a zvedněte hrudník i stehna.|Lie face down, hold your ankles and lift your chest and thighs.|Kolena držte na šířku boků.|Keep the knees hip-width apart.
 c=0,.145 r=90 n=-4 l=0,8,112 h=-.34,.44,.16 e=0,0,1
@@ -1328,7 +1328,7 @@ c=-.02,.76 r=-112 u=-48 n=-20 f=.38,.08,.14 h=-.66,.06,.20 e=-.8,.4,.6 p=8
 =SHOULDER_STAND|Svíčka|Shoulder stand|-25|||ABS;SHOULDERS,GLUTES;LOWER_BACK;NECK,UPPER_BACK
 *Vleže zvedněte nohy a boky nad ramena a záda si podepřete rukama.|Lie down, lift your legs and hips above your shoulders and support your back.|Váha je na ramenou, hlavou neotáčejte.|Rest on your shoulders and do not turn your head.
 c=0,.11 r=-90 l=80,2,4 a=3,12,3
-c=-.30,.58 r=-172 u=12 n=72 l=8,2,3 h=-.12,.44,.10 e=1,-1,.4 p=8
+c=-.30,.58 r=-172 u=12 n=72 l=8,2,3 h=-.19,.46,.08 e=1,-.6,.3 p=8
 =PLOW|Pluh|Plow pose|-25|||;ABS;;LOWER_BACK,HAMSTRINGS,NECK,UPPER_BACK
 *Vleže převalte nohy za hlavu a špičkami se dotkněte země.|Lie down and roll your legs over your head until the toes touch the floor.|Váha je na ramenou, hlavou neotáčejte.|Rest on your shoulders and do not turn your head.
 c=0,.11 r=-90 l=86,2,3 a=3,12,3
@@ -1374,9 +1374,9 @@ aR=168,8,140,-10 hL=-.20,.36,.02 eL=-.3,-1,1 p=8
 c=0,.14 r=90 n=0 l=0,6,3 t=-70 a=0,86,4
 c=0,.17 r=90,0,0,-48 u=0,0,40 lR=-28,-10,80 p=4
 =HIP_90|Sed 90/90|90/90 hip stretch|-58|||;;ABS;GLUTES,ADDUCTORS,HIP_FLEXORS
-*Sedněte si s oběma koleny v pravém úhlu a překlápějte je ze strany na stranu.|Sit with both knees at right angles and turn them from side to side.|Trup držte vzpřímeně, klidně se opřete o ruce.|Keep your torso tall, you may lean on your hands.
+*Sedněte si s oběma koleny v pravém úhlu a pomalu se předkloňte nad přední holeň. Pak strany vystřídejte.|Sit with both knees at right angles and lean slowly over your front shin. Then switch sides.|Trup držte vzpřímeně, klidně se opřete o ruce.|Keep your torso tall, you may lean on your hands.
 c=0,.12 lR=90,40,90,-80 lL=70,70,90,80 h=.18,.05,.36 e=-.5,0,1
-r=26 u=8 lR=116,40,90,-80 lL=96,70,90,80 h=.42,.05,.26 p=4
+r=26 u=8 lR=116,40,90,-80 lL=96,70,90,80 h=.42,.05,.26 p=8
 =HIP_CIRCLES|Kroužení boky|Hip circles|-70||loop|;GLUTES,OBLIQUES;ABS,LOWER_BACK;HIP_FLEXORS,GLUTES
 *Ve stoji nebo v kleku kružte pokrčeným kolenem v kyčli na obě strany.|Standing or on all fours, circle your bent knee at the hip both ways.|Trup se nehýbe.|Keep the torso still.
 c=.09,.92 r=-8 f=0,.08,.16 h=.08,1.0,.16 e=-.2,0,1 d=0.6
@@ -1433,7 +1433,7 @@ r=-90,0,0,-52 u=0,0,50
 =INVERTED_REACH|Dotyk země v předklonu|Bend and reach|-45|||;GLUTES;ABS;HAMSTRINGS,UPPER_BACK
 *Rozkročte se, předkloňte se a jednou rukou sáhněte k opačnému chodidlu, druhou zvedněte ke stropu.|Stand wide, bend forward, reach one hand to the opposite foot and lift the other towards the ceiling.|Otáčejte hrudník a kolena klidně mírně pokrčte.|Turn from the chest and bend the knees slightly if you need to.
 c=-.14,.90 r=88 n=-5 f=0,.08,.20 aL=88,4,4 aR=88,4,4
-u=0,0,60 aR=86,86,3 aL=88,2,4 p=1.5
+c=-.18,.89 r=100 u=6,0,62 aR=86,86,3 hL=.10,.17,-.17 eL=.3,0,1 n=-5,40 p=1.5
 =CLEAN_JERK|Přemístění a výraz nad hlavu|Clean and jerk|-38|barbell+O||GLUTES,QUADS,SHOULDERS;HAMSTRINGS,TRICEPS,TRAPS,UPPER_BACK,CALVES;ABS,LOWER_BACK,FOREARMS;
 *Přemístěte závaží ze země na ramena, vstaňte a výrazem ho dostaňte nad hlavu.|Bring the weight from the floor to your shoulders, stand up and drive it overhead.|Mezi oběma částmi se ustalte a znovu zpevněte břicho.|Settle between the two parts and brace again.
 c=-.24,.62 r=56 u=-2 n=-25 f=-.03,.08,.13 o=10 h=.10,.27,.25 e=0,0,1 d=0.6
@@ -1477,25 +1477,25 @@ lR=2,2,3 p=8
 c=-.04,.50 r=84 n=-6 h=.40,.05,.16 e=-1,0,.2 f=-.48,.07,.10 k=1,-1,0 t=-165
 c=0,.50 n=-12 p=8
 =LIZARD|Hluboký výpad s rukama na zemi|Lizard pose|-40|||;SHOULDERS,QUADS;ABS;HIP_FLEXORS,ADDUCTORS,GLUTES,HAMSTRINGS
-*V dlouhém výpadu položte obě ruce nebo předloktí vedle přední nohy a boky tlačte dolů.|In a long lunge, place both hands or forearms inside the front foot and sink your hips.|Přední koleno se nebortí dovnitř.|Do not let the front knee cave in.
-c=-.06,.52 r=58 n=-10 fR=.34,.08,.22 fL=-.90,.12,.10 tL=-55 kL=.3,-1,0 h=.40,.05,.10 e=-.5,0,1 hL=.40,.05,.18 kR=1,0,.5
-c=.02,.34 r=64 n=-14 p=8
+*V dlouhém výpadu položte obě ruce na vnitřní stranu přední nohy, spusťte se na předloktí a boky tlačte dolů.|In a long lunge, place both hands inside the front foot, lower onto your forearms and sink your hips.|Přední koleno se nebortí dovnitř.|Do not let the front knee cave in.
+c=-.06,.47 r=80 n=-12 fR=.36,.08,.34 fL=-.92,.12,.10 tL=-55 kL=.3,-1,0 hR=.46,.05,.08 hL=.46,.05,.18 e=-.5,0,1 kR=1,0,.5
+c=-.02,.33 r=88 n=-16 hR=.66,.05,.08 hL=.66,.05,.17 e=-1,-1,.2 p=8
 =SEATED_FIGURE|Čtyřka vsedě|Seated figure four|-45||box=-.14,.23,0,.4,.46,.5|;;ABS;GLUTES
 *Vsedě dejte kotník přes druhé koleno a s rovnými zády se předkloňte.|Sit, cross one ankle over the other knee and lean forward with a flat back.|Na koleno netlačte.|Do not push on the knee.
-c=-.02,.57 fL=.40,.08,.10 lR=86,8,88 h=.24,.64,.14 e=-.6,-.3,.6
-lR=92,48,96,-45 r=20 u=6 p=8
+c=-.02,.57 fL=.40,.08,.10 fR=.40,.08,.10 h=.24,.64,.14 e=-.6,-.3,.6
+fR=.33,.63,-.05 kR=.5,.1,1 tR=20 r=20 u=6 hR=.20,.64,.34 hL=.34,.66,.02 p=8
 =FIGURE_STAND|Čtyřka ve stoji|Standing figure four|-42|||QUADS;GLUTES,CALVES;ABS,LOWER_BACK;GLUTES
 *Ve stoji dejte kotník přes druhé koleno a posaďte se do podřepu.|Stand, cross one ankle over the other knee and sit back.|Přidržte se, když ztrácíte rovnováhu.|Hold on to something if you lose balance.
-c=0,.94,-.03 fL=0,.08,.06 lR=10,3,10 h=.16,1.16,.03 e=0,-.7,1
-c=-.22,.68,-.03 r=36 n=-14 lR=92,46,98,-45 h=.28,1.0,.03 p=8
+c=0,.94,-.03 fL=0,.08,.06 fR=0,.08,.06 h=.20,1.24,.03 e=0,-1,.7 w=60
+c=-.24,.66,-.03 r=36 n=-14 fR=.10,.60,-.06 kR=.6,0,1 tR=20 h=.24,.90,.03 p=8
 =SLEEPER|Protažení ramene vleže na boku|Sleeper stretch|-60|||;;;SHOULDERS,UPPER_BACK
 *Ležte na boku, spodní loket pokrčte do pravého úhlu a druhou rukou tlačte předloktí k zemi.|Lie on your side, bend the lower elbow to a right angle and press the forearm down with the other hand.|Tlačte velmi lehce.|Press very gently.
 c=0,.17 r=0,86 l=35,0,60 hR=.31,.32,.46 eR=1,-1,0 hL=.32,.42,-.40 eL=0,1,.4
 hR=.31,.12,.28 hL=.32,.22,-.26 p=8
 =PRAYER|Dlaně spojené před hrudníkem|Prayer pose|-55|||;;ABS,LOWER_BACK;FOREARMS
 *Spojte dlaně před hrudníkem a pomalu je spouštějte dolů, dokud cítíte tah v předloktích.|Press your palms together at your chest and lower them slowly until you feel your forearms stretch.|Dlaně se od sebe neodlepují, netlačte přes bolest.|Keep the palms together and do not push through pain.
-c=0,.94 f=0,.08,.08 h=.24,1.22,.02 e=0,-.2,1
-h=.20,1.10,.02 e=0,.1,1 p=8
+c=0,.94 f=0,.08,.08 h=.24,1.24,.03 e=0,-1,.7 w=60
+h=.20,1.14,.03 e=0,-.2,1 p=8
 =ARMS_OPEN|Hluboký nádech s rozpažením|Deep breathing with open arms|-62|||;SHOULDERS;ABS;CHEST
 *Zvedněte paže do stran a otevřete hrudník, pak je pomalu spusťte.|Raise your arms to the sides and open your chest, then lower them slowly.|Ramena držte dole a neprohýbejte se.|Keep the shoulders down and do not arch your back.
 c=0,.94 f=0,.08,.10 a=30,8,20 u=8 n=8
@@ -1664,3 +1664,23 @@ hR=.66,.66,.20 eR=-.3,-1,.4 fL=-1.06,.50,.10 tL=-62 p=8
 *V kleku na čtyřech natáhněte ruku a protější nohu do roviny s tělem a vydržte.|On all fours, reach one arm and the opposite leg in line with your body and hold.
 c=0,.50 r=84 n=-10 h=.44,.05,.17 e=-1,0,.2 l=84,2,90
 lR=-2,2,4 hL=.94,.62,.15 p=8
+=HIP_90_SWITCH<HIP_90|Překlápění kolen v sedu 90/90|90/90 hip switch|||mirror
+*Sedněte si s koleny v pravém úhlu, zvedněte je a plynule překlopte na druhou stranu.|Sit with your knees at right angles, lift them and turn them smoothly to the other side.
+c=0,.12 lR=90,40,90,-80 lL=70,70,90,80 h=-.28,.05,.24 r=-14 e=-1,0,.4 d=1.0 p=1
+r=-24 lR=106,16,120,0 lL=106,16,120,0 h=-.32,.05,.24 d=1.0 p=0
+=RUNNERS_LUNGE<LIZARD|Běžecký výpad|Runner's lunge
+*Ukročte dlouze dozadu, zadní nohu propněte a ruce opřete vedle předního chodidla.|Step far back, straighten the rear leg and place your hands beside the front foot.
+c=-.10,.50 r=78 n=-14 fR=.30,.08,.10 fL=-.60,.12,.10 tL=-45 kR=1,0,.1 h=.40,.05,.27 e=-.5,0,1
+c=.0,.44 r=78 n=-22 fL=-.86,.12,.10 tL=-55 p=8
+=ROCK_BACK<CHILD|Houpání v kleku na čtyřech|Quadruped rocking
+*V kleku na čtyřech plynule přenášejte boky dozadu k patám a zase dopředu nad ruce.|On all fours, rock your hips smoothly back towards your heels and forward over your hands.|Záda držte rovná a ruce nechte na místě.|Keep your back flat and your hands in place.
+c=.02,.50 r=84 n=-6 h=.42,.05,.16 e=-1,0,.2 f=-.44,.07,.12 k=1,-1,.2 t=-165
+c=-.28,.36 r=92 n=-6
+=DEEP_SQUAT_TWIST<DEEP_SQUAT|Hluboký podřep s otočením do strany|Deep squat with rotation
+*V hlubokém dřepu opřete jednu ruku o zem, druhou otevřete ke stropu a sledujte ji očima.|In a deep squat, place one hand on the floor, open the other to the ceiling and follow it with your eyes.
+c=-.16,.28 r=44 n=-16 f=0,.08,.20 o=30 k=1,0,.8 h=.34,.05,.10 e=0,.3,1
+u=0,0,55 n=-4,45 aR=0,128,3 p=3
+=STAND_SPLIT<FORWARD_FOLD|Provaz ve stoji|Standing split|||flat|;GLUTES,QUADS;ABS,LOWER_BACK;HAMSTRINGS,CALVES,HIP_FLEXORS
+*V předklonu opřete ruce o zem a jednu nataženou nohu zvedněte co nejvýš za sebe.|Fold forward, place your hands on the floor and lift one straight leg as high as you can behind you.
+c=-.10,.93 r=130 u=22 n=10 f=0,.08,.07 h=.16,.10,.16 e=-.3,0,1
+c=-.04,.92 r=140 u=14 fR=0,.08,.04 lL=8,2,4 tL=-40 p=8

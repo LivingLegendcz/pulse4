@@ -399,8 +399,12 @@ class WithingsWatchService internal constructor(private val context: Context, pr
 
     /** Řádek do hlavičky diagnostiky: poslední čtení i pokus, ať je spustil kdokoli, a co se děje právě teď. */
     internal fun diagnosticSummary(): String? = state().takeIf { it.key != null }?.let { s ->
-        fun at(ms: Long?) = ms?.takeIf { it > 0 }?.let { Instant.ofEpochMilli(it).atZone(ZoneId.of(sl.settings.zoneId)).toLocalDateTime().truncatedTo(ChronoUnit.SECONDS) } ?: "ne"
-        "Hodinky: čteno=${at(s.lastReadMs)}, pokus=${at(s.lastTryMs)}, čte se=${if (running.value) "ano" else "ne"}, kanál=${s.channel ?: "?"}, upozornění=${companion.phase.value}"
+        fun at(ms: Long?) = ms?.takeIf { it > 0 }?.let { Instant.ofEpochMilli(it).atZone(ZoneId.of(sl.settings.zoneId)).toLocalDateTime().truncatedTo(ChronoUnit.SECONDS) } ?: "-"
+        val rest = "${s.channel ?: "?"}, ${tr("upozornění", "notices")}=${companion.phase.value}"
+        tr(
+            "Hodinky: čteno=${at(s.lastReadMs)}, pokus=${at(s.lastTryMs)}, čte se=${if (running.value) "ano" else "ne"}, kanál=$rest",
+            "Watch: read=${at(s.lastReadMs)}, tried=${at(s.lastTryMs)}, reading=${running.value}, channel=$rest",
+        )
     }
 
     private suspend fun connect(keys: List<WithingsWatchKey>, fast: Boolean, nowMs: Long): WithingsWatchProblem? {

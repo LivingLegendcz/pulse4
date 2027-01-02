@@ -49,10 +49,14 @@ import kotlinx.coroutines.withContext
  * a ani ji z pozadí spustit nesmí.
  *
  * Trvalejší je jen [Kind.WATCH_LISTEN]: průběžné čtení vedle Garmin Connect nebo stálé spojení bez něj, které si uživatel zapíná na kartě
- * hodinek a vypíná tam nebo tlačítkem v oznámení. Procesor nedrží, probouzí ho až data z hodinek.
+ * hodinek a vypíná tam nebo tlačítkem v oznámení, a stejně tak [Kind.WITHINGS_LINK]: upozornění z telefonu pro hodinky
+ * Withings. Procesor nedrží, probouzí ho až data z hodinek.
  */
 internal object BleSessions {
-    enum class Kind { WATCH_SYNC, WATCH_UPLOAD, MORNING_HRV, BREATHING, HR_RECOVERY, BRAND_READ, WATCH_LISTEN }
+    enum class Kind { WATCH_SYNC, WATCH_UPLOAD, MORNING_HRV, BREATHING, HR_RECOVERY, BRAND_READ, WATCH_LISTEN, WITHINGS_LINK }
+
+    /** Spojení, která běží trvale a procesor nedrží. */
+    val PERMANENT = setOf(Kind.WATCH_LISTEN, Kind.WITHINGS_LINK)
 
     private const val TAG = "BleSessions"
     private val lock = Any()
@@ -95,7 +99,7 @@ internal object BleSessions {
 
     /** Tlačítko „Ukončit“ v oznámení: ukončí to, co oznámení ukazuje. Průběžné čtení až tehdy, když nic jiného neběží. */
     fun cancelShown() {
-        val shown = active.value.let { kinds -> (kinds - Kind.WATCH_LISTEN).ifEmpty { kinds } }
+        val shown = active.value.let { kinds -> (kinds - PERMANENT).ifEmpty { kinds } }
         val handlers = synchronized(lock) { shown.mapNotNull(cancelHandlers::get) }
         handlers.forEach { h -> runCatchingCancellable { h() } }
     }
@@ -125,6 +129,38 @@ internal object BleSessions {
         // Vypnutí a hned nové zapnutí: konec staré úlohy nesmí ukončit službu nové.
         job.invokeOnCompletion { if (synchronized(lock) { listening == null || listening === job }) end(Kind.WATCH_LISTEN) }
         job.start()
+    }
+
+    private val withingsMarker = StartMarker("withings-link.on")
+    private var withings: Job? = null
+
+    /** Po startu telefonu, aktualizaci a návratu procesu obnoví, co má uživatel zapnuté. */
+    fun resume(context: Context) {
+        if (listenMarker.isSet(context)) startListening(context)
+        if (withingsMarker.isSet(context)) startWithings(context)
+    }
+
+    /** Stálé spojení s hodinkami Withings kvůli upozorněním; totéž co [startListening], bez tichého režimu. */
+    fun startWithings(context: Context) {
+        val appCtx = context.applicationContext
+        withingsMarker.set(appCtx, on = true)
+        val job = synchronized(lock) {
+            withings?.takeIf { !it.isCompleted } ?: scope.launch(start = CoroutineStart.LAZY) {
+                val sl = (appCtx as Pulse4App).services
+                if (sl.awaitStartupReady()) sl.withingsWatch.companion.run()
+            }.also { fresh ->
+                withings = fresh
+                fresh.invokeOnCompletion { if (synchronized(lock) { withings == null || withings === fresh }) end(Kind.WITHINGS_LINK) }
+            }
+        }
+        begin(appCtx, Kind.WITHINGS_LINK) { scope.launch { (appCtx as Pulse4App).services.withingsWatch.companion.enable(on = false) } }
+        job.start()
+    }
+
+    /** Volá [app.pulse4.android.di.WithingsWatchCompanion.enable], které si vypnutí i zapamatuje. */
+    fun stopWithings(context: Context) {
+        withingsMarker.set(context.applicationContext, on = false)
+        synchronized(lock) { withings.also { withings = null } }?.cancel()
     }
 
     /**
@@ -273,7 +309,7 @@ class BleSessionService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         // Android službu po ukončení procesu vrátil: průběžné čtení se rozběhne znovu, pokud ho uživatel má zapnuté.
-        if (intent == null && BleSessions.listenMarker.isSet(this)) BleSessions.startListening(this)
+        if (intent == null) BleSessions.resume(this)
         if (intent?.action == ACTION_CANCEL) {
             // Běžící spojení se ukončí a služba pak skončí sama přes sledování níže.
             BleSessions.cancelShown()
@@ -282,7 +318,7 @@ class BleSessionService : Service() {
             startGeneration++
             if (watchJob?.isActive != true) launchWatch()
         }
-        return if (BleSessions.Kind.WATCH_LISTEN in BleSessions.activeKinds.value) START_STICKY else START_NOT_STICKY
+        return if (BleSessions.activeKinds.value.any { it in BleSessions.PERMANENT }) START_STICKY else START_NOT_STICKY
     }
 
     /** Vždy nejdřív do popředí: po startForegroundService to Android vyžaduje do několika sekund. */
@@ -307,7 +343,7 @@ class BleSessionService : Service() {
         watchJob = scope.launch {
             BleSessions.activeKinds.takeWhile { it.isNotEmpty() }.collect { kinds ->
                 // Přenos souborů z hodinek i měření tepu po tepu potřebují běžící procesor i se zhasnutým displejem.
-                if (kinds == setOf(BleSessions.Kind.WATCH_LISTEN)) wakeLock.release() else wakeLock.hold(applicationContext, MAX_SESSION_WAKELOCK_MS)
+                if (BleSessions.PERMANENT.containsAll(kinds)) wakeLock.release() else wakeLock.hold(applicationContext, MAX_SESSION_WAKELOCK_MS)
                 updateNotification(kinds)
             }
             // O ukončení se rozhoduje na hlavním vlákně jako v onStartCommand: nový start mezitím službu udrží.
@@ -341,7 +377,8 @@ class BleSessionService : Service() {
             BleSessions.Kind.HR_RECOVERY in kinds -> getString(R.string.play_ble_session_hr_recovery)
             BleSessions.Kind.BREATHING in kinds -> getString(R.string.play_ble_session_breathing)
             BleSessions.Kind.WATCH_UPLOAD in kinds -> getString(R.string.play_ble_session_upload)
-            kinds == setOf(BleSessions.Kind.WATCH_LISTEN) -> getString(R.string.play_ble_session_listen)
+            kinds == setOf(BleSessions.Kind.WITHINGS_LINK) -> getString(R.string.play_ble_session_notices)
+            BleSessions.PERMANENT.containsAll(kinds) -> getString(R.string.play_ble_session_listen)
             else -> getString(R.string.play_ble_session_watch)
         }
         val open = PendingIntent.getActivity(

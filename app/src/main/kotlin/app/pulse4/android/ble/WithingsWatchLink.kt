@@ -71,8 +71,10 @@ internal object WithingsWatchScanner {
      */
     fun linked(context: Context): List<BluetoothDevice> = runCatchingCancellable {
         context.getSystemService(BluetoothManager::class.java).getConnectedDevices(BluetoothProfile.GATT)
-            .filter { d -> NAMES.any { d.name.orEmpty().startsWith(it, ignoreCase = true) } }
+            .filter(::isWatch)
     }.getOrDefault(emptyList())
+
+    fun isWatch(d: BluetoothDevice): Boolean = NAMES.any { d.name.orEmpty().startsWith(it, ignoreCase = true) }
 
     private val NAMES = listOf("ScanWatch", "Withings")
 }

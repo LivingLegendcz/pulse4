@@ -46,7 +46,7 @@
     <string name="withings_sync_not_started">Synchronizace nebyla spuštěna.</string>
     <string name="withings_watch_title">Hodinky přes Bluetooth (experimentální)</string>
     <string name="withings_watch_lead">Pulse4 může hodinky Withings číst rovnou a nečekat, až svá data odešlou do účtu Withings.</string>
-    <string name="withings_watch_details">Zatím to umí hodinky řady ScanWatch. Čtou se kroky, spánek, tep, kyslík v krvi, HRV, dech a teplota. EKG, tréninky a skóre spánku dál chodí z účtu Withings. Aplikaci Withings si nechte, hodinky se v ní nemusí odebírat ani vracet do továrního nastavení. Pulse4 z hodinek nic nemaže a mění v nich jen zobrazování upozornění, když si zapnete Nerušit podle telefonu. Kdyby upozornění zůstala vypnutá, zapnete je v aplikaci Withings. Hodinky vás poznají podle klíče, který Pulse4 načte z vašeho účtu a uloží zašifrovaný jen v tomto telefonu.</string>
+    <string name="withings_watch_details">Zatím to umí hodinky řady ScanWatch. Čtou se kroky, spánek, tep, kyslík v krvi, HRV, dech a teplota. EKG, tréninky a skóre spánku dál chodí z účtu Withings. Aplikaci Withings si nechte kvůli datům v účtu, hodinky se v ní nemusí odebírat ani vracet do továrního nastavení. Pulse4 z hodinek nic nemaže a mění v nich jen zobrazování upozornění, když si zapnete upozornění z telefonu nebo Nerušit podle telefonu. Kdyby upozornění zůstala vypnutá, zapnete je v aplikaci Withings. Hodinky vás poznají podle klíče, který Pulse4 načte z vašeho účtu a uloží zašifrovaný jen v tomto telefonu.</string>
     <string name="withings_watch_find">Přidat hodinky</string>
     <string name="withings_watch_find_note">Přidejte jen hodinky, které nosíte vy. Mějte je u telefonu, první načtení může trvat několik minut.</string>
     <string name="withings_watch_running">Hledám a čtu hodinky…</string>
@@ -78,4 +78,15 @@
     <string name="withings_watch_held_note">Vynuťte tam její ukončení, jen ji zavřít nestačí. Pak se sem vraťte a zkuste to znovu. Aplikace Withings se rozběhne, až ji zase otevřete.</string>
     <string name="withings_watch_wrong_key">Hodinky klíč odmítly. Nejspíš byly v aplikaci Withings přidány znovu, přidejte je proto i tady.</string>
     <string name="withings_watch_failed">Čtení se přerušilo. Nechte hodinky u telefonu a zkuste to znovu.</string>
+    <string name="withings_watch_notices">Upozornění z telefonu</string>
+    <string name="withings_watch_notices_note">Zprávy a upozornění vybraných aplikací přijdou na hodinky přímo z Pulse4, telefon s nimi proto zůstane stále spojený. Když je posílá i aplikace Withings, mohou chodit dvakrát.</string>
+    <string name="withings_watch_notices_on">Připojeno, hodinky upozornění přijímají.</string>
+    <string name="withings_watch_notices_quiet">Hodinky jsou připojené, ale upozornění z Pulse4 zatím neberou. Možná je berou z aplikace Withings.</string>
+    <string name="withings_watch_notices_waiting">Hodinky se připojí samy, jakmile budou u telefonu.</string>
+    <string name="withings_watch_notices_radio">Bluetooth v telefonu je vypnutý.</string>
+    <string name="withings_watch_notices_unpaired">Hodinky nejsou spárované s telefonem, bez toho upozornění nepřijmou.</string>
+    <string name="withings_watch_notices_refused">Tyhle hodinky upozornění z Pulse4 odmítly.</string>
+    <string name="withings_watch_notices_sample">Zkušební upozornění z telefonu.</string>
+    <string name="withings_watch_pair">Spárovat hodinky</string>
+    <string name="withings_watch_pair_note">Mějte hodinky u sebe. Ukážou kód, který opíšete do telefonu.</string>
 </resources>

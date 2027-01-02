@@ -8,6 +8,7 @@ import app.pulse4.provider.HttpGateway
 import app.pulse4.provider.HttpResponse
 import app.pulse4.withings.watch.WatchSample
 import app.pulse4.withings.watch.WatchSeries
+import app.pulse4.withings.watch.WithingsIcon
 import app.pulse4.withings.watch.WithingsWatchAdvert
 import app.pulse4.withings.watch.WithingsWatchControl
 import app.pulse4.withings.watch.WithingsWatchDirectMapper
@@ -22,6 +23,7 @@ import app.pulse4.withings.watch.WppItem
 import app.pulse4.withings.watch.WppLink
 import app.pulse4.withings.watch.WppRejectedException
 import app.pulse4.withings.watch.WppSession
+import app.pulse4.withings.watch.WppStandingLink
 import app.pulse4.withings.watch.WppWrongKeyException
 import app.pulse4.withings.watch.joinWatch
 import java.nio.ByteBuffer
@@ -46,7 +48,8 @@ private class FakeWithingsWatch(private val secret: String = KEY, private val re
     override val incoming = Channel<ByteArray>(Channel.UNLIMITED)
     val asked = ArrayList<Triple<Int, Int?, Long>>()
     val commands = ArrayList<Int>()
-    var syncAnswers = 0
+    val replies = ArrayList<WppFrame>()
+    val syncAnswers get() = replies.count { it.cmd == 321 }
     var notifications = byteArrayOf(1)
     val vibrations = ArrayList<ByteArray>()
     private val mac = byteArrayOf(1, 2, 3, 4, 5, 6)
@@ -58,7 +61,10 @@ private class FakeWithingsWatch(private val secret: String = KEY, private val re
 
     override suspend fun write(frame: ByteArray) {
         val f = WppFrame.decode(frame)
-        if (f.channel == 1) { syncAnswers++; return }
+        if (f.channel == 1) replies += f else obey(f)
+    }
+
+    private fun obey(f: WppFrame) {
         commands += f.cmd
         when (f.cmd) {
             257 -> {
@@ -116,6 +122,32 @@ class WithingsWatchDirectTest {
         val older = WppSession(FakeWithingsWatch(refused = setOf(2490, 2353))).also { it.authenticate(FakeWithingsWatch.KEY) }
         assertEquals(-3, assertFailsWith<WppRejectedException> { WithingsWatchControl.vibrate(older) }.code)
         assertFailsWith<WppRejectedException> { WithingsWatchControl.notifications(older) }
+    }
+
+    @Test fun `a standing link answers the watch by itself and passes replies on`() = runTest {
+        val watch = FakeWithingsWatch()
+        var news = 0
+        val link = WppStandingLink(watch, this, guest = false, { app, _, _ -> if (app.endsWith("-pulse4")) WithingsIcon { x, y -> x == 0 && y == 9 } else null }) { news++ }
+        val session = WppSession(link)
+        assertEquals("ScanWatch Nova", session.authenticate(FakeWithingsWatch.KEY))
+        assertEquals(1 to 1, watch.syncAnswers to news)
+
+        fun ask(app: String) = watch.incoming.trySend(WppFrame((1 shl 14) or 2404, listOf(WppItem(2404, byteArrayOf(app.length.toByte()) + app.toByteArray()), WppItem(2397, byteArrayOf(0, 2, 10)))).encode())
+        ask("org.example.chat")
+        ask("org.example.chat-pulse4")
+        testScheduler.advanceUntilIdle()
+        val reply = watch.replies.single { it.cmd == 2404 }
+        assertEquals(listOf(2404, 2397, 2398, 256), reply.items.map { it.type })
+        assertEquals(listOf<Byte>(4, 0, 2, 0, 0), reply.item(2398)!!.data.toList())
+        assertEquals(listOf<Byte>(0, 2, 10), reply.item(2397)!!.data.toList())
+
+        // Odpověď, na kterou už nikdo nečekal, se nesmí splést s odpovědí na další žádost.
+        watch.incoming.trySend(WppFrame(2353, listOf(WppItem(2346, byteArrayOf(0)))).encode())
+        testScheduler.advanceUntilIdle()
+        link.forgetOld()
+        assertEquals(true, WithingsWatchControl.notifications(session))
+        watch.incoming.close()
+        link.awaitEnd()
     }
 
     @Test fun `login, split frames and reading of every series`() = runTest {

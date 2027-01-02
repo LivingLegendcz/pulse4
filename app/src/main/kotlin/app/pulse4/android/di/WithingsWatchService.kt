@@ -29,6 +29,9 @@ import app.pulse4.withings.watch.WithingsWatchKey
 import app.pulse4.withings.watch.WithingsWatchReader
 import app.pulse4.withings.watch.WithingsWatchSamples
 import app.pulse4.withings.watch.WppChannel
+import app.pulse4.withings.watch.WppLink
+import app.pulse4.withings.watch.WppStandingLink
+import app.pulse4.withings.watch.WithingsIcon
 import app.pulse4.withings.watch.WppException
 import app.pulse4.withings.watch.WppRejectedException
 import app.pulse4.withings.watch.WppSession
@@ -90,6 +93,14 @@ class WithingsWatchService internal constructor(private val context: Context, pr
     /** Nerušit podle telefonu: hodinky po tu dobu neukazují upozornění z telefonu. */
     val phoneMode: PhoneModeToWatch by lazy { PhoneModeToWatch(context, sl, "withingsWatch.phoneMode", { state().key != null }, emptyFlow(), ::passPhoneMode) }
 
+    /** Upozornění z telefonu a stálé spojení, které k nim hodinky potřebují. */
+    internal val companion by lazy { WithingsWatchCompanion(context, sl, this) }
+
+    /** Otevřené stálé spojení; dokud trvá, jde přes něj všechno ostatní. */
+    @Volatile private var held: Held? = null
+
+    private class Held(val session: WppSession, val client: BleGattClient, val name: String, val key: WithingsWatchKey, val link: WppStandingLink)
+
     val finder by lazy { WatchFinder({ ready() }, ::find) }
 
     internal fun state(): WithingsWatchState = sl.secrets.getString(KEY)
@@ -99,6 +110,7 @@ class WithingsWatchService internal constructor(private val context: Context, pr
 
     /** Zapomene hodinky i surové záznamy; načtené hodnoty zůstanou. */
     fun forget() {
+        companion.forget()
         phoneMode.forget()
         sl.secrets.delete(KEY)
         file.delete()
@@ -260,6 +272,10 @@ class WithingsWatchService internal constructor(private val context: Context, pr
     private suspend fun reach(
         keys: List<WithingsWatchKey>, fast: Boolean, seekMs: Long, block: suspend CoroutineScope.(WppSession, BleGattClient, name: String, WithingsWatchKey) -> Unit,
     ): WithingsWatchScanner.Found? {
+        held?.takeIf { it.key in keys && it.client.isConnected }?.let {
+            overHeld(it, block)
+            return null
+        }
         val tried = HashSet<String>()
         var failure: Throwable? = null
         suspend fun joined(): Boolean {
@@ -287,30 +303,83 @@ class WithingsWatchService internal constructor(private val context: Context, pr
     }
 
     @SuppressLint("MissingPermission") // ověřuje exclusively()
-    private suspend fun opened(device: BluetoothDevice, key: WithingsWatchKey, shared: Boolean, block: suspend CoroutineScope.(WppSession, BleGattClient, name: String) -> Unit): Unit = coroutineScope {
+    private suspend fun opened(device: BluetoothDevice, key: WithingsWatchKey, shared: Boolean, standing: Standing? = null, block: suspend CoroutineScope.(WppSession, BleGattClient, name: String) -> Unit): Unit = coroutineScope {
         val client = BleGattClient(context, device)
         var link: WithingsWatchLink? = null
         var channel = WppChannel.OPEN
         suspend fun leave() = link?.leave(unsubscribe = shared && channel == WppChannel.OPEN)
-        suspend fun open(on: WppChannel): WithingsWatchLink {
+        suspend fun open(on: WppChannel): WppLink {
             leave()
             channel = on
-            return WithingsWatchLink.open(client, on, this, shared).also { link = it }
+            val raw = WithingsWatchLink.open(client, on, this, shared).also { link = it }
+            if (standing == null) return raw
+            return WppStandingLink(raw, this, guest = shared && on == WppChannel.BONDED, standing.icon) { scope.launch { syncOnOpen() } }.also { standing.link = it }
         }
         try {
-            client.connect()
+            if (standing == null) client.connect() else client.connect(STAY_CONNECT_MS, requireBond = true, whenAvailable = true, onLinked = standing.linked)
             val bonded = device.bondState == BluetoothDevice.BOND_BONDED
-            val (session, name) = if (shared) {
+            suspend fun signIn(): Pair<WppSession, String> = if (shared) {
                 joinWatch(key.secret, bonded, ::open, { client.isConnected }, ::noteJoin)
             } else {
                 WppSession(open(if (bonded) WppChannel.BONDED else WppChannel.OPEN)).let { it to it.authenticate(key.secret) }
             }
+            val (session, name) = if (standing == null) signIn() else mutex.withLock { signIn() }
             block(session, client, name)
         } finally {
             leave()
             client.close()
             coroutineContext.cancelChildren()
         }
+    }
+
+    /** Přes stálé spojení. Když na něm hodinky mlčí, zavře se a [WithingsWatchCompanion] ho otevře znovu. */
+    private suspend fun overHeld(h: Held, block: suspend CoroutineScope.(WppSession, BleGattClient, name: String, WithingsWatchKey) -> Unit) = try {
+        h.link.forgetOld()
+        coroutineScope {
+            block(h.session, h.client, h.name, h.key)
+            coroutineContext.cancelChildren()
+        }
+    } catch (e: WppException) {
+        if (e !is WppRejectedException) h.client.close()
+        throw e
+    }
+
+    internal fun usable() = state().key != null && mayRead()
+
+    /** Spáruje přidané hodinky s telefonem. */
+    internal suspend fun pair(): Unit = withContext(Dispatchers.IO) {
+        val key = ready()
+        mutex.withLock { reach(listOf(key), fast = true, SEEK_MS) { _, client, _, _ -> client.awaitBond() }?.let { throw outOfRange() } }
+    }
+
+    /**
+     * Drží spojení se spárovanými hodinkami [device], dokud trvá; mimo dosah na ně čeká. Přihlášení počká na jiné spojení
+     * s hodinkami, potom už [mutex] nedrží. [onOpen] se zavolá, až hodinky upozornění z telefonu přijmou.
+     */
+    internal suspend fun stay(device: BluetoothDevice, linked: () -> Unit, icon: (String, Int, Int) -> WithingsIcon?, onOpen: () -> Unit) {
+        val key = ready()
+        val standing = Standing(linked, icon)
+        opened(device, key, shared = WithingsWatchScanner.linked(context).any { it.address == device.address }, standing) { session, client, name ->
+            val link = checkNotNull(standing.link)
+            try {
+                mutex.withLock {
+                    // Ztišené telefonem zůstanou ztišené; jinak je zapnout, teprve tím si o ně hodinky řeknou.
+                    companion.notices.mtu(client.mtu)
+                    phoneMode.refresh()
+                    if (phoneMode.state.value?.byPhone != true) WithingsWatchControl.setNotifications(session, on = true)
+                    if (phoneMode.due) applyPhoneMode(session)
+                    held = Held(session, client, name, key, link)
+                }
+                onOpen()
+                link.awaitEnd()
+            } finally {
+                held = null
+            }
+        }
+    }
+
+    private class Standing(val linked: () -> Unit, val icon: (String, Int, Int) -> WithingsIcon?) {
+        var link: WppStandingLink? = null
     }
 
     /** Výsledek připojení vedle aplikace Withings; opakuje se každých 15 minut, zapíše se proto jen změna. */
@@ -329,6 +398,7 @@ class WithingsWatchService internal constructor(private val context: Context, pr
             store(read.samples, account, name, nowMs)
             save(WithingsWatchState(key, account, name, lastReadMs = nowMs, lastTryMs = nowMs))
             if (added == null) WithingsWatchSyncWorker.schedule(context, enabled = true)
+            if (key != added) companion.retry()
             if (fast) sl.withings.markWatch("read ok(${read.samples.series.entries.joinToString(",") { "${it.key}=${it.value.size}" }},refused=${read.failed.size})")
         } ?: return null
         if (fast) sl.withings.markWatch("scan none,others=${missing.others}")
@@ -355,6 +425,7 @@ class WithingsWatchService internal constructor(private val context: Context, pr
         private const val ADD_MS = 60_000L
         private const val SEEK_MS = 30_000L
         private const val SEEK_LINKED_MS = 8_000L
+        private const val STAY_CONNECT_MS = 30 * 60_000L
         private const val RING_TIMES = 10
 
         /** Délka „join 3“: poslední výsledek se pamatuje pro každý kanál zvlášť. */

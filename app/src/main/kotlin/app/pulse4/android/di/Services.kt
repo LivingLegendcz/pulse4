@@ -704,6 +704,7 @@ class ServiceLocator internal constructor(
     val withingsWatch by lazy { WithingsWatchService(context, this) }
     val brandSources by lazy { BrandSources(context, this) }
     val weightToGarmin by lazy { WeightToGarmin.of(this) }
+    val watchToGarmin by lazy { WatchToGarmin.of(this) }
     /** Vlastníkův pohled na váhu a složení těla – jediný zdroj pro obrazovky i sdílení. */
     val bodyComposition by lazy {
         BodyCompositionRepository(
@@ -1916,6 +1917,7 @@ class ImportService(private val context: Context, private val sl: ServiceLocator
                 // Ověření dřív odeslaných vážení a to, co se minule nepovedlo; po importu Withings běží samo.
                 sl.weightToGarmin.run(nowMs)
             }
+            sl.watchToGarmin.kick()
         }
     }
 
@@ -2436,6 +2438,17 @@ class ImportService(private val context: Context, private val sl: ServiceLocator
         .filter { it.id.startsWith("fit-") && it.sport == app.pulse4.domain.Sport.OTHER.name && (it.movingTimeS ?: Double.MAX_VALUE) <= SHORT_ACTIVITY_S }
         .map { File(File(context.noBackupFilesDir, "fit"), "${it.id.removePrefix("fit-")}.fit.enc") }
         .filter { it.isFile }
+
+    /**
+     * Má se tento soubor aktivity z hodinek poslat do účtu Garmin? Ne, když ho účet už má (záznam nese jeho číslo) nebo
+     * když aktivita v Pulse4 není, protože ji uživatel smazal. Zdravotní snímek mezi aktivitami není, ten se pošle.
+     */
+    fun missingInGarmin(activityFit: ByteArray): Boolean {
+        val health = (app.pulse4.fit.FitHealthImporter.parse(activityFit) as? app.pulse4.fit.FitHealthResult.Ok)?.health
+        if (!health?.snapshots.isNullOrEmpty()) return true
+        val start = (FitImporter.parse(activityFit) as? FitResult.Ok)?.sessions?.firstOrNull()?.startMs ?: return false
+        return GarminActivityReconcile.twin(roomActivityImportStore(), start, excludeId = "")?.id?.startsWith("garmin-") == false
+    }
 
     /** Smaže aktivitu založenou ze souboru s tímto hashem (soubor byl ve skutečnosti zdravotní snímek). */
     fun removeFileActivity(fileHash: String) = roomActivityImportStore().delete("fit-$fileHash")

@@ -11,11 +11,13 @@ import app.pulse4.garmin.ble.WatchControl
 import app.pulse4.garmin.ble.WatchDeclinedException
 import app.pulse4.ui.SignalRadar
 import app.pulse4.ui.SignalReading
+import app.pulse4.ui.SignalTrack
 import app.pulse4.withings.watch.WppException
 import java.util.UUID
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -70,11 +72,17 @@ class WatchRinger(private val control: WatchControl?, private val client: BleGat
     }
 }
 
-/** @param signal `null` = hodinky teď nejsou slyšet */
+/**
+ * @param signal `null` = hodinky teď nejsou slyšet
+ * @param track průběh signálu, zůstává i po ztrátě spojení
+ * @param quiet tyhle hodinky (teď) rozezvonit nejde, jen měřit signál
+ */
 data class WatchFindState(
     val searching: Boolean = true,
     val signal: SignalReading? = null,
+    val track: SignalTrack? = null,
     val ringing: Boolean = false,
+    val quiet: Boolean = false,
     val problem: String? = null,
 )
 
@@ -83,9 +91,14 @@ data class WatchFindState(
  *
  * @param ready ověří, že je co a jak hledat, jinak [BleException]
  * @param find jedno spojení: hlásí sílu signálu a předá, čím hodinky rozezvonit (`null` = nejde to)
+ * @param rings dá se čekat, že hodinky zvonit umějí
  */
-class WatchFinder(private val ready: suspend () -> Unit, private val find: suspend (onSignal: (Int) -> Unit, ring: suspend (Ringer?) -> Unit) -> Unit) {
-    private val _state = MutableStateFlow(WatchFindState())
+class WatchFinder(
+    private val ready: suspend () -> Unit,
+    private val rings: Boolean = true,
+    private val find: suspend (onSignal: (Int) -> Unit, ring: suspend (Ringer?) -> Unit) -> Unit,
+) {
+    private val _state = MutableStateFlow(WatchFindState(quiet = !rings))
     val state: StateFlow<WatchFindState> get() = _state
 
     private val wanted = MutableStateFlow(false)
@@ -98,18 +111,18 @@ class WatchFinder(private val ready: suspend () -> Unit, private val find: suspe
     /** Volat z obrazovky; zrušení hodinky utiší a spojení zavře. */
     suspend fun run() {
         val radar = SignalRadar()
-        _state.value = WatchFindState()
+        _state.value = WatchFindState(quiet = !rings)
         wanted.value = true
         try {
             withContext(Dispatchers.IO) { ready() }
         } catch (e: BleException) {
             // Chybí hodinky, oprávnění nebo souhlas rodiče: další pokusy by na tom nic nezměnily.
-            _state.value = WatchFindState(searching = false, problem = e.message)
+            _state.value = WatchFindState(searching = false, quiet = !rings, problem = e.message)
             return
         }
         while (true) {
             try {
-                find({ dbm -> radar.add(dbm, SystemClock.elapsedRealtime())?.let { r -> _state.update { it.copy(searching = false, signal = r) } } }, ::serve)
+                find({ dbm -> radar.add(dbm, SystemClock.elapsedRealtime())?.let { r -> _state.update { it.copy(searching = false, signal = r, track = radar.track) } } }, ::serve)
             } catch (e: TimeoutCancellationException) {
                 PLog.i(TAG) { "find: ${e.message}" }
             } catch (e: BleException) {
@@ -126,10 +139,15 @@ class WatchFinder(private val ready: suspend () -> Unit, private val find: suspe
         }
     }
 
-    private suspend fun serve(ringer: Ringer?): Unit = wanted.collectLatest { on ->
-        if (!on) return@collectLatest
+    private suspend fun serve(ringer: Ringer?): Unit {
+        _state.update { it.copy(quiet = ringer == null) }
+        if (ringer == null) awaitCancellation()
+        wanted.collectLatest { on -> if (on) ring(ringer) }
+    }
+
+    private suspend fun ring(ringer: Ringer) {
         try {
-            (ringer ?: throw WatchDeclinedException("")).ring { _state.update { it.copy(ringing = true) } }
+            ringer.ring { _state.update { it.copy(ringing = true) } }
         } catch (e: GarminProtocolException) {
             PLog.i(TAG) { "ring: ${e.message}" }
             _state.update { it.copy(problem = NOT_RINGING) }

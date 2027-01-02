@@ -42,4 +42,6 @@
     <string name="brand_coros_failed">Čtení se nedokončilo. Zkontrolujte připojení k internetu a zkuste to znovu. Co už je načtené, zůstalo.</string>
     <string name="brand_coros_details">Hodinky se nejdřív musí synchronizovat s aplikací Coros, teprve potom Pulse4 nová data uvidí.\n\nPři prvním čtení se načte poslední měsíc a aktivity za 90 dní. Aktivity se doplňují postupně od nejnovějších, nejvýš 40 za den, protože Coros jejich počet omezuje.\n\nBěh a kolo můžete šipkou s hodinkami v Trénincích poslat do kalendáře Coros. Smazat je tam jde jen v aplikaci Coros.\n\nZkoušeno zatím jen s napodobeným serverem. Pulse4 používá oficiální připojení Corosu pro jiné aplikace, se společností Coros ale není nijak spojené.</string>
     <string name="ui_licence_suunto">• Čtení hodinek Suunto vychází z projektů PolkuSync (© 2026 PolkuSync contributors) a harbour-suuntosync (© 2026 Jarno) — licence MIT</string>
+    <string name="brand_coros_find_title">Hodinky Coros</string>
+    <string name="brand_coros_find_note">Pulse4 je pozná jen podle názvu. Když má poblízku Coros i někdo jiný, radar může ukazovat jeho hodinky.\n\nRozezvonit je umí aplikace Coros na stránce zařízení.</string>
 </resources>

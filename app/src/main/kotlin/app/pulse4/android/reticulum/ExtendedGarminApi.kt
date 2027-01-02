@@ -3,6 +3,7 @@ package app.pulse4.android.reticulum
 import app.pulse4.domain.runCatchingCancellable
 import android.content.Context
 import app.pulse4.android.di.GarminWeighIn
+import app.pulse4.android.di.GarminFileApi
 import app.pulse4.android.di.GarminWeightApi
 import app.pulse4.android.di.WatchCalendarApi
 import app.pulse4.android.net.readBytesBounded
@@ -187,7 +188,7 @@ class ExtendedGarminApi internal constructor(
     private val ssoBaseUrl: String = SSO_BASE_URL,
     private val diTokenUrl: String = DI_TOKEN_URL,
     private val connectApiBaseUrl: String = "https://connectapi.garmin.com",
-) : GarminWorkoutApi, GarminActivityEditApi, WatchCalendarApi, GarminWeightApi {
+) : GarminWorkoutApi, GarminActivityEditApi, WatchCalendarApi, GarminWeightApi, GarminFileApi {
     constructor(context: Context, secrets: SecretStore) : this(
         secretStorage = object : GarminSecretStorage {
             override fun getString(key: String): String? = secrets.getString(key)
@@ -207,6 +208,7 @@ class ExtendedGarminApi internal constructor(
         private const val HTTP_TOO_MANY_REQUESTS = 429
         private const val HTTP_ACCEPTED = 202
         private const val HTTP_JOB_TIMEOUT = 408
+        private const val HTTP_CONFLICT = 409
         private const val HTTP_UNPROCESSABLE = 422
         private val WEIGH_IN_TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss.SSS", Locale.ROOT)
         private const val JOB_MIN_DELAY_MS = 100L
@@ -1241,13 +1243,20 @@ class ExtendedGarminApi internal constructor(
     override fun weighIns(from: String, to: String): List<GarminWeighIn> =
         GarminWeighIn.parse(connectApiJson("/weight-service/weight/range/${requireSafeDate(from)}/${requireSafeDate(to)}?includeAll=true"))
 
-    override fun uploadWeighIns(fit: ByteArray) = call(true) {
+    override fun uploadWeighIns(fit: ByteArray) = uploadFit(fit, "weight.fit")
+
+    /**
+     * Nahraje soubor FIT, jak ho nahrává i Garmin Connect. Co v účtu už je, skončí jako [ProviderError.Server] 409,
+     * odmítnutý soubor jako 422; hodinky, které v účtu nejsou, Garmin odmítne stavem 419.
+     */
+    override fun uploadFit(fit: ByteArray, name: String) = call(true) {
         val file = MultipartBody.Builder().setType(MultipartBody.FORM)
-            .addFormDataPart("file", "weight.fit", fit.toRequestBody("application/octet-stream".toMediaType())).build()
+            .addFormDataPart("file", name, fit.toRequestBody("application/octet-stream".toMediaType())).build()
         val reply = sendBody("POST", "/upload-service/upload", file) { it.body.readStringBounded(MAX_API_BODY_BYTES) }
         val result = (runCatchingCancellable { json.parseToJsonElement(reply) }.getOrNull() as? JsonObject)?.get("detailedImportResult") as? JsonObject
         // Garmin odpoví úspěchem i na soubor, který nepřevzal; důvod je jen v těle.
-        if (!(result?.get("failures") as? JsonArray).isNullOrEmpty()) throw ProviderError.Server(HTTP_UNPROCESSABLE)
+        val failures = result?.get("failures") as? JsonArray
+        if (!failures.isNullOrEmpty()) throw ProviderError.Server(if ("Duplicate" in failures.toString()) HTTP_CONFLICT else HTTP_UNPROCESSABLE)
     }
 
     override fun addWeight(kg: Double, atMs: Long, zoneId: String) = call(true) {

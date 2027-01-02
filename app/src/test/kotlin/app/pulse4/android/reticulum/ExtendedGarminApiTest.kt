@@ -154,6 +154,8 @@ class ExtendedGarminApiTest {
             failures = """[{"messages":[{"code":1}]}]"""
             val refused = kotlin.test.assertFailsWith<app.pulse4.provider.ProviderError.Server> { api.uploadWeighIns(ByteArray(1)) }
             assertEquals(422, refused.code)
+            failures = """[{"messages":[{"code":202,"content":"Duplicate Activity."}]}]"""
+            assertEquals(409, kotlin.test.assertFailsWith<app.pulse4.provider.ProviderError.Server> { api.uploadFit(ByteArray(1), "watch.fit") }.code)
         } finally {
             server.stop(0)
         }

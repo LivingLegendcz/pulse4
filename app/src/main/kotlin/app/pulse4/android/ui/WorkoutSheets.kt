@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -39,6 +40,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedIconButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text as MaterialText
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -58,12 +60,19 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import app.pulse4.domain.tr
+import app.pulse4.figure.Effect
+import app.pulse4.figure.Muscle
 import app.pulse4.training.Exercise
 import app.pulse4.training.ExerciseCatalog
 import app.pulse4.training.ExerciseGroup
@@ -338,12 +347,13 @@ private fun ExercisePicker(start: ExerciseGroup?, recent: List<WorkoutNode.Step>
         }
         OwnEquipmentChip(equipment, onlyOwn) { onlyOwn = it }
         LazyColumn(Modifier.weight(1f), list) {
-            if (text.isBlank() && group == start && recent.isNotEmpty()) {
+            if (!found.isNullOrEmpty()) item(key = "legend") { EffectKey() }
+            if (text.isBlank() && group == start && recent.isNotEmpty() && found != null) {
                 item { Section(tr("Naposledy použité", "Recently used")) }
-                items(recent, key = { "last" + it.exercise }) { s -> ExerciseRow(WorkoutText.title(s), WorkoutText.detail(s)) { ExerciseForm.reused(s)?.let(onPick) } }
+                items(recent, key = { "last" + it.exercise }) { s -> ExerciseRow(WorkoutText.title(s), WorkoutText.detail(s), effects = rememberEffects(s.exercise?.let { ExerciseCatalog.find(it) })) { ExerciseForm.reused(s)?.let(onPick) } }
             }
             if (found?.isEmpty() == true) item { Text(tr("Žádný cvik neodpovídá. Zkuste jiné slovo nebo jinou partii.", "No exercise matches. Try another word or another muscle group."), Modifier.padding(vertical = 12.dp)) }
-            exercises(found.orEmpty(), titled = text.isBlank()) { e -> ExerciseRow(e.title, e.note, e.dynamic, onInfo = { shown = e }) { onPick(ExerciseForm.new(e, own)) } }
+            exercises(found.orEmpty(), titled = text.isBlank()) { e -> ExerciseRow(e.title, e.note, e.dynamic, effects = rememberEffects(e), onInfo = { shown = e }) { onPick(ExerciseForm.new(e, own)) } }
         }
     }
     shown?.let { e -> ExerciseDetailSheet(e, { shown = null }) { onPick(ExerciseForm.new(e, own)) } }
@@ -370,13 +380,15 @@ internal fun exerciseCount(n: Int): String = "$n " + when (n) {
 internal fun ExerciseInfoIcon(title: String, onClick: () -> Unit) =
     IconButton(onClick) { Icon(Icons.Outlined.Info, tr("Svaly a provedení: $title", "Muscles and technique: $title"), tint = SheetGood) }
 
+/** Cvik v seznamu. Má buď proužek [mark] v barvě role vybraného svalu, nebo ikonu těla a jména hlavních svalů podle [effects]. */
 @Suppress("FunctionNaming")
 @Composable
-internal fun ExerciseRow(title: String, note: String, dynamic: Boolean = false, mark: Color? = null, onInfo: (() -> Unit)? = null, onClick: () -> Unit) {
+internal fun ExerciseRow(title: String, note: String, dynamic: Boolean = false, mark: Color? = null, effects: List<Pair<Effect, List<Muscle>>> = emptyList(), onInfo: (() -> Unit)? = null, onClick: () -> Unit) {
     val bar = if (mark == null) Modifier else Modifier.drawBehind {
         drawRoundRect(mark, Offset(0f, MARK_INSET.toPx()), Size(MARK_WIDTH.toPx(), size.height - 2 * MARK_INSET.toPx()), CornerRadius(MARK_WIDTH.toPx() / 2))
     }.padding(start = 14.dp)
     Row(bar, verticalAlignment = Alignment.CenterVertically) {
+        if (effects.isNotEmpty()) MuscleIcon(effects, Modifier.clickable(onClick = onClick).padding(end = 12.dp).height(ICON_HEIGHT))
         Column(Modifier.weight(1f).clickable(onClick = onClick).padding(vertical = 9.dp)) {
             Text(title, style = MaterialTheme.typography.bodyLarge, color = Color.White, textAlign = TextAlign.Start)
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -386,6 +398,11 @@ internal fun ExerciseRow(title: String, note: String, dynamic: Boolean = false, 
                 }
                 Text(note, style = MaterialTheme.typography.labelSmall, color = SheetMuted)
             }
+            val named = effects.take(NAMED_EFFECTS).map { (effect, muscles) -> effect to muscles.joinToString(", ") { it.title } }
+            if (named.isNotEmpty()) MaterialText(
+                buildAnnotatedString { named.forEachIndexed { i, (effect, names) -> if (i > 0) append("  "); withStyle(SpanStyle(effect.color)) { append(names) } } },
+                Modifier.padding(top = 2.dp).semantics { contentDescription = named.joinToString(". ") { (effect, names) -> "${effect.title}: $names" } }, style = MaterialTheme.typography.labelMedium,
+            )
         }
         onInfo?.let { ExerciseInfoIcon(title, it) }
     }
@@ -394,6 +411,8 @@ internal fun ExerciseRow(title: String, note: String, dynamic: Boolean = false, 
 
 private val MARK_WIDTH = 4.dp
 private val MARK_INSET = 9.dp
+private val ICON_HEIGHT = 50.dp
+private const val NAMED_EFFECTS = 2
 private const val TALL = 0.94f
 private const val MAX_CHARS = 7
 private const val M_PER_KM = 1000

@@ -314,7 +314,7 @@ class GarminWatchListener(private val context: Context, private val sl: ServiceL
         runCatchingCancellable {
             val report = GarminWatchFiles.importSelected(listOf(ref), { bytes }, garmin.ledger(), nowMs) { r, content ->
                 GarminWatchFiles.ingestFit(
-                    r, content, sl.settings.accountId, sl.settings.zoneId, garmin.deviceName ?: "Garmin", garmin.sink(GarminDirectStore.HEARD_MAX_AGE_MS) { nowMs },
+                    r, content, sl.settings.accountId, sl.settings.zoneId, garmin.deviceName ?: "Garmin", garmin.sink(GarminDirectStore.HEARD_MAX_AGE_MS, own = false) { nowMs },
                     watchZoneId = ZoneId.systemDefault().id,
                 )
             }

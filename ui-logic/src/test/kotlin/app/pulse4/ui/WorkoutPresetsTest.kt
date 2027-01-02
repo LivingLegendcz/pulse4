@@ -2,6 +2,8 @@ package app.pulse4.ui
 
 import app.pulse4.analytics.ThresholdEstimate
 import app.pulse4.domain.Sport
+import app.pulse4.figure.Movements
+import app.pulse4.figure.Muscle
 import app.pulse4.training.ExerciseCatalog
 import app.pulse4.training.ExerciseGroup
 import app.pulse4.training.TargetSpec
@@ -132,6 +134,22 @@ class WorkoutPresetsTest {
         assertEquals(setOf(ExerciseGroup.LEGS), ExerciseSearch.find("", ExerciseGroup.LEGS).map { it.group }.toSet())
         assertEquals(emptyList(), ExerciseSearch.find("mrtvy tah", ExerciseGroup.CHEST).filter { it.group != ExerciseGroup.CHEST })
         assertTrue(ExerciseSearch.find("prsa", null).take(TOP).all { it.group == ExerciseGroup.CHEST })
+        // „Vše“ je totéž co partie nebo svaly dohromady, bez hledání i s ním.
+        listOf("", "tlak", "mrtvy tah", "bemch jednorucky").forEach { q ->
+            val all = ExerciseSearch.find(q, null).map { it.key }
+            assertEquals(all.sorted(), ExerciseGroup.entries.flatMap { ExerciseSearch.find(q, it) }.map { it.key }.sorted(), q)
+            assertEquals(all.toSet(), Muscle.entries.flatMap { m -> MuscleSearch.find(q, m).flatMap { it.second } }.map { it.key }.toSet() + all.filter { it == NO_MUSCLE }, q)
+        }
+        assertEquals(ExerciseCatalog.entries.toSet(), ExerciseSearch.find("", null).toSet())
+    }
+
+    /** Dynamické cviky mají značku a najdou se i slovem; pohyby, podle kterých se poznají, opravdu existují. */
+    @Test
+    fun explosiveExercisesAreMarked() {
+        assertEquals(emptySet(), EXPLOSIVE - Movements.all.keys)
+        val marks = listOf("PLYO/BODY_WEIGHT_JUMP_SQUAT", "HIP_RAISE/KETTLEBELL_SWING", "PULL_UP/KIPPING_PULL_UP", "PLANK/PLANK", "CHOP/CABLE_WOODCHOP").map { ExerciseCatalog.find(it)!!.dynamic }
+        assertEquals(listOf(true, true, true, false, false), marks)
+        assertTrue(ExerciseSearch.find("dynamika", null).let { found -> found.size > TOP && found.all { it.dynamic } })
     }
 
     @Test
@@ -169,7 +187,9 @@ class WorkoutPresetsTest {
         for (k in WorkoutKind.entries - WorkoutKind.RUN) run.kind(k).workout.let { assertTrue(it.nodes.isEmpty() && it.kind == k && k.title in it.name, "$k") }
     }
 
-    private companion object { const val TOP = 3 }
+    private companion object {         /** Uvolnění vleže, při kterém žádný sval nepracuje ani se neprotahuje. */
+        const val NO_MUSCLE = "POSE/CORPSE"
+const val TOP = 3 }
 
     private val kettlebells = Equipment().add(Gear.KETTLEBELL, 16_000).add(Gear.KETTLEBELL, 8_000).add(Gear.KETTLEBELL, 12_000)
 

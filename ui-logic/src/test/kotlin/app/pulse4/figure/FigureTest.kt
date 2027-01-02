@@ -90,7 +90,7 @@ class FigureTest {
         val passes = Movements.all.values.filter { it.load == "jumprope" }.associate { m ->
             val under = over(FigureScene(demo(m.id)), 600).map { f ->
                 val feet = f.joints.drop(LEGS).chunked(3)
-                val rope = f.parts.filter { r -> abs(r.at.z) < 0.15 && r.at.y < 0.5 && feet.any { (_, ankle, toe) -> r.at.x in ankle.x - 0.05..toe.x } }.maxOfOrNull { it.at.y }
+                val rope = f.parts.filter { r -> r.shape == f.parts.first().shape && abs(r.at.z) < 0.15 && r.at.y < 0.5 && feet.any { (_, ankle, toe) -> r.at.x in ankle.x - 0.05..toe.x } }.maxOfOrNull { it.at.y }
                 if (rope != null) assertTrue(feet.all { (_, _, toe) -> toe.y - 0.02 > rope }, "${m.id} $rope")
                 rope != null
             }

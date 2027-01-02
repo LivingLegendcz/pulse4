@@ -118,20 +118,27 @@ internal object Gear {
 
     /**
      * Švihadlo obíhá kolem rukou: přes hlavu dopředu a pod nohama dozadu. [turns] je počet otáček za opakování, kdy je
-     * tělo nejvýš, a o kolik se lano ve vzduchu zrychlí, aby při víc otáčkách pokaždé prošlo pod nohama.
+     * tělo nejvýš, a o kolik se lano ve vzduchu zrychlí, aby při víc otáčkách pokaždé prošlo pod nohama. Takové lano za
+     * sebou nechává stopu a žetony na zemi počítají, kolikrát už v tomhle skoku prošlo.
      */
     private fun skippingRope(a: V3, b: V3, turns: List<Double>, passed: Double): List<Part> {
-        val u = passed - turns[1]
-        val angle = PI * (if (turns[2] == 0.0) 1.0 else turns[0]) + 2 * PI * turns[0] * u + turns[2] * sin(2 * PI * u)
+        fun angle(at: Double) = (at - turns[1]).let { u -> PI * (if (turns[2] == 0.0) 1.0 else turns[0]) + 2 * PI * turns[0] * u + turns[2] * sin(2 * PI * u) }
         val wide = if (a.z < 0) -0.12 else 0.12
-        return path(
+        fun rope(angle: Double, radius: Double) = path(
             (0..18).map { i ->
                 val t = i / 18.0
                 val out = sin(PI * t).pow(0.6) * 1.14
                 (a + (b - a) * t).let { V3(it.x + sin(angle) * out, max(0.012, it.y + cos(angle) * out), it.z + wide * sin(2 * PI * t)) }
             },
-            0.007, Paint.BAND,
+            radius, Paint.BAND,
         )
+        val now = angle(passed)
+        if (turns[2] == 0.0) return rope(now, 0.008)
+        val under = ((now + PI) / (2 * PI)).toInt()
+        val tokens = (0 until turns[0].toInt()).flatMap { i ->
+            V3(0.62, 0.0, (i - (turns[0] - 1) / 2) * 0.24).let { at -> tube(at, at + V3.Y * 0.03, 0.09, if (i < under) Paint.ORANGE else Paint.STEEL) }
+        }
+        return (0..3).flatMap { rope(now - it * 0.16, 0.009 - it * 0.002) } + tokens
     }
 
     private fun hammer(s: Skeleton, grips: List<V3>): List<Part> {

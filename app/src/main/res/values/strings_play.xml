@@ -16,6 +16,7 @@
     <string name="play_find_channel_description">Hlasité zvonění, když na hodinkách spustíte hledání telefonu.</string>
     <string name="play_find_title">Hodinky hledají telefon</string>
     <string name="play_find_text">Klepnutím zvonění vypnete.</string>
+    <string name="play_ble_session_notices">Hodinky jsou spojené s Pulse4 a dostávají upozornění z telefonu</string>
     <string name="play_ble_session_action_cancel">Ukončit</string>
     <string name="play_ble_session_cancelled">Synchronizace zrušena.</string>
 

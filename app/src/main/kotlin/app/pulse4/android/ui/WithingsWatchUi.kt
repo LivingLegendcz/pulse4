@@ -24,6 +24,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.pulse4.android.R
 import app.pulse4.android.ble.HeartRateScanner
 import app.pulse4.android.di.ServiceLocator
+import app.pulse4.android.di.WithingsLinkPhase
 import app.pulse4.android.di.WithingsWatchProblem
 import app.pulse4.android.di.WithingsWatchState
 import app.pulse4.garmin.ble.PhoneModeProblem
@@ -59,13 +60,23 @@ internal fun WithingsWatchCard(sl: ServiceLocator, connected: Boolean) {
         onFind = { typed -> start { sl.withingsWatch.add(typed) } },
         onRead = { start { sl.withingsWatch.readNow() } },
         onForget = { scope.launch { withContext(Dispatchers.IO) { sl.withingsWatch.remove() }; tick++ } },
-    )
+    ) {
+        val companion = sl.withingsWatch.companion
+        val phase by companion.phase.collectAsStateWithLifecycle()
+        val wanted by companion.notices.wanted.collectAsStateWithLifecycle()
+        val on by io(tick to phase) { companion.enabled }
+        WithingsNoticesContent(
+            on == true, phase, wanted,
+            onSwitch = { v -> start { scope.launch { withContext(Dispatchers.IO) { companion.enable(v) }; tick++ } } },
+            onPair = { start { companion.pair() } },
+        ) { NotifiedApps({ companion.notifiedApps }, { companion.notifiedApps = it }, if (wanted) companion::sample else null) }
+    }
 }
 
 @Composable
 internal fun WithingsWatchContent(
     state: WithingsWatchState, running: Boolean, notice: String?, mode: PhoneModeState?, onSeek: () -> Unit, onMode: (Boolean) -> Unit,
-    onFind: (WithingsWatchKey?) -> Unit, onRead: () -> Unit, onForget: () -> Unit,
+    onFind: (WithingsWatchKey?) -> Unit, onRead: () -> Unit, onForget: () -> Unit, notices: @Composable () -> Unit = {},
 ) = SettingsCard(stringResource(R.string.withings_watch_title), artwork = CardArt.Watch) {
     val added = state.key != null
     val problem = state.problem.takeUnless { running }
@@ -92,6 +103,7 @@ internal fun WithingsWatchContent(
         val ctx = LocalContext.current
         OutlinedButton(onClick = { ctx.startActivity(appSettingsIntent(ctx, WITHINGS_APP)) }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.withings_watch_held_open)) }
     }
+    if (added) notices()
     if (added && mode != null) {
         SettingsSwitch(stringResource(R.string.withings_watch_mode), stringResource(R.string.withings_watch_mode_note), mode.enabled, onChange = onMode)
         modeLine(mode)?.let { (text, color) -> Text(stringResource(text), style = MaterialTheme.typography.bodySmall, color = color) }
@@ -100,6 +112,28 @@ internal fun WithingsWatchContent(
         OutlinedButton(onClick = onForget, enabled = !running, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.withings_watch_forget)) }
     }
     MoreInfo(stringResource(R.string.withings_watch_details))
+}
+
+/** Upozornění z telefonu: volba, stav spojení a pod ní výběr aplikací. */
+@Composable
+internal fun WithingsNoticesContent(on: Boolean, phase: WithingsLinkPhase, wanted: Boolean, onSwitch: (Boolean) -> Unit, onPair: () -> Unit, apps: @Composable () -> Unit) {
+    SettingsSwitch(stringResource(R.string.withings_watch_notices), stringResource(R.string.withings_watch_notices_note), on, onChange = onSwitch)
+    if (!on) return
+    noticesLine(phase, wanted)?.let { (text, color) -> Text(stringResource(text), style = MaterialTheme.typography.bodySmall, color = color) }
+    if (phase == WithingsLinkPhase.UNPAIRED) WithNote(stringResource(R.string.withings_watch_pair_note)) {
+        Button(onClick = onPair, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.withings_watch_pair)) }
+    }
+    apps()
+}
+
+private fun noticesLine(phase: WithingsLinkPhase, wanted: Boolean): Pair<Int, Color>? = when (phase) {
+    WithingsLinkPhase.OFF -> null
+    WithingsLinkPhase.RADIO_OFF -> R.string.withings_watch_notices_radio to SettingsWarn
+    WithingsLinkPhase.UNPAIRED -> R.string.withings_watch_notices_unpaired to SettingsWarn
+    WithingsLinkPhase.WAITING -> R.string.withings_watch_notices_waiting to SettingsMuted
+    WithingsLinkPhase.WRONG_KEY -> R.string.withings_watch_wrong_key to SettingsWarn
+    WithingsLinkPhase.REFUSED -> R.string.withings_watch_notices_refused to SettingsWarn
+    WithingsLinkPhase.CONNECTED -> if (wanted) R.string.withings_watch_notices_on to SettingsGood else R.string.withings_watch_notices_quiet to SettingsWarn
 }
 
 /** Co se s volbou právě děje, a barva; `null` = je vypnutá. */

@@ -14,6 +14,8 @@ zapíná se v Nastavení, Withings. Potřebuje Android 12 a novější.
 | Hodinky spojené s aplikací Withings se neohlašují a hledání v okolí je nenajde, ani když se aplikace zavře | **potvrzeno** na telefonu se ScanWatch 2 (2. 1. 2027); mezi připojenými je Pulse4 vidí |
 | Čtení přes spojení, které drží aplikace Withings (níže) | testy s napodobenými hodinkami, na skutečných **nevyzkoušeno** |
 | Zavibrování (`2490`) a vypnutí upozornění (`2345`) | **nevyzkoušeno**, druhé popsáno na ScanWatch 2 v scanwatch-offline |
+| Upozornění z telefonu: služba v telefonu, texty, ikony, hovory | testy s napodobenými hodinkami; postup pozoroval autor scanwatch-offline na ScanWatch 2 |
+| Komu hodinky dají přednost, když upozornění nabízí i aplikace Withings | **nevyzkoušeno**, viz níže |
 | Vliv čtení po 15 minutách na výdrž hodinek | **nezměřeno** |
 
 ## Jak to funguje
@@ -22,7 +24,7 @@ zapíná se v Nastavení, Withings. Potřebuje Android 12 a novější.
   tajemství; do logu, diagnostiky ani zálohy nejde.
 - Hodinky se poznají podle ohlášení podepsaného klíčem. Nespárované spojení používá nešifrovanou charakteristiku,
   spárované šifrovanou; totožnost ověřuje výzva a odpověď s klíčem v obou případech.
-- Čte se bez mazání. Mění se jen zobrazování upozornění, a to s volbou Nerušit podle telefonu (níže). Řádky mají zdroj `WITHINGS_DIRECT`, aby je import z účtu neodstraňoval.
+- Čte se bez mazání. Mění se jen zobrazování upozornění, a to s volbami Upozornění z telefonu a Nerušit podle telefonu (níže). Řádky mají zdroj `WITHINGS_DIRECT`, aby je import z účtu neodstraňoval.
 - Přednosti (`WithingsWatchPrecedence`): u kroků platí vyšší hodnota, u nocí, klidového tepu a dechu účet, u denního tepu
   a překrývajících se měření SpO2 hodinky.
 - EKG, tréninky a skóre spánku chodí dál jen z účtu.
@@ -49,6 +51,27 @@ zapíná se v Nastavení, Withings. Potřebuje Android 12 a novější.
 - Hodinky nemají stálé spojení. Dokud proces Pulse4 běží, přepnou se hned po změně režimu, jinak při příštím čtení
   na pozadí, které Android v noci odkládá. Zrychlit by to šlo přístupem k pravidlům Nerušit, ten Pulse4 nežádá.
 - Není ověřeno, jestli aplikace Withings upozornění při své synchronizaci sama nezapne.
+
+## Upozornění z telefonu
+
+Volba na kartě hodinek, ve výchozím stavu vypnutá. Aplikace vybírá uživatel, stejně jako u Garminu, ale zvlášť.
+
+- **Stálé spojení** (`WithingsWatchCompanion`, `WithingsWatchService.stay`) drží služba v popředí `BleSessionService`. Na
+  hodinky mimo dosah čeká Android sám (`autoConnect`), v okolí se kvůli tomu nehledá. Dokud spojení trvá, jde přes něj i čtení,
+  hledání a Nerušit. Na žádosti hodinek mezitím odpovídá `WppStandingLink`.
+- **Párování.** Hodinky berou upozornění jen od spárovaného telefonu. Kdo je nastavil aplikací Withings, mívá je spárované;
+  jinak karta nabídne „Spárovat hodinky“ a hodinky ukážou kód.
+- **Telefon je server.** Nabízí službu `10000057-5749-5448-0037-…`: `59` ohlášení (`událost 0 = nové, 2 = zrušené | 2 | druh |
+  počet | číslo u32 BE`), `58` žádost hodinek o texty (čísla BE), `5a` odpověď (čísla LE). Hodinky si odběr zapnou po
+  příkazu `2345` s položkou `2346` = 1. Zprávy skládá `WithingsNotices`.
+- **Ikona.** Hodinky se na ni ptají příkazem `2404`; odpovídá se jednobarevným obrázkem. Jméno aplikace má příponu `-pulse4`,
+  aby Pulse4 neodpovídalo na upozornění aplikace Withings.
+- **Hovor** se hlásí, jen dokud zvoní. Přijmout ani odmítnout ho z hodinek nejde.
+- **Zabezpečení.** Obsluhují se jen spárované hodinky, charakteristiky vyžadují šifrované spojení. To je přísnější než
+  scanwatch-offline, na hodinkách proto nevyzkoušené. Texty zůstávají jen v paměti, do logu nejdou.
+- **Vedle aplikace Withings** jsou v telefonu dvě služby se stejným označením. Hodinky si mohou vybrat obě (upozornění přijdou
+  dvakrát), nebo jen jednu. Karta pozná, jestli si o upozornění řekly Pulse4.
+- Smazání na hodinkách telefon nepozná, v popisu protokolu taková zpráva není.
 
 ## Diagnostika Withings
 

@@ -16,6 +16,7 @@
     <string name="play_find_channel_description">A loud ring when you start the phone search on the watch.</string>
     <string name="play_find_title">Your watch is looking for this phone</string>
     <string name="play_find_text">Tap to stop the ringing.</string>
+    <string name="play_ble_session_notices">The watch is connected to Pulse4 and gets phone notifications</string>
     <string name="play_ble_session_action_cancel">Stop</string>
     <string name="play_ble_session_cancelled">Sync cancelled.</string>
 

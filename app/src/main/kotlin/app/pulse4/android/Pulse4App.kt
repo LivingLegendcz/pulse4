@@ -177,7 +177,7 @@ class Pulse4App : Application() {
      * launch is covered by the delayed startup keepalive, and the coordinator applies its own cooldowns.
      */
     fun onAppForeground() {
-        appScope.launch { if (BleSessions.listenMarker.isSet(this@Pulse4App)) BleSessions.startListening(this@Pulse4App) }
+        appScope.launch { BleSessions.resume(this@Pulse4App) }
         catchUpInForeground()
         syncHealthConnectInForeground()
         appScope.launch {

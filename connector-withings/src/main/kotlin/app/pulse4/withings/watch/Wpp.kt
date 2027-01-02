@@ -22,6 +22,7 @@ internal object WppCmd {
     const val HEART_GET = 2344
     const val NOTIFICATIONS_SET = 2345
     const val NOTIFICATIONS_GET = 2353
+    const val NOTICE_APP_GET = 2404
     const val SERIES_GET = 2424
     const val VIBRATE = 2490
 }
@@ -51,7 +52,10 @@ internal object WppObj {
     const val APP_FEATURES = 2344
     const val HEART_RATE = 2345
     const val NOTIFICATIONS = 2346
+    const val IMAGE_SIZE = 2397
+    const val IMAGE = 2398
     const val VERSION = 2401
+    const val NOTICE_APP = 2404
     const val SPO2 = 2453
     const val TEMPERATURE = 2502
     const val VIBRATION = 2511
@@ -88,7 +92,7 @@ class WppFrame(private val rawCmd: Int, val items: List<WppItem> = emptyList()) 
         private const val CMD_MASK = 0x3FFF
         private const val CHANNEL_SHIFT = 14
 
-        fun fromWatch(cmd: Int) = WppFrame((1 shl CHANNEL_SHIFT) or cmd)
+        fun fromWatch(cmd: Int, items: List<WppItem> = emptyList()) = WppFrame((1 shl CHANNEL_SHIFT) or cmd, items)
 
         fun decode(bytes: ByteArray): WppFrame {
             val b = ByteBuffer.wrap(bytes)

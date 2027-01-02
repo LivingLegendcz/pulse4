@@ -98,7 +98,7 @@ internal fun DailyTrainingCard(
     val option = kind?.withStyle(styles, style)
     // Aktivita v hodinkách vybraná na rozbalené kartě platí i pro šipku na sbalené.
     var activity by rememberSaveable(option?.choice) { mutableStateOf<WorkoutKind?>(null) }
-    val draft = if (advice == null || option == null) null else SuggestedWorkout.of(advice, option, thresholds)?.let { s -> activity?.let { WorkoutDraft(s.workout.inWatchAs(it)) } ?: s }
+    val draft = if (advice == null || option == null) null else SuggestedWorkout.of(advice, option, thresholds)?.let { s -> WorkoutDraft(activity?.let(s.workout::inWatchAs) ?: watch.link.usual(s.workout)) }
     val picker: @Composable () -> Unit = {
         if (advice != null && option != null && !advice.doneToday && advice.planned == null) {
             ChoicePicker(advice.options, option.choice) { picked = it }
@@ -129,7 +129,7 @@ internal fun DailyTrainingCard(
                 val planned = result.planned?.takeUnless { result.doneToday }
                 if (!result.doneToday && (planned == null || result.planTooHard)) Suggestion(result, shown, thresholds, zone, today)
                 planned?.let { DayDetail(plannedText(it, result.planTooHard)) }
-                DailyTrainingActions(result, draft, watch, { activity = it }, onPrepare)
+                DailyTrainingActions(result, draft, watch, { k -> activity = k; draft?.let { watch.link.onActivity(it.workout, k) } }, onPrepare)
                 AdviceReasons(result, zone, today, onOpenActivity)
             }
         }

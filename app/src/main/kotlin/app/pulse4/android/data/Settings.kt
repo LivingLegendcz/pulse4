@@ -7,6 +7,7 @@ import app.pulse4.domain.tr
 import app.pulse4.sharing.AgeState
 import app.pulse4.sharing.PrivacyZone
 import app.pulse4.sync.Wire
+import app.pulse4.training.WorkoutKind
 import app.pulse4.ui.Equipment
 import app.pulse4.ui.MapSourcePolicy
 import app.pulse4.ui.StoredMapChoice
@@ -243,6 +244,11 @@ class Settings(private val dbProvider: () -> AppDatabase) {
 
     private val _illnessFlow = MutableStateFlow<Illness?>(null)
     val illnessFlow: StateFlow<Illness?> get() = _illnessFlow
+
+    /** Kam v hodinkách patří mobilita, když vlastní aktivitu pro ni nemají; `null` = do Mobility. */
+    var mobilityOnWatch: WorkoutKind?
+        get() = WorkoutKind.entries.firstOrNull { it.name == getRaw(KEY_MOBILITY_ON_WATCH) }
+        set(v) = put(KEY_MOBILITY_ON_WATCH, v?.name.orEmpty())
 
     /** Nemoc označená na kartě „Dnešní trénink“. Zůstává v telefonu a v záloze, s nikým se nesdílí. */
     var illness: Illness?
@@ -614,6 +620,7 @@ class Settings(private val dbProvider: () -> AppDatabase) {
         internal const val KEY_FTP = "training.ftpW"
         internal const val KEY_CHOICE_ORDER = "training.choiceOrder"
         internal const val KEY_EQUIPMENT = "training.equipment"
+        internal const val KEY_MOBILITY_ON_WATCH = "training.mobility_on_watch"
         internal const val KEY_ILLNESS = "training.illness"
         internal const val KEY_RUN_GOAL = "training.runGoal"
         internal const val KEY_BREATHING_RATE = "breathing.rate"

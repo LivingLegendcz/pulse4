@@ -51,9 +51,6 @@ enum class WorkoutKind(
         else -> listOf(this)
     }
 
-    /** Kam jde nový trénink, dokud si uživatel nevybere; `null` je jeho vlastní aktivita. */
-    val usualWatch: WorkoutKind? get() = YOGA.takeIf { this == MOBILITY }
-
     companion object {
         /** `null` pro sport, který jako trénink Garmin nemá (chůze, turistika). */
         fun of(w: Workout): WorkoutKind? = entries.firstOrNull { it.sport == w.sport && it.style == w.style }

@@ -87,7 +87,16 @@ sealed interface WatchSend {
 }
 
 /** Kudy jde trénink do hodinek poslat: přímo ([direct], telefon hodinky zná) a přes připojený účet Garmin ([account]). */
-internal class WatchLink(val account: Boolean, val direct: Boolean) {
+internal class WatchLink(
+    val account: Boolean,
+    val direct: Boolean,
+    private val mobilityAs: WorkoutKind? = null,
+    /** Uživatel u tréninku vybral aktivitu v hodinkách. */
+    val onActivity: (Workout, WorkoutKind) -> Unit = { _, _ -> },
+) {
+    /** Nový trénink jde do aktivity, kam patří; mobilita tam, kam ji uživatel poslal naposledy, protože ji všechny hodinky nemají. */
+    fun usual(w: Workout): Workout = if (w.kind == WorkoutKind.MOBILITY && w.watchAs == null && mobilityAs != null) w.inWatchAs(mobilityAs) else w
+
     val any get() = account || direct
 
     /** Přímo se vejdou jen nejbližší dny, na později je potřeba kalendář v účtu. */

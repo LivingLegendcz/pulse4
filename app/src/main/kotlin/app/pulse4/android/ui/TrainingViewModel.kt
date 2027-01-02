@@ -172,8 +172,19 @@ class TrainingViewModel(private val sl: ServiceLocator) : ViewModel() {
         editPlan({ r -> PlanMessages.changed(r, R.string.plans_workout_moved) }) { listOf(op) }
     }
 
+    private val _mobilityOnWatch = MutableStateFlow(sl.settings.mobilityOnWatch)
+    val mobilityOnWatch: StateFlow<WorkoutKind?> get() = _mobilityOnWatch
+
+    /** Mobilitu nemají všechny hodinky: kam ji uživatel pošle, tam půjde i příště. Jiné tréninky mají vždy svou aktivitu. */
+    fun rememberActivity(w: Workout, kind: WorkoutKind) {
+        if (w.kind != WorkoutKind.MOBILITY) return
+        _mobilityOnWatch.value = kind.takeIf { it != WorkoutKind.MOBILITY }
+        viewModelScope.launch(Dispatchers.IO) { sl.settings.mobilityOnWatch = _mobilityOnWatch.value }
+    }
+
     /** Změní, ve které aktivitě se má trénink z plánu v hodinkách spustit; platí až po dalším odeslání. */
     fun watchActivity(sw: ScheduledWorkout, kind: WorkoutKind) {
+        rememberActivity(sw.workout, kind)
         val op = PlanChanges.inWatchAs(sw, kind) ?: return
         editPlan({ r -> PlanMessages.changed(r, R.string.plans_workout_watch_activity) }) { listOf(op) }
     }

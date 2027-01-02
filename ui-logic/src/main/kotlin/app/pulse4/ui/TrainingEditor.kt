@@ -147,6 +147,6 @@ data class WorkoutDraft(val workout: Workout) {
             if (i !in indices || i + delta !in indices) this else toMutableList().apply { add(i + delta, removeAt(i)) }
 
         fun empty(kind: WorkoutKind = WorkoutKind.RUN) =
-            WorkoutDraft(Workout(UUID.randomUUID().toString(), kind.newWorkoutName(), kind.sport, emptyList(), "", kind.style, kind.usualWatch))
+            WorkoutDraft(Workout(UUID.randomUUID().toString(), kind.newWorkoutName(), kind.sport, emptyList(), "", kind.style))
     }
 }

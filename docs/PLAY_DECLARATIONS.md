@@ -29,7 +29,7 @@ Play counts data as **collected** when the app, or a library in it, sends it off
 | QR code scanner (camera) | stays on the phone | nothing: camera frames are decoded in memory (CameraX, ZXing) and discarded | user taps the scanner to pair a contact or add a Reticulum node; camera permission asked then | 5.6, 13 | on device: not collected |
 | Pairing hello | a contact the user added (from its QR code or by accepting its pairing request) | the user's display name and public key and, when the contact was added from its code, the invitation taken from that code | user adds a contact | 5.5 | end-to-end encrypted: exempt |
 | Google Play in-app update | Google Play | device metadata, app version | every time the app is opened or returned to | 5.6 | owner decides (conservative answer listed) |
-| Health Connect, Bluetooth watch (Garmin, Withings, Polar) and heart-rate strap | stays on the phone | nothing | user connects the source | 5.1, 5.2, 5.3, 5.3a, 5.3c | on device: not collected |
+| Health Connect, Bluetooth watch (Garmin, Withings, Polar, Suunto) and heart-rate strap | stays on the phone | nothing | user connects the source | 5.1, 5.2, 5.3, 5.3a, 5.3c | on device: not collected |
 | Links opened in the browser | the linked website, in the user's browser | nothing from the app; the browser makes the request | user taps a link (privacy policy, map copyright, Garmin developer page, Reticulum directories, Health Connect in Play) | - | on device: not collected |
 <!-- END GENERATED: data-flows -->
 

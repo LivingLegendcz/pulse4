@@ -148,7 +148,7 @@ When you and your contact both open "Hand over via Bluetooth", the phones find e
 
 ### 5.3c Watches of other brands
 
-If you add a Polar watch in the app, Pulse4 reads it directly over Bluetooth: steps, calories, sleep, heart rate, nightly recovery, skin temperature, SpO2 and activities with their routes. It needs no account with the maker and sends nothing to the internet. It deletes and changes nothing on the watch. The data is stored in the encrypted database on your phone and is shared the same way as the other data in the table in section 3. After you remove the watch, data already read stays in the app.
+If you add a Polar watch in the app, Pulse4 reads it directly over Bluetooth: steps, calories, sleep, heart rate, nightly recovery, skin temperature, SpO2 and activities with their routes. It needs no account with the maker and sends nothing to the internet. It deletes and changes nothing on the Polar watch. A Suunto watch is read the same way, also without an account or the internet: steps, active calories, heart rate, energy reserve, sleep, night HRV and activities with their routes. To hand over sleep, the watch writes a temporary file on request, which Pulse4 deletes after reading. The data is stored in the encrypted database on your phone and is shared the same way as the other data in the table in section 3. After you remove the watch, data already read stays in the app.
 
 ### 5.4 Map tile providers
 

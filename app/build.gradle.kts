@@ -240,6 +240,7 @@ dependencies {
     implementation(project(":brand-watch"))
     implementation(project(":garmin-ble"))
     implementation(project(":connector-coros"))
+    implementation(project(":suunto-ble"))
     implementation(project(":ui-logic"))
     implementation(project(":physio"))
 

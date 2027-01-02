@@ -2,7 +2,7 @@
 <resources>
     <string name="settings_other_watches_title">Další hodinky</string>
     <string name="settings_other_watches_body">Hodinky jiných značek přímo, bez Health Connect</string>
-    <string name="settings_other_watches_find">Hodinky Polar přes Bluetooth|Připojit účet Coros|Přidat hodinky jiné značky</string>
+    <string name="settings_other_watches_find">Hodinky Polar přes Bluetooth|Hodinky Suunto přes Bluetooth|Připojit účet Coros|Přidat hodinky jiné značky</string>
     <string name="brand_add_watch">Přidat hodinky</string>
     <string name="brand_read_note">Pulse4 čte i samo, když jsou hodinky u telefonu a při otevření aplikace.</string>
     <string name="brand_battery">baterie %1$d %%</string>
@@ -21,6 +21,14 @@
     <string name="brand_polar_add_note">Nejdřív úplně zavřete aplikaci Polar Flow. Spárování potvrďte na telefonu i na hodinkách.</string>
     <string name="brand_polar_sign_in">Hodinky nejsou s telefonem spárované. Přidejte je znovu a potvrďte párování na telefonu i na hodinkách.</string>
     <string name="brand_polar_details">Podle modelu se čtou kroky, kalorie, spánek, tep, HRV, dech, kyslík v krvi, teplota kůže v noci a tréninky s trasou. Nejvíc by měly umět Vantage V3 a M3, Grit X2 a Street X. Pacer ukládaná data nevydává.\n\nKlidový tep je u Polaru průměr z prvních hodin spánku, proto bývá o něco vyšší než u jiných značek.\n\nPolar Flow se může o spojení s hodinkami přetahovat. Když se hodinky neozvou, Flow úplně zavřete. Pulse4 v hodinkách nic nemaže a tréninky do nich neposílá.\n\nZkoušeno zatím jen s napodobenými hodinkami. Pulse4 používá knihovnu Polar BLE SDK, se společností Polar ale není nijak spojené.</string>
+    <string name="suunto_lead">Pulse4 umí číst hodinky Suunto rovnou přes Bluetooth, bez aplikace Suunto i bez účtu.</string>
+    <string name="suunto_sign_in">Hodinky s telefonem nejsou spárované nebo spárování přestalo platit. Spárujte je znovu podle kroků níže.</string>
+    <string name="suunto_running_note">Při párování sledujte displej hodinek, ukážou kód, který opíšete do telefonu. Pak nechte hodinky u telefonu, první načtení může trvat i desítky minut. Co už je načtené, zůstane i po ukončení.</string>
+    <string name="suunto_details">Čtou se kroky, aktivní kalorie, tep, zásoba energie, spánek, noční HRV, hodnocení spánku a tréninky s trasou. Starší modely neznají fáze spánku ani HRV. Hodinky pamatují denní data asi týden.\n\nOtevřené projekty takto čtou Suunto 9 Baro a Race, u dalších modelů to nikdo nepotvrdil. Ambit a Traverse se takto číst nedají.\n\nBez aplikace Suunto hodinky nedostanou nové verze, mapy, trasy ani upozornění z telefonu a první určení polohy může trvat déle.\n\nTréninky v hodinkách zůstanou. K aplikaci Suunto se vrátíte stejným postupem: odebrat spárování a spárovat znovu v ní.\n\nChcete zůstat u aplikace Suunto? Jednotlivé tréninky z ní jde uložit jako soubor FIT a načíst v Aktivitách.\n\nZkoušeno zatím jen s napodobenými hodinkami. Pulse4 není se společností Suunto nijak spojené.</string>
+    <string name="suunto_pairing_title">Hodinky umí jen jednu aplikaci</string>
+    <string name="suunto_pairing_note">Hodinky Suunto si pamatují jediné spárování. Po spárování s Pulse4 je aplikace Suunto přestane číst, a platí to i obráceně.</string>
+    <string name="suunto_pairing_before">Než začnete párovat</string>
+    <string name="suunto_pairing_steps">V hodinkách otevřete Nastavení, Připojení, Spárovaná zařízení, vyberte MobileApp a Zapomenout.\nV nastavení Bluetooth v telefonu hodinky odeberte.\nMáte-li aplikaci Suunto, vezměte jí oprávnění Zařízení v okolí, jinak se k hodinkám může znovu hlásit.\nKlepněte na Přidat hodinky a opište kód z hodinek.</string>
     <string name="ui_licence_polar">• Polar BLE SDK (Polar Electro Oy) — licence Polar SDK Limited License. Pulse4 s firmou Polar není nijak spojený.</string>
     <string name="ui_licence_polar_cela">Celé znění licence Polar BLE SDK</string>
     <string name="brand_coros_lead">Pulse4 umí číst data hodinek Coros z vašeho účtu, bez Health Connect.</string>
@@ -33,4 +41,5 @@
     <string name="brand_coros_read_note">Pulse4 čte i samo, nejvýš jednou za hodinu, a při otevření aplikace.</string>
     <string name="brand_coros_failed">Čtení se nedokončilo. Zkontrolujte připojení k internetu a zkuste to znovu. Co už je načtené, zůstalo.</string>
     <string name="brand_coros_details">Hodinky se nejdřív musí synchronizovat s aplikací Coros, teprve potom Pulse4 nová data uvidí.\n\nPři prvním čtení se načte poslední měsíc a aktivity za 90 dní. Aktivity se doplňují postupně od nejnovějších, nejvýš 40 za den, protože Coros jejich počet omezuje.\n\nBěh a kolo můžete šipkou s hodinkami v Trénincích poslat do kalendáře Coros. Smazat je tam jde jen v aplikaci Coros.\n\nZkoušeno zatím jen s napodobeným serverem. Pulse4 používá oficiální připojení Corosu pro jiné aplikace, se společností Coros ale není nijak spojené.</string>
+    <string name="ui_licence_suunto">• Čtení hodinek Suunto vychází z projektů PolkuSync (© 2026 PolkuSync contributors) a harbour-suuntosync (© 2026 Jarno) — licence MIT</string>
 </resources>

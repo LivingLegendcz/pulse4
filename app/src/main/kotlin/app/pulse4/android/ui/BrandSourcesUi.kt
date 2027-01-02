@@ -49,8 +49,11 @@ internal fun SourceBrand.texts(): BrandTexts = when (this) {
         R.string.brand_coros_lead, R.string.brand_coros_add, R.string.brand_coros_add_note, R.string.brand_coros_sign_in, R.string.brand_coros_details,
         runningNote = R.string.brand_coros_running_note, running = R.string.brand_coros_running, readNote = R.string.brand_coros_read_note, failed = R.string.brand_coros_failed,
     )
-    SourceBrand.POLAR, SourceBrand.SUUNTO ->
+    SourceBrand.POLAR ->
         BrandTexts(R.string.brand_polar_lead, R.string.brand_add_watch, R.string.brand_polar_add_note, R.string.brand_polar_sign_in, R.string.brand_polar_details)
+    SourceBrand.SUUNTO -> BrandTexts(
+        R.string.suunto_lead, R.string.brand_add_watch, R.string.suunto_pairing_note, R.string.suunto_sign_in, R.string.suunto_details, R.string.suunto_running_note,
+    )
 }
 
 /** Vlastní vysvětlení značky kolem tlačítka [button] pro přidání; bez něj je tu jen poznámka z [BrandTexts.addNote]. */
@@ -61,7 +64,8 @@ private fun AddFrame(brand: SourceBrand, button: @Composable () -> Unit) = when 
         CardLead(stringResource(R.string.brand_coros_stored))
         WithNote(stringResource(brand.texts().addNote), button)
     }
-    SourceBrand.POLAR, SourceBrand.SUUNTO -> WithNote(stringResource(brand.texts().addNote), button)
+    SourceBrand.POLAR -> WithNote(stringResource(brand.texts().addNote), button)
+    SourceBrand.SUUNTO -> SuuntoPairingNote(button)
 }
 
 private fun BrandProblem.text(brand: SourceBrand): Int = when (this) {

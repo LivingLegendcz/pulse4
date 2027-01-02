@@ -69,6 +69,7 @@ pulse4/
 ├── analytics/                   # Running dynamics, stamina algorithms, elevation hysteresis, P25/P75 bands
 ├── connector-garmin-personal/   # Garmin Connect sync engine, session management, FIT download
 ├── garmin-ble/                  # Direct BLE link to Garmin watches (GFDI, FIT transfer), simulator, capture decoder
+├── suunto-ble/                  # Direct BLE link to Suunto watches (workouts, sleep, daily data), simulator in tests
 ├── connector-withings/          # Withings Web sync engine, body composition, segmental values, ECG
 ├── connector-coros/             # COROS account: browser sign-in, data import, scheduled workouts
 ├── sync-protocol/               # Reticulum / LXMF encrypted envelope, idempotence, outbox queue, ACK

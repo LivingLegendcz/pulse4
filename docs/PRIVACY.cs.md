@@ -148,7 +148,7 @@ Když vy a váš kontakt otevřete „Předat přes Bluetooth“, telefony se na
 
 ### 5.3c Hodinky dalších značek
 
-Když si v aplikaci přidáte hodinky Polar, čte je Pulse4 přímo přes Bluetooth: kroky, kalorie, spánek, tep, noční zotavení, teplotu kůže, SpO2 a aktivity s trasou. Nepotřebuje k tomu účet u výrobce a nic neposílá do internetu. V hodinkách nic nemaže ani nemění. Data jsou uložená v šifrované databázi v telefonu a sdílejí se stejně jako ostatní údaje v tabulce v oddílu 3. Po odebrání hodinek už stažená data v aplikaci zůstanou.
+Když si v aplikaci přidáte hodinky Polar, čte je Pulse4 přímo přes Bluetooth: kroky, kalorie, spánek, tep, noční zotavení, teplotu kůže, SpO2 a aktivity s trasou. Nepotřebuje k tomu účet u výrobce a nic neposílá do internetu. V hodinkách Polar nic nemaže ani nemění. Hodinky Suunto čte stejně, také bez účtu a bez internetu: kroky, aktivní kalorie, tep, zásobu energie, spánek, noční HRV a aktivity s trasou. Aby hodinky vydaly spánek, zapíšou si na požádání dočasný soubor, který Pulse4 po přečtení smaže. Data jsou uložená v šifrované databázi v telefonu a sdílejí se stejně jako ostatní údaje v tabulce v oddílu 3. Po odebrání hodinek už stažená data v aplikaci zůstanou.
 
 ### 5.4 Poskytovatelé mapových dlaždic
 

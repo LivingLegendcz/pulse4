@@ -29,6 +29,8 @@
     "rns-core:test": 1314,
     "sharing-policy:main": 3450,
     "sharing-policy:test": 4687,
+    "suunto-ble:main": 1153,
+    "suunto-ble:test": 504,
     "sync-protocol:main": 2857,
     "sync-protocol:test": 5515,
     "training:main": 1683,

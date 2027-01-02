@@ -356,6 +356,7 @@ private fun LicensesDialog(onClose: () -> Unit) {
                     ?: TextButton(onClick = { polarText = assets.open("licenses/polar-ble-sdk.txt").bufferedReader().use { it.readText() } }) {
                         Text(stringResource(R.string.ui_licence_polar_cela))
                     }
+                Text(stringResource(R.string.ui_licence_suunto), style = MaterialTheme.typography.bodySmall, color = Color(0xFF94A3B8))
                 Text(stringResource(R.string.ui_mapove_dlazdice_openstreetmap_contributors_cyclosm_opentopomap),
                     style = MaterialTheme.typography.bodySmall,
                     color = Color(0xFF94A3B8)

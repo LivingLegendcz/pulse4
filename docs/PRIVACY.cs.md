@@ -2,7 +2,7 @@
 
 *English version: [PRIVACY.md](PRIVACY.md)*
 
-*Stav: platné znění. Poslední aktualizace: 2. ledna 2027. Popisuje aplikaci ve verzi 0.2.29.*
+*Stav: platné znění. Poslední aktualizace: 2. ledna 2027. Popisuje aplikaci ve verzi 0.2.30.*
 
 Pulse4 je Android aplikace s důrazem na soukromí, která na jednom místě sbírá vaše sportovní a zdravotní údaje z Garminu, Withings a Health Connect. **Nemá vlastní server, uživatelské účty, reklamy ani vlastní analytiku.** Tyto zásady vysvětlují prostým jazykem, co aplikace s vašimi údaji dělá, a neslibují víc, než kolik skutečně dělá kód.
 
@@ -366,7 +366,7 @@ Když se aplikace změní způsobem, který se týká vašich údajů, zásady s
 
 ## 16. Názvy třetích stran
 
-Garmin, Withings, Polar, Coros, Google, OpenStreetMap, OpenTopoMap, CyclOSM a Reticulum jsou majetkem svých vlastníků. Pulse4 je nezávislý projekt a není s nimi spojen ani jimi schválen.
+Garmin, Withings, Polar, Coros, Suunto, Google, OpenStreetMap, OpenTopoMap, CyclOSM a Reticulum jsou majetkem svých vlastníků. Pulse4 je nezávislý projekt a není s nimi spojen ani jimi schválen.
 
 ---
 

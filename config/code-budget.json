@@ -15,7 +15,7 @@
     "connector-garmin-personal:test": 872,
     "connector-withings:main": 2732,
     "connector-withings:test": 1923,
-    "domain:main": 1122,
+    "domain:main": 1148,
     "domain:test": 665,
     "fit-import:main": 1194,
     "fit-import:test": 644,
@@ -98,12 +98,8 @@
     "ui-logic/src/main/kotlin/app/pulse4/figure/Space.kt:unaryMinus"
   ],
   "last_raise": {
-    "reason": "společná část pro další hodinky a čtení hodinek Polar",
+    "reason": "spojení hodinek Polar, Coros, Suunto a upozornění Withings pro 0.2.30",
     "limits": [
-      "lines app:main",
-      "lines app:test",
-      "lines brand-watch:main",
-      "lines brand-watch:test",
       "lines domain:main"
     ]
   }

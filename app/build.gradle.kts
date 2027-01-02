@@ -30,8 +30,8 @@ android {
 
         // Google Play vyzaduje pro kazde nove vydani
         // vyssi versionCode nez u predchoziho vydani.
-        versionCode = 2029
-        versionName = "0.2.29"
+        versionCode = 2030
+        versionName = "0.2.30"
 
         // Podporovane architektury.
         ndk {

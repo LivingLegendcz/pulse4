@@ -20,6 +20,12 @@ object FitContentKey {
     fun of(bytes: ByteArray): String = PREFIX + bytes.size + "/" + sha256Hex(bytes, bytes.size)
 }
 
+/** Čím Garmin soubor hodinek pozná: druh (`file_id.type`), sériové číslo a čas vytvoření v sekundách času Garminu. */
+data class WatchFileId(val type: Int, val serial: Long, val createdS: Long) {
+    val createdMs: Long get() = GarminTime.toEpochMs(createdS)
+    override fun toString() = "$type/$serial/$createdS"
+}
+
 /**
  * Klíč začátku souboru: jen nápověda, podle které BLE přestane stahovat soubor, který už přišel kabelem (stažení
  * vzduchem trvá minuty). Protože na něm závisí „tento soubor už nestahovat“, vzniká jen tam, kde začátek soubor
@@ -64,15 +70,20 @@ object FitHeadKey {
     }
 
     /** První dva záznamy: definice `file_id` a hned její data s typem aktivita, sériovým číslem a časem vytvoření. */
-    private fun isActivityOfKnownWatch(head: ByteArray, limit: Int): Boolean {
-        val fileId = try {
-            readFileId(LeReader(head, head[0].toInt() and 0xFF, limit))
+    private fun isActivityOfKnownWatch(head: ByteArray, limit: Int): Boolean = fileId(head, limit)?.type?.toLong() == TYPE_ACTIVITY
+
+    /** Totožnost souboru, nebo `null`, když na jeho začátku úplná není (chybí sériové číslo nebo skutečný čas). */
+    fun fileId(file: ByteArray, limit: Int = prefixLength(file.size.toLong())): WatchFileId? {
+        if (FitIntegrity.headerSize(file, 0) == null) return null
+        val fields = try {
+            readFileId(LeReader(file, file[0].toInt() and 0xFF, limit))
         } catch (@Suppress("SwallowedException") truncated: GarminProtocolException) {
             null // záznam `file_id` se do začátku souboru nevešel: začátek soubor neurčuje
         }
-        val serial = fileId?.get(FIELD_SERIAL) ?: 0L
-        val created = fileId?.get(FIELD_TIME_CREATED) ?: INVALID_U32
-        return fileId?.get(FIELD_TYPE) == TYPE_ACTIVITY && serial != 0L && serial != INVALID_U32 && created in MIN_REAL_TIME until INVALID_U32
+        val serial = fields?.get(FIELD_SERIAL) ?: 0L
+        val created = fields?.get(FIELD_TIME_CREATED) ?: INVALID_U32
+        val type = fields?.get(FIELD_TYPE) ?: return null
+        return WatchFileId(type.toInt(), serial, created).takeIf { serial != 0L && serial != INVALID_U32 && created in MIN_REAL_TIME until INVALID_U32 }
     }
 
     /** Pole `file_id` (číslo pole → hodnota) z prvních dvou záznamů, nebo `null`, když to `file_id` není. */

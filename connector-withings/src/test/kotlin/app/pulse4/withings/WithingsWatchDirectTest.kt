@@ -15,6 +15,7 @@ import app.pulse4.withings.watch.WithingsWatchKey
 import app.pulse4.withings.watch.WithingsWatchReader
 import app.pulse4.withings.watch.WithingsWatchSamples
 import app.pulse4.withings.watch.WppAssembler
+import app.pulse4.withings.watch.WppChannel
 import app.pulse4.withings.watch.WppException
 import app.pulse4.withings.watch.WppFrame
 import app.pulse4.withings.watch.WppItem
@@ -22,6 +23,7 @@ import app.pulse4.withings.watch.WppLink
 import app.pulse4.withings.watch.WppRejectedException
 import app.pulse4.withings.watch.WppSession
 import app.pulse4.withings.watch.WppWrongKeyException
+import app.pulse4.withings.watch.joinWatch
 import java.nio.ByteBuffer
 import java.security.MessageDigest
 import java.time.LocalDate
@@ -145,13 +147,40 @@ class WithingsWatchDirectTest {
         assertEquals(listOf(61.0, 97.3, 36.42, 48.0, 14.0), single)
     }
 
+    @Test fun `next to the Withings app the free channel goes first and the shared one is used as a guest`() = runTest {
+        val tried = ArrayList<WppChannel>()
+        val notes = ArrayList<String>()
+        suspend fun join(free: WppLink, shared: WppLink, bonded: Boolean = true, alive: Boolean = true) = joinWatch(
+            FakeWithingsWatch.KEY, bonded, { c -> tried += c; if (c == WppChannel.OPEN) free else shared }, { alive }, { notes += it },
+        ).also { assertEquals("ScanWatch Nova", it.second) }.first.finish()
+
+        val free = FakeWithingsWatch()
+        join(free, silent())
+        assertEquals(listOf(1, 277), listOf(free.syncAnswers, free.commands.last()))
+        assertEquals(listOf(WppChannel.OPEN), tried)
+
+        // Na společném kanálu za telefon odpovídá a synchronizaci ukončuje aplikace Withings.
+        val shared = FakeWithingsWatch()
+        join(silent(), shared)
+        assertEquals(0, shared.syncAnswers)
+        assertFalse(277 in shared.commands)
+        assertEquals(listOf("join 3 ok", "join 3 failed(no reply to 257 within 10000 ms)", "join 4 ok"), notes)
+
+        tried.clear()
+        assertFailsWith<WppException> { join(silent(), shared, bonded = false) }
+        assertFailsWith<WppException> { join(silent(), shared, alive = false) }
+        assertFailsWith<WppWrongKeyException> { join(FakeWithingsWatch(secret = "x".repeat(32)), shared) }
+        assertEquals(List(3) { WppChannel.OPEN }, tried)
+    }
+
+    private fun silent() = object : WppLink {
+        override val incoming = Channel<ByteArray>()
+        override suspend fun write(frame: ByteArray) = Unit
+    }
+
     @Test fun `a wrong key is told apart from silence`() = runTest {
         assertFailsWith<WppWrongKeyException> { WppSession(FakeWithingsWatch(secret = "x".repeat(32))).authenticate(FakeWithingsWatch.KEY) }
-        val silent = object : WppLink {
-            override val incoming = Channel<ByteArray>()
-            override suspend fun write(frame: ByteArray) = Unit
-        }
-        assertEquals(WppException::class, assertFailsWith<WppException> { WppSession(silent).authenticate(FakeWithingsWatch.KEY) }::class)
+        assertEquals(WppException::class, assertFailsWith<WppException> { WppSession(silent()).authenticate(FakeWithingsWatch.KEY) }::class)
     }
 
     @Test fun `the next read continues from the last record and replaces the overlap`() = runTest {

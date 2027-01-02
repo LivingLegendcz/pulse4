@@ -68,7 +68,10 @@
     <string name="withings_watch_no_key">We did not find the watch key in the Withings account. Please send us the Withings diagnostics from Settings.</string>
     <string name="withings_watch_account">The Withings account could not be reached. Sync it and try again.</string>
     <string name="withings_watch_other">Another Withings device is nearby, but not your watch. Move it closer to the phone and try again.</string>
-    <string name="withings_watch_not_found">The watch did not respond. Move it closer to the phone, close the Withings app and try again.</string>
+    <string name="withings_watch_not_found">The watch did not respond. Move it closer to the phone and try again.</string>
+    <string name="withings_watch_held">The watch is connected to the Withings app and Pulse4 could not reach it alongside. Try again in a moment. If that does not help, stop the Withings app for a while.</string>
+    <string name="withings_watch_held_open">Open the settings of the Withings app</string>
+    <string name="withings_watch_held_note">Force it to stop there, closing it is not enough. Then come back and try again. The Withings app starts again once you open it.</string>
     <string name="withings_watch_wrong_key">The watch refused the key. It was probably added to the Withings app again, so add it here again too.</string>
     <string name="withings_watch_failed">Reading was interrupted. Keep the watch near the phone and try again.</string>
 </resources>

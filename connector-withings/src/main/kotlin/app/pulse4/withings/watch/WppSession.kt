@@ -1,5 +1,6 @@
 package app.pulse4.withings.watch
 
+import app.pulse4.domain.runCatchingCancellable
 import java.nio.ByteBuffer
 import java.security.SecureRandom
 import kotlinx.coroutines.channels.ReceiveChannel
@@ -19,8 +20,47 @@ class WppRejectedException(command: Int, val code: Int) : WppException("command 
 /** Hodinky nepřijaly klíč: je z jiných hodinek, nebo se hodinky mezitím přidaly do aplikace Withings znovu. */
 class WppWrongKeyException(code: Int) : WppException("key refused, code $code")
 
-/** Žádosti a odpovědi nad [WppLink] a přihlášení klíčem. */
-class WppSession(private val link: WppLink, private val timeoutMs: Long = REPLY_TIMEOUT_MS) {
+/** Charakteristiky, po kterých hodinky mluví WPP; [digit] je číslice v UUID. Pětka je tunel hodinek k serveru Withings, na tu se nesahá. */
+enum class WppChannel(val digit: Char) {
+    /** Bez šifrování, mluví se po ní s nespárovanými hodinkami. */
+    OPEN('3'),
+
+    /** Šifrovaná; po ní mluví se spárovanými hodinkami i aplikace Withings. */
+    BONDED('4'),
+}
+
+/**
+ * Přihlášení na spojení, které už drží aplikace Withings. Nejdřív po kanálu [WppChannel.OPEN], který ona u spárovaných
+ * hodinek nepoužívá, takže se zprávy nepotkají; teprve když po něm hodinky nemluví, po společném.
+ *
+ * @param open otevře kanál; po neúspěchu se zkusí další, jen pokud [alive]
+ * @param note výsledek každého pokusu do diagnostiky
+ */
+suspend fun joinWatch(secret: String, bonded: Boolean, open: suspend (WppChannel) -> WppLink, alive: () -> Boolean, note: (String) -> Unit): Pair<WppSession, String> {
+    val channels = if (bonded) WppChannel.entries else listOf(WppChannel.OPEN)
+    channels.forEach { channel ->
+        runCatchingCancellable {
+            val session = WppSession(open(channel), JOIN_TIMEOUT_MS, guest = channel == WppChannel.BONDED)
+            session to session.authenticate(secret)
+        }.onSuccess {
+            note("join ${channel.digit} ok")
+            return it
+        }.onFailure {
+            note("join ${channel.digit} failed(${(it as? WppException)?.message ?: it.javaClass.simpleName})")
+            if (it is WppWrongKeyException || channel == channels.last() || !alive()) throw it
+        }
+    }
+    error("unreachable")
+}
+
+private const val JOIN_TIMEOUT_MS = 10_000L
+
+/**
+ * Žádosti a odpovědi nad [WppLink] a přihlášení klíčem.
+ *
+ * @param guest na kanálu mluví i aplikace Withings: na žádosti hodinek odpovídá ona a synchronizaci ukončuje také ona
+ */
+class WppSession(private val link: WppLink, private val timeoutMs: Long = REPLY_TIMEOUT_MS, private val guest: Boolean = false) {
     private val assembler = WppAssembler()
     private val frames = ArrayDeque<WppFrame>()
 
@@ -37,7 +77,7 @@ class WppSession(private val link: WppLink, private val timeoutMs: Long = REPLY_
         while (answer == null) {
             val f = next()
             when {
-                f.channel == 1 && f.cmd == WppCmd.SYNC_REQUEST -> send(WppFrame.fromWatch(WppCmd.SYNC_REQUEST))
+                f.channel == 1 && f.cmd == WppCmd.SYNC_REQUEST -> if (!guest) send(WppFrame.fromWatch(WppCmd.SYNC_REQUEST))
                 f.channel != 0 -> Unit
                 f.cmd == cmd -> answer = f
                 f.cmd == WppCmd.ERROR -> f.item(WppObj.CMD_ERROR)?.read()?.takeIf { it.u16() == sent }?.let { throw WppRejectedException(sent, it.int) }
@@ -88,7 +128,7 @@ class WppSession(private val link: WppLink, private val timeoutMs: Long = REPLY_
 
     /** Řádný konec synchronizace. */
     suspend fun finish() {
-        request(WppCmd.SYNC_OK)
+        if (!guest) request(WppCmd.SYNC_OK)
     }
 
     private companion object {

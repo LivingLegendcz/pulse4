@@ -11,7 +11,8 @@ zapíná se v Nastavení, Withings. Potřebuje Android 12 a novější.
 | Protokol na ScanWatch 2 | podle autora MitWit, v Pulse4 nevyzkoušeno |
 | ScanWatch Nova (stejné označení HWA10) | **nevyzkoušeno** |
 | Klíč hodinek z webové relace účtu (`association?action=getbyaccountid`, `kl`) | **nevyzkoušeno**, popsané u vah |
-| Hledání hodinek, které jsou zrovna spojené s aplikací Withings | **nevyzkoušeno** |
+| Hodinky spojené s aplikací Withings se neohlašují a hledání v okolí je nenajde, ani když se aplikace zavře | **potvrzeno** na telefonu se ScanWatch 2 (2. 1. 2027) |
+| Čtení přes spojení, které drží aplikace Withings (níže) | testy s napodobenými hodinkami, na skutečných **nevyzkoušeno** |
 | Zavibrování (`2490`) a vypnutí upozornění (`2345`) | **nevyzkoušeno**, druhé popsáno na ScanWatch 2 v scanwatch-offline |
 | Vliv čtení po 15 minutách na výdrž hodinek | **nezměřeno** |
 
@@ -26,11 +27,22 @@ zapíná se v Nastavení, Withings. Potřebuje Android 12 a novější.
   a překrývajících se měření SpO2 hodinky.
 - EKG, tréninky a skóre spánku chodí dál jen z účtu.
 
+## Vedle běžící aplikace Withings
+
+- Aplikace Withings drží s hodinkami stálé spojení. Pulse4 proto nejdřív hledá hodinky mezi zařízeními, která už telefon
+  spojená má, a připojí se k nim přes stejné spojení (Android ho mezi aplikacemi sdílí). V okolí hledá až potom.
+- Hodinky mluví po více charakteristikách. Podle scanwatch-offline používá aplikace Withings u spárovaných hodinek čtyřku.
+  Pulse4 zkusí nejdřív trojku, kde se zprávy s aplikací Withings nepotkají, a po přečtení její odběr zase vypne. Není ověřené,
+  že po ní hodinky mluví i na spárovaném spojení. Pětka je tunel k serveru Withings, na tu se nesahá.
+- Když trojka neodpoví, zkusí se čtyřka: počká se na chvíli ticha, odběr aplikace Withings se nemění, na žádosti hodinek
+  o synchronizaci odpovídá dál jen ona a Pulse4 synchronizaci neukončuje. Odpovědi na čtení tu uvidí obě aplikace.
+- Odpojením Pulse4 spojení aplikace Withings nekončí.
+
 ## Hledání a Nerušit podle telefonu
 
 - **Hledání** používá radar společný s Garminem (`WatchFinder`). Měří signál otevřeného spojení a hodinky nechá vibrovat
-  příkazem `2490` s položkou `2511` (`zapnuto ms u16, pauza ms u16, opakování u8`). Když hodinky drží aplikace Withings
-  a neohlašují se, měří se jen signál jejího spojení a hodinky nevibrují.
+  příkazem `2490` s položkou `2511` (`zapnuto ms u16, pauza ms u16, opakování u8`). Když se na spojení aplikace
+  Withings s hodinkami nejde domluvit, měří se jen jeho signál a hodinky nevibrují.
 - **Nerušit.** Příkaz pro vlastní režim Nerušit v hodinkách není znám. Proto se na dobu režimu telefonu vypnou upozornění
   z telefonu (`2345`, položka `2346` = 0 nebo 1; čtení `2353`) a potom se vrátí. Upozornění, která měl uživatel vypnutá
   už předtím, zůstanou vypnutá. Upozornění samotných hodinek (třeba na nepravidelný tep) a budíky se nemění.
@@ -40,8 +52,8 @@ zapíná se v Nastavení, Withings. Potřebuje Android 12 a novější.
 
 ## Diagnostika Withings
 
-Řádky `WATCH`: `KEYS account=…,list=…,devices=…,keys=…,models=…` (stavy a počty, nikdy klíč), `scan none,others=…,linked=…`
-(hodinky se neohlásily), `read ok(…)` (počty záznamů podle druhu), `read failed(…)`.
+Řádky `WATCH`: `KEYS account=…,list=…,devices=…,keys=…,models=…` (stavy a počty, nikdy klíč), `join 3 ok`, `join 4 failed(…)`
+(připojení vedle aplikace Withings, číslo je charakteristika; zapíše se jen změna), `scan none,others=…` (hodinky se neohlásily), `read ok(…)` (počty záznamů podle druhu), `read failed(…)`.
 
 ## Původ a licence
 

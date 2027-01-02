@@ -225,15 +225,15 @@ class BleGattClient(private val context: Context, private val device: BluetoothD
     }
 
     @Suppress("ThrowsCount")
-    suspend fun enableNotifications(service: UUID, characteristic: UUID, cccd: UUID) {
+    suspend fun enableNotifications(service: UUID, characteristic: UUID, cccd: UUID, on: Boolean = true) {
         val g = requireGatt()
         val c = characteristic(service, characteristic)
-        if (!g.setCharacteristicNotification(c, true)) throw BleException(tr(
+        if (!g.setCharacteristicNotification(c, on)) throw BleException(tr(
             "Nelze zapnout notifikace pro $characteristic",
             "Notifications for $characteristic cannot be turned on",
         ))
         val d = c.getDescriptor(cccd) ?: throw BleException(tr("Charakteristika $characteristic nemá CCCD", "Characteristic $characteristic has no CCCD"))
-        val value = BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE
+        val value = if (on) BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE else BluetoothGattDescriptor.DISABLE_NOTIFICATION_VALUE
         val status = op(GattOpKind.WRITE_DESCRIPTOR, characteristic) {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 g.writeDescriptor(d, value) == BluetoothStatusCodes.SUCCESS

@@ -72,7 +72,10 @@
     <string name="withings_watch_no_key">V účtu Withings jsme klíč k hodinkám nenašli. Pošlete nám prosím Diagnostiku Withings z Nastavení.</string>
     <string name="withings_watch_account">K účtu Withings se teď nepodařilo připojit. Synchronizujte ho a zkuste to znovu.</string>
     <string name="withings_watch_other">Poblízku je jiné zařízení Withings, ale vaše hodinky ne. Přibližte je k telefonu a zkuste to znovu.</string>
-    <string name="withings_watch_not_found">Hodinky se neozvaly. Přibližte je k telefonu, zavřete aplikaci Withings a zkuste to znovu.</string>
+    <string name="withings_watch_not_found">Hodinky se neozvaly. Přibližte je k telefonu a zkuste to znovu.</string>
+    <string name="withings_watch_held">Hodinky jsou spojené s aplikací Withings a Pulse4 se k nim vedle ní nedostalo. Zkuste to za chvíli znovu. Když to nepomůže, aplikaci Withings na chvíli ukončete.</string>
+    <string name="withings_watch_held_open">Otevřít nastavení aplikace Withings</string>
+    <string name="withings_watch_held_note">Vynuťte tam její ukončení, jen ji zavřít nestačí. Pak se sem vraťte a zkuste to znovu. Aplikace Withings se rozběhne, až ji zase otevřete.</string>
     <string name="withings_watch_wrong_key">Hodinky klíč odmítly. Nejspíš byly v aplikaci Withings přidány znovu, přidejte je proto i tady.</string>
     <string name="withings_watch_failed">Čtení se přerušilo. Nechte hodinky u telefonu a zkuste to znovu.</string>
 </resources>

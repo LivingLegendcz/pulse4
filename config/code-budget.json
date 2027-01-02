@@ -9,8 +9,8 @@
     "baselineprofile:main": 127,
     "connector-garmin-personal:main": 420,
     "connector-garmin-personal:test": 872,
-    "connector-withings:main": 2485,
-    "connector-withings:test": 1786,
+    "connector-withings:main": 2530,
+    "connector-withings:test": 1809,
     "domain:main": 1122,
     "domain:test": 665,
     "fit-import:main": 1194,
@@ -92,10 +92,10 @@
     "ui-logic/src/main/kotlin/app/pulse4/figure/Space.kt:unaryMinus"
   ],
   "last_raise": {
-    "reason": "výběr aktivity v hodinkách pro trénink a zapamatovaná volba pro mobilitu",
+    "reason": "připojení k hodinkám Withings vedle běžící aplikace Withings a jeho test",
     "limits": [
-      "lines training:main",
-      "lines training:test"
+      "lines connector-withings:main",
+      "lines connector-withings:test"
     ]
   }
 }

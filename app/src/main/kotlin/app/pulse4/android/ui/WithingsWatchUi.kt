@@ -18,6 +18,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.pulse4.android.R
@@ -87,6 +88,10 @@ internal fun WithingsWatchContent(
         }
     }
     if (find && problem in KEY_PROBLEMS) TypedKey(onFind)
+    if (problem == WithingsWatchProblem.HELD) WithNote(stringResource(R.string.withings_watch_held_note)) {
+        val ctx = LocalContext.current
+        OutlinedButton(onClick = { ctx.startActivity(appSettingsIntent(ctx, WITHINGS_APP)) }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.withings_watch_held_open)) }
+    }
     if (added && mode != null) {
         SettingsSwitch(stringResource(R.string.withings_watch_mode), stringResource(R.string.withings_watch_mode_note), mode.enabled, onChange = onMode)
         modeLine(mode)?.let { (text, color) -> Text(stringResource(text), style = MaterialTheme.typography.bodySmall, color = color) }
@@ -127,4 +132,5 @@ private fun TypedKey(onKey: (WithingsWatchKey) -> Unit) {
     }
 }
 
+private const val WITHINGS_APP = "com.withings.wiscale2"
 private val KEY_PROBLEMS = setOf(WithingsWatchProblem.NO_KEY, WithingsWatchProblem.OTHER_WATCH, WithingsWatchProblem.WRONG_KEY)

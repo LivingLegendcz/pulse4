@@ -70,8 +70,8 @@ interface GarminWeightApi {
  * v Pulse4 s původním vážením ([app.pulse4.domain.DuplicateLinker]).
  */
 class WeightToGarmin internal constructor(
-    private val load: () -> String?,
-    private val store: (String) -> Unit,
+    load: () -> String?,
+    store: (String) -> Unit,
     private val api: GarminWeightApi,
     /** Účet Garmin a profil Withings, které k sobě teď patří; `null` = některý není připojený nebo se o něm rozhoduje. */
     private val accounts: () -> String?,
@@ -91,11 +91,10 @@ class WeightToGarmin internal constructor(
         val triedMs: Long = 0,
     )
 
-    private val stateLock = Any()
+    private val saved = SavedState(State.serializer(), State(), load, store)
     private val runLock = Any()
 
-    fun state(): State = load()?.takeIf { it.isNotBlank() }
-        ?.let { runCatchingCancellable { JSON.decodeFromString(State.serializer(), it) }.getOrNull() } ?: State()
+    fun state(): State = saved.get()
 
     /** Zapnuto pro účty, které jsou připojené teď: po přihlášení k jinému účtu se musí volba potvrdit znovu. */
     fun enabled(): Boolean = state().let { it.on && it.accounts == accounts() }
@@ -196,12 +195,7 @@ class WeightToGarmin internal constructor(
         }
     }
 
-    /** Vypnutí během odesílání platí: běh mění jen seznamy, ne volbu. */
-    private fun update(change: (State) -> State) = synchronized(stateLock) {
-        val old = state()
-        val new = change(old)
-        if (new != old) store(JSON.encodeToString(State.serializer(), new))
-    }
+    private fun update(change: (State) -> State) = saved.update(change)
 
     companion object {
         private const val TAG = "WeightToGarmin"
@@ -220,7 +214,6 @@ class WeightToGarmin internal constructor(
 
         /** Neplatná hodnota nebo vážení, které tam už je: opakováním se nic nezmění. */
         private val REFUSED = setOf(400, 409, 422)
-        private val JSON = Json { ignoreUnknownKeys = true }
         private val TYPES = listOf(MetricType.WEIGHT, MetricType.BODY_FAT, MetricType.BODY_WATER, MetricType.MUSCLE_MASS, MetricType.BONE_MASS)
 
         fun of(sl: ServiceLocator) = WeightToGarmin(

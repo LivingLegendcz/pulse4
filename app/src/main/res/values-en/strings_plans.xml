@@ -39,6 +39,7 @@
     <string name="plans_workout_delete_title">Delete the workout from the plan?</string>
     <string name="plans_workout_delete_text">%1$s (%2$s) disappears from your plan and from the copies of everyone you share the plan with.</string>
     <string name="plans_workout_moved">The workout was moved.</string>
+    <string name="plans_workout_watch_activity">The activity on the watch is changed. It applies from the next time you send it.</string>
     <string name="plans_workout_deleted">The workout was deleted from the plan.</string>
     <string name="plans_workout_delete_garmin">The copy in Garmin Connect stays; if you do not want it, delete it there by hand.</string>
     <string name="plans_garmin_moved">In the Garmin Connect calendar the workout is still on %1$s. Send it again to move it there too.</string>

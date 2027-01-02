@@ -11,6 +11,7 @@ import app.pulse4.training.PlanOp
 import app.pulse4.training.PlanRevision
 import app.pulse4.training.ScheduledWorkout
 import app.pulse4.training.Workout
+import app.pulse4.training.WorkoutKind
 import java.time.LocalDate
 
 /**
@@ -174,6 +175,10 @@ object PlanChanges {
 
     /** Trénink pro řádek „dosud / nově“: název, den a kroky. */
     fun summary(unit: ScheduledWorkout, fmt: Fmt): String = listOf(unit.workout.name, fmt.date(unit.date), steps(unit.workout)).filter { it.isNotBlank() }.joinToString(" · ")
+
+    /** Jiná aktivita v hodinkách pro trénink, který už v plánu je. */
+    fun inWatchAs(sw: ScheduledWorkout, kind: WorkoutKind): PlanOp? =
+        PlanOp.Replace(sw.copy(workout = sw.workout.inWatchAs(kind))).takeIf { kind != sw.workout.watchKind }
 
     /** Přesun tréninku na jiný den; `null`, když je den stejný nebo neplatný. */
     fun reschedule(workout: ScheduledWorkout, date: LocalDate): PlanOp? =

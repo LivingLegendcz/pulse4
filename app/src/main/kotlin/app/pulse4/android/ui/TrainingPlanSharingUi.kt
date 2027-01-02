@@ -51,7 +51,7 @@ import app.pulse4.training.Workout
 import app.pulse4.ui.PlanChanges
 import app.pulse4.ui.PlanPeople
 import app.pulse4.ui.PlanRightActions
-import app.pulse4.ui.kindTitle
+import app.pulse4.ui.sentKindTitle
 import java.time.LocalDate
 
 /**
@@ -259,12 +259,12 @@ internal fun PlanChangeBlock(change: PlanChanges.Change) {
     Text("• " + planChangeText(change), style = MaterialTheme.typography.bodySmall, color = PlanText)
     val details = when (change) {
         is PlanChanges.Added -> listOf(
-            stringResource(R.string.plans_change_sport_is, change.workout.workout.kindTitle()),
+            stringResource(R.string.plans_change_sport_is, change.workout.workout.sentKindTitle()),
             stringResource(R.string.plans_change_steps, PlanChanges.steps(change.workout.workout)),
         )
         is PlanChanges.Edited -> listOfNotNull(
-            change.before?.takeIf { it.workout.kind != change.after.workout.kind }?.let {
-                stringResource(R.string.plans_change_sport, it.workout.kindTitle(), change.after.workout.kindTitle())
+            change.before?.takeIf { it.workout.watchKind != change.after.workout.watchKind }?.let {
+                stringResource(R.string.plans_change_sport, it.workout.sentKindTitle(), change.after.workout.sentKindTitle())
             },
             change.before?.let { stringResource(R.string.plans_change_before, PlanChanges.summary(it, fmt)) },
             stringResource(R.string.plans_change_after, PlanChanges.summary(change.after, fmt)),

@@ -210,6 +210,16 @@ class GarminWorkoutMapperTest {
         assertEquals(w.signature(), GarminWorkoutMapper.signatureOf(dto)); assertEquals(w.nodes, GarminWorkoutMapper.fromGarmin(dto)!!.nodes)
     }
 
+    @Test fun `a workout for another activity goes to Garmin under that one and keeps its exercises`() {
+        for (own in WorkoutKind.entries) for (k in own.watchKinds) {
+            val w = Workout("k", "K", own.sport, listOf(WorkoutNode.Step(StepType.WORK, DurationSpec.Time(20))), "me", own.style).inWatchAs(k)
+            val dto = GarminWorkoutMapper.toGarmin(w, "m")
+            assertEquals(k, GarminWorkoutMapper.fromGarmin(dto)!!.kind)
+            assertEquals(w.signature(), GarminWorkoutMapper.signatureOf(dto)); assertEquals(w.nodes, GarminWorkoutMapper.fromGarmin(dto)!!.nodes)
+            assertEquals(own, w.kind, "v Pulse4 zůstává, čím je")
+        }
+    }
+
     @Test fun `every kind has its own Garmin sport and comes back as the same kind`() {
         val ids = WorkoutKind.entries.map { k ->
             val dto = GarminWorkoutMapper.toGarmin(Workout("k", "K", k.sport, listOf(WorkoutNode.Step(StepType.REST, DurationSpec.Time(20))), "me", k.style), "m")

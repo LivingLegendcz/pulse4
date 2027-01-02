@@ -158,7 +158,8 @@ fun TrainingScreen(sl: ServiceLocator, onOpenActivity: (String) -> Unit) {
     val sending by vm.sending.collectAsStateWithLifecycle()
     val garminConnected by produceState(false, trainingDay) { value = withContext(Dispatchers.IO) { sl.garminExt.connected } }
     val watchNearby by produceState(false, trainingDay) { value = withContext(Dispatchers.IO) { sl.garminDirect.canUpload } }
-    val link = WatchLink(account = garminConnected && planId != null, direct = watchNearby && planId != null)
+    val mobilityOnWatch by vm.mobilityOnWatch.collectAsStateWithLifecycle()
+    val link = WatchLink(account = garminConnected && planId != null, direct = watchNearby && planId != null, mobilityOnWatch, vm::rememberActivity)
     val plannedPosition = remember { BringIntoViewRequester() }
     var showPlanned by remember { mutableStateOf(false) }
     val scroll = rememberScrollState()
@@ -167,7 +168,8 @@ fun TrainingScreen(sl: ServiceLocator, onOpenActivity: (String) -> Unit) {
     fun open(draft: WorkoutDraft, day: LocalDate? = null) {
         val taken = (trainingDay?.training as? DailyTraining.Result.Advice)?.doneToday == true || agenda.upcoming.any { it.date == today.toString() }
         vm.clearStatus()
-        opened = OpenedWorkout(draft, draft, (day ?: if (taken) today.plusDays(1) else today).toString())
+        val new = WorkoutDraft(link.usual(draft.workout))
+        opened = OpenedWorkout(new, new, (day ?: if (taken) today.plusDays(1) else today).toString())
     }
 
     AskForAccount(sending, vm::sendViaAccount, vm::declineAccount)
@@ -179,7 +181,7 @@ fun TrainingScreen(sl: ServiceLocator, onOpenActivity: (String) -> Unit) {
         }
         return WorkoutPage(
             current, today, thresholds, recent, agenda, link, ready = planId != null && !busy, message = status ?: sending.unsaved(), collab,
-            onChange = { opened = it }, onClose = { opened = null }, onSaveTemplate = vm::saveTemplate,
+            onChange = { opened = if (it.workout.kind == current.workout.kind) it else it.copy(workout = link.usual(it.workout)) }, onClose = { opened = null }, onSaveTemplate = vm::saveTemplate,
             onSave = { w, day -> vm.saveToPlan(w, day.toString(), ::saved) }, onSend = { w, day -> vm.send(w, day, ::saved) },
         )
     }
@@ -333,8 +335,8 @@ fun TrainingScreen(sl: ServiceLocator, onOpenActivity: (String) -> Unit) {
             val training = day.training
             val planned = scheduledList.firstOrNull { it.id == (training as? DailyTraining.Result.Advice)?.planned?.id }
             val watch = WatchDelivery(
-                link, busy, sending?.takeIf { it.date == today.toString() }, planned, planned?.let { exportRecords[it.id]?.movedTo(it.date) },
-                onSend = { vm.send(it, today) }, onSendPlanned = vm::sendPlanned, onAccount = vm::sendViaAccount,
+                link, busy, sending?.takeIf { it.date == today.toString() }, planned, planned?.let { exportRecords[it.id]?.current(it) },
+                onSend = { vm.send(it, today) }, onSendPlanned = vm::sendPlanned, onAccount = vm::sendViaAccount, onActivity = vm::watchActivity,
             )
             DailyTrainingCard(training, java.time.ZoneId.of(sl.settings.zoneId), today, thresholds, watch, onOpenActivity, { change -> sl.settings.illness = change(sl.settings.illness) }) { open(it, today) }
             Spacer(Modifier.height(14.dp))

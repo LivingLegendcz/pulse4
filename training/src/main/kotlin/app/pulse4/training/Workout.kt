@@ -48,14 +48,22 @@ data class Workout(
     val nodes: List<WorkoutNode>,
     val ownerId: String,
     val style: WorkoutStyle? = null,
+    /** Ve které aktivitě se má v hodinkách spustit, když ne ve vlastní ([kind]); platí jen hodnoty z [WorkoutKind.watchKinds]. */
+    val watchAs: WorkoutKind? = null,
 ) {
     val kind: WorkoutKind? get() = WorkoutKind.of(this)
 
-    /** Podpis struktury bez názvu; slouží k odhalení změny provedené mimo aplikaci. */
+    /** Druh, pod kterým trénink dostanou hodinky a Garmin Connect. */
+    val watchKind: WorkoutKind? get() = kind?.let { own -> watchAs?.takeIf { it in own.watchKinds } ?: own }
+
+    fun inWatchAs(k: WorkoutKind) = copy(watchAs = k.takeIf { it != kind })
+
+    /** Podpis struktury bez názvu, jak ji má Garmin; slouží k odhalení změny provedené mimo aplikaci. */
     fun signature(): String {
         val canon = buildString {
-            append(sport.name)
-            style?.let { append('/').append(it.name) }
+            val sent = watchKind
+            append((sent?.sport ?: sport).name)
+            (if (sent != null) sent.style else style)?.let { append('/').append(it.name) }
             for (n in nodes) when (n) {
                 is WorkoutNode.Step -> append("|S").append(stepCanon(n))
                 is WorkoutNode.Repeat -> { append("|R").append(n.count).append('['); n.steps.forEach { append(stepCanon(it)).append(';') }; append(']') }

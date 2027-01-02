@@ -1176,6 +1176,14 @@ class ExtendedGarminApi internal constructor(
         send("GET", "/workout-service/workout/FIT/${requireSafeId(id, "workoutId")}", null) { it.body.readBytesBounded(MAX_API_BODY_BYTES) }
     }
 
+    override fun deleteWorkout(id: String) = call(true) {
+        try {
+            send("DELETE", "/workout-service/workout/${requireSafeId(id, "workoutId")}", null) { }
+        } catch (e: ProviderError.Server) {
+            if (e.code != HTTP_NOT_FOUND) throw e
+        }
+    }
+
     override fun schedule(workoutId: String, date: String): String = call(true) {
         val safeId = requireSafeId(workoutId, "workoutId")
         val safeDate = requireSafeDate(date)

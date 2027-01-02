@@ -33,6 +33,44 @@ class FigureTest {
         assertTrue(Muscle.QUADS !in squat.copy(seat = Demo.Seat.WHEELCHAIR).muscles)
     }
 
+    /** Paže jde mezi polohami obloukem; cestou se nesloží víc než v krajních polohách. */
+    @Test
+    fun armsDoNotFoldOnTheWay() {
+        fun reach(f: Frame) = listOf(LIMBS to LIMBS + 2, LIMBS + 3 to LIMBS + 5).map { (shoulder, hand) -> (f.joints[hand] - f.joints[shoulder]).length }
+        val folded = Movements.all.keys.map(::demo).filter { "close" !in it.place && "loop" !in it.place }.filter { demo ->
+            val scene = FigureScene(demo)
+            val least = demo.movement.poses.indices.map { reach(scene.pose(it)) }
+            over(scene, 60).any { f -> reach(f).withIndex().any { (i, r) -> r < least.minOf { it[i] } - 0.1 } }
+        }
+        assertEquals(emptyList(), folded.map { it.movement.id })
+    }
+
+    /** Náčiní, které má cvik v názvu, figurína opravdu ukazuje. */
+    @Test
+    fun gearFromTheNameIsShown() {
+        val shown = mapOf(
+            "(?<!IT_|_IT)_BAND(?![A-Z])|(^|/)BAND(ED)?_|WITH_BAND" to "band|elastic|anklepull",
+            "SUSPENDED|TRX_|(?<![A-Z])RING_(?!HANDSTAND)|^SUSPENSION/(?!.*HAMSTRING_STRETCH|STRETCH|LEG_LOWERING)" to "strap",
+            "SWISS_BALL|MEDICINE_BALL|WITH_BALL(?!_BAND)|BOSU|ON_A_BALL" to "ball|bosu|med",
+            "CABLE" to "cable|pullbar|anklepull", "FOAM_ROLLER" to "roll", "SLIDING|SLIDE_OUT" to "disc|slid", "TOWEL" to "towel|disc",
+            "JUMP_ROPE|(DOUBLE|TRIPLE)_UNDER" to "jumprope", "KETTLEBELL_(?!LEG)" to "kettle|goblet", "BARBELL" to "bar", "WEIGHT_PLATE|PLATE_RAISE" to "plate",
+            "^SANDBAG/(?!PLANK|BEAR_CRAWL)" to "bag", "AB_WHEEL" to "wheel",
+        ).map { (name, gear) -> Regex(name) to Regex(gear) }
+        val missing = ExerciseCatalog.entries.flatMap { e ->
+            val demo = Movements.of(e)!!
+            val seen = (demo.place.keys + demo.load).joinToString(" ")
+            shown.filter { (name, gear) -> name.containsMatchIn(e.key) && !gear.containsMatchIn(seen) }.map { "${e.key} ${e.demo} ${it.first}" }
+        }
+        assertEquals("", missing.joinToString("\n"))
+    }
+
+    /** Překlep v názvu pomůcky by ji tiše vynechal. */
+    @Test
+    fun everyAidIsKnown() {
+        val placed = Movements.all.values.flatMap { it.place.keys }.toSet()
+        assertEquals(emptySet(), ExerciseCatalog.entries.flatMap { Movements.of(it)!!.aids.keys }.toSet() - Aids.known - placed)
+    }
+
     /** Žádná končetina se mezi polohami neutrhne a celé tělo zůstane v záběru ze všech stran. */
     @Test
     fun movementsAreContinuousAndStayInViewAllTheWayRound() {
@@ -70,7 +108,7 @@ class FigureTest {
     /** Nic neprochází zemí ani bednou, ani u cviku s vlastním náčiním nebo vsedě. */
     @Test
     fun limbsStayAboveTheFloorAndOutOfBoxes() {
-        val demos = ExerciseCatalog.entries.map { Movements.of(it)!! }.distinctBy { Triple(it.movement.id, it.load, it.seat) }
+        val demos = ExerciseCatalog.entries.map { Movements.of(it)!! }.distinctBy { listOf(it.movement.id, it.load, it.seat, it.aids) }
         val wrong = demos.flatMap { demo ->
             val stairs = "stairs" in demo.movement.place
             over(FigureScene(demo), 30).flatMap { f ->

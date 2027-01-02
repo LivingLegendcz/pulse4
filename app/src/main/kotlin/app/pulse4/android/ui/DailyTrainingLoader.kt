@@ -74,7 +74,7 @@ internal object DailyTrainingLoader {
     /** Nová data a volby, které mění návrh i kartu „Váš den“; kromě vlastního plánu a času. */
     fun changes(db: AppDatabase, settings: Settings): Flow<*> = merge(
         db.activities().recentSummaries(1), db.observations().observeRevisionSince(DaySummaries.firstDay(LocalDate.now()).toString()),
-        db.areaStates().all(), settings.zoneIdFlow, settings.trainingChoiceOrderFlow, settings.illnessFlow, settings.runGoalFlow,
+        db.areaStates().all(), settings.zoneIdFlow, settings.trainingChoiceOrderFlow, settings.equipmentFlow, settings.illnessFlow, settings.runGoalFlow,
     )
 
     /** Volejte mimo hlavní vlákno. Stav po noci počítá stejně jako Připravenost a „Váš den“ na Dnes, aby si neodporovaly. */

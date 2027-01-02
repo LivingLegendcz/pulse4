@@ -71,7 +71,9 @@ object ExerciseCatalog {
 
     private val byKey by lazy { entries.associateBy { it.key } }
 
-    fun find(e: Exercise): Entry? = byKey["${e.category}/${e.name}"]
+    fun find(e: Exercise): Entry? = find("${e.category}/${e.name}")
+
+    fun find(key: String): Entry? = byKey[key]
 
     /** Cvik mimo nabídku (z novější verze aplikace) se ukáže aspoň klíčem Garminu. */
     fun title(e: Exercise): String = find(e)?.title ?: readable(e.category, e.name)

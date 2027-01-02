@@ -183,7 +183,7 @@ fun TrainingScreen(sl: ServiceLocator, onOpenActivity: (String) -> Unit) {
             onSave = { w, day -> vm.saveToPlan(w, day.toString(), ::saved) }, onSend = { w, day -> vm.send(w, day, ::saved) },
         )
     }
-    if (browsing) return ExerciseListScreen { browsing = false }
+    if (browsing) return ExerciseListScreen(thresholds.equipment) { browsing = false }
     LaunchedEffect(showPlanned) {
         if (showPlanned) {
             withFrameNanos { }
@@ -377,6 +377,8 @@ fun TrainingScreen(sl: ServiceLocator, onOpenActivity: (String) -> Unit) {
             PresetRow(row, thresholds) { open(it) }
             Spacer(Modifier.height(10.dp))
         }
+        EquipmentRow(sl.settings)
+        Spacer(Modifier.height(10.dp))
         ThresholdsRow(thresholds, onEdit = { editingThresholds = true })
         UserTemplatesRow(userTemplates, onLoad = { open(WorkoutDraft(it)) }, onDelete = { vm.deleteTemplate(it.id) })
 
@@ -483,7 +485,7 @@ private fun PresetRow(presets: List<WorkoutTemplatePreset>, thresholds: AthleteT
                                 overflow = TextOverflow.Ellipsis
                             )
                             Text(
-                                presetSubtitle(preset, target),
+                                presetSubtitle(preset, target, thresholds.equipment.limited),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = Color(0xFFCBD5E1),
                                 fontSize = 10.sp,
@@ -498,6 +500,10 @@ private fun PresetRow(presets: List<WorkoutTemplatePreset>, thresholds: AthleteT
     }
 }
 
-private fun presetSubtitle(preset: WorkoutTemplatePreset, target: TargetSpec): String =
-    if (target == TargetSpec.None) preset.plainSubtitle
+/** Trénink, který se sám skládá z vlastního vybavení. */
+private val BY_EQUIPMENT = setOf(WorkoutPreset.STRENGTH_FULL, WorkoutPreset.STRENGTH_UPPER, WorkoutPreset.STRENGTH_LEGS)
+
+private fun presetSubtitle(preset: WorkoutTemplatePreset, target: TargetSpec, ownEquipment: Boolean): String =
+    if (ownEquipment && preset.preset in BY_EQUIPMENT) tr("Síla · S mým vybavením", "Strength · My equipment")
+    else if (target == TargetSpec.None) preset.plainSubtitle
     else "${preset.preset.kind.title} · ${WorkoutText.target(target).removePrefix(" @ ")}"

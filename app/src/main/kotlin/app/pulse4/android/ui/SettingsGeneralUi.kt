@@ -284,6 +284,7 @@ internal fun ProfileSettings(sl: ServiceLocator) {
             }
         }
         HrMaxSettingCard(sl)
+        EquipmentCard(sl.settings)
         // Výsledek akce dole ve Snackbaru, ne v kartě mimo dohled (bod 38).
         SettingsNotice(feedback) { feedback = null }
     }

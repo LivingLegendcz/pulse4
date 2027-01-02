@@ -2,6 +2,7 @@ package app.pulse4.android.ui
 
 import android.content.res.Resources
 import androidx.annotation.StringRes
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -51,14 +52,16 @@ import app.pulse4.analytics.TrainingLevel
 import app.pulse4.analytics.TrainingOption
 import app.pulse4.android.R
 import app.pulse4.domain.Sport
+import app.pulse4.training.ExerciseCatalog
 import app.pulse4.training.WorkoutKind
 import app.pulse4.training.WorkoutNode
 import app.pulse4.ui.AthleteThresholds
+import app.pulse4.ui.ExerciseForm
 import app.pulse4.ui.HarderRun
 import app.pulse4.ui.SuggestedWorkout
 import app.pulse4.ui.WorkoutDraft
 import app.pulse4.ui.WorkoutEstimate
-import app.pulse4.ui.exerciseTitles
+import app.pulse4.ui.exercises
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -303,7 +306,16 @@ private fun ExerciseList(o: TrainingOption, thresholds: AthleteThresholds) {
         o.choice == TrainingChoice.STRENGTH -> pluralStringResource(R.plurals.daily_sets, count, count)
         else -> pluralStringResource(R.plurals.daily_rounds, count, count)
     }
-    DayPoints(title, workout.exerciseTitles())
+    DaySection(title)
+    workout.exercises().forEach { e ->
+        val name = ExerciseCatalog.title(e)
+        ExerciseInfo(e) { open ->
+            Row(Modifier.fillMaxWidth().clickable(onClick = open), verticalAlignment = Alignment.CenterVertically) {
+                Text(listOfNotNull(name, e.weightG?.let { "${ExerciseForm.kilograms(it)} kg" }).joinToString(" · "), Modifier.weight(1f).padding(vertical = 4.dp), style = MaterialTheme.typography.bodyMedium, color = Color(0xFFCBD5E1))
+                ExerciseInfoIcon(name, open)
+            }
+        }
+    }
     if (o.choice == TrainingChoice.STRENGTH) DayNote(stringResource(R.string.daily_strength_reserve))
 }
 

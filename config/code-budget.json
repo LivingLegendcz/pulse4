@@ -29,8 +29,8 @@
     "sync-protocol:test": 5515,
     "training:main": 1638,
     "training:test": 1714,
-    "ui-logic:main": 6957,
-    "ui-logic:test": 5906
+    "ui-logic:main": 7186,
+    "ui-logic:test": 6005
   },
   "duplicated": {
     "main": 607,
@@ -92,12 +92,10 @@
     "ui-logic/src/main/kotlin/app/pulse4/figure/Space.kt:unaryMinus"
   ],
   "last_raise": {
-    "reason": "sloučení: pokles tepu po zátěži vedle dýchání a ustálení ranního HRV",
+    "reason": "vybavení na cvičení: co cvik potřebuje a výběr cviků i váhy podle něj",
     "limits": [
-      "lines app:main",
-      "lines fit-import:main",
-      "lines physio:main",
-      "lines physio:test"
+      "lines ui-logic:main",
+      "lines ui-logic:test"
     ]
   }
 }

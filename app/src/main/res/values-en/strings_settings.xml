@@ -88,8 +88,8 @@
     <string name="settings_identity_body">How your people\'s phones recognise you</string>
     <string name="settings_identity_find">Key change|Contact\'s new phone</string>
     <string name="settings_profile_title">Profile</string>
-    <string name="settings_profile_body">Name, time zone and maximum heart rate</string>
-    <string name="settings_profile_find">My name|Time zone|Maximum heart rate and zones</string>
+    <string name="settings_profile_body">Name, time zone, heart rate and equipment</string>
+    <string name="settings_profile_find">My name|Time zone|Maximum heart rate and zones|My equipment, kettlebells and dumbbells</string>
     <string name="settings_display_title">Units, charts and maps</string>
     <string name="settings_display_body">Kilometres or miles, charts, widget and map</string>
     <string name="settings_display_find">Kilometres or miles|Kilograms or pounds|All cards on Today|Measurement dots in charts|Icon order in Today’s training|Home screen widget|Map under activity routes|Esri satellite map|Maps stored on the phone</string>

@@ -3,6 +3,7 @@ package app.pulse4.android.di
 import app.pulse4.android.data.ActivityEditRow
 import app.pulse4.android.data.ActivityRow
 import app.pulse4.domain.Activity
+import app.pulse4.domain.ActivityCopies
 import app.pulse4.sync.Wire
 import app.pulse4.withings.HealthConnectActivities
 import kotlinx.serialization.Serializable
@@ -129,8 +130,8 @@ internal object DeletedActivities {
     private fun isSame(row: ActivityEditRow, a: Activity): Boolean {
         val start = row.originalStartUtcMs ?: return false
         if (abs(start - a.startUtcMs) <= GarminActivityReconcile.TWIN_TOLERANCE_MS) return true
-        // Kopie přes Health Connect má jiný začátek i konec; pozná se podle překryvu.
-        val loose = listOf(row.activityId, a.id).any { it.startsWith(HealthConnectActivities.ID_PREFIX) }
+        // Kopie přes Health Connect nebo z hodinek jiné značky má jiný začátek i konec; pozná se podle překryvu.
+        val loose = listOf(row.activityId, a.id).any(ActivityCopies::isOtherSource)
         return loose && row.originalJson?.let(ActivityEditing::activity)?.let { HealthConnectActivities.same(it, a) } == true
     }
 

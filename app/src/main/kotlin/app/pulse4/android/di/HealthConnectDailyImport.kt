@@ -6,6 +6,7 @@ import app.pulse4.android.data.ObservationRow
 import app.pulse4.android.data.toDomain
 import app.pulse4.android.data.toRow
 import app.pulse4.domain.Activity
+import app.pulse4.domain.ActivityCopies
 import app.pulse4.domain.PLog
 import app.pulse4.domain.Provider
 import app.pulse4.domain.TimeRules
@@ -187,7 +188,7 @@ internal class HealthConnectDailyImport(private val sl: ServiceLocator) {
         val hidden = sl.settings.healthConnectHiddenOrigins
         val mine = found.filter { it.origin !in hidden }.mapNotNull { HealthConnectDaily.activity(it, zone) }
         val direct = if (mine.isEmpty()) emptyList() else {
-            store.between(fromMs - HealthConnectCopies.LONGEST_MS, toMs).filterNot { it.id.startsWith(HealthConnectActivities.ID_PREFIX) }
+            store.between(fromMs - WeakerCopies.LONGEST_MS, toMs).filterNot { it.id.startsWith(HealthConnectActivities.ID_PREFIX) }
                 .mapNotNull { ActivityEditing.activity(it.json) } + store.deleted().mapNotNull(ActivityEditing::original)
         }
         val keep = HealthConnectActivities.keep(mine, direct)
@@ -226,13 +227,14 @@ internal class HealthConnectDailyImport(private val sl: ServiceLocator) {
     }
 }
 
-/** Kopie tréninku z Health Connect ustoupí, jakmile týž trénink přinese přímý zdroj. */
-internal object HealthConnectCopies {
+/** Kopie tréninku ze slabšího zdroje ([ActivityCopies]) ustoupí, jakmile týž trénink přinese lepší. */
+internal object WeakerCopies {
     const val LONGEST_MS = 2 * 86_400_000L
 
     fun absorb(store: ActivityImportStore, row: ActivityRow, copies: (Long, Long) -> List<ActivityRow>) {
-        if (row.id.startsWith(HealthConnectActivities.ID_PREFIX)) return
-        val near = copies(row.startUtcMs - LONGEST_MS, row.startUtcMs + LONGEST_MS)
+        val rank = ActivityCopies.rank(row.id)
+        if (rank == 0) return
+        val near = copies(row.startUtcMs - LONGEST_MS, row.startUtcMs + LONGEST_MS).filter { ActivityCopies.rank(it.id) < rank }
         if (near.isEmpty()) return
         val direct = ActivityEditing.activity(row.json) ?: return
         for (copy in near) {

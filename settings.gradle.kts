@@ -55,6 +55,7 @@ include(
     ":connector-garmin-personal",
     ":connector-withings",
     ":connector-coros",
+    ":brand-watch",
     ":training",
     ":fit-import",
     ":garmin-ble",

@@ -3,17 +3,19 @@
     "analytics:main": 1858,
     "analytics:test": 1260,
     "app:main": 89132,
-    "app:test": 43760,
+    "app:test": 44383,
     "backup:main": 577,
     "backup:test": 378,
     "baselineprofile:main": 127,
+    "brand-watch:main": 173,
+    "brand-watch:test": 89,
     "connector-coros:main": 900,
     "connector-coros:test": 386,
     "connector-garmin-personal:main": 420,
     "connector-garmin-personal:test": 872,
     "connector-withings:main": 2485,
     "connector-withings:test": 1786,
-    "domain:main": 1122,
+    "domain:main": 1148,
     "domain:test": 665,
     "fit-import:main": 1194,
     "fit-import:test": 644,
@@ -94,10 +96,12 @@
     "ui-logic/src/main/kotlin/app/pulse4/figure/Space.kt:unaryMinus"
   ],
   "last_raise": {
-    "reason": "nový modul účtu Coros (přihlášení, čtení dat, tréninky, napodobený server)",
+    "reason": "Společná část hodinek Polar, Coros a Suunto: převod dat, ukládání, čtení na pozadí a testy",
     "limits": [
-      "lines connector-coros:main",
-      "lines connector-coros:test"
+      "lines app:test",
+      "lines brand-watch:main",
+      "lines brand-watch:test",
+      "lines domain:main"
     ]
   }
 }

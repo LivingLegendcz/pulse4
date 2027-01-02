@@ -22,7 +22,7 @@ internal class RoomActivityStore(private val db: AppDatabase, private val guarde
     override fun upsert(row: ActivityRow) {
         if (guarded && DeletedActivities.covers(this, row)) return
         activities.upsert(row)
-        HealthConnectCopies.absorb(this, row) { from, to -> activities.fromHealthConnect(from, to) }
+        WeakerCopies.absorb(this, row) { from, to -> activities.fromOtherSources(from, to) }
     }
 
     /** Trasa patří k uložené aktivitě; k té, která se kvůli smazání neuložila, se neuloží ani ona. */

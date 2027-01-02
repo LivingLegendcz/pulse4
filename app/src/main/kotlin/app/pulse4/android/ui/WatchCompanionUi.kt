@@ -54,8 +54,8 @@ internal object WatchCompanionTexts {
     ) +
         tr("a můžete na ně posílat upozornění. Zkušební funkce.", "and send notifications to it. Trial feature.")
     val BEFORE get() = tr(
-        "Než spojení zapnete: otevřete Garmin Connect a nechte ho stáhnout data z hodinek, ať je máte i v účtu. Pak mu vezměte oprávnění „Zařízení v okolí“ a vypněte a zapněte Bluetooth. ",
-        "Before you turn the connection on: open Garmin Connect and let it download data from the watch, so that you have it in your account too. Then take away its “Nearby devices” permission and turn Bluetooth off and on. ",
+        "# Než spojení zapnete\n• Nechte Garmin Connect stáhnout data z hodinek, ať je máte i v účtu.\n• Vezměte mu oprávnění „Zařízení v okolí“.\n• Vypněte a zapněte Bluetooth.\n\n",
+        "# Before you turn the connection on\n• Let Garmin Connect download data from the watch, so that you have it in your account too.\n• Take away its “Nearby devices” permission.\n• Turn Bluetooth off and on.\n\n",
     ) +
         tr(
             "Hodinky z Garmin Connect neodebírejte. Až budete chtít zpět, oprávnění mu vraťte a tady spojení vypněte.",
@@ -66,8 +66,8 @@ internal object WatchCompanionTexts {
         "After turning it off, data downloads only when you open Pulse4, about every two hours and with the button. Notifications and finding the phone from the watch then do not work.",
     )
     val NOT_WANTED get() = tr(
-        "Hodinky zatím o upozornění z Pulse4 nestojí. Když to do minuty nezmizí, drží je ještě Garmin Connect: vezměte mu oprávnění „Zařízení v okolí“ a vypněte a zapněte Bluetooth.",
-        "The watch is not asking for notifications from Pulse4 yet. If this does not go away within a minute, Garmin Connect is still holding it: take away its “Nearby devices” permission and turn Bluetooth off and on.",
+        "Hodinky zatím o upozornění z Pulse4 nestojí.\n\nKdyž to do minuty nezmizí, drží je ještě Garmin Connect: vezměte mu oprávnění „Zařízení v okolí“ a vypněte a zapněte Bluetooth.",
+        "The watch is not asking for notifications from Pulse4 yet.\n\nIf this does not go away within a minute, Garmin Connect is still holding it: take away its “Nearby devices” permission and turn Bluetooth off and on.",
     )
     val ACCESS get() = tr(
         "Pulse4 pošle na hodinky jen upozornění aplikací, které vyberete. Neukládá je a nikam jinam neposílá.",

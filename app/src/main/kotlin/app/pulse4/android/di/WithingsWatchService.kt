@@ -63,6 +63,8 @@ internal data class WithingsWatchState(
     val lastReadMs: Long? = null,
     val lastTryMs: Long = 0,
     val problem: WithingsWatchProblem? = null,
+    /** Po čem hodinky mluví na spojení, které drží i jiná aplikace. */
+    val channel: WppChannel? = null,
 )
 
 internal enum class WithingsWatchProblem(val text: Int) {
@@ -86,6 +88,7 @@ class WithingsWatchService internal constructor(private val context: Context, pr
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val mutex = Mutex()
     private val _running = MutableStateFlow(false)
+    @Volatile private var spoken: WppChannel? = null
     private val joins = ConcurrentHashMap<String, String>()
     val running: StateFlow<Boolean> get() = _running
     private val file get() = File(context.noBackupFilesDir, "$DIR/samples.enc")
@@ -111,6 +114,7 @@ class WithingsWatchService internal constructor(private val context: Context, pr
     /** Zapomene hodinky i surové záznamy; načtené hodnoty zůstanou. */
     fun forget() {
         companion.forget()
+        spoken = null
         phoneMode.forget()
         sl.secrets.delete(KEY)
         file.delete()
@@ -319,7 +323,7 @@ class WithingsWatchService internal constructor(private val context: Context, pr
             if (standing == null) client.connect() else client.connect(STAY_CONNECT_MS, requireBond = true, whenAvailable = true, onLinked = standing.linked)
             val bonded = device.bondState == BluetoothDevice.BOND_BONDED
             suspend fun signIn(): Pair<WppSession, String> = if (shared) {
-                joinWatch(key.secret, bonded, ::open, { client.isConnected }, ::noteJoin)
+                joinWatch(key.secret, bonded, ::open, { client.isConnected }, spoken ?: state().channel, ::noteJoin).also { spoken = channel }
             } else {
                 WppSession(open(if (bonded) WppChannel.BONDED else WppChannel.OPEN)).let { it to it.authenticate(key.secret) }
             }
@@ -396,7 +400,7 @@ class WithingsWatchService internal constructor(private val context: Context, pr
             runCatchingCancellable { session.finish() } // data už jsou v telefonu
             if (state().key != added) return@reach
             store(read.samples, account, name, nowMs)
-            save(WithingsWatchState(key, account, name, lastReadMs = nowMs, lastTryMs = nowMs))
+            save(WithingsWatchState(key, account, name, lastReadMs = nowMs, lastTryMs = nowMs, channel = spoken ?: state().channel))
             if (added == null) WithingsWatchSyncWorker.schedule(context, enabled = true)
             if (key != added) companion.retry()
             if (fast) sl.withings.markWatch("read ok(${read.samples.series.entries.joinToString(",") { "${it.key}=${it.value.size}" }},refused=${read.failed.size})")

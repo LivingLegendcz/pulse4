@@ -73,8 +73,8 @@ private const val HISTORY_DAYS = 60
 /** Hodinky nemají vysílat tep celý den: stačí na dobu měření, běžná data chodí dál přes účet nebo z hodinek. */
 internal val WATCH_BROADCAST_NOTE get() =
     tr(
-        "Hodinky Garmin spárované s telefonem aplikace zkusí číst přímo. Ostatním zapněte vysílání tepu jen na dobu tohoto měření a potom ho vypněte. ",
-        "The app tries to read a Garmin watch paired with the phone directly. On others, turn on heart rate broadcasting only for this measurement and turn it off afterwards. ",
+        "Hodinky Garmin spárované s telefonem aplikace zkusí číst přímo. Ostatním zapněte vysílání tepu jen na dobu tohoto měření a potom ho vypněte.\n\n",
+        "The app tries to read a Garmin watch paired with the phone directly. On others, turn on heart rate broadcasting only for this measurement and turn it off afterwards.\n\n",
     ) +
         tr("Noční HRV, spánek a ostatní data z hodinek chodí dál jako obvykle.", "Nightly HRV, sleep and other watch data keep coming as usual.")
 internal val BROADCAST_OFF_NOTE get() = tr(
@@ -172,12 +172,12 @@ private fun SetupCard(durationMs: Long, canStart: Boolean, onDuration: (Long) ->
     Text(tr("Postup", "Steps to follow"), fontWeight = FontWeight.Bold, color = Color.White)
     Text(
         tr(
-            "Měřte hned po probuzení, vleže, před kávou a telefonem. Navlhčete pás, lehněte si a klidně dýchejte. ",
-            "Measure right after waking, lying down, before coffee and your phone. Moisten the strap, lie down and breathe calmly. ",
+            "• Měřte hned po probuzení, před kávou a telefonem.\n• Navlhčete pás, lehněte si a klidně dýchejte.\n",
+            "• Measure right after waking, before coffee and your phone.\n• Moisten the strap, lie down and breathe calmly.\n",
         ) +
             tr(
-                "Prvních 30 s je ustálení, pak běží samotné měření. Pro srovnatelné výsledky měřte každý den stejně. ",
-                "The first 30 s are for settling, then the measurement itself runs. For comparable results measure the same way every day. ",
+                "• Prvních 30 s je ustálení, pak běží samotné měření.\n• Pro srovnatelné výsledky měřte každý den stejně.\n\n",
+                "• The first 30 s are for settling, then the measurement itself runs.\n• For comparable results measure the same way every day.\n\n",
             ) +
             WATCH_BROADCAST_NOTE,
         style = MaterialTheme.typography.bodySmall,

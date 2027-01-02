@@ -2,7 +2,9 @@
 
 package app.pulse4.android.ui
 
+import android.graphics.Bitmap
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -10,6 +12,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -47,10 +50,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import app.pulse4.domain.tr
+import app.pulse4.figure.BodyMap
 import app.pulse4.figure.Demo
 import app.pulse4.figure.Effect
 import app.pulse4.figure.Movements
@@ -69,7 +77,7 @@ private val Quiet = Color(0xFF94A3B8)
 private val Accent = Color(0xFF2DD4BF)
 
 /** Stejné barvy, jakými svaly svítí na figuríně. */
-private val Effect.color: Color
+internal val Effect.color: Color
     get() = when (this) {
         Effect.STRENGTHENS -> Color(0xFFFF5468)
         Effect.HELPS -> Color(0xFFFFA04D)
@@ -132,11 +140,11 @@ internal fun ExerciseListScreen(equipment: Equipment, onBack: () -> Unit) {
             }
             item(key = "own") { OwnEquipmentChip(equipment, onlyOwn) { onlyOwn = it } }
             if (found?.isEmpty() == true) item { Text(tr("Žádný cvik neodpovídá. Zkuste jiné slovo nebo jiný sval.", "No exercise matches. Try another word or another muscle."), Modifier.padding(vertical = 12.dp), color = Quiet) }
-            found.orEmpty().mapNotNull { it.first }.takeIf { it.isNotEmpty() }?.let { item(key = "legend") { EffectLegend(it) } }
+            if (!found.isNullOrEmpty()) item(key = "legend") { if (muscle == null && text.isNotBlank()) EffectKey() else EffectLegend(found.orEmpty().mapNotNull { it.first }) }
             found.orEmpty().forEach { (effect, entries) ->
                 // Nadpis drží nahoře, takže role svalu je vidět i uprostřed dlouhého seznamu.
                 if (effect != null) stickyHeader(key = effect) { EffectTitle(effect, effect.role, exerciseCount(entries.size), Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background)) }
-                exercises(entries, titled = effect == null && text.isBlank()) { e -> ExerciseRow(e.title, e.note, e.dynamic, effect?.color) { shown = e } }
+                exercises(entries, titled = effect == null && text.isBlank()) { e -> ExerciseRow(e.title, e.note, e.dynamic, effect?.color, if (effect == null) rememberEffects(e) else emptyList()) { shown = e } }
             }
         }
     }
@@ -153,12 +161,40 @@ private fun MusclePicker(muscle: Muscle?, onPick: (Muscle?) -> Unit) {
     }
 }
 
-/** Co znamená barva proužku u cviku, když je vybraný sval. */
+/** Co cvik dělá s kterými svaly, od nejsilnějšího účinku. */
+@Composable
+internal fun rememberEffects(entry: ExerciseCatalog.Entry?): List<Pair<Effect, List<Muscle>>> = remember(entry?.key) { entry?.let { Movements.of(it) }?.byEffect.orEmpty() }
+
+/** Obrys těla zepředu a zezadu, na něm svaly v barvách rolí. Jména svalů stojí vedle, proto nemá vlastní popis. */
+@Suppress("FunctionNaming")
+@Composable
+internal fun MuscleIcon(effects: List<Pair<Effect, List<Muscle>>>, modifier: Modifier) {
+    val picture = remember(effects) {
+        val roles = effects.flatMap { (effect, muscles) -> muscles.map { it to effect.color.toArgb() } }.toMap()
+        BodyMap.standing.run { Bitmap.createBitmap(paint(ICON_BODY, roles::get), width, height, Bitmap.Config.ARGB_8888).asImageBitmap() }
+    }
+    Image(picture, contentDescription = null, modifier, contentScale = ContentScale.FillHeight, filterQuality = FilterQuality.Medium)
+}
+
+/** Stručný klíč k barvám tam, kde má přednost seznam. */
+@Suppress("FunctionNaming")
+@Composable
+internal fun EffectKey() = FlowRow(Modifier.padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    Effect.entries.forEach { e ->
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+            Box(Modifier.size(8.dp).background(e.color, CircleShape))
+            Text(e.title, style = MaterialTheme.typography.labelMedium, color = e.color)
+        }
+    }
+}
+
+/** Co znamenají barvy u cviků: role vybraného svalu, nebo bez výběru ([effects] prázdné) role svalů, které cvik zapojí. */
 @Suppress("FunctionNaming")
 @Composable
 private fun EffectLegend(effects: List<Effect>) = Column(Modifier.padding(vertical = 8.dp).fillMaxWidth().background(FIGURE_BACKGROUND, RoundedCornerShape(16.dp)).padding(12.dp)) {
     Text(tr("Co znamenají barvy u cviků", "What the colours mean"), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = Color.White)
-    effects.forEach { EffectTitle(it, it.title, it.meaning) }
+    effects.ifEmpty { Effect.entries }.forEach { EffectTitle(it, it.title, it.meaning) }
+    if (effects.isEmpty()) Box(Modifier.padding(top = 8.dp)) { DayNote(tr("Postavička u cviku ukazuje všechny svaly zepředu a zezadu, pod názvem jsou jen ty nejdůležitější.", "The small figure shows every muscle from the front and back; only the most important ones are named.")) }
 }
 
 /** Účinek s barvou z figuríny; [detail] je počet cviků, výčet svalů nebo vysvětlení. */
@@ -208,5 +244,6 @@ private fun ExerciseDetail(entry: ExerciseCatalog.Entry, demo: Demo) {
     DayDetail(movement.watchOut)
 }
 
+private const val ICON_BODY = 0xFF475569.toInt()
 private val PICKER_HEIGHT = 300.dp
 private val DETAIL_HEIGHT = 340.dp

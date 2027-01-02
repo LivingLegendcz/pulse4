@@ -13,16 +13,16 @@
         <item quantity="one">None of the admins has been in touch for %d day.</item>
         <item quantity="other">None of the admins has been in touch for %d days.</item>
     </plurals>
-    <string name="circles_succession_silent_text">If they lost their phones, you can take over the circle. The admins have 14 days: if one of them is heard from or keeps the role, the request ends. Otherwise you become the only admin and they stay members.</string>
+    <string name="circles_succession_silent_text">If they lost their phones, you can take over the circle. The admins have 14 days to be heard from.\n\n• If one of them is heard from or keeps the role, the request ends.\n• Otherwise you become the only admin and they stay members.</string>
     <string name="circles_succession_claim_button">Take over the circle</string>
     <string name="circles_succession_confirm_title">Take over the circle?</string>
-    <string name="circles_succession_confirm_text">All members of the circle get your request. If no admin is heard from or keeps the role within 14 days, you become the only admin. The current admins stay members. Members with an older version of the app see the new admin only after they update.</string>
+    <string name="circles_succession_confirm_text">All members of the circle get your request.\n\n• If an admin is heard from or keeps the role within 14 days, the request ends.\n• Otherwise you become the only admin and the current admins stay members.\n\nMembers with an older version of the app see the new admin only after they update.</string>
     <string name="circles_succession_cancel">Cancel</string>
     <string name="circles_succession_claim_sent">Your request to take over the circle was sent to its members.</string>
     <string name="circles_succession_claimed_admin_title">%1$s wants to take over the circle</string>
     <!-- Tenth audit: an admin's phone that is on and connected answers the request by itself; the role passes only after a takeover that found the phone away. -->
-    <string name="circles_succession_claimed_admin_present_text">%1$s has not heard from the admins of this circle for a long time. Your phone is on and connected, though, so you stay admin without confirming anything and the request ends by itself within 14 days. Use the button to end it right away.</string>
-    <string name="circles_succession_claimed_admin_text">%1$s has not heard from the admins of this circle for a long time, and your phone was not connected for a while either. Unless you keep your role, %1$s becomes the only admin on %2$s and you stay a member.</string>
+    <string name="circles_succession_claimed_admin_present_text">%1$s has not heard from the admins of this circle for a long time.\n\nYour phone is on and connected, though, so you stay admin without confirming anything and the request ends by itself within 14 days. Use the button to end it right away.</string>
+    <string name="circles_succession_claimed_admin_text">%1$s has not heard from the admins of this circle for a long time, and your phone was not connected for a while either.\n\nUnless you keep your role, %1$s becomes the only admin on %2$s and you stay a member.</string>
     <string name="circles_succession_keep_button">Stay admin</string>
     <string name="circles_succession_kept">You stay admin; the request to take over has ended.</string>
     <string name="circles_succession_claimed_mine">You take over the circle on %1$s unless an admin is heard from or keeps the role by then.</string>
@@ -33,7 +33,7 @@
     <string name="circles_succession_refused_claim_over">The takeover request is no longer valid.</string>
     <string name="circles_succession_failed">The change could not be made. Please try again.</string>
     <string name="circles_coadmin_prompt_title">You are the only admin of this circle</string>
-    <string name="circles_coadmin_prompt_text">If you lose your phone, nobody can run the circle until another member takes it over after 44 days. Better name a co-admin: in the member list, choose “Make admin” for a member.</string>
+    <string name="circles_coadmin_prompt_text">If you lose your phone, nobody can run the circle until another member takes it over after 44 days.\n\nBetter name a co-admin: in the member list, choose “Make admin” for a member.</string>
     <string name="circles_coadmin_prompt_dismiss">Not now</string>
     <!-- Review B-08: the guardian learns who joined a circle it approved. -->
     <string name="circles_guardian_notice_title">New members in the circle “%1$s”</string>
@@ -46,9 +46,9 @@
     <!-- Sixth audit (2): an invitation to a circle that the phone cannot verify waits for the user. -->
     <string name="circles_invitation_title">%1$s invites you to the circle “%2$s”</string>
     <string name="circles_invitation_legacy_text">The circle was created in an older version of the app, so the phone cannot verify who administers it. Join only if you expect an invitation from this contact.</string>
-    <string name="circles_invitation_takeover_text">According to the circle history that %1$s sent, the original admins went silent for a long time and one of the members took the circle over. The phone cannot verify that. Join only if you know about it.</string>
-    <string name="circles_invitation_unproven_text">The phone cannot verify that %1$s administers this circle: the invitation came without the signed history of the circle that would show it (the app of the contact is probably an older version). Join only if you expect an invitation from this contact.</string>
-    <string name="circles_invitation_replaces_text">You already have a circle with the same identifier on this phone, administered by somebody else. If you join, this version of the circle replaces the current one and you leave the current one.</string>
+    <string name="circles_invitation_takeover_text">According to the circle history that %1$s sent, the original admins went silent for a long time and one of the members took the circle over.\n\nThe phone cannot verify that. Join only if you know about it.</string>
+    <string name="circles_invitation_unproven_text">The phone cannot verify that %1$s administers this circle.\n\nThe invitation came without the signed history of the circle that would show it. The app of the contact is probably an older version.\n\nJoin only if you expect an invitation from this contact.</string>
+    <string name="circles_invitation_replaces_text">You already have a circle with the same identifier on this phone, administered by somebody else.\n\nIf you join, this version of the circle replaces the current one and you leave the current one.</string>
     <plurals name="circles_invitation_members">
         <item quantity="one">The circle has %d member including you.</item>
         <item quantity="other">The circle has %d members including you.</item>

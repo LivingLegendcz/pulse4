@@ -40,47 +40,47 @@
     <string name="play_mode_unblock">Resume reading</string>
     <string name="play_mode_stop_reading">Turn off watch reading</string>
     <string name="play_mailbox_title">Messages have nowhere to wait for you</string>
-    <string name="play_mailbox_missing">Data from people close to you and consent requests now arrive only while both phones are connected at once, most likely with the app open. A mailbox keeps them until your phone can collect them.</string>
+    <string name="play_mailbox_missing">Data from people close to you and consent requests now arrive only while both phones are connected at once, most likely with the app open.\n\nA mailbox keeps them until your phone can collect them.</string>
     <string name="play_mailbox_open">Set up a mailbox</string>
 
     <!-- Unused app hibernation (G-V03) -->
     <string name="play_unused_title">Unused app hibernation</string>
     <string name="play_unused_enabled">If you do not open Pulse4 for a few months, Android stops it and removes its permissions. Data then stops arriving until you open it again.</string>
     <string name="play_unused_disabled">Android will not hibernate this app, even if you do not open it for a long time.</string>
-    <string name="play_unused_hint">In the app settings, turn off the switch for unused apps. Depending on the Android version it is called “Pause app activity if unused” or “Manage app if unused”.</string>
+    <string name="play_unused_hint">In the app settings, turn off the switch for unused apps.\n\nDepending on the Android version it is called “Pause app activity if unused” or “Manage app if unused”.</string>
     <string name="play_unused_open_settings">Open app settings</string>
     <string name="play_prompt_unused_title">Let Pulse4 work even when you do not open it?</string>
 
     <!-- One-time notice that the standing connection to contacts is gone -->
     <string name="play_prompt_retired_title">Background work has changed</string>
-    <string name="play_prompt_retired_body">Pulse4 no longer keeps a permanent connection to your contacts in the background, because it drained the battery. Live delivery is therefore gone from the app.\n\nData is exchanged with contacts about every 15 minutes, less often while the phone sleeps, and always when you open the app. Reading the watch and downloading from sources stay the same.</string>
+    <string name="play_prompt_retired_body">Pulse4 no longer keeps a permanent connection to your contacts in the background, because it drained the battery. Live delivery is therefore gone from the app.\n\nData is exchanged with contacts about every 15 minutes, less often while the phone sleeps, and always when you open the app.\n\nReading the watch and downloading from sources stay the same.</string>
 
     <!-- Notifications are requested only where the app really shows them -->
     <string name="play_prompt_notifications_title">Allow notifications?</string>
-    <string name="play_prompt_notifications_body">Pulse4 tells you about new requests that wait for your decision (pairing, family link, guardian approval, circle invitation). Notifications never contain health data, and on a lock screen that hides sensitive content they show no names.</string>
+    <string name="play_prompt_notifications_body">Pulse4 tells you about new requests that wait for your decision: pairing, family link, guardian approval or a circle invitation.\n\nNotifications never contain health data. On a lock screen that hides sensitive content they show no names.</string>
 
     <!-- Map background: attribution inside the map, source choice and custom source (I-V01) -->
     <string name="play_map_attribution_custom">Custom source: %1$s</string>
     <string name="play_map_attribution_open">Open the map background licence</string>
     <string name="play_map_notice_retired">The Esri background you used before now needs your own key.</string>
-    <string name="play_map_notice_body">The map comes from OpenStreetMap. Its server sees the phone\'s IP address and the area you are viewing, not the route or any health data. Change the background in the switch above the route or in Settings.</string>
+    <string name="play_map_notice_body">The map comes from OpenStreetMap. Its server sees the phone\'s IP address and the area you are viewing, not the route or any health data.\n\nChange the background in the switch above the route or in Settings.</string>
     <string name="play_map_notice_turn_off">Turn off the map</string>
     <string name="play_map_notice_ok">Got it</string>
     <string name="play_map_custom_attribution_label">Attribution text (e.g. © Provider)</string>
-    <string name="play_map_custom_hint">Enter the https address of a MapLibre style (style.json) or a tile template such as https://…/{z}/{x}/{y}.png. You are responsible for the provider\'s terms (key, attribution, limits). The provider sees the phone\'s IP address and the map area.</string>
+    <string name="play_map_custom_hint">Enter the https address of a MapLibre style (style.json) or a tile template such as https://…/{z}/{x}/{y}.png.\n\nYou are responsible for the provider\'s terms (key, attribution, limits). The provider sees the phone\'s IP address and the map area.</string>
     <string name="play_map_custom_invalid">The address must start with https://. Until it is valid, the route is drawn without a map and nothing is downloaded.</string>
     <string name="play_map_custom_saved">Custom map source saved.</string>
     <string name="play_map_no_internet">The map cannot load without internet. It appears once the phone is connected.</string>
     <string name="map_offline_title">Maps stored on the phone</string>
     <string name="map_offline_none">None yet</string>
     <string name="map_offline_summary">Areas: %1$d, %2$s in total</string>
-    <string name="map_offline_settings_body">Choose the OpenFreeMap background, open a route and tap “Save map” under the map. Routes in a stored area are then drawn without internet. The map does not update by itself; to get a newer one, delete the area and download it again.</string>
+    <string name="map_offline_settings_body">Choose the OpenFreeMap background, open a route and tap “Save map” under the map. Routes in a stored area are then drawn without internet.\n\nThe map does not update by itself; to get a newer one, delete the area and download it again.</string>
     <string name="map_offline_delete">Delete</string>
     <string name="map_offline_unfinished">partly downloaded</string>
     <string name="map_offline_save">Save map</string>
     <string name="map_offline_ask_title">Save the map to the phone?</string>
     <string name="map_offline_download">Download</string>
-    <string name="map_offline_body">The map around the route is saved, a square of about 50\u00A0×\u00A050 km in central Europe. At most 50 MB is downloaded at a time.\n\nDuring the download the OpenFreeMap server sees your IP address and this square, not where the route leads. After that, nothing is sent when you view routes inside it.\n\nWithout saving, the map loads from the internet piece by piece as you view it.</string>
+    <string name="map_offline_body">The map around the route is saved, a square of about 50\u00A0×\u00A050 km in central Europe. At most 50 MB is downloaded at a time.\n\nDuring the download the OpenFreeMap server sees your IP address and this square, not where the route leads.\n\nAfter that, nothing is sent when you view routes inside it.\n\nWithout saving, the map loads from the internet piece by piece as you view it.</string>
     <string name="map_offline_running">Downloading the map: %1$d of %2$d parts</string>
     <string name="map_offline_cancel">Stop</string>
     <string name="map_offline_continue">Continue downloading</string>
@@ -90,7 +90,7 @@
     <string name="play_map_esri_title">Esri satellite map</string>
     <string name="play_map_esri_summary">Optional, needs your own key</string>
     <string name="play_map_esri_saved">Key saved</string>
-    <string name="play_map_esri_body">Satellite images come from Esri and need your own key from an ArcGIS Location Platform account. The terms, limits and any charges are between you and Esri. The key stays encrypted on the phone, is not included in backups and is sent only to the Esri server. That server also sees the phone\'s IP address and the map area.</string>
+    <string name="play_map_esri_body">Satellite images come from Esri and need your own key from an ArcGIS Location Platform account. The terms, limits and any charges are between you and Esri.\n\n• The key stays encrypted on the phone, is not included in backups and is sent only to the Esri server.\n• The Esri server also sees the phone\'s IP address and the map area.</string>
     <string name="play_map_esri_get">Create a key on the Esri website</string>
     <string name="play_map_esri_label">Esri key (API key)</string>
     <string name="play_map_esri_save">Check and turn on</string>
@@ -122,7 +122,7 @@
     <string name="play_privacy_policy">Privacy policy</string>
     <string name="play_privacy_policy_url">https://github.com/LivingLegendcz/pulse4/blob/main/docs/PRIVACY.md</string>
     <string name="play_not_medical_device_title">For fitness and wellness, not a medical device</string>
-    <string name="play_not_medical_device_body">Pulse4 is not a medical device and does not diagnose, treat, cure, or prevent any medical condition, and it does not replace a doctor. It shows data from your watch and scale as the devices measured and classified it. If you have health concerns, see a doctor.</string>
+    <string name="play_not_medical_device_body">Pulse4 is not a medical device and does not diagnose, treat, cure, or prevent any medical condition, and it does not replace a doctor.\n\nIt shows data from your watch and scale as the devices measured and classified it.\n\nIf you have health concerns, see a doctor.</string>
 
     <!-- Diagnostics bundle: explicit consent before it is created (I-06) -->
     <string name="play_diag_consent_title">Before you create the bundle</string>
@@ -132,7 +132,7 @@
     <string name="play_diag_consent_log">• the app log: progress of imports and deliveries with times (e-mails, tokens and passwords are masked, contact addresses shortened)</string>
     <string name="play_diag_consent_device">• details of the app, the phone and the watch</string>
     <string name="play_diag_consent_nothing">Nothing is selected.</string>
-    <string name="play_diag_consent_controller">The bundle stays on the phone until you save or send it yourself. If you send it to the developer, the developer becomes the controller of this data: it is used only to resolve your report, is not passed to anyone, and is deleted no later than 30 days after receipt. You can ask for earlier deletion at any time through the contact in the privacy policy; that also withdraws your consent.</string>
+    <string name="play_diag_consent_controller">The bundle stays on the phone until you save or send it yourself.\n\nIf you send it to the developer, the developer becomes the controller of this data:\n\n• it is used only to resolve your report\n• it is not passed to anyone\n• it is deleted no later than 30 days after receipt\n\nYou can ask for earlier deletion at any time through the contact in the privacy policy. That also withdraws your consent.</string>
     <string name="play_diag_consent_check">I agree that the developer may process this data, including data about my health, to resolve my report.</string>
     <string name="play_diag_consent_continue">Create the bundle</string>
     <string name="play_diag_consent_cancel">Cancel</string>

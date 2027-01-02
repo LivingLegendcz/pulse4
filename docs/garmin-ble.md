@@ -132,7 +132,24 @@ Jedna relace GFDI (`GarminDirectSync.stay`, v aplikaci `WatchCompanion`) dělá 
 odpovědi telefonu. **Neověřeno:** trvalé spojení, mazání oběma směry, hledání telefonu, stažení souborů touto cestou a jestli zhasne
 vykřičník u přehledu upozornění. Ten podle fóra Garminu znamená, že hodinky nemají spojenou aplikaci v telefonu.
 
-Bez Garmin Connect nejdou Garmin Pay (přidání karty), aktualizace hodinek, satelitní data a nahrávání do účtu Garmin.
+Bez Garmin Connect nejdou Garmin Pay (přidání karty), aktualizace hodinek a satelitní data. Do účtu Garmin umí data dopravit Pulse4 samo:
+
+### Soubory z hodinek do účtu Garmin
+
+Volba „Posílat data z hodinek“ na stránce Garmin, ve výchozím stavu vypnutá (`WatchToGarmin`, od 2027-01-02). Nahrává původní soubory FIT,
+které Pulse4 stáhlo samo (trvalé spojení, jednorázová synchronizace, kabel), na `POST /upload-service/upload`. Co zachytí vedle Garmin
+Connect, neposílá, to do účtu dopraví Garmin Connect.
+
+- **Druhy** (`file_id.type`): 4 aktivita, 15/28/32 monitoring, 44 metriky, 49 spánek, 68 HRV. Nastavení, váha a neznámé druhy ne.
+- **Bez dvojích záznamů:** Garmin soubor pozná podle sériového čísla a času vytvoření a podruhé ho odmítne (409). Aktivita, která už má
+  v Pulse4 číslo z účtu, se neposílá vůbec, ani ta, kterou uživatel smazal.
+- **Neúplný soubor se nesmí poslat**, jeho celou verzi by pak Garmin nevzal. Denní soubory proto čekají, až hodinky založí další téhož druhu, až
+  zůstanou stejné i při čtení o 30 minut později, nejdéle 24 hodin.
+- **419** = hodinky nejsou v účtu, **403/412** = nejspíš chybí souhlas s nahráváním; fronta počká a zkusí to po hodině znovu.
+
+Chování serveru (soubory typu 32, 49 a 68 přes tuto adresu, 409, 419) popisuje projekt `danmarg/fitbit2garmin`, který posílá vlastní
+napodobené soubory. **Neověřeno:** nic z toho se skutečným účtem a původními soubory z hodinek, rytmus uzavírání souborů, 403/412, a jestli Garmin
+z původních souborů dopočítá skóre spánku, Body Battery a připravenost stejně jako po Garmin Connect.
 
 ## Ovládání hodinek z telefonu
 

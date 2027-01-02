@@ -54,7 +54,7 @@
     <!-- Návrhy spolupracovníků k vlastnímu plánu -->
     <string name="plans_incoming_title">Návrhy změn vašeho plánu</string>
     <string name="plans_incoming_from">Od: %1$s</string>
-    <string name="plans_incoming_conflict">Návrh vychází ze starší verze plánu a mění tréninky, které se mezitím změnily. Přijmout ho nejde; autor uvidí, že je v konfliktu, a může poslat nový.</string>
+    <string name="plans_incoming_conflict">Návrh vychází ze starší verze plánu a mění tréninky, které se mezitím změnily.\n\nPřijmout ho nejde; autor uvidí, že je v konfliktu, a může poslat nový.</string>
     <string name="plans_change_added">Nový trénink %1$s · %2$s</string>
     <string name="plans_change_moved">Přesun %1$s: %2$s → %3$s</string>
     <string name="plans_change_edited">Úprava tréninku %1$s · %2$s</string>

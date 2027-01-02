@@ -43,7 +43,7 @@
     <string name="run_plan_rule_lighter">Každý čtvrtý týden je lehčí a před cílem ubíráme.</string>
     <string name="run_plan_rule_missed">Plán se každé pondělí přepočítá podle toho, co jste opravdu naběhali. Po pauze sám zvolní.</string>
     <string name="run_plan_rule_today">Po horší noci, náročném dni nebo při nemoci má přednost „Dnešní trénink“.</string>
-    <string name="run_plan_sources">Růst běhů: 5 205 běžců, Frandsen a kol., 2025. Ubírání před cílem: Bosquet a kol., 2007. Maraton: 92 plánů, Knopp a kol., 2024. Lehčí týdny a návrat po pauze jsme zvolili sami.</string>
+    <string name="run_plan_sources">• Růst běhů: 5 205 běžců, Frandsen a kol., 2025\n• Ubírání před cílem: Bosquet a kol., 2007\n• Maraton: 92 plánů, Knopp a kol., 2024\n\nLehčí týdny a návrat po pauze jsme zvolili sami.</string>
     <string name="run_plan_goal">Běžecký cíl</string>
     <string name="run_plan_distance">Trať</string>
     <string name="run_plan_date">Datum</string>

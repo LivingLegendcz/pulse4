@@ -77,8 +77,8 @@ object HrDeviceSearch {
         ))
         add(
             tr(
-                "Hodinky Garmin: na hodinkách spusťte „Vysílat tep“ (dlouze podržte tlačítko a v ovládání najděte vysílání tepu). ",
-                "Garmin watch: start “Broadcast Heart Rate” on the watch (hold the button and find heart rate broadcasting in the controls). ",
+                "Hodinky Garmin: na hodinkách spusťte „Vysílat tep“ (dlouze podržte tlačítko a v ovládání najděte vysílání tepu).\n\n",
+                "Garmin watch: start “Broadcast Heart Rate” on the watch (hold the button and find heart rate broadcasting in the controls).\n\n",
             ) +
                 tr("Vysílá jen po dobu, kdy je tato obrazovka na hodinkách otevřená.", "It broadcasts only while that screen is open on the watch."),
         )

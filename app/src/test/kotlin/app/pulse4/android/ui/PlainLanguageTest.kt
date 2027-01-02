@@ -1,5 +1,6 @@
 package app.pulse4.android.ui
 
+import app.pulse4.ui.TextBlocks
 import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -20,6 +21,21 @@ class PlainLanguageTest {
             assertTrue(files.isNotEmpty(), "no string files in $dir")
             val bad = files.flatMap { f ->
                 Regex(">([^<>]+)</(?:string|item)>").findAll(f.readText()).map { it.groupValues[1] }.filter { jargon.containsMatchIn(it) }
+            }
+            assertEquals(emptyList(), bad, dir)
+        }
+    }
+
+    /** Delší vysvětlení patří rozdělit na odstavce, body nebo oddíly (zápis viz [TextBlocks]), ne psát jako jeden blok. */
+    @Test
+    fun longTextsAreSplitIntoReadableBlocks() {
+        val whole = Regex("_find$|^play_diag_consent_note$|^ui_mapove_dlazdice_|^suunto_pairing_steps$")
+        for (dir in listOf("values", "values-en")) {
+            val bad = File("src/main/res/$dir").listFiles { f -> f.name.startsWith("strings") }.orEmpty().flatMap { f ->
+                Regex("<string name=\"(\\w+)\"[^>]*>([^<]+)</string>").findAll(f.readText())
+                    .filterNot { whole.containsMatchIn(it.groupValues[1]) }
+                    .filter { m -> TextBlocks.split(m.groupValues[2].replace("\\n", "\n")).any { it.text.length > TextBlocks.READABLE } }
+                    .map { "${f.name}: ${it.groupValues[1]}" }
             }
             assertEquals(emptyList(), bad, dir)
         }

@@ -37,25 +37,9 @@ import kotlinx.coroutines.withContext
 /** Texty sekce Diagnostika (konstanty kvůli testům). */
 internal object DiagnosticsTexts {
     val PRIVACY get() = tr(
-        "Záznamy a balíček obsahují zdravotní údaje (tep, spánek, HRV, aktivity včetně GPS) a údaje o telefonu ",
-        "Logs and the package contain health data (heart rate, sleep, HRV, activities including GPS) and details of the phone ",
-    ) +
-        tr(
-            "a hodinkách. Vše zůstává jen v tomto telefonu. Nic se neodesílá samo: balíček opustí telefon, jen když ho sami ",
-            "and watch. Everything stays on this phone only. Nothing is sent by itself: the package leaves the phone only when you ",
-        ) +
-        tr(
-            "uložíte nebo pošlete. Kopie balíčku v telefonu se maže hned po uložení, po sdílení do 15 minut. ",
-            "save or send it. The copy on the phone is deleted right after saving, or within 15 minutes after sharing. ",
-        ) +
-        tr(
-            "Před vytvořením uvidíte, co přesně v balíčku bude, a potvrdíte souhlas. Vývojář údaje použije jen k vyřešení ",
-            "Before it is created you will see exactly what it will contain and confirm your consent. The developer will use the data only to solve ",
-        ) +
-        tr(
-            "vašeho hlášení a smaže je do 30 dnů od přijetí. Posílejte ho jen vývojáři, kterému důvěřujete.",
-            "your report and will delete it within 30 days of receiving it. Send it only to a developer you trust.",
-        )
+        "# Co obsahují\nZdravotní údaje (tep, spánek, HRV, aktivity včetně GPS) a údaje o telefonu a hodinkách.\n\n# Kam jdou\nNic se neodesílá samo. Balíček opustí telefon, jen když ho sami uložíte nebo pošlete. Předem uvidíte, co v něm bude, a potvrdíte souhlas.\n\n# Kdy se mažou\n• V telefonu: hned po uložení, po sdílení do 15 minut.\n• U vývojáře: do 30 dnů od přijetí, použije je jen k vyřešení vašeho hlášení.\n\nPosílejte ho jen vývojáři, kterému důvěřujete.",
+        "# What they contain\nHealth data (heart rate, sleep, HRV, activities including GPS) and details of the phone and watch.\n\n# Where they go\nNothing is sent by itself. The package leaves the phone only when you save or send it. You see what it will contain and confirm your consent first.\n\n# When they are deleted\n• On the phone: right after saving, or within 15 minutes after sharing.\n• At the developer: within 30 days of receipt, used only to solve your report.\n\nSend it only to a developer you trust.",
+    )
     val RAW_FIT get() = tr(
         "Surové soubory z hodinek i s GPS trasami, jen když o ně vývojář požádá",
         "Raw files from the watch including GPS routes, only if the developer asks for them",

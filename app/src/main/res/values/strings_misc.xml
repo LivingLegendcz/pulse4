@@ -6,14 +6,14 @@
     <string name="misc_age_state_unreadable_text">Aplikace to zkouší znovu sama. Do té doby zůstává zamčená, aby se nezměnilo nastavení dohledu.</string>
     <!-- Obnova po ztrate hlavniho klice v Keystore -->
     <string name="misc_recovery_master_key_title">Klíč aplikace v telefonu chybí</string>
-    <string name="misc_recovery_master_key_text">Zabezpečené úložiště telefonu už nemá klíč, kterým aplikace zamkla svá data (stává se po smazání pověření nebo obnově telefonu). Databázi, síťovou identitu ani uložené přístupy proto nejde přečíst. Zatím nebylo nic smazáno.</string>
-    <string name="misc_recovery_master_key_options_hint">Chyba trvá i po restartu telefonu. Můžete začít znovu a doplnit data ze zálohy .p4bk. Síťová identita bude nová: kontakty a kruhy je potřeba znovu spárovat a zdroje dat znovu přihlásit.</string>
+    <string name="misc_recovery_master_key_text">Zabezpečené úložiště telefonu už nemá klíč, kterým aplikace zamkla svá data. Stává se to po smazání pověření nebo obnově telefonu.\n\nDatabázi, síťovou identitu ani uložené přístupy proto nejde přečíst. Zatím nebylo nic smazáno.</string>
+    <string name="misc_recovery_master_key_options_hint">Chyba trvá i po restartu telefonu. Můžete začít znovu a doplnit data ze zálohy .p4bk.\n\nSíťová identita bude nová: kontakty a kruhy je potřeba znovu spárovat a zdroje dat znovu přihlásit.</string>
     <string name="misc_recovery_master_key_start_over">Začít znovu (nová databáze i identita)</string>
     <string name="misc_recovery_master_key_start_over_title">Začít znovu?</string>
-    <string name="misc_recovery_master_key_start_over_text">Smaže se všechno, co zamkl ztracený klíč: databáze, síťová identita, uložené přístupy a zašifrované kopie souborů z hodinek. Aplikace pak začne s novými klíči a novou identitou. Data, která jste sdíleli s kontakty, zůstanou u nich.</string>
-    <string name="misc_recovery_master_key_restore_confirm_text">Záloha se nejdřív celá ověří. Potom se smaže všechno, co zamkl ztracený klíč, vytvoří se nové klíče a data se doplní ze zálohy. Síťová identita bude nová: kontakty je potřeba znovu spárovat.</string>
+    <string name="misc_recovery_master_key_start_over_text">Smaže se všechno, co zamkl ztracený klíč:\n\n• databáze\n• síťová identita\n• uložené přístupy\n• zašifrované kopie souborů z hodinek\n\nAplikace pak začne s novými klíči a novou identitou. Data, která jste sdíleli s kontakty, zůstanou u nich.</string>
+    <string name="misc_recovery_master_key_restore_confirm_text">Záloha se nejdřív celá ověří. Potom se smaže všechno, co zamkl ztracený klíč, vytvoří se nové klíče a data se doplní ze zálohy.\n\nSíťová identita bude nová: kontakty je potřeba znovu spárovat.</string>
     <!-- Selhani uloziste klicu musi pretrvat restart telefonu, nez se nabidne mazani -->
-    <string name="misc_recovery_restart_phone_hint">Chyba se opakuje při každém spuštění aplikace. Restartujte prosím telefon (vypnout a zapnout): zabezpečené úložiště se po restartu často vzpamatuje. Pokud chyba potrvá i po restartu, nabídne aplikace další možnosti. Zatím nebylo nic smazáno.</string>
+    <string name="misc_recovery_restart_phone_hint">Chyba se opakuje při každém spuštění aplikace. Zatím nebylo nic smazáno.\n\nRestartujte prosím telefon (vypnout a zapnout), zabezpečené úložiště se po restartu často vzpamatuje. Pokud chyba potrvá, nabídne aplikace další možnosti.</string>
     <string name="misc_recovery_problem_keystore_unavailable">Zabezpečené úložiště telefonu teď neodpovídá, proto se nic nesmazalo. Restartujte telefon a zkuste to znovu.</string>
     <!-- Osobni maximalni tep a nahradni tepove zony (F-06, H1-15) -->
     <string name="misc_hrmax_title">Maximální tep</string>
@@ -41,6 +41,6 @@
         <item quantity="many">Aplikace v této verzi spadla %d×. Zpráva o stavu pomůže najít příčinu.</item>
         <item quantity="other">Aplikace v této verzi spadla %d×. Zpráva o stavu pomůže najít příčinu.</item>
     </plurals>
-    <string name="effort_points">Body počítá Pulse4 z minut v tepových zónách: čím vyšší zóna, tím víc bodů. Je to jiná stupnice než tréninková zátěž Garminu, čísla nesrovnávejte. Hodí se k porovnání vašich aktivit mezi sebou.</string>
-    <string name="effort_from_device">Minuty v zónách jsou z Garminu, body za ně počítá Pulse4: čím vyšší zóna, tím víc bodů. Je to jiná stupnice než tréninková zátěž Garminu, čísla nesrovnávejte. Hodí se k porovnání vašich aktivit mezi sebou.</string>
+    <string name="effort_points">Body počítá Pulse4 z minut v tepových zónách. Čím vyšší zóna, tím víc bodů.\n\nHodí se k porovnání vašich aktivit mezi sebou. Tréninková zátěž Garminu má jinou stupnici, čísla nesrovnávejte.</string>
+    <string name="effort_from_device">Minuty v zónách jsou z Garminu, body za ně počítá Pulse4. Čím vyšší zóna, tím víc bodů.\n\nHodí se k porovnání vašich aktivit mezi sebou. Tréninková zátěž Garminu má jinou stupnici, čísla nesrovnávejte.</string>
 </resources>

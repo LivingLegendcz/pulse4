@@ -28,8 +28,8 @@
     <string name="pairing_request_accepted">Kontakt %1$s je uložený a spárování platí oběma směry. Co vám tento kontakt poslal, dorazí při příštím spojení.</string>
     <string name="pairing_request_declined">Žádost je odmítnutá. Další žádosti z tohoto telefonu se už neukážou; spárovat se jde dál QR kódem.</string>
     <string name="pairing_request_gone">Žádost už neplatí.</string>
-    <string name="pairing_request_uninvited">Tato žádost nepřišla přes váš současný párovací kód. Poslat ji může kdokoli, kdo zná adresu vašeho telefonu ze sítě. Přijměte ji, jen když odesílatele znáte a kontrolní kód souhlasí.</string>
-    <string name="pairing_request_declined_code_changed">Žádost je odmítnutá. Další žádosti z tohoto telefonu se už neukážou; spárovat se jde dál QR kódem. Váš párovací kód se změnil: žádost poslaná podle starého kódu už nepřijde s upozorněním.</string>
+    <string name="pairing_request_uninvited">Tato žádost nepřišla přes váš současný párovací kód. Poslat ji může kdokoli, kdo zná adresu vašeho telefonu ze sítě.\n\nPřijměte ji, jen když odesílatele znáte a kontrolní kód souhlasí.</string>
+    <string name="pairing_request_declined_code_changed">Žádost je odmítnutá. Další žádosti z tohoto telefonu se už neukážou; spárovat se jde dál QR kódem.\n\nVáš párovací kód se změnil: žádost poslaná podle starého kódu už nepřijde s upozorněním.</string>
     <string name="pairing_code_too_long">Tohle není párovací kód Pulse4: text je příliš dlouhý.</string>
     <string name="pairing_code_unreadable">Kód se nepodařilo přečíst. Vložte celý text párovacího kódu z druhého telefonu.</string>
     <string name="pairing_code_unsupported_version">Tento párovací kód je z novější verze Pulse4. Aktualizujte aplikaci v tomto telefonu.</string>
@@ -40,7 +40,7 @@
     <string name="pairing_request_action_failed">Akci se nepodařilo dokončit. Zkuste to prosím znovu.</string>
     <string name="pairing_qr_code_description">Můj párovací QR kód</string>
     <string name="pairing_trace_title">Ozval se nespárovaný telefon</string>
-    <string name="pairing_trace_body">Poslal vám: %1$s. Zprávy od telefonů, se kterými nejste spárovaní, se zahazují. Pokud víte, čí telefon to je, naskenujte jeho QR kód (Párování kontaktů, Přidat kontakt); zpráva pak přijde znovu.</string>
+    <string name="pairing_trace_body">Poslal vám: %1$s. Zprávy od telefonů, se kterými nejste spárovaní, se zahazují.\n\nPokud víte, čí telefon to je, naskenujte jeho QR kód (Párování kontaktů, Přidat kontakt); zpráva pak přijde znovu.</string>
     <string name="pairing_trace_dismiss">Skrýt</string>
     <string name="pairing_trace_dismissed">Skryto. Další zprávy z tohoto telefonu se tu už neukážou; spárovat se s ním jde dál QR kódem.</string>
     <string name="pairing_kind_family_link">žádost o rodinnou vazbu</string>
@@ -53,8 +53,8 @@
     <string name="pairing_kind_hello">neověřenou žádost o spárování</string>
     <string name="pairing_kind_other">zprávu</string>
     <string name="pairing_step_two_title">Krok 2 ze 2: teď druhý telefon</string>
-    <string name="pairing_step_two_body">Kontakt %1$s je uložený. Na druhém telefonu teď naskenujte tento kód, nebo tam potvrďte žádost o spárování, kterou mu Pulse4 právě poslal (po porovnání kontrolního kódu). Do té doby druhý telefon vaše zprávy nepřijme.</string>
-    <string name="pairing_step_two_body_local">Kontakt %1$s je uložený. Na druhém telefonu teď naskenujte tento kód. Pulse4 je nastavený jen na místní Wi-Fi a tam se váš telefon k druhému dostane, až když vás druhý telefon naskenuje; do té doby vaše zprávy nedojdou.</string>
+    <string name="pairing_step_two_body">Kontakt %1$s je uložený. Na druhém telefonu teď naskenujte tento kód, nebo tam potvrďte žádost o spárování, kterou mu Pulse4 právě poslal (po porovnání kontrolního kódu).\n\nDo té doby druhý telefon vaše zprávy nepřijme.</string>
+    <string name="pairing_step_two_body_local">Kontakt %1$s je uložený. Na druhém telefonu teď naskenujte tento kód.\n\nPulse4 je nastavený jen na místní Wi-Fi. Tam se váš telefon k druhému dostane, až když vás druhý telefon naskenuje. Do té doby vaše zprávy nedojdou.</string>
     <string name="pairing_step_scan_other">Naskenovat kód druhé strany</string>
     <string name="pairing_own_code">Tohle je kód tohoto telefonu. Naskenujte kód z druhého telefonu.</string>
     <string name="pairing_address_mismatch">Adresa v kódu neodpovídá klíči. Kód je poškozený nebo podvržený.</string>
@@ -108,5 +108,5 @@
     <string name="group_create_and_ask_parent">Vytvořit a požádat rodiče</string>
     <string name="group_create_failed">Kruh se nepodařilo vytvořit. Zkuste to prosím znovu.</string>
     <string name="garmin_logout_title">Odhlásit z Garmin Connect?</string>
-    <string name="garmin_logout_text">Pulse4 přestane stahovat data z účtu Garmin Connect. Už stažená data zůstanou. Pro další stahování se budete muset znovu přihlásit e-mailem a heslem Garmin.</string>
+    <string name="garmin_logout_text">Pulse4 přestane stahovat data z účtu Garmin Connect. Už stažená data zůstanou.\n\nPro další stahování se budete muset znovu přihlásit e-mailem a heslem Garmin.</string>
 </resources>

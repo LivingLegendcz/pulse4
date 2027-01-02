@@ -40,14 +40,14 @@
     <string name="play_mode_unblock">Obnovit čtení</string>
     <string name="play_mode_stop_reading">Vypnout čtení hodinek</string>
     <string name="play_mailbox_title">Zprávy pro vás nemají kde počkat</string>
-    <string name="play_mailbox_missing">Data od blízkých a žádosti o souhlas teď dorazí, jen když jsou oba telefony připojené zároveň, nejspíš při otevřené aplikaci. Schránka je uloží a telefon si je vyzvedne, až bude moct.</string>
+    <string name="play_mailbox_missing">Data od blízkých a žádosti o souhlas teď dorazí, jen když jsou oba telefony připojené zároveň, nejspíš při otevřené aplikaci.\n\nSchránka je uloží a telefon si je vyzvedne, až bude moct.</string>
     <string name="play_mailbox_open">Nastavit schránku</string>
 
     <!-- Uspani nepouzivane aplikace (G-V03) -->
     <string name="play_unused_title">Uspání nepoužívané aplikace</string>
     <string name="play_unused_enabled">Když Pulse4 několik měsíců neotevřete, Android ho zastaví a odebere mu oprávnění. Data pak přestanou chodit, dokud ho znovu neotevřete.</string>
     <string name="play_unused_disabled">Android tuto aplikaci neuspí, ani když ji dlouho neotevřete.</string>
-    <string name="play_unused_hint">V nastavení aplikace vypněte přepínač pro nepoužívané aplikace. Podle verze Androidu se jmenuje „Pozastavit aktivitu v nepoužívané aplikaci“ nebo „Spravovat aplikaci, pokud se nepoužívá“.</string>
+    <string name="play_unused_hint">V nastavení aplikace vypněte přepínač pro nepoužívané aplikace.\n\nPodle verze Androidu se jmenuje „Pozastavit aktivitu v nepoužívané aplikaci“ nebo „Spravovat aplikaci, pokud se nepoužívá“.</string>
     <string name="play_unused_open_settings">Otevřít nastavení aplikace</string>
     <string name="play_prompt_unused_title">Nechat Pulse4 pracovat, i když ho neotevíráte?</string>
 
@@ -57,24 +57,24 @@
 
     <!-- Oznameni se zadaji jen tam, kde je aplikace opravdu ukazuje -->
     <string name="play_prompt_notifications_title">Povolit oznámení?</string>
-    <string name="play_prompt_notifications_body">Pulse4 vás upozorní na nové žádosti, které čekají na vaše rozhodnutí (spárování, rodinné propojení, souhlas rodiče, pozvánka do kruhu). Oznámení nikdy neobsahují zdravotní údaje a na zamčené obrazovce se skrytým citlivým obsahem neukazují jména.</string>
+    <string name="play_prompt_notifications_body">Pulse4 vás upozorní na nové žádosti, které čekají na vaše rozhodnutí: spárování, rodinné propojení, souhlas rodiče nebo pozvánku do kruhu.\n\nOznámení nikdy neobsahují zdravotní údaje. Na zamčené obrazovce se skrytým citlivým obsahem neukazují jména.</string>
 
     <!-- Mapovy podklad: atribuce v mape, volba zdroje a vlastni zdroj (I-V01) -->
     <string name="play_map_attribution_custom">Vlastní zdroj: %1$s</string>
     <string name="play_map_attribution_open">Otevřít licenci mapového podkladu</string>
     <string name="play_map_notice_retired">Dřívější podklad Esri dnes vyžaduje vlastní klíč.</string>
-    <string name="play_map_notice_body">Mapu dodává OpenStreetMap. Její server uvidí IP adresu telefonu a oblast, kterou si prohlížíte, trasu ani zdravotní údaje ne. Podklad změníte v přepínači nad trasou nebo v Nastavení.</string>
+    <string name="play_map_notice_body">Mapu dodává OpenStreetMap. Její server uvidí IP adresu telefonu a oblast, kterou si prohlížíte, trasu ani zdravotní údaje ne.\n\nPodklad změníte v přepínači nad trasou nebo v Nastavení.</string>
     <string name="play_map_notice_turn_off">Vypnout mapu</string>
     <string name="play_map_notice_ok">Rozumím</string>
     <string name="play_map_custom_attribution_label">Text atribuce (např. © Poskytovatel)</string>
-    <string name="play_map_custom_hint">Zadejte https adresu stylu MapLibre (style.json) nebo šablonu dlaždic ve tvaru https://…/{z}/{x}/{y}.png. Za podmínky poskytovatele (klíč, atribuce, limity) odpovídáte vy. Poskytovatel uvidí IP adresu telefonu a oblast mapy.</string>
+    <string name="play_map_custom_hint">Zadejte https adresu stylu MapLibre (style.json) nebo šablonu dlaždic ve tvaru https://…/{z}/{x}/{y}.png.\n\nZa podmínky poskytovatele (klíč, atribuce, limity) odpovídáte vy. Poskytovatel uvidí IP adresu telefonu a oblast mapy.</string>
     <string name="play_map_custom_invalid">Adresa musí začínat https://. Dokud není platná, kreslí se trasa bez mapy a nic se nestahuje.</string>
     <string name="play_map_custom_saved">Vlastní zdroj mapy uložen.</string>
     <string name="play_map_no_internet">Bez internetu se mapa nenačte. Doplní se, až se telefon připojí.</string>
     <string name="map_offline_title">Mapy uložené v telefonu</string>
     <string name="map_offline_none">Zatím žádná</string>
     <string name="map_offline_summary">Oblastí: %1$d, celkem %2$s</string>
-    <string name="map_offline_settings_body">Zvolte podklad OpenFreeMap, otevřete trasu a klepněte pod mapou na „Uložit mapu“. Trasy v uložené oblasti se pak kreslí bez internetu. Mapa se sama neaktualizuje; novější dostanete, když oblast smažete a stáhnete znovu.</string>
+    <string name="map_offline_settings_body">Zvolte podklad OpenFreeMap, otevřete trasu a klepněte pod mapou na „Uložit mapu“. Trasy v uložené oblasti se pak kreslí bez internetu.\n\nMapa se sama neaktualizuje; novější dostanete, když oblast smažete a stáhnete znovu.</string>
     <string name="map_offline_delete">Smazat</string>
     <string name="map_offline_unfinished">staženo jen zčásti</string>
     <string name="map_offline_save">Uložit mapu</string>
@@ -90,7 +90,7 @@
     <string name="play_map_esri_title">Satelitní mapa Esri</string>
     <string name="play_map_esri_summary">Volitelná, potřebuje váš vlastní klíč</string>
     <string name="play_map_esri_saved">Klíč je uložený</string>
-    <string name="play_map_esri_body">Satelitní snímky poskytuje firma Esri a potřebujete k nim vlastní klíč z účtu ArcGIS Location Platform. Podmínky, limity a případné platby jsou mezi vámi a Esri. Klíč zůstane zašifrovaný v telefonu, do zálohy se neukládá a posílá se jen serveru Esri. Ten uvidí i IP adresu telefonu a oblast mapy.</string>
+    <string name="play_map_esri_body">Satelitní snímky poskytuje firma Esri a potřebujete k nim vlastní klíč z účtu ArcGIS Location Platform. Podmínky, limity a případné platby jsou mezi vámi a Esri.\n\n• Klíč zůstane zašifrovaný v telefonu, do zálohy se neukládá a posílá se jen serveru Esri.\n• Server Esri uvidí i IP adresu telefonu a oblast mapy.</string>
     <string name="play_map_esri_get">Založit klíč na webu Esri</string>
     <string name="play_map_esri_label">Klíč Esri (API key)</string>
     <string name="play_map_esri_save">Ověřit a zapnout</string>
@@ -122,7 +122,7 @@
     <string name="play_privacy_policy">Zásady ochrany soukromí</string>
     <string name="play_privacy_policy_url">https://github.com/LivingLegendcz/pulse4/blob/main/docs/PRIVACY.cs.md</string>
     <string name="play_not_medical_device_title">Pro kondici a pohodu, ne zdravotnický prostředek</string>
-    <string name="play_not_medical_device_body">Pulse4 není zdravotnický prostředek: nestanovuje diagnózu, neléčí žádné onemocnění ani mu nepředchází a nenahrazuje lékaře. Údaje z hodinek a vah ukazuje tak, jak je naměřila a vyhodnotila zařízení. Při zdravotních potížích se obraťte na lékaře.</string>
+    <string name="play_not_medical_device_body">Pulse4 není zdravotnický prostředek: nestanovuje diagnózu, neléčí žádné onemocnění ani mu nepředchází a nenahrazuje lékaře.\n\nÚdaje z hodinek a vah ukazuje tak, jak je naměřila a vyhodnotila zařízení.\n\nPři zdravotních potížích se obraťte na lékaře.</string>
 
     <!-- Diagnosticky balicek: vyslovny souhlas pred vytvorenim (I-06) -->
     <string name="play_diag_consent_title">Než balíček vytvoříte</string>
@@ -132,7 +132,7 @@
     <string name="play_diag_consent_log">• log aplikace: průběh importů a doručování s časy (e-maily, tokeny a hesla jsou maskované, adresy kontaktů zkrácené)</string>
     <string name="play_diag_consent_device">• údaje o aplikaci, telefonu a hodinkách</string>
     <string name="play_diag_consent_nothing">Nic není vybráno.</string>
-    <string name="play_diag_consent_controller">Balíček zůstane v telefonu, dokud ho sami neuložíte nebo nepošlete. Když ho pošlete vývojáři, stane se správcem těchto údajů: použije je jen k vyřešení vašeho hlášení, nikomu je nepředá a smaže je nejpozději do 30 dnů od přijetí. O dřívější smazání můžete požádat kdykoli na kontaktu v zásadách ochrany soukromí; souhlas tím odvoláte.</string>
+    <string name="play_diag_consent_controller">Balíček zůstane v telefonu, dokud ho sami neuložíte nebo nepošlete.\n\nKdyž ho pošlete vývojáři, stane se správcem těchto údajů:\n\n• použije je jen k vyřešení vašeho hlášení\n• nikomu je nepředá\n• smaže je nejpozději do 30 dnů od přijetí\n\nO dřívější smazání můžete požádat kdykoli na kontaktu v zásadách ochrany soukromí. Souhlas tím odvoláte.</string>
     <string name="play_diag_consent_check">Souhlasím, aby vývojář tyto údaje, včetně údajů o mém zdraví, zpracoval pro vyřešení mého hlášení.</string>
     <string name="play_diag_consent_continue">Vytvořit balíček</string>
     <string name="play_diag_consent_cancel">Zrušit</string>

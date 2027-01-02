@@ -77,7 +77,7 @@ class DistanceEstimateTest {
 
     @Test fun `an estimated run sets no record`() {
         val run = activity("running", km = 10.0, minutes = 45)
-        assertTrue(RunRecords.effortsOf(run, emptyList()).isNotEmpty())
-        assertTrue(RunRecords.effortsOf(run.copy(distanceFrom = DistanceFrom.STEPS), emptyList()).isEmpty())
+        assertTrue(RunRecords.measure(run, emptyList()).efforts.isNotEmpty())
+        assertTrue(RunRecords.measure(run.copy(distanceFrom = DistanceFrom.STEPS), emptyList()).efforts.isEmpty())
     }
 }

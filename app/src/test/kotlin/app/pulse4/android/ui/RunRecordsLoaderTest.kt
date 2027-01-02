@@ -56,6 +56,16 @@ class RunRecordsLoaderTest {
         db.activities().delete("a")
         db.save("b", 1000.0, 360.0)
         assertEquals(mapOf("b" to -360.0, "c" to -200.0), db.load(settings, emptySet()).last())
-        assertEquals(mapOf("b" to listOf(RunEffort(1000.0, 360.0, average = true)), "c" to listOf(RunEffort(1000.0, 200.0, average = true))), RunRecordsLoader.remembered(settings))
+        assertEquals(mapOf("b" to RunRecords.Measured(listOf(RunEffort(1000.0, 360.0, average = true))), "c" to RunRecords.Measured(listOf(RunEffort(1000.0, 200.0, average = true)))), RunRecordsLoader.remembered(settings))
+    }
+
+    @Test
+    fun `run with a wrong distance stays out of the pace estimate`() = withJdbcRoomDb { db ->
+        val settings = Settings(db)
+        db.save("ok", 10_000.0, 3670.0)
+        db.save("jump", 12_000.0, 3600.0) { it.copy(fastestSplit1kS = 267.0, fastestSplit5kS = 798.0) }
+        runBlocking { RunRecordsLoader.load(db, settings, db.activities().allSummariesNow(), emptySet()) {} }
+        val runs = RunRecordsLoader.remembered(settings)
+        assertEquals(mapOf("ok" to 10_000.0, "jump" to null), db.activities().allSummariesNow().associate { it.id to it.toThresholdSession(runs[it.id]).distanceM })
     }
 }

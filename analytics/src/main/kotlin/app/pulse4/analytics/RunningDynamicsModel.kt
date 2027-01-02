@@ -65,9 +65,11 @@ object RunningDynamicsModel {
     /**
      * Vyhledání nejlepších odhadovaných úseků (400 m, 1 km, 1 míle, 5 km, 10 km).
      * D4: Chybějící nadmořská výška zůstává null (nikdy 0.0); vzdálenost se nemíchá mezi hodinkami a haversine.
+     * Úsek nikdy nevede přes skok v GPS; záznam s delší jízdou (zapomenuté hodinky v autě) nemá úseky žádné.
      */
     fun findBestEfforts(points: List<TrackPoint>): List<BestEffort> {
-        if (points.size < 2) return emptyList()
+        val way = Way(points)
+        if (points.size < 2 || way.brokenS > MAX_BROKEN_S) return emptyList()
         val targets = listOf(
             "400 m" to 400.0,
             "1 km" to 1000.0,
@@ -76,30 +78,9 @@ object RunningDynamicsModel {
             "10 km" to 10000.0,
         )
 
-        val useWatchDist = points.count { it.distanceM != null } >= points.size / 2
-        val cumDist = DoubleArray(points.size)
-        val cumTime = DoubleArray(points.size)
-        val ele = arrayOfNulls<Double>(points.size)
-
-        var dAcc = 0.0
-        val t0 = points.first().tMs
-        var prevGps: TrackPoint? = points.firstOrNull { it.hasPosition }
-
-        points.forEachIndexed { i, p ->
-            if (useWatchDist) {
-                val d = p.distanceM
-                if (d != null) dAcc = max(dAcc, d)
-            } else if (i > 0 && p.lat != null && p.lon != null) {
-                val pg = prevGps
-                if (pg != null && pg.lat != null && pg.lon != null) {
-                    dAcc += Geo.haversineM(pg.lat!!, pg.lon!!, p.lat!!, p.lon!!)
-                }
-                prevGps = p
-            }
-            cumDist[i] = dAcc
-            cumTime[i] = (p.tMs - t0) / 1000.0
-            ele[i] = p.elevationM
-        }
+        val cumDist = way.dist
+        val cumTime = way.time
+        val ele = points.map { it.elevationM }
 
         val totalDist = cumDist.last()
         val results = mutableListOf<BestEffort>()
@@ -119,7 +100,7 @@ object RunningDynamicsModel {
                 if (right >= points.size) break
 
                 val segDist = cumDist[right] - cumDist[left]
-                if (segDist >= targetM) {
+                if (segDist >= targetM && way.broken[left] == way.broken[right]) {
                     val segTime = cumTime[right] - cumTime[left]
                     val normTime = segTime * (targetM / segDist)
                     if (normTime < bestTimeS && normTime > 1.0) {
@@ -146,5 +127,64 @@ object RunningDynamicsModel {
         }
 
         return results
+    }
+
+    /** Jaká část délky trasy je skok v GPS nebo jízda, 0 až 1. */
+    fun brokenShare(points: List<TrackPoint>): Double = Way(points).run { if (brokenM > 0.0) brokenM / dist.last() else 0.0 }
+
+    /** Světové rekordy mužů v běhu (m, s): kdo je na některé z těch vzdáleností rychlejší, neběžel. */
+    internal val WORLD_RECORDS = mapOf(100.0 to 9.58, 200.0 to 19.19, 400.0 to 43.03, 1000.0 to 131.0, 5000.0 to 755.0, 10_000.0 to 1571.0)
+
+    /** Skok v GPS trvá vteřiny; delší nemožná rychlost je jízda a ani zbytek záznamu pak nemusí být běh. */
+    private const val MAX_BROKEN_S = 60.0
+
+    /** Uběhnutá vzdálenost (m), čas (s) a počet nemožně rychlých kroků od začátku trasy po každý bod. */
+    private class Way(points: List<TrackPoint>) {
+        val dist = DoubleArray(points.size)
+        val time = DoubleArray(points.size) { (points[it].tMs - points[0].tMs) / 1000.0 }
+        val broken = IntArray(points.size)
+        var brokenM = 0.0
+            private set
+        var brokenS = 0.0
+            private set
+
+        init {
+            measure(points)
+            val bad = BooleanArray(points.size)
+            WORLD_RECORDS.forEach { (m, s) -> markFaster(m, s, bad) }
+            for (i in 1 until points.size) {
+                broken[i] = broken[i - 1] + if (bad[i]) 1 else 0
+                if (bad[i]) {
+                    brokenM += dist[i] - dist[i - 1]
+                    brokenS += time[i] - time[i - 1]
+                }
+            }
+        }
+
+        private fun measure(points: List<TrackPoint>) {
+            val useWatchDist = points.count { it.distanceM != null } >= points.size / 2
+            var sum = 0.0
+            var prev: TrackPoint? = null
+            points.forEachIndexed { i, p ->
+                if (useWatchDist) {
+                    sum = max(sum, p.distanceM ?: 0.0)
+                } else if (p.hasPosition) {
+                    prev?.let { sum += Geo.haversineM(it.lat!!, it.lon!!, p.lat!!, p.lon!!) }
+                    prev = p
+                }
+                dist[i] = sum
+            }
+        }
+
+        /** Označí kroky, na kterých se [meters] ujde rychleji než za [seconds]. Od kratších vzdáleností, aby skok neoznačil i své okolí. */
+        private fun markFaster(meters: Double, seconds: Double, bad: BooleanArray) {
+            val before = bad.runningFold(0) { n, b -> if (b) n + 1 else n }
+            var left = 0
+            for (right in 1 until dist.size) {
+                while (left + 1 < right && dist[right] - dist[left + 1] >= meters) left++
+                val m = dist[right] - dist[left]
+                if (m >= meters && before[right + 1] == before[left + 1] && time[right] - time[left] < seconds * m / meters) bad.fill(true, left + 1, right + 1)
+            }
+        }
     }
 }

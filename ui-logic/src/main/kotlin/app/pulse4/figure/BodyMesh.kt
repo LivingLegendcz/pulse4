@@ -104,17 +104,26 @@ class BodyMesh private constructor(
 internal object Skin {
     fun move(p: V3, pose: FloatArray, bones: ByteArray, count: Int, i: Int): V3 {
         val sum = FloatArray(8)
+        var straight = V3(0.0, 0.0, 0.0)
         for (k in 0 until 4) {
             val b = bones[k * 2 * count + i] * 8
             val first = bones[i] * 8
             val same = (0 until 4).sumOf { (pose[first + it] * pose[b + it]).toDouble() } >= 0
-            val w = (bones[(k * 2 + 1) * count + i].toInt() and 0xFF) / 255f * if (same) 1 else -1
-            for (c in sum.indices) sum[c] += pose[b + c] * w
+            val w = (bones[(k * 2 + 1) * count + i].toInt() and 0xFF) / 255f
+            straight += moved(p) { pose[b + it].toDouble() } * w.toDouble()
+            for (c in sum.indices) sum[c] += pose[b + c] * if (same) w else -w
         }
-        val q = Quat(sum[3].toDouble(), sum[0].toDouble(), sum[1].toDouble(), sum[2].toDouble())
-        val scale = 1 / (q dot q)
-        val r = V3(q.x, q.y, q.z)
-        val d = V3(sum[4].toDouble(), sum[5].toDouble(), sum[6].toDouble())
-        return q.basis() * p + (d * q.w - r * sum[7].toDouble() + (r cross d)) * (2 * scale)
+        return moved(p) { sum[it].toDouble() } * (1 - BLEND) + straight * BLEND
     }
+
+    /** Bod posunutý duálním kvaternionem, jehož osm složek vrací [part]. */
+    private fun moved(p: V3, part: (Int) -> Double): V3 {
+        val q = Quat(part(3), part(0), part(1), part(2))
+        val r = V3(q.x, q.y, q.z)
+        val d = V3(part(4), part(5), part(6))
+        return q.basis() * p + (d * q.w - r * part(7) + (r cross d)) * (2 / (q dot q))
+    }
+
+    /** Stejné číslo je v shaderu. */
+    private const val BLEND = 0.8
 }

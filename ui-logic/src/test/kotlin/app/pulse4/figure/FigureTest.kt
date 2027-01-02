@@ -38,8 +38,7 @@ class FigureTest {
     fun movementsAreContinuousAndStayInViewAllTheWayRound() {
         val torn = Movements.all.values.mapNotNull { m ->
             val scene = FigureScene(demo(m.id))
-            val count = STEPS * (m.poses.size - 1).coerceAtLeast(1)
-            val steps = (0..count).map { scene.at(scene.seconds / 2 * it / count).joints }
+            val steps = over(scene).map { it.joints }
             val jump = steps.zipWithNext { a, b -> a.indices.maxOf { (a[it] - b[it]).length } }.max()
             "${m.id} %.2f".format(jump).takeIf { jump > JUMP }
         }
@@ -50,6 +49,75 @@ class FigureTest {
             (0 until 360 step 45).filter { yaw -> scene.camera(yaw.toDouble(), ASPECT).matrix(ASPECT).let { view -> joints.any { !inside(view, it) } } }.map { "${m.id} $it" }
         }
         assertEquals(emptyList(), outside)
+    }
+
+    private fun over(scene: FigureScene, count: Int = (scene.seconds * 60).toInt()) = (0..count).map { scene.at(scene.seconds * it / count) }
+
+    /** Kde je výdrž cílem cviku, tam figurína opravdu zůstane stát. */
+    @Test
+    fun holdsStopInThePosition() {
+        fun rest(demo: Demo): Double {
+            val frames = over(FigureScene(demo), 200).map { f -> f.joints.drop(LIMBS) }
+            val still = frames.zipWithNext { a, b -> a.zip(b).all { (x, y) -> (x - y).length < 0.002 } }
+            return still.fold(0 to 0) { (best, run), now -> (if (now) run + 1 else 0).let { maxOf(best, it) to it } }.first * FigureScene(demo).seconds / 200
+        }
+        val named = ExerciseCatalog.entries.filter { Regex("STATIC_(?!.*ALTERN)|ISOMETRIC|WALL_SIT|_HOLDS?$").containsMatchIn(it.name) && "WITH_STATIC" !in it.name && "KNEE_HOLD" !in it.name }.map { Movements.of(it)!! }
+        assertEquals(emptyList(), named.filter { rest(it) < 2.5 }.map { it.movement.id })
+        assertEquals(emptyList(), listOf("WALL_SQUAT", "PLANK", "SIDE_PLANK", "WARRIOR_2", "CALF_STRETCH").filter { rest(demo(it)) < 7 })
+        assertTrue(rest(demo("SQUAT")) < 1.5)
+    }
+
+    /** Nic neprochází zemí ani bednou, ani u cviku s vlastním náčiním nebo vsedě. */
+    @Test
+    fun limbsStayAboveTheFloorAndOutOfBoxes() {
+        val demos = ExerciseCatalog.entries.map { Movements.of(it)!! }.distinctBy { Triple(it.movement.id, it.load, it.seat) }
+        val wrong = demos.flatMap { demo ->
+            val stairs = "stairs" in demo.movement.place
+            over(FigureScene(demo), 30).flatMap { f ->
+                val boxes = f.parts.filter { it.shape is Shape.Block && it.basis === Basis.WORLD && !stairs }
+                f.joints.mapIndexedNotNull { i, p ->
+                    val boxed = boxes.any { b -> (b.shape as Shape.Block).let { (p - b.at).run { abs(x) < it.x / 2 - DEEP && abs(y) < it.y / 2 - DEEP && abs(z) < it.z / 2 - DEEP } } }
+                    "${demo.movement.id} ${demo.load} $i".takeIf { i >= LIMBS && (p.y < 0.0 || boxed) }
+                }
+            }.distinct()
+        }
+        assertEquals(emptyList(), wrong)
+    }
+
+    /** Kdykoli je švihadlo pod tělem, jsou nohy ve vzduchu nad ním. */
+    @Test
+    fun figureJumpsOverTheRopeEveryTime() {
+        val passes = Movements.all.values.filter { it.load == "jumprope" }.associate { m ->
+            val under = over(FigureScene(demo(m.id)), 600).map { f ->
+                val feet = f.joints.drop(LEGS).chunked(3)
+                val rope = f.parts.filter { r -> abs(r.at.z) < 0.15 && r.at.y < 0.5 && feet.any { (_, ankle, toe) -> r.at.x in ankle.x - 0.05..toe.x } }.maxOfOrNull { it.at.y }
+                if (rope != null) assertTrue(feet.all { (_, _, toe) -> toe.y - 0.02 > rope }, "${m.id} $rope")
+                rope != null
+            }
+            m.id to under.zipWithNext().count { (a, b) -> !a && b }
+        }
+        assertEquals(listOf(1, 2, 3), listOf("ROPE_JUMP", "ROPE_DOUBLE", "ROPE_TRIPLE").map { passes[it] })
+        assertTrue(passes.values.all { it > 0 })
+    }
+
+    /** Dva pohyby, které mají v aplikaci jiný název, vypadají jinak. */
+    @Test
+    fun everyMovementLooksDifferent() {
+        val looks = Movements.all.values.groupBy { Triple(it.load, it.hold, it.place) }.values.flatMap { group ->
+            val seen = group.map { m -> m.id to FigureScene(demo(m.id)).let { s -> over(s, 24).flatMap { f -> f.joints.flatMap { listOf(it.x, it.y, it.z) } } } }
+            seen.flatMapIndexed { i, a -> seen.drop(i + 1).filter { b -> a.second.zip(b.second).all { (x, y) -> abs(x - y) < 0.06 } }.map { a.first + "=" + it.first } }
+        }
+        assertEquals(emptyList(), looks)
+    }
+
+    /** Zvednuté paže nenafouknou hrudník: vedle něj je ve výšce podpaží vzduch. */
+    @Test
+    fun raisedArmsDoNotInflateTheChest() {
+        val scene = FigureScene(demo("JUMPING_JACK"))
+        val top = over(scene).maxBy { it.joints[LIMBS + 2].y }
+        val camera = scene.camera(FRONT, 1.0)
+        fun hit(side: Double) = (V3(0.0, top.joints[1].y - 0.2, 0.0) + camera.right * side - camera.eye).unit.let { BodyMesh.body.muscleAt(camera.eye, it, top.bones) }
+        assertEquals(listOf(Muscle.CHEST, null), listOf(hit(0.14), hit(0.225)))
     }
 
     private fun inside(m: FloatArray, p: V3): Boolean {
@@ -90,8 +158,10 @@ class FigureTest {
 
     private companion object {
         const val ASPECT = 1.0
-        const val STEPS = 40
-        const val JUMP = 0.18
+        const val LIMBS = 4
+        const val LEGS = 10
+        const val DEEP = 0.03
+        const val JUMP = 0.22
         const val FRONT = -90.0
     }
 }

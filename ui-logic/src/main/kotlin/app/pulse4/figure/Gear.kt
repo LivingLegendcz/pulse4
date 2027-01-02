@@ -10,6 +10,7 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.pow
 import kotlin.math.sin
+import kotlin.math.sqrt
 
 /** Tvar náčiní; stejný tvar se do grafického čipu nahraje jednou a potom se jen posouvá. */
 sealed interface Shape {
@@ -38,25 +39,31 @@ class Part(val shape: Shape, val basis: Basis, val at: V3) {
     fun matrix() = doubleArrayOf(basis.f.x, basis.f.y, basis.f.z, .0, basis.u.x, basis.u.y, basis.u.z, .0, basis.r.x, basis.r.y, basis.r.z, .0, at.x, at.y, at.z, 1.0).let { m -> FloatArray(16) { m[it].toFloat() } }
 }
 
+/** Jaká část opakování uplynula a kde je míč, když ho ruce nedrží. */
+internal class Moment(val passed: Double, val ball: V3?)
+
 /** Co má figurína v rukou a co stojí kolem ní. */
 internal object Gear {
     private const val PLATE_AT = 0.585
 
-    fun parts(s: Skeleton, palms: List<Palm>, load: String, place: Map<String, List<Double>>, seat: Demo.Seat): List<Part> =
-        held(s, palms, load) + place.filter { (what, _) -> seat == Demo.Seat.NONE || what != "box" }.flatMap { (what, v) -> around(what, v, s) } + seat(seat, s) +
+    fun parts(s: Skeleton, palms: List<Palm>, load: String, place: Map<String, List<Double>>, seat: Demo.Seat, now: Moment): List<Part> =
+        held(s, palms, load, place, now) + place.filter { (what, _) -> seat == Demo.Seat.NONE || what != "box" }.flatMap { (what, v) -> around(what, v, s, now.passed) } + seat(seat, s) +
             if ("cable" in place) cables(s, palms, load, place.getValue("cable")) else emptyList()
+
+    /** Střed míče, který ruce drží mezi dlaněmi. */
+    fun ball(arms: List<Arm>): V3 = (arms[0].wrist + arms[1].wrist) * 0.5 + (arms[0].hand + arms[1].hand) * 0.045
 
     /** Kde leží činka na zádech. */
     fun backBar(s: Skeleton): V3 = s.neck - s.chest.f * 0.095 - s.chest.u * 0.045
 
     @Suppress("CyclomaticComplexMethod") // jeden řádek na každý druh náčiní
-    private fun held(s: Skeleton, palms: List<Palm>, load: String): List<Part> {
+    private fun held(s: Skeleton, palms: List<Palm>, load: String, place: Map<String, List<Double>>, now: Moment): List<Part> {
         val grips = s.arms.mapIndexed { i, a -> a.grip(palms[i]) }
         val middle = (grips[0] + grips[1]) * 0.5
         val apart = (grips[1] - grips[0]).or({ s.chest.r }, 0.05)
         fun across(shape: Shape, at: V3, axis: V3) = listOf(Part(shape, Basis.along(V3.Y.off(axis).or({ V3.X.off(axis) }, 0.2), V3.X).let { Basis(axis cross it.u.off(axis).unit, it.u.off(axis).unit, axis).right() }, at))
-        fun both(make: (Int) -> List<Part>) = listOf(0, 1).flatMap(make)
-        return when (load) {
+        fun both(make: (Int) -> List<Part>) = (if (load.endsWith("R")) listOf(1) else listOf(0, 1)).flatMap(make)
+        return when (load.removeSuffix("R")) {
             "barbell" -> across(Shape.Barbell, middle, apart)
             "backbar" -> across(Shape.Barbell, backBar(s), s.chest.r)
             "hipbar" -> across(Shape.Barbell, s.center + s.pelvis.f * 0.135, s.pelvis.r)
@@ -64,12 +71,10 @@ internal object Gear {
             "pole" -> tube(middle - apart * 0.75, middle + apart * 0.75, 0.014, Paint.STEEL)
             "pullbar" -> tube(grips[0] - apart * 0.1, grips[1] + apart * 0.1, 0.014, Paint.STEEL)
             "dumbbell" -> both { across(Shape.Dumbbell, grips[it], rod(s.arms[it], palms[it])) }
-            "dumbbellR" -> across(Shape.Dumbbell, grips[1], rod(s.arms[1], palms[1]))
-            "kettle2" -> both { kettle(grips[it], rod(s.arms[it], palms[it]), s.arms[it].hand) }
-            "kettleR" -> kettle(grips[1], rod(s.arms[1], palms[1]), s.arms[1].hand)
+            "kettle2", "kettle" -> both { kettle(grips[it], rod(s.arms[it], palms[it]), s.arms[it].hand) }
             "kettlebell" -> kettle(middle, apart, (s.arms[0].hand + s.arms[1].hand).unit)
-            "goblet" -> kettle(middle + V3.Y * 0.02, s.chest.r, -V3.Y)
-            "medball" -> listOf(Part(Shape.Ball(0.115), Basis.WORLD, (s.arms[0].wrist + s.arms[1].wrist) * 0.5 + (s.arms[0].hand + s.arms[1].hand) * 0.045))
+            "goblet" -> kettle(middle + s.chest.u * 0.02, s.chest.r, -s.chest.u)
+            "medball" -> listOf(Part(Shape.Ball(0.115), Basis.WORLD, now.ball ?: ball(s.arms)))
             "plate" -> across(Shape.Disc, middle, s.chest.f)
             "cables" -> both { i -> rod(s.arms[i], palms[i]).let { tube(grips[i] - it * 0.06, grips[i] + it * 0.06, 0.014, Paint.STEEL) } }
             "cableone" -> tube(middle - apart * 0.12, middle + apart * 0.12, 0.014, Paint.STEEL)
@@ -77,7 +82,7 @@ internal object Gear {
             "band" -> both { i -> tube(grips[i], s.legs[i].ankle.let { V3(it.x + 0.04, min(0.03, it.y), it.z) }, 0.006, Paint.BAND) }
             "poles" -> grips.flatMap { g -> V3(-0.35, -1.0, 0.0).unit.let { d -> tube(g - d * 0.08, g + d * (g.y / -d.y), 0.008, Paint.STEEL) } }
             "ropes" -> grips.flatMapIndexed { i, g -> rope(g, Skeleton.SIDES[i].second) }
-            "jumprope" -> skippingRope(grips[0], grips[1])
+            "jumprope" -> skippingRope(grips[0], grips[1], place.getValue("turns"), now.passed)
             "hammer" -> hammer(s, grips)
             "wheel" -> V3(middle.x, 0.09, middle.z).let { at -> across(Shape.AbWheel, at, V3.Z) + tube(V3(at.x, 0.09, grips[0].z - 0.04), V3(at.x, 0.09, grips[1].z + 0.04), 0.013, Paint.STEEL) }
             else -> emptyList()
@@ -111,14 +116,23 @@ internal object Gear {
         0.018, Paint.RUBBER,
     )
 
-    private fun skippingRope(a: V3, b: V3) = path(
-        (0..16).map { i ->
-            val t = i / 16.0
-            val sag = sin(PI * t)
-            (a + (b - a) * t).let { V3(it.x, it.y - (a.y - 0.03) * sag.pow(0.6), it.z * (1 + 0.3 * sag)) }
-        },
-        0.006, Paint.BAND,
-    )
+    /**
+     * Švihadlo obíhá kolem rukou: přes hlavu dopředu a pod nohama dozadu. [turns] je počet otáček za opakování, kdy je
+     * tělo nejvýš, a o kolik se lano ve vzduchu zrychlí, aby při víc otáčkách pokaždé prošlo pod nohama.
+     */
+    private fun skippingRope(a: V3, b: V3, turns: List<Double>, passed: Double): List<Part> {
+        val u = passed - turns[1]
+        val angle = PI * (if (turns[2] == 0.0) 1.0 else turns[0]) + 2 * PI * turns[0] * u + turns[2] * sin(2 * PI * u)
+        val wide = if (a.z < 0) -0.12 else 0.12
+        return path(
+            (0..18).map { i ->
+                val t = i / 18.0
+                val out = sin(PI * t).pow(0.6) * 1.14
+                (a + (b - a) * t).let { V3(it.x + sin(angle) * out, max(0.012, it.y + cos(angle) * out), it.z + wide * sin(2 * PI * t)) }
+            },
+            0.007, Paint.BAND,
+        )
+    }
 
     private fun hammer(s: Skeleton, grips: List<V3>): List<Part> {
         val reach = (s.arms[0].lower + s.arms[1].lower).unit
@@ -130,10 +144,14 @@ internal object Gear {
     }
 
     @Suppress("CyclomaticComplexMethod") // tabulka: jedna věc na řádek
-    private fun around(what: String, v: List<Double>, s: Skeleton): List<Part> = when (what) {
+    private fun around(what: String, v: List<Double>, s: Skeleton, passed: Double): List<Part> = when (what) {
         "box" -> listOf(Part(Shape.Block(v[3], v[4], v[5], Paint.PAD), Basis.WORLD, V3(v[0], v[1], v[2])))
         "slope" -> slope(V3(v[0], v[1], 0.0), V3(v[2], v[3], 0.0))
-        "wall" -> listOf(Part(Shape.Block(0.03, 2.0, 1.3, Paint.WALL), Basis.WORLD, V3(v[0] + if (v[0] < 0) -0.015 else 0.015, 1.0, 0.0)))
+        "wall" -> v.getOrElse(1) { 2.0 }.let { tall -> listOf(Part(Shape.Block(0.03, tall, 1.3, Paint.WALL), Basis.WORLD, V3(v[0] + if (v[0] < 0) -0.015 else 0.015, tall / 2, 0.0))) }
+        "sidewall" -> listOf(Part(Shape.Block(1.3, 2.0, 0.03, Paint.WALL), Basis.WORLD, V3(0.0, 1.0, v[0] - 0.015)))
+        "floorbar" -> listOf(Part(Shape.Barbell, Basis(V3.Z, V3.Y, -V3.X), V3(v[0], 0.20, 0.0)))
+        "track" -> track(v[0] * passed)
+        "stairs" -> stairs(passed)
         "ball" -> listOf(Part(Shape.Ball(v[3]), Basis.WORLD, V3(v[0], v[1], v[2])))
         "roll" -> tube(V3(v[0], v[1], -0.28), V3(v[0], v[1], 0.28), v[3], Paint.BALL)
         "bar" -> tube(V3(v[0], v[1], -0.65), V3(v[0], v[1], 0.65), 0.015, Paint.STEEL)
@@ -144,6 +162,20 @@ internal object Gear {
         "tire" -> tire(s)
         "bike" -> bike(s)
         else -> emptyList()
+    }
+
+    /** Značky na zemi, které ubíhají pod nohama, aby bylo vidět, že se jde nebo běží dopředu. */
+    private fun track(gone: Double): List<Part> = (-2..2).flatMap { i ->
+        val x = (i * 0.45 - gone).let { (it + 1.125).mod(2.25) - 1.125 }
+        val half = 0.38 * min(1.0, (1.125 - abs(x)) * 4)
+        tube(V3(x, 0.002, -half), V3(x, 0.002, half), 0.007, Paint.PAD)
+    }
+
+    /** Schody, které jedou dolů proti noze, takže figurína stoupá na místě. */
+    private fun stairs(passed: Double): List<Part> = (-2..4).mapNotNull { k ->
+        val along = k - 2 * passed
+        val top = 0.25 + 0.17 * along
+        if (top <= 0.01) null else Part(Shape.Block(0.28, 1.0, 0.7, Paint.PAD), Basis(V3.X, V3.Y * top, V3.Z), V3(0.25 + 0.28 * along, top / 2, 0.0))
     }
 
     private fun slope(a: V3, b: V3): List<Part> {
@@ -161,9 +193,9 @@ internal object Gear {
     }
 
     private fun tire(s: Skeleton): List<Part> {
-        val t = ((s.arms[0].wrist.y - 0.15) / 0.7).coerceIn(0.0, 1.0)
-        val axis = V3(-0.8 * t, 1.0, 0.0).unit
-        return listOf(Part(Shape.Ring(0.34, 0.12, Paint.RUBBER), Basis(axis cross V3.Z, axis, V3.Z), V3(0.72, 0.12 + 0.30 * t, 0.0)))
+        val lift = ((s.arms[0].wrist.y - 0.2) / 0.92).coerceIn(0.0, 1.0)
+        val axis = V3(lift, sqrt(1 - lift * lift), 0.0)
+        return listOf(Part(Shape.Ring(0.34, 0.12, Paint.RUBBER), Basis(axis cross V3.Z, axis, V3.Z), V3(1.18 - 0.46 * axis.y, 0.12 + 0.46 * lift, 0.0)))
     }
 
     private fun bike(s: Skeleton): List<Part> {
@@ -182,7 +214,7 @@ internal object Gear {
     private fun cables(s: Skeleton, palms: List<Palm>, load: String, v: List<Double>): List<Part> {
         val grips = s.arms.mapIndexed { i, a -> a.grip(palms[i]) }
         val one = load == "pullbar" || load == "cableone"
-        val ends = if (one) listOf((grips[0] + grips[1]) * 0.5 to V3(v[0], v[1], if (load == "pullbar") 0.0 else v[2])) else grips.mapIndexed { i, g -> g to V3(v[0], v[1], v[2] * Skeleton.SIDES[i].second) }
+        val ends = if (one) listOf((grips[0] + grips[1]) * 0.5 to V3(v[0], v[1], if (load == "pullbar") 0.0 else v[2])) else grips.mapIndexed { i, g -> g to V3(v[0], v[1], v[2] * Skeleton.SIDES[i].second) }.drop(if (load.endsWith("R")) 1 else 0)
         return ends.flatMap { (g, pulley) -> tube(g, pulley, 0.004, Paint.STEEL) + listOf(Part(Shape.Ring(0.03, 0.012, Paint.ORANGE), Basis(V3.X, V3.Z, -V3.Y), pulley)) }
     }
 

@@ -77,7 +77,19 @@ object Movements {
     val all: Map<String, Movement> by lazy {
         val lines = Movements::class.java.getResourceAsStream("/app/pulse4/figure/moves.txt")!!.bufferedReader().use { it.readLines() }.filter { !it.startsWith("#") }
         val starts = lines.indices.filter { lines[it].startsWith("=") } + lines.size
-        starts.zipWithNext { from, to -> read(lines.subList(from, to)) }.associateBy { it.id }
+        val blocks = LinkedHashMap<String, List<String>>()
+        starts.zipWithNext { from, to -> lines.subList(from, to) }.forEach { b -> b[0].drop(1).substringBefore('|').split('<').let { blocks[it[0]] = if (it.size > 1) b.over(blocks.getValue(it[1])) else b } }
+        blocks.mapValues { (_, block) -> read(block) }
+    }
+
+    /** Varianta `=NOVÝ<ZÁKLAD|…` převezme ze základu, co neříká: prázdná políčka hlavičky, rady i polohy. */
+    private fun List<String>.over(base: List<String>): List<String> {
+        val own = this[0].split('|')
+        val head = base[0].split('|').mapIndexed { i, old -> if (i == 0) "=" + own[0].drop(1).substringBefore('<') else own.getOrNull(i).orEmpty().ifEmpty { old } }
+        // Rada má čtyři části; když varianta říká jen první dvě (jak na to), platí varování ze základu.
+        val advice = (getOrNull(1)?.takeIf { it.startsWith("*") } ?: base[1]).split('|').let { if (it.size < 4) it + base[1].split('|').drop(2) else it }.joinToString("|")
+        val poses = drop(1).filter { !it.startsWith("*") }.ifEmpty { base.drop(2) }
+        return listOf(head.joinToString("|"), advice) + poses
     }
 
     /** Postava bez cviku, na které se vybírá sval. */
@@ -102,7 +114,7 @@ object Movements {
         val muscles = head[6].split(';').flatMapIndexed { i, names -> names.split(',').filter { it.isNotEmpty() }.map { Muscle.valueOf(it) to Effect.entries[i] } }
         return Movement(
             head[0], Tr(head[1], head[2]), Tr(text[0], text[1]), Tr(text[2], text[3]), head[3].toDouble(),
-            load[0], load.getOrNull(1)?.let { h -> Hold.entries.first { it.name.startsWith(h) } }, place, muscles.toMap(), poses,
+            load[0], load.getOrNull(1)?.let { h -> Hold.entries.first { it.name.startsWith(h) } }, place, muscles.toMap(), if ("mirror" in place) poses + poses.map { it.mirrored() } else poses,
         )
     }
 }

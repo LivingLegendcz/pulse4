@@ -206,11 +206,11 @@ internal object PrivacyDocsCatalog {
             declared = listOf(Declared(DIAGNOSTICS, collected = true, shared = NOT_SHARED, optional = false, purpose = FUNCTIONALITY)),
         ),
         DataFlow(
-            name = "Health Connect, Bluetooth watch (Garmin, Withings) and heart-rate strap",
+            name = "Health Connect, Bluetooth watch (Garmin, Withings, Polar, Suunto) and heart-rate strap",
             destination = "stays on the phone",
             leaves = "nothing",
             trigger = "user connects the source",
-            policySection = "5.1, 5.2, 5.3, 5.3a",
+            policySection = "5.1, 5.2, 5.3, 5.3a, 5.3c",
             playClass = PlayClass.ON_DEVICE,
         ),
         DataFlow(

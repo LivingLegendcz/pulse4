@@ -25,7 +25,7 @@ class SettingsIntegrityTest {
         assertEquals(SettingsPage.entries.toSet() - SettingsPage.OVERVIEW, all.toSet())
         assertEquals(all.size, all.toSet().size)
         val sources = SettingsPage.of(SettingsGroup.SOURCES)
-        assertEquals(listOf(SettingsPage.GARMIN, SettingsPage.WITHINGS, SettingsPage.HEALTH_CONNECT, SettingsPage.WEIGHT), sources)
+        assertEquals(listOf(SettingsPage.GARMIN, SettingsPage.WITHINGS, SettingsPage.OTHER_WATCHES, SettingsPage.HEALTH_CONNECT, SettingsPage.WEIGHT), sources)
     }
 
     @Test

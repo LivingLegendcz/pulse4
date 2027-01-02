@@ -75,9 +75,4 @@
     <string name="note_backup_save">Prepares an encrypted file and asks where to save it.</string>
     <string name="note_backup_restore">First shows what would change. Writes it only after you confirm.</string>
     <string name="note_withings_profile">Sets whose measurements belong in this phone and which profile is the child\'s.</string>
-    <string name="suunto_pairing_title">The watch works with one app only</string>
-    <string name="suunto_pairing_note">A Suunto watch remembers a single pairing. Once paired with Pulse4, the Suunto app can no longer read it, and the other way round.</string>
-    <string name="suunto_pairing_before">Before you pair</string>
-    <string name="suunto_pairing_steps">On the watch open Settings, Connectivity, Paired devices, choose MobileApp and Forget.\nRemove the watch in the phone’s Bluetooth settings.\nIf you have the Suunto app, take away its Nearby devices permission, otherwise it may keep claiming the watch.\nTap to pair and type the code shown on the watch.</string>
-    <string name="suunto_pairing_more">Without the Suunto app the watch gets no updates, maps, routes or phone notifications, and finding the first GPS position may take longer.\n\nRecorded workouts stay on the watch. You can go back to the Suunto app the same way: remove the pairing and pair again there.\n\nIf the watch is paired but does not answer, remove it on both the phone and the watch and pair again.\n\nWant to keep the Suunto app? You can save single workouts from it as FIT files and load them in Activities.</string>
 </resources>

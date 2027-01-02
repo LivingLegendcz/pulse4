@@ -17,6 +17,5 @@ internal fun SuuntoPairingNote(pair: @Composable () -> Unit) {
         CardLead(stringResource(R.string.suunto_pairing_note))
         Text(stringResource(R.string.suunto_pairing_before), style = MaterialTheme.typography.titleSmall, color = SettingsAccent)
         HelpBox(stringResource(R.string.suunto_pairing_steps).lines(), pair)
-        MoreInfo(stringResource(R.string.suunto_pairing_more))
     }
 }

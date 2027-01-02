@@ -36,6 +36,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -316,6 +317,7 @@ internal fun AboutSettings(sl: ServiceLocator) {
 /** A5-26: Open-source licence a právní upozornění třetích stran. */
 @Composable
 private fun LicensesDialog(onClose: () -> Unit) {
+    val assets = LocalContext.current.assets
     AlertDialog(
         onDismissRequest = onClose,
         containerColor = Color(0xFF0A101B),
@@ -348,6 +350,13 @@ private fun LicensesDialog(onClose: () -> Unit) {
                     style = MaterialTheme.typography.bodySmall,
                     color = Color(0xFFFDE68A)
                 )
+                Text(stringResource(R.string.ui_licence_polar), style = MaterialTheme.typography.bodySmall, color = Color(0xFFFDE68A))
+                var polarText by remember { mutableStateOf<String?>(null) }
+                polarText?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+                    ?: TextButton(onClick = { polarText = assets.open("licenses/polar-ble-sdk.txt").bufferedReader().use { it.readText() } }) {
+                        Text(stringResource(R.string.ui_licence_polar_cela))
+                    }
+                Text(stringResource(R.string.ui_licence_suunto), style = MaterialTheme.typography.bodySmall, color = Color(0xFF94A3B8))
                 Text(stringResource(R.string.ui_mapove_dlazdice_openstreetmap_contributors_cyclosm_opentopomap),
                     style = MaterialTheme.typography.bodySmall,
                     color = Color(0xFF94A3B8)

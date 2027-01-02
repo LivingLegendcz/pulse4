@@ -32,6 +32,7 @@ import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.Straighten
 import androidx.compose.material.icons.outlined.Sync
+import androidx.compose.material.icons.outlined.Watch
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -54,6 +55,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.pulse4.android.BuildConfig
 import app.pulse4.android.R
+import app.pulse4.android.brand.BrandState
 import app.pulse4.android.data.MapProvider
 import app.pulse4.android.data.NetworkMode
 import app.pulse4.android.data.usesGateway
@@ -78,6 +80,7 @@ internal fun SettingsPage.texts(): PageTexts? = when (this) {
     SettingsPage.OVERVIEW -> null
     SettingsPage.GARMIN -> PageTexts(R.string.settings_garmin_title, R.string.settings_garmin_body, R.string.settings_garmin_find, Icons.Outlined.CloudDownload)
     SettingsPage.WITHINGS -> PageTexts(R.string.settings_withings_title, R.string.settings_withings_body, R.string.settings_withings_find, Icons.Outlined.CloudDownload)
+    SettingsPage.OTHER_WATCHES -> PageTexts(R.string.settings_other_watches_title, R.string.settings_other_watches_body, R.string.settings_other_watches_find, Icons.Outlined.Watch)
     SettingsPage.HEALTH_CONNECT -> PageTexts(R.string.settings_health_connect_title, R.string.settings_health_connect_body, R.string.settings_health_connect_find, Icons.Outlined.FavoriteBorder)
     SettingsPage.WEIGHT -> PageTexts(R.string.settings_weight_title, R.string.settings_weight_body, R.string.settings_weight_find, Icons.Outlined.MonitorWeight)
     SettingsPage.SHARING -> PageTexts(R.string.settings_sharing_title, R.string.settings_sharing_body, R.string.settings_sharing_find, Icons.Outlined.Share)
@@ -226,6 +229,7 @@ private class OverviewFacts(
     val watch: String?,
     val watchListening: Boolean,
     val watchQuiet: Boolean,
+    val otherWatches: List<BrandState>,
     val healthConnect: Boolean,
     val hiddenPlaces: Int,
     val name: String,
@@ -249,6 +253,7 @@ private fun pageStatuses(sl: ServiceLocator): Map<SettingsPage, PageStatus> {
             watch = watch.name ?: watch.address,
             watchListening = watch.listen.enabled || !watch.coexistenceMode, // bez Connectu se soubory stahují samy
             watchQuiet = watch.quiet && watch.listen.enabled,
+            otherWatches = sl.brandSources.all.map { it.state() }.filter { it.source != null },
             healthConnect = sl.settings.healthConnectEnabled,
             hiddenPlaces = sl.settings.privacyZones.size,
             name = sl.settings.displayName,
@@ -266,6 +271,9 @@ private fun pageStatuses(sl: ServiceLocator): Map<SettingsPage, PageStatus> {
                 val account = PageStatus(source.health.text(source.lastSuccessMs), source.health.color())
                 val garmin = source.page == SettingsPage.GARMIN
                 put(source.page, if (garmin) garminStatus(account, source.health != SourceHealth.OFF, f.watch, f.watchListening) else account)
+            }
+            if (f.otherWatches.isNotEmpty()) {
+                put(SettingsPage.OTHER_WATCHES, PageStatus(f.otherWatches.joinToString { it.source?.name.orEmpty() }, if (f.otherWatches.any { it.problem != null }) SettingsWarn else SettingsGood))
             }
             put(SettingsPage.HEALTH_CONNECT, if (f.healthConnect) PageStatus(stringResource(R.string.settings_on), SettingsGood) else PageStatus(stringResource(R.string.settings_off)))
             put(SettingsPage.HIDDEN_PLACES, PageStatus(if (f.hiddenPlaces == 0) stringResource(R.string.settings_places_none) else stringResource(R.string.settings_places_some, f.hiddenPlaces)))

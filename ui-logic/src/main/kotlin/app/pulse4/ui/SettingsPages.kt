@@ -18,6 +18,7 @@ enum class SettingsPage(val group: SettingsGroup?, private val legacyTab: Int? =
     OVERVIEW(null, legacyTab = 2),
     GARMIN(SettingsGroup.SOURCES),
     WITHINGS(SettingsGroup.SOURCES),
+    OTHER_WATCHES(SettingsGroup.SOURCES),
     HEALTH_CONNECT(SettingsGroup.SOURCES),
     WEIGHT(SettingsGroup.SOURCES),
     SHARING(SettingsGroup.SHARING, legacyTab = 1),

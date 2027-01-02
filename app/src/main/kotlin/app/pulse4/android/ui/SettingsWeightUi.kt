@@ -122,7 +122,7 @@ internal fun WeightSettings(sl: ServiceLocator) {
         val filterOn = config?.filterEnabled ?: true
         val curMin = config?.minKg ?: 45.0
         val curMax = config?.maxKg ?: 130.0
-        SettingsCard(tr("Filtr cizích vážení", "Filter for other people's weigh-ins"), artwork = CardArt.Family) {
+        SettingsCard(tr("Filtr cizích vážení", "Filter for other people's weigh-ins"), artwork = CardArt.Filter) {
             SettingsSwitch(
                 tr("Jen ${curMin.toInt()}–${curMax.toInt()} kg", "Only ${curMin.toInt()}–${curMax.toInt()} kg"),
                 stringResource(if (filterOn) R.string.ui_vazeni_mimo_rozsah_dite_na_vaze else R.string.note_weight_filter_off),

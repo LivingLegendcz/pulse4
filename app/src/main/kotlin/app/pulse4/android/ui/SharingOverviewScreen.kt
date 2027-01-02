@@ -462,7 +462,7 @@ private fun OutgoingGrantsTab(
                 .fillMaxWidth()
                 .padding(vertical = 5.dp)
         ) {
-            Column(Modifier.cardArtwork(CardArt.People).padding(14.dp)) {
+            Column(Modifier.cardArtwork(CardArt.Send).padding(14.dp)) {
                 Row(
                     Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -633,7 +633,7 @@ private fun IncomingSharingTab(
                     .fillMaxWidth()
                     .padding(vertical = 5.dp)
             ) {
-                Column(Modifier.cardArtwork(CardArt.People).padding(14.dp)) {
+                Column(Modifier.cardArtwork(CardArt.Person).padding(14.dp)) {
                     ContentWithActions(
                         Modifier.fillMaxWidth(),
                         below = Alignment.Start,
@@ -879,7 +879,7 @@ private fun PendingRequestsTab(
                 .fillMaxWidth()
                 .padding(vertical = 5.dp)
         ) {
-            Column(Modifier.cardArtwork(CardArt.People).padding(14.dp)) {
+            Column(Modifier.cardArtwork(CardArt.Key).padding(14.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Outlined.AdminPanelSettings, contentDescription = null, tint = Color(0xFFF59E0B), modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
@@ -936,7 +936,7 @@ private fun PendingRequestsTab(
                 .fillMaxWidth()
                 .padding(vertical = 5.dp)
         ) {
-            Column(Modifier.cardArtwork(CardArt.People).padding(14.dp)) {
+            Column(Modifier.cardArtwork(CardArt.Privacy).padding(14.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Outlined.Security, contentDescription = null, tint = Color(0xFF38BDF8), modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))

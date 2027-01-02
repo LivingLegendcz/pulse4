@@ -55,7 +55,7 @@ internal fun MetricPeriodComparisonCard(sl: ServiceLocator, type: MetricType, da
         shape = RoundedCornerShape(CARD_CORNER),
         colors = CardDefaults.cardColors(containerColor = CARD_BG),
     ) {
-        Column(Modifier.cardArtwork(metricArtwork(type)).padding(horizontal = 14.dp, vertical = 12.dp)) {
+        Column(Modifier.cardArtwork(CardArt.Comparison.of(type)).padding(horizontal = 14.dp, vertical = 12.dp)) {
             Text(
                 when {
                     size == null -> stringResource(R.string.period_metric_same, days, average)

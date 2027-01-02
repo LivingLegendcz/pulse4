@@ -313,7 +313,7 @@ private fun CancelWindowNote(untilMs: Long?) {
 private fun InPersonPanel(sl: ServiceLocator, contacts: List<ContactRow>, refresh: (String?) -> Unit) {
     if (contacts.size < 2) return
     var choosing by rememberSaveable { mutableStateOf(false) }
-    SettingsCard(stringResource(R.string.identity_inperson_title), artwork = CardArt.People) {
+    SettingsCard(stringResource(R.string.identity_inperson_title), artwork = CardArt.Phone) {
         CardLead(stringResource(R.string.identity_inperson_text))
         OutlinedButton(onClick = { choosing = true }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.identity_inperson_action)) }
     }

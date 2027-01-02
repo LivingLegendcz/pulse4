@@ -109,7 +109,7 @@ internal fun WithingsSettings(sl: ServiceLocator) {
     val lastWithingsSyncMs = wSyncState?.lastSuccessMs ?: conn?.lastSyncMs ?: webSession?.lastSyncMs
 
     SettingsPageColumn {
-        if (failed != null) SettingsCard {
+        if (failed != null) SettingsCard(artwork = CardArt.Cloud) {
             StateHeading(stringResource(R.string.ui_withings_vyzaduje_prihlaseni_obnoveni), SettingsBad)
             CardLead(
                 failed.message.takeIf { it.isNotBlank() }
@@ -131,7 +131,7 @@ internal fun WithingsSettings(sl: ServiceLocator) {
 
         if (wConnected) {
             val health = withingsHealth(wState, webSession?.isConnected() == true, wSyncState)
-            if (failed == null) SettingsCard {
+            if (failed == null) SettingsCard(artwork = CardArt.Cloud) {
                 StateHeading(if (health == SourceHealth.FAILED) stringResource(R.string.settings_source_failed_short) else health.text(lastWithingsSyncMs), health.color())
                 if (!wSyncState?.lastError.isNullOrBlank()) {
                     Text(
@@ -206,7 +206,7 @@ internal fun WithingsSettings(sl: ServiceLocator) {
 
         SyncIntervalCard(SyncProvider.WITHINGS, sl)
 
-        SettingsExpandableCard(stringResource(R.string.settings_withings_csv_title), stringResource(R.string.settings_withings_csv_body), artwork = CardArt.Storage) {
+        SettingsExpandableCard(stringResource(R.string.settings_withings_csv_title), stringResource(R.string.settings_withings_csv_body), artwork = CardArt.File) {
             OutlinedButton(
                 onClick = { csvLauncher.launch(arrayOf("text/*", "application/*")) },
                 modifier = Modifier.fillMaxWidth()

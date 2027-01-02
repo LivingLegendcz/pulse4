@@ -112,7 +112,7 @@ private fun CardNote(text: String, color: Color = MutedText) {
 private fun WebDownloadSection(sl: ServiceLocator, onOpen: (SettingsPage) -> Unit) {
     val sources = webSources(sl).filter { it.health != SourceHealth.OFF }
     if (sources.isEmpty()) return
-    SettingsCard(stringResource(R.string.play_web_title), artwork = CardArt.Connection) {
+    SettingsCard(stringResource(R.string.play_web_title), artwork = CardArt.Cloud) {
         sources.forEach { source ->
             val texts = source.page.texts() ?: return@forEach
             val every = if (source.minutes == SyncSchedule.OFF) stringResource(R.string.play_web_off) else stringResource(R.string.play_web_every, SyncSchedule.label(source.minutes))
@@ -194,7 +194,7 @@ private fun MissingMailboxSection(sl: ServiceLocator, refresh: Int, onOpen: (Set
     var choosing by rememberSaveable { mutableStateOf(false) }
     if (choosing) MissingMailboxDialog(sl) { choosing = false }
     if (missing != true) return
-    SettingsCard {
+    SettingsCard(artwork = CardArt.Mail) {
         StateHeading(stringResource(R.string.play_mailbox_title), SettingsWarn)
         CardLead(stringResource(R.string.play_mailbox_missing))
         OutlinedButton(onClick = { choosing = true }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.play_mailbox_open)) }
@@ -232,7 +232,7 @@ private fun UnusedAppSection(refresh: Int, onRefresh: () -> Unit) {
     val restrictions by produceState<UnusedAppRestrictions?>(null, refresh) { value = readUnusedAppRestrictions(ctx) }
     val settingsLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { onRefresh() }
     when (restrictions) {
-        UnusedAppRestrictions.ENABLED -> SettingsCard(stringResource(R.string.play_unused_title)) {
+        UnusedAppRestrictions.ENABLED -> SettingsCard(stringResource(R.string.play_unused_title), artwork = metricArtwork(app.pulse4.domain.MetricType.SLEEP_SCORE)) {
             CardLead(stringResource(R.string.play_unused_enabled))
             CardNote(stringResource(R.string.play_unused_hint))
             OutlinedButton(
@@ -240,7 +240,7 @@ private fun UnusedAppSection(refresh: Int, onRefresh: () -> Unit) {
                 modifier = Modifier.fillMaxWidth(),
             ) { Text(stringResource(R.string.play_unused_open_settings)) }
         }
-        UnusedAppRestrictions.DISABLED -> SettingsCard(stringResource(R.string.play_unused_title)) { CardLead(stringResource(R.string.play_unused_disabled)) }
+        UnusedAppRestrictions.DISABLED -> SettingsCard(stringResource(R.string.play_unused_title), artwork = metricArtwork(app.pulse4.domain.MetricType.SLEEP_SCORE)) { CardLead(stringResource(R.string.play_unused_disabled)) }
         UnusedAppRestrictions.UNAVAILABLE, null -> Unit
     }
 }

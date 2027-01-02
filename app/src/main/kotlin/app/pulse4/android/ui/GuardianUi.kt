@@ -187,7 +187,7 @@ internal fun ReportedRowsPanel(
     line: @Composable (ConsentItem) -> String,
 ) {
     if (rows.isEmpty()) return
-    PanelCard(Amber.copy(alpha = 0.35f)) {
+    PanelCard(Amber.copy(alpha = 0.35f), CardArt.Key) {
         Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.ExtraBold, color = Color.White)
         rows.forEach { item ->
             val itemNameOf = remember(item.requestId, item.request.displayNames, contacts) {
@@ -300,17 +300,17 @@ internal fun StatusChip(text: String, color: Color) {
 
 /** Stejná karta pro části rodiny v jiném souboru. */
 @Composable
-internal fun GuardianCard(accent: Color, content: @Composable () -> Unit) = PanelCard(accent, content)
+internal fun GuardianCard(accent: Color, content: @Composable () -> Unit) = PanelCard(accent, content = content)
 
 @Composable
-private fun PanelCard(accent: Color = Color(0xFF232A3B), content: @Composable () -> Unit) {
+private fun PanelCard(accent: Color = Color(0xFF232A3B), artwork: Artwork = CardArt.Family, content: @Composable () -> Unit) {
     Card(
         shape = RoundedCornerShape(18.dp),
         border = BorderStroke(1.dp, accent),
         colors = CardDefaults.cardColors(containerColor = CardBg),
         modifier = Modifier.fillMaxWidth().padding(vertical = 5.dp),
     ) {
-        Column(Modifier.cardArtwork(CardArt.Family).fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) { content() }
+        Column(Modifier.cardArtwork(artwork).fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) { content() }
     }
 }
 
@@ -701,7 +701,7 @@ internal fun CircleConsentSection(sl: ServiceLocator, onNotice: (String) -> Unit
     val sentText = stringResource(R.string.consent_circle_request_sent)
     val failedText = stringResource(R.string.consent_circle_request_failed)
 
-    PanelCard(Amber.copy(alpha = 0.4f)) {
+    PanelCard(Amber.copy(alpha = 0.4f), CardArt.Mail) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Outlined.Security, contentDescription = null, tint = Amber, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(8.dp))
@@ -857,7 +857,7 @@ internal fun GuardianInboxSection(sl: ServiceLocator, onNotice: (String) -> Unit
     }
 
     if (recentByOther.isNotEmpty()) {
-        PanelCard(Sky.copy(alpha = 0.35f)) {
+        PanelCard(Sky.copy(alpha = 0.35f), CardArt.Checklist) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Outlined.FamilyRestroom, contentDescription = null, tint = Sky, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
@@ -985,7 +985,7 @@ internal fun MyChildrenSection(sl: ServiceLocator, onNotice: (String) -> Unit = 
         // Audit 9 (24): with how each approval is known; this guardian's own approval stays listed also after the
         // child's phone reported it void, and what only the child's phone says is marked as such.
         val approved = remember(items, link.childId) { guardianApprovals(items, link.childId) }
-        PanelCard(Teal.copy(alpha = 0.4f)) {
+        PanelCard(Teal.copy(alpha = 0.4f), CardArt.Person) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Outlined.Person, contentDescription = null, tint = Teal, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
@@ -1033,7 +1033,7 @@ internal fun FamilySettingsSection(sl: ServiceLocator) {
     Column(
         Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(start = 14.dp, end = 14.dp, bottom = 24.dp),
     ) {
-        PanelCard {
+        PanelCard(artwork = CardArt.Person) {
             Text(stringResource(R.string.ui_vekovy_profil), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.ExtraBold, color = Color.White)
             Text(
                 when (ageState) {

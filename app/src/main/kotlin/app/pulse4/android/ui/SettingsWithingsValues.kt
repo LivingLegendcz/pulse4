@@ -20,6 +20,7 @@ internal fun BodyValuesCard(latest: Map<MetricType, MetricObservation>) {
     SettingsExpandableCard(
         stringResource(R.string.settings_body_values_title),
         pluralStringResource(R.plurals.ui2_metrics, rows.size, rows.size),
+        artwork = metricArtwork(MetricType.BMR),
     ) {
         rows.forEach { (label, obs) ->
             SettingsValueRow(label, "${withingsValue(obs)} (${obs.localDate?.let(fmt::date) ?: fmt.time(obs.startUtcMs)})", SettingsGood)

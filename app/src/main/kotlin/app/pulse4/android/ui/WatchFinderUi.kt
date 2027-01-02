@@ -162,7 +162,7 @@ internal fun FindPhoneNote(besideConnect: Boolean) {
 }
 
 @Composable
-internal fun FindPhoneNote(besideConnect: Boolean, canRing: Boolean, onAllow: () -> Unit) = SettingsCard(tr("Najít telefon z hodinek", "Find the phone from the watch")) {
+internal fun FindPhoneNote(besideConnect: Boolean, canRing: Boolean, onAllow: () -> Unit) = SettingsCard(tr("Najít telefon z hodinek", "Find the phone from the watch"), artwork = CardArt.Bell) {
     CardLead(if (besideConnect) WatchFinderTexts.PHONE_BESIDE else WatchFinderTexts.PHONE_ALONE)
     if (canRing) return@SettingsCard
     CardLead(tr("Pulse4 ale teď zvonit nemůže, má vypnutá oznámení.", "But Pulse4 cannot ring now, its notifications are off."), SettingsWarn)

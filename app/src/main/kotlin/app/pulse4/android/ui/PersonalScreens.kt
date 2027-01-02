@@ -3087,7 +3087,7 @@ fun DedicatedMetricDetailScreen(
                     border = BorderStroke(1.dp, Color(0xFF232A3B)),
                     colors = CardDefaults.cardColors(containerColor = Color(0xFF131722))
                 ) {
-                    Column(Modifier.cardArtwork(metricArtwork(MetricType.SLEEP_SCORE)).padding(14.dp)) {
+                    Column(Modifier.cardArtwork(CardArt.Plan.of(MetricType.SLEEP_SCORE)).padding(14.dp)) {
                         Text(tr("SOUHRN SPÁNKU ZA ${daysCount} DNÍ", "SLEEP SUMMARY FOR $daysCount DAYS"), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = Color(0xFF94A3B8))
                         Spacer(Modifier.height(10.dp))
                         Row(Modifier.fillMaxWidth()) {
@@ -3512,7 +3512,7 @@ fun DedicatedMetricDetailScreen(
                     border = BorderStroke(1.dp, cfg.color.copy(alpha = 0.35f)),
                     colors = CardDefaults.cardColors(containerColor = Color(0xFF0A101D))
                 ) {
-                    Column(Modifier.cardArtwork(metricArtwork(type)).padding(14.dp)) {
+                    Column(Modifier.cardArtwork(CardArt.Plan.of(type)).padding(14.dp)) {
                         Text(tr("STATISTIKA OBDOBÍ (${daysCount} DNÍ)", "PERIOD STATISTICS ($daysCount DAYS)"), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = cfg.color)
                         Spacer(Modifier.height(10.dp))
                         Row(Modifier.fillMaxWidth()) {
@@ -3771,7 +3771,7 @@ fun LazyMetricHistoryListCard(
             )
         )
     ) {
-        Column(Modifier.cardArtwork(metricArtwork(type))) {
+        Column(Modifier.cardArtwork(CardArt.Explanation.of(type))) {
             // Klikací hlavička pro rozbalení / sbalení seznamu hodnot
             Row(
                 Modifier

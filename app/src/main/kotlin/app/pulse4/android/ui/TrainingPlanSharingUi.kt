@@ -79,7 +79,7 @@ internal fun PlanSharingSection(
     val confirm = rememberConfirmAction()
     val stopTitle = stringResource(R.string.plans_sharing_stop_title)
     val stopLabel = stringResource(R.string.plans_sharing_stop)
-    PlanSectionCard(CardArt.People) {
+    PlanSectionCard(CardArt.Send) {
         PlanSectionTitle(stringResource(R.string.plans_sharing_title))
         if (shares.isEmpty()) {
             Text(stringResource(R.string.plans_sharing_none), style = MaterialTheme.typography.bodySmall, color = PlanMuted)
@@ -309,7 +309,7 @@ internal fun IncomingProposalsSection(
     PlanSectionTitle(stringResource(R.string.plans_incoming_title), color = PlanWarning)
     shown.forEach { item ->
         val more = item.changes.size - CARD_CHANGES
-        PlanSectionCard(CardArt.People) {
+        PlanSectionCard(CardArt.Send) {
             Text(
                 stringResource(R.string.plans_incoming_from, planPersonText(labelOf(item.proposal.authorId))),
                 fontWeight = FontWeight.Bold, color = Color.White,

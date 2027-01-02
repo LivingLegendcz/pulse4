@@ -142,7 +142,7 @@ internal fun HiddenPlacesSettings(sl: ServiceLocator) {
 
         }
 
-        SettingsExpandableCard(stringResource(R.string.hidden_places_manual), stringResource(R.string.hidden_places_manual_body), startOpen = showManualZoneCoords) {
+        SettingsExpandableCard(stringResource(R.string.hidden_places_manual), stringResource(R.string.hidden_places_manual_body), startOpen = showManualZoneCoords, artwork = CardArt.Compass) {
             FitColumns(Modifier.fillMaxWidth(), spacing = 6.dp, rowSpacing = 0.dp) {
                 OutlinedTextField(value = lat, onValueChange = { lat = it }, label = { Text(stringResource(R.string.ui_sirka_lat)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(value = lon, onValueChange = { lon = it }, label = { Text(stringResource(R.string.ui_delka_lon)) }, singleLine = true, modifier = Modifier.fillMaxWidth())

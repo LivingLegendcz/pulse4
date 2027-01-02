@@ -69,7 +69,7 @@ internal fun WeightToGarminCard(sl: ServiceLocator, refreshKey: Int, onNotice: (
     val sender = sl.weightToGarmin
     SendToGarminCard(
         stringResource(R.string.garmin_weight_title), stringResource(R.string.garmin_weight_switch), stringResource(R.string.garmin_weight_body),
-        stringResource(R.string.garmin_weight_note), CardArt.Scale, refreshKey,
+        stringResource(R.string.garmin_weight_note), CardArt.Send, refreshKey,
         signIn = {
             Text(stringResource(R.string.garmin_weight_sign_in), style = MaterialTheme.typography.bodySmall, color = SettingsMuted)
             PlaceButton(stringResource(R.string.garmin_weight_sign_in_button)) { openSettings(SettingsPage.GARMIN) }
@@ -103,7 +103,7 @@ internal fun WatchToGarminCard(sl: ServiceLocator, refreshKey: Any?) {
     val sender = sl.watchToGarmin
     SendToGarminCard(
         stringResource(R.string.garmin_watch_title), stringResource(R.string.garmin_watch_switch), stringResource(R.string.garmin_watch_body),
-        stringResource(R.string.garmin_watch_note), CardArt.Connection, refreshKey,
+        stringResource(R.string.garmin_watch_note), CardArt.Send, refreshKey,
         signIn = { Text(stringResource(R.string.garmin_watch_sign_in), style = MaterialTheme.typography.bodySmall, color = SettingsMuted) },
         load = { sender.state().let { GarminSending(sl.importService.canWriteToGarmin, sender.enabled(), watchSending(it, resources)) } },
         onSwitch = { wanted ->

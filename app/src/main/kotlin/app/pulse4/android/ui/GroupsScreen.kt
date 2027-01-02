@@ -1945,7 +1945,7 @@ private fun GroupBranchMembersAndSharingSection(
                 colors = CardDefaults.cardColors(containerColor = Color(0xFF231807)),
                 modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)
             ) {
-                Column(Modifier.cardArtwork(CardArt.People).padding(14.dp)) {
+                Column(Modifier.cardArtwork(CardArt.Key).padding(14.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Outlined.AdminPanelSettings, contentDescription = null, tint = Color(0xFFF59E0B), modifier = Modifier.size(20.dp))
                         Spacer(Modifier.width(8.dp))

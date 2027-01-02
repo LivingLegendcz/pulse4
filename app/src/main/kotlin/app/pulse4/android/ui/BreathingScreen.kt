@@ -168,7 +168,7 @@ internal fun BreathingSetupCards(s: BreathingSetup, canStart: Boolean, onChange:
             },
         )
     }
-    MeasurePanel(metricArtwork(MetricType.BREATHING_HRV)) {
+    MeasurePanel(CardArt.Search.of(MetricType.BREATHING_HRV)) {
         Text(tr("Najít moje tempo", "Find my pace"), fontWeight = FontWeight.Bold, color = Color.White)
         DayDetail(
             tr(
@@ -202,7 +202,7 @@ private fun PaceStepper(rate: Double, onRate: (Double) -> Unit) {
 
 @Suppress("FunctionNaming") // Composable funkce se píší s velkým písmenem
 @Composable
-private fun SafetyCard() = MeasurePanel(metricArtwork(MetricType.BREATHING_HRV)) {
+private fun SafetyCard() = MeasurePanel(CardArt.Privacy.of(MetricType.BREATHING_HRV)) {
     var open by rememberSaveable { mutableStateOf(false) }
     Text(tr("Dýchejte lehce, ne zhluboka", "Breathe lightly, not deeply"), fontWeight = FontWeight.Bold, color = Color.White)
     DayNote(tr("Když se vám zamotá hlava, přestaňte a dýchejte normálně.", "If you feel dizzy, stop and breathe normally."))
@@ -351,7 +351,7 @@ internal fun BreathingReadings(d: BreathingDetails) {
 @Composable
 internal fun BreathingHistory(rows: List<BreathingEntryRow>) {
     if (rows.isEmpty()) return
-    MeasurePanel(metricArtwork(MetricType.BREATHING_HRV)) {
+    MeasurePanel(CardArt.Plan.of(MetricType.BREATHING_HRV)) {
         Text(tr("Poslední cvičení", "Latest exercises"), fontWeight = FontWeight.Bold, color = Color.White)
         DayNote(tr("Tempo a o kolik se tep s dechem vlnil", "Pace and how much your heart rate moved with your breath"))
         rows.take(HISTORY_SHOWN).forEach { row ->

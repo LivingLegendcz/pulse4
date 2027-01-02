@@ -182,7 +182,7 @@ internal fun ContactList(
         border = BorderStroke(1.dp, Accent.copy(alpha = 0.32f)),
         colors = CardDefaults.cardColors(containerColor = Color(0xFF0C121E)),
     ) {
-        Column(Modifier.cardArtwork(CardArt.People)) {
+        Column(Modifier.cardArtwork(CardArt.Person)) {
             contacts.forEachIndexed { i, c ->
                 if (i > 0) HorizontalDivider(color = Line)
                 val open = opened == c.identity

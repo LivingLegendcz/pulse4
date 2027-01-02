@@ -302,7 +302,7 @@ internal fun GarminDirectCard(sl: ServiceLocator) {
     }
     LastReadingCard(s, readFailed)
     if (s.coexistenceMode && on) {
-        SettingsExpandableCard(tr("Chybí spánek nebo aktivita?", "Is sleep or an activity missing?"), tr("Jak je z hodinek dostat hned", "How to get them from the watch right away"), artwork = CardArt.Day) {
+        SettingsExpandableCard(tr("Chybí spánek nebo aktivita?", "Is sleep or an activity missing?"), tr("Jak je z hodinek dostat hned", "How to get them from the watch right away"), artwork = metricArtwork(app.pulse4.domain.MetricType.SLEEP_SCORE)) {
             CardLead(GarminDirectTexts.CONNECT_NOTE)
             OpenGarminConnect()
         }
@@ -346,10 +346,10 @@ internal fun GarminDirectCard(sl: ServiceLocator) {
         quietNotice?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = Color.White) }
     }
 
-    if (s.coexistenceMode && on) SettingsExpandableCard(modeTitle, GarminDirectTexts.modeSummary(s.quiet), content = modeOptions)
-    else SettingsCard(modeTitle, content = modeOptions)
+    if (s.coexistenceMode && on) SettingsExpandableCard(modeTitle, GarminDirectTexts.modeSummary(s.quiet), content = modeOptions, artwork = CardArt.Bluetooth)
+    else SettingsCard(modeTitle, content = modeOptions, artwork = CardArt.Bluetooth)
 
-    SettingsExpandableCard(tr("O čtení z hodinek", "About reading the watch"), tr("Co se čte a jak hodinky odebrat", "What is read and how to remove the watch")) {
+    SettingsExpandableCard(tr("O čtení z hodinek", "About reading the watch"), tr("Co se čte a jak hodinky odebrat", "What is read and how to remove the watch"), artwork = CardArt.Explanation) {
         Text(GarminDirectTexts.INTRO, style = MaterialTheme.typography.bodySmall, color = SettingsSoft)
         if (s.quiet) Text(GarminDirectTexts.QUIET_CLOSING, style = MaterialTheme.typography.bodySmall, color = SettingsSoft)
         WithNote(GarminDirectTexts.FORGET_NOTE) {
@@ -400,7 +400,7 @@ internal fun GarminUsbMtpCard(sl: ServiceLocator, open: Boolean) {
         connection,
         if (s.connectedName != null) SettingsGood else SettingsMuted,
         startOpen = open || s.connectedName != null,
-        artwork = CardArt.Storage,
+        artwork = CardArt.Cable,
     ) {
         CardLead(
             tr(

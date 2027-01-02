@@ -266,9 +266,9 @@ private fun Bubble(color: Color, size: Dp = 60.dp, content: @Composable (Color) 
 @Composable
 private fun DeliveryExplained(settings: Settings) {
     val age by settings.ageStateFlow.collectAsStateWithLifecycle()
-    Situation(R.string.guide_delivery_wifi, R.string.guide_delivery_wifi_body, Icons.Outlined.Wifi, R.string.guide_node_wifi, SettingsGood)
-    Situation(R.string.guide_delivery_server, R.string.guide_delivery_server_body, Icons.Outlined.Dns, R.string.guide_node_server, SettingsAccent)
-    Situation(R.string.guide_delivery_mailbox, R.string.guide_delivery_mailbox_body, Icons.Outlined.Inbox, R.string.guide_node_mailbox, SettingsWarn, delivered = false)
+    Situation(R.string.guide_delivery_wifi, R.string.guide_delivery_wifi_body, Icons.Outlined.Wifi, R.string.guide_node_wifi, SettingsGood, CardArt.Link)
+    Situation(R.string.guide_delivery_server, R.string.guide_delivery_server_body, Icons.Outlined.Dns, R.string.guide_node_server, SettingsAccent, CardArt.Connection)
+    Situation(R.string.guide_delivery_mailbox, R.string.guide_delivery_mailbox_body, Icons.Outlined.Inbox, R.string.guide_node_mailbox, SettingsWarn, CardArt.Mail, delivered = false)
     DaySection(stringResource(R.string.guide_delivery_setup))
     DayDetail(stringResource(if (age == AgeState.MINOR) R.string.guide_delivery_setup_minor else R.string.guide_delivery_setup_body))
     MoreInfo(stringResource(R.string.guide_delivery_more_body), stringResource(R.string.guide_delivery_more))
@@ -276,8 +276,8 @@ private fun DeliveryExplained(settings: Settings) {
 
 /** Cesta ode mě k Petrovi přes [through]; nedoručená zásilka ([delivered] = ne) zatím čeká uprostřed. */
 @Composable
-private fun Situation(@StringRes title: Int, @StringRes body: Int, icon: ImageVector, @StringRes through: Int, color: Color, delivered: Boolean = true) {
-    SettingsCard(stringResource(title), artwork = CardArt.Connection) {
+private fun Situation(@StringRes title: Int, @StringRes body: Int, icon: ImageVector, @StringRes through: Int, color: Color, artwork: Artwork, delivered: Boolean = true) {
+    SettingsCard(stringResource(title), artwork = artwork) {
         Row(Modifier.fillMaxWidth().clearAndSetSemantics {}, verticalAlignment = Alignment.CenterVertically) {
             PathNode(Icons.Outlined.PhoneAndroid, stringResource(R.string.guide_circle_me), DAY_CALM)
             PathLine(color)

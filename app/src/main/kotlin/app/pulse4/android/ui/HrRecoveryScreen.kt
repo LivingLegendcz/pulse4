@@ -308,7 +308,7 @@ private fun sourceTab(s: RecoverySource) = when (s) {
 
 @Suppress("FunctionNaming") // Composable funkce se píší s velkým písmenem
 @Composable
-private fun RecoveryHistory(history: List<HrRecovery>, zone: ZoneId, onOpenActivity: (String) -> Unit) = MeasurePanel(metricArtwork(MetricType.HR_RECOVERY)) {
+private fun RecoveryHistory(history: List<HrRecovery>, zone: ZoneId, onOpenActivity: (String) -> Unit) = MeasurePanel(CardArt.Plan.of(MetricType.HR_RECOVERY)) {
     DayHeadline(tr("Vývoj", "Over time"))
     val sources = RecoverySource.entries.filter { s -> history.any { it.source == s } }
     if (sources.isEmpty()) {
@@ -385,7 +385,7 @@ private fun TrendText(t: HrRecoveryTrend.Trend?) {
 
 @Suppress("FunctionNaming") // Composable funkce se píší s velkým písmenem
 @Composable
-private fun RecoveryExplanation(lowAgain: Boolean) = MeasurePanel(metricArtwork(MetricType.HR_RECOVERY)) {
+private fun RecoveryExplanation(lowAgain: Boolean) = MeasurePanel(CardArt.Explanation.of(MetricType.HR_RECOVERY)) {
     if (lowAgain) {
         WarningLine(
             tr(

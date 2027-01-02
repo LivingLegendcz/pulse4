@@ -232,7 +232,7 @@ private data class HealthConnectCardSnapshot(
  */
 @Composable
 private fun HealthConnectOriginsCard(origins: List<Pair<HcOrigin, String>>, enabled: Boolean, onToggle: (packageName: String, counted: Boolean) -> Unit) =
-    SettingsExpandableCard(stringResource(R.string.hc_origins_title), origins.filter { it.first.counted }.joinToString(", ") { it.second }.ifEmpty { stringResource(R.string.settings_off) }, artwork = CardArt.Storage) {
+    SettingsExpandableCard(stringResource(R.string.hc_origins_title), origins.filter { it.first.counted }.joinToString(", ") { it.second }.ifEmpty { stringResource(R.string.settings_off) }, artwork = CardArt.Checklist) {
         CardLead(stringResource(R.string.hc_origins_lead))
         origins.forEach { (origin, label) ->
             SettingsSwitch(label, HealthConnectTexts.brought(origin), origin.counted, enabled) { onToggle(origin.packageName, it) }

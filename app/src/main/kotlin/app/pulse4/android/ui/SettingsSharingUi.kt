@@ -150,14 +150,14 @@ internal fun GlobalSharingSection(
         val groupsById = remember(groups) {
             groups.mapNotNull { runCatchingCancellable { Wire.json.decodeFromString(app.pulse4.sharing.Group.serializer(), it.json) }.getOrNull() }.associateBy { it.id }
         }
-        SettingsCard(stringResource(R.string.sharing_now_title)) {
+        SettingsCard(stringResource(R.string.sharing_now_title), artwork = CardArt.Send) {
             if (contacts.isEmpty()) {
                 Text(stringResource(R.string.sharing_now_no_contact), style = MaterialTheme.typography.bodySmall, color = Color(0xFFCBD5E1))
                 AddContactButton()
             }
             contacts.forEach { c -> ContactSendingRow(c.displayName, sending?.let { app.pulse4.ui.ContactSharing.grantsTo(it, groupsById, c.identity) }) { onOpenContactSharing(c.identity) } }
         }
-        SettingsCard(stringResource(R.string.ui_globalni_nastaveni_sdileni_po_sekcich), "${enabledCategories.size}/${Category.entries.size}") {
+        SettingsCard(stringResource(R.string.ui_globalni_nastaveni_sdileni_po_sekcich), "${enabledCategories.size}/${Category.entries.size}", artwork = CardArt.Choices) {
             CardLead(stringResource(R.string.ui_zapnete_biometricke_domeny_ktere_chcete_automaticky))
             AllOrNothing { all ->
                 enabledCategoryNames = all.categories.map { it.name }.toSet()

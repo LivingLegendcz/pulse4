@@ -354,7 +354,7 @@ private fun TrendLine(trend: MorningHrvTrend.Evaluation) {
 @Composable
 private fun HistoryCard(history: List<MetricObservation>, zone: ZoneId, today: LocalDate) {
     if (history.isEmpty()) return
-    MeasurePanel(metricArtwork(MetricType.HRV_MORNING)) {
+    MeasurePanel(CardArt.Plan.of(MetricType.HRV_MORNING)) {
         Text(tr("Poslední měření", "Latest measurements"), fontWeight = FontWeight.Bold, color = Color.White)
         TrendLine(MorningHrvTrend.evaluate(MorningHrvTrend.dailyValues(history, zone), today))
         var selected by rememberSaveable { mutableStateOf<Long?>(null) }

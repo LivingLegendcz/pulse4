@@ -252,7 +252,7 @@ internal fun EsriKeyCard(sl: ServiceLocator, onMessage: (String) -> Unit) {
     UnsavedDraft(key.isNotEmpty())
     var checking by remember { mutableStateOf(false) }
     val summary = stringResource(if (saved == true) R.string.play_map_esri_saved else R.string.play_map_esri_summary)
-    SettingsExpandableCard(stringResource(R.string.play_map_esri_title), summary, if (saved == true) SettingsGood else SettingsMuted, artwork = CardArt.Connection) {
+    SettingsExpandableCard(stringResource(R.string.play_map_esri_title), summary, if (saved == true) SettingsGood else SettingsMuted, artwork = CardArt.Satellite) {
         NoticeText(stringResource(R.string.play_map_esri_body))
         TextButton(onClick = { ctx.openExternalLink("https://location.arcgis.com") }) { Text(stringResource(R.string.play_map_esri_get)) }
         OutlinedTextField(

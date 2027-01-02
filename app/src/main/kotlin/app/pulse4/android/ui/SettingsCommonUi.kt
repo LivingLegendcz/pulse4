@@ -292,7 +292,7 @@ internal fun SyncIntervalCard(provider: SyncProvider, sl: ServiceLocator) {
         SyncSchedule.OFF -> stringResource(R.string.play_web_off)
         else -> stringResource(R.string.play_web_every, SyncSchedule.label(current))
     }
-    SettingsExpandableCard(stringResource(R.string.settings_interval_title), summary, artwork = CardArt.Day) {
+    SettingsExpandableCard(stringResource(R.string.settings_interval_title), summary, artwork = CardArt.Clock) {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             SyncSchedule.OPTIONS.forEach { option ->
                 FilterChip(

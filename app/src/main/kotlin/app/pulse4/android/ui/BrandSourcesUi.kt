@@ -113,7 +113,7 @@ private fun BrandCard(service: BrandSourceService) {
 @Composable
 internal fun BrandCardContent(
     brand: SourceBrand, state: BrandState, now: BrandActivityNow, notice: String?, onSeek: (() -> Unit)?, onAdd: () -> Unit, onRead: () -> Unit, onCancel: () -> Unit, onForget: () -> Unit,
-) = SettingsCard(brand.title) {
+) = SettingsCard(brand.title, artwork = brand.artwork()) {
     val texts = brand.texts()
     val source = state.source
     val problem = state.problem.takeUnless { now.running }
@@ -156,7 +156,7 @@ internal fun BrandCardContent(
 /** Hodinky Coros zná Pulse4 jen z účtu, proto je nemůže odlišit od cizích. */
 @Composable
 internal fun FinderNote(brand: SourceBrand) {
-    if (brand == SourceBrand.COROS) SettingsCard(stringResource(R.string.brand_coros_find_title)) { CardLead(stringResource(R.string.brand_coros_find_note)) }
+    if (brand == SourceBrand.COROS) SettingsCard(stringResource(R.string.brand_coros_find_title), artwork = CardArt.Search) { CardLead(stringResource(R.string.brand_coros_find_note)) }
 }
 
 /** Poblízku je víc hodinek téže značky. */

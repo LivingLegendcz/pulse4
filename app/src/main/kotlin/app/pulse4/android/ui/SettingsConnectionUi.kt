@@ -172,7 +172,7 @@ private fun PartRow(title: Int, value: String, note: Int, onChange: (() -> Unit)
 
 /** Kolik zpráv čeká a tlačítko, které je hned pošle a vyzvedne nové. */
 @Composable
-private fun SyncCard(sl: ServiceLocator, mode: app.pulse4.android.data.NetworkMode, onResult: (String) -> Unit) = SettingsCard(stringResource(R.string.ui_cekajici_zpravy)) {
+private fun SyncCard(sl: ServiceLocator, mode: app.pulse4.android.data.NetworkMode, onResult: (String) -> Unit) = SettingsCard(stringResource(R.string.ui_cekajici_zpravy), artwork = CardArt.Sync) {
     val scope = rememberCoroutineScope()
     var running by remember { mutableStateOf(false) }
     val rows = rememberOutbox(sl)
@@ -212,7 +212,7 @@ private fun SyncCard(sl: ServiceLocator, mode: app.pulse4.android.data.NetworkMo
 private fun ShareConnectionCard(sl: ServiceLocator, server: app.pulse4.sync.RelayAddress, ownMailbox: String?) {
     var open by rememberSaveable { mutableStateOf(false) }
     val onServers = rememberServerMailboxes(sl)
-    SettingsCard(stringResource(R.string.connection_share_title)) {
+    SettingsCard(stringResource(R.string.connection_share_title), artwork = CardArt.Key) {
         Text(stringResource(R.string.connection_share_body), style = MaterialTheme.typography.bodyMedium, color = SettingsSoft)
         OutlinedButton({ open = true }, Modifier.fillMaxWidth()) { Text(stringResource(R.string.connection_share_button)) }
     }

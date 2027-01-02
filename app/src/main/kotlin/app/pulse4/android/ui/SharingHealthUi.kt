@@ -144,7 +144,7 @@ internal fun DataErasureCard(sl: ServiceLocator) {
         }
     }
 
-    SettingsCard(stringResource(R.string.sharing_erase_title)) {
+    SettingsCard(stringResource(R.string.sharing_erase_title), artwork = CardArt.Erase) {
         val state = progress
         if (state == null) {
             CardLead(stringResource(R.string.sharing_erase_intro))

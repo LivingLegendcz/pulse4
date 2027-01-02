@@ -167,7 +167,7 @@ internal fun DiagnosticsSection(sl: ServiceLocator) {
             }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.settings_copy_version)) }
             SupportReportRow(sl) { feedback = it }
         }
-        SettingsCard(tr("Co zaznamenávat", "What to record")) {
+        SettingsCard(tr("Co zaznamenávat", "What to record"), artwork = CardArt.Search) {
             SettingsSwitch(DiagnosticsTexts.RECORD_BLE, DiagnosticsTexts.RECORD_BLE_NOTE, recordBle) { on ->
                 scope.launch {
                     withContext(Dispatchers.IO) { sl.garminDirect.recordTraffic = on }
@@ -181,7 +181,7 @@ internal fun DiagnosticsSection(sl: ServiceLocator) {
                 }
             }
         }
-        SettingsCard(tr("Balíček pro vývojáře", "Package for the developer"), artwork = CardArt.Storage) {
+        SettingsCard(tr("Balíček pro vývojáře", "Package for the developer"), artwork = CardArt.Package) {
             CardLead(tr(
                 "Balíček obsahuje i zdravotní údaje. Zůstává v telefonu, dokud ho sami nepošlete nebo neuložíte.",
                 "The package also contains health data. It stays on the phone until you send or save it yourself.",
@@ -206,6 +206,7 @@ internal fun DiagnosticsSection(sl: ServiceLocator) {
         SettingsExpandableCard(
             tr("Uložené záznamy", "Stored logs"),
             tr("Soubory z hodinek: ${inv.rawFits}, záznamy provozu: ${inv.trafficLogs}", "Files from the watch: ${inv.rawFits}, traffic logs: ${inv.trafficLogs}"),
+            artwork = CardArt.Folder,
         ) {
             WithNote(WatchCapturesTexts.INTRO) {
                 OutlinedButton(onClick = { showCaptures = true }, enabled = inv.rawFits + inv.trafficLogs > 0, modifier = Modifier.fillMaxWidth()) { Text(WatchCapturesTexts.OPEN) }

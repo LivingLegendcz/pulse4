@@ -2,6 +2,7 @@ package app.pulse4.android.ui
 
 import androidx.compose.runtime.saveable.SaverScope
 import androidx.compose.ui.graphics.Color
+import app.pulse4.brand.SourceBrand
 import app.pulse4.domain.MetricType
 import app.pulse4.ui.SettingsPage
 import kotlin.math.abs
@@ -110,6 +111,7 @@ class MetricsFilterStateTest {
     fun everySettingsPageHasItsOwnArtwork() {
         val pages = SettingsPage.entries - SettingsPage.OVERVIEW
         assertEquals(pages.size, pages.mapNotNull { it.artwork()?.res }.toSet().size)
+        assertEquals(SourceBrand.entries.size, SourceBrand.entries.map { it.artwork().res }.toSet().size)
     }
 
     @Test

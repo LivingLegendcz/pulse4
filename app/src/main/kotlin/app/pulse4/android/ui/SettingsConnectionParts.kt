@@ -73,7 +73,7 @@ private fun NetworkMode.title(): Int? = when (this) {
 @Composable
 internal fun ConnectionModeCard(sl: ServiceLocator, mode: NetworkMode, hasServer: Boolean, onChanged: (String?) -> Unit) {
     val scope = rememberCoroutineScope()
-    SettingsExpandableCard(stringResource(R.string.connection_mode_title), stringResource(mode.title() ?: R.string.remote_off), artwork = CardArt.Phone) {
+    SettingsExpandableCard(stringResource(R.string.connection_mode_title), stringResource(mode.title() ?: R.string.remote_off), artwork = CardArt.Link) {
         Column(Modifier.selectableGroup()) {
             for (option in listOf(NetworkMode.AUTO, NetworkMode.LOCAL_ONLY, NetworkMode.OWN_NODE)) {
                 val title = stringResource(option.title()!!)
@@ -129,7 +129,7 @@ internal fun MessagesCard(sl: ServiceLocator, mode: NetworkMode, onChanged: (Str
     val self by io(Unit) { sl.bridge.ensureStarted() }
     var resending by remember { mutableStateOf(false) }
     val done = rows.filter { it.deliveryState() == DeliveryState.ACKED }
-    SettingsExpandableCard(stringResource(R.string.connection_messages_title), stringResource(R.string.connection_messages_body)) {
+    SettingsExpandableCard(stringResource(R.string.connection_messages_title), stringResource(R.string.connection_messages_body), artwork = CardArt.Mail) {
         MessageGroup(R.string.ui_v_telefonu_ceka_predano_siti, rows.filter { it.deliveryState() in WAITING_IN_PHONE }, SettingsWarn)
         MessageGroup(R.string.ui_na_nodu_ceka_na_vyzvednuti, rows.filter { it.deliveryState() == DeliveryState.STORED_IN_PROPAGATION }, SettingsAccent)
         MessageGroup(R.string.connection_messages_done, done, SettingsGood)

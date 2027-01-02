@@ -66,7 +66,7 @@ internal fun DisplaySettings(sl: ServiceLocator) {
     var feedback by remember { mutableStateOf<String?>(null) }
 
     SettingsPageColumn {
-        SettingsCard(stringResource(R.string.ui_soustava_jednotek_metricke_vs_imperialni), artwork = CardArt.Scale) {
+        SettingsCard(stringResource(R.string.ui_soustava_jednotek_metricke_vs_imperialni), artwork = CardArt.Units) {
             FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf(UnitSystem.METRIC to R.string.ui_metricke_km_kg, UnitSystem.IMPERIAL to R.string.ui_imperialni_mi_lb).forEach { (units, label) ->
                     FilterChip(
@@ -170,7 +170,7 @@ internal fun ProfileSettings(sl: ServiceLocator) {
     }
 
     SettingsPageColumn {
-        SettingsCard(stringResource(R.string.settings_name_title), artwork = CardArt.People) {
+        SettingsCard(stringResource(R.string.settings_name_title), artwork = CardArt.Person) {
             OutlinedTextField(
                 value = displayName,
                 onValueChange = { displayName = it },
@@ -190,7 +190,7 @@ internal fun ProfileSettings(sl: ServiceLocator) {
                 modifier = Modifier.fillMaxWidth(),
             ) { Text(stringResource(R.string.settings_save_name)) }
         }
-        SettingsCard(stringResource(R.string.settings_zone_title), artwork = CardArt.Day) {
+        SettingsCard(stringResource(R.string.settings_zone_title), artwork = CardArt.Clock) {
             // Roleta (Dropdown) pro výběr časového pásma
             Box(Modifier.fillMaxWidth()) {
                 Card(
@@ -302,8 +302,8 @@ internal fun AboutSettings(sl: ServiceLocator) {
             AboutLegalNotes()
         }
         AppUpdateCard()
-        SettingsCard { ExperimentalToolsSwitch(sl) }
-        SettingsCard(stringResource(R.string.ui_open_source_licence_treti_strany)) {
+        SettingsCard(artwork = CardArt.Experiment) { ExperimentalToolsSwitch(sl) }
+        SettingsCard(stringResource(R.string.ui_open_source_licence_treti_strany), artwork = CardArt.Explanation) {
             CardLead(stringResource(R.string.ui_pulse4_je_licencovan_pod_apache_license))
             OutlinedButton(onClick = { showLicensesDialog = true }, modifier = Modifier.fillMaxWidth()) {
                 Text(stringResource(R.string.ui_zobrazit_licence_a_upozorneni))

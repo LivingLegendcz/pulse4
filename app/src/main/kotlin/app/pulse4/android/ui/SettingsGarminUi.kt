@@ -165,7 +165,7 @@ private fun GarminAccountCards(sl: ServiceLocator) {
         app.pulse4.ui.GarminSyncSummary.summarize(res, fmt)
 
     SettingsSection(stringResource(R.string.settings_garmin_account))
-    if (connected) SettingsCard {
+    if (connected) SettingsCard(artwork = CardArt.Cloud) {
         val health = garminHealth(connected = true, states)
         StateHeading(if (health == SourceHealth.FAILED) stringResource(R.string.settings_source_failed_short) else health.text(garminLastSuccess(states)), health.color())
         Button(
@@ -343,7 +343,7 @@ private fun GarminAccountCards(sl: ServiceLocator) {
         tr("Osobní API klíč", "Personal API key"),
         stringResource(if (hasGarminKey) R.string.ui_ulozen else R.string.settings_api_key_optional),
         if (hasGarminKey) SettingsGood else SettingsMuted,
-        artwork = CardArt.Privacy,
+        artwork = CardArt.Key,
     ) {
         Text(stringResource(R.string.ui_oficialni_personal_api_klic_pro_cteni),
             style = MaterialTheme.typography.bodySmall,
@@ -504,7 +504,7 @@ private fun GarminAccountCards(sl: ServiceLocator) {
 @Composable
 private fun GarminSyncStatusCard(states: List<AreaStateRow>) {
     val health = garminHealth(connected = true, states)
-    SettingsExpandableCard(stringResource(R.string.settings_status_title), stringResource(R.string.settings_status_body), startOpen = health.needsAttention, artwork = CardArt.Connection) {
+    SettingsExpandableCard(stringResource(R.string.settings_status_title), stringResource(R.string.settings_status_body), startOpen = health.needsAttention, artwork = CardArt.Checklist) {
         // Váha chodí hlavně odjinud, z Garminu se ukáže jen tehdy, když se ji nepovedlo stáhnout.
         val weightFailed = states.any { it.area == SyncArea.WEIGHT.name && !it.lastError.isNullOrBlank() }
         (garminAreas + listOfNotNull((SyncArea.WEIGHT to tr("Váha", "Weight")).takeIf { weightFailed })).forEach { (area, label) ->
@@ -541,7 +541,7 @@ private fun GarminDeviceCards(sl: ServiceLocator, deviceFirst: Boolean) {
     val cable by sl.garminUsb.running.collectAsStateWithLifecycle()
     val readHere by io(listOf(paired, syncs, cable)) { sl.garminDirect.address != null || sl.garminUsb.status().lastSyncMs != null }
     SettingsSection(stringResource(R.string.settings_garmin_device))
-    if (BuildConfig.DEBUG || experimental || paired == true) GarminDirectCard(sl) else SettingsCard { ExperimentalToolsSwitch(sl) }
+    if (BuildConfig.DEBUG || experimental || paired == true) GarminDirectCard(sl) else SettingsCard(artwork = CardArt.Experiment) { ExperimentalToolsSwitch(sl) }
     if (readHere == true) WatchToGarminCard(sl, syncs to cable)
     GarminUsbMtpCard(sl, deviceFirst)
 }

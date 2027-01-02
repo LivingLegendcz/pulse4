@@ -22,6 +22,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
 import app.pulse4.analytics.TrainingChoice
 import app.pulse4.android.R
+import app.pulse4.brand.SourceBrand
 import app.pulse4.domain.MetricType
 import app.pulse4.ui.SettingsPage
 import coil3.compose.LocalPlatformContext
@@ -44,7 +45,10 @@ private val MAX_ARTWORK_WIDTH = 480.dp
 /** Obrázek karet na stránce, které nemají svůj vlastní. */
 internal val LocalCardArtwork = staticCompositionLocalOf<Artwork?> { null }
 
-/** Obrázky karet, které nepatří žádné metrice (ty má [metricArtwork]). Každé téma má jednu kresbu a jednu barvu. */
+/**
+ * Obrázky karet, které nepatří žádné metrice (ty má [metricArtwork]). Každé téma má jednu kresbu a jednu barvu;
+ * dvě karty na stejné obrazovce nemají mít stejnou.
+ */
 internal object CardArt {
     val Day = Artwork(R.drawable.img_card_day, Color(0xFFFBBF24))
     val Run = Artwork(R.drawable.img_motif_running_stride, Color(0xFF2DD4BF))
@@ -68,6 +72,43 @@ internal object CardArt {
     val Comparison = Artwork(R.drawable.img_card_chart, Color(0xFF818CF8))
     val App = Artwork(R.drawable.img_card_gear, Color(0xFF94A3B8))
     val Diagnostics = Artwork(R.drawable.img_metric_ecg_qrs, Color(0xFFF59E0B))
+    val Cloud = Artwork(R.drawable.img_card_cloud, Color(0xFF38BDF8))
+    val Clock = Artwork(R.drawable.img_card_clock, Color(0xFFFBBF24))
+    val Key = Artwork(R.drawable.img_card_key, Color(0xFFFDBA74))
+    val Bluetooth = Artwork(R.drawable.img_card_bluetooth, Color(0xFF60A5FA))
+    val Explanation = Artwork(R.drawable.img_card_book, Color(0xFFC4B5FD))
+    val Send = Artwork(R.drawable.img_card_plane, Color(0xFF2DD4BF))
+    val Cable = Artwork(R.drawable.img_card_plug, Color(0xFF4ADE80))
+    val Bell = Artwork(R.drawable.img_card_bell, Color(0xFFF472B6))
+    val Mail = Artwork(R.drawable.img_card_envelope, Color(0xFFF9A8D4))
+    val Sync = Artwork(R.drawable.img_card_sync, Color(0xFF34D399))
+    val Link = Artwork(R.drawable.img_card_link, Color(0xFFA3E635))
+    val Map = Artwork(R.drawable.img_card_map, Color(0xFF34D399))
+    val Satellite = Artwork(R.drawable.img_card_satellite, Color(0xFF7DD3FC))
+    val Units = Artwork(R.drawable.img_card_ruler, Color(0xFFFDE047))
+    val Widgets = Artwork(R.drawable.img_card_widgets, Color(0xFFA3E635))
+    val Person = Artwork(R.drawable.img_card_person, Color(0xFF7DD3FC))
+    val Home = Artwork(R.drawable.img_card_house, Color(0xFFFB7185))
+    val Compass = Artwork(R.drawable.img_card_compass, Color(0xFFFBBF24))
+    val Erase = Artwork(R.drawable.img_card_trash, Color(0xFFF87171))
+    val File = Artwork(R.drawable.img_card_sheet, Color(0xFF4ADE80))
+    val Package = Artwork(R.drawable.img_card_box, Color(0xFFFB923C))
+    val Search = Artwork(R.drawable.img_card_magnifier, Color(0xFF38BDF8))
+    val Folder = Artwork(R.drawable.img_card_folder, Color(0xFFFCD34D))
+    val Experiment = Artwork(R.drawable.img_card_flask, Color(0xFFE879F9))
+    val Filter = Artwork(R.drawable.img_card_funnel, Color(0xFF818CF8))
+    val Choices = Artwork(R.drawable.img_card_sliders, Color(0xFF38BDF8))
+    val Checklist = Artwork(R.drawable.img_card_checklist, Color(0xFF34D399))
+}
+
+/** Stejná kresba v barvě metriky: pro historii a vysvětlení vedle karty, která má obrázek té metriky. */
+internal fun Artwork.of(type: MetricType): Artwork = copy(tint = MetricPalette.of(type))
+
+/** Každá značka má na společné stránce vlastní kresbu podle toho, odkud se její data čtou. */
+internal fun SourceBrand.artwork(): Artwork = when (this) {
+    SourceBrand.POLAR -> CardArt.Watch
+    SourceBrand.COROS -> CardArt.Cloud
+    SourceBrand.SUUNTO -> CardArt.Bluetooth
 }
 
 /** Obrázek karty „Dnešní trénink“ podle toho, co je na ní právě vybrané. */
@@ -93,7 +134,7 @@ internal fun SettingsPage.artwork(): Artwork? = when (this) {
     SettingsPage.SHARING -> CardArt.People
     SettingsPage.CONNECTION -> CardArt.Connection
     SettingsPage.FAMILY -> CardArt.Family
-    SettingsPage.HIDDEN_PLACES -> CardArt.Place
+    SettingsPage.HIDDEN_PLACES -> CardArt.Home
     SettingsPage.BACKUP -> CardArt.Storage
     SettingsPage.IDENTITY -> CardArt.Identity
     SettingsPage.GUIDE -> CardArt.Day

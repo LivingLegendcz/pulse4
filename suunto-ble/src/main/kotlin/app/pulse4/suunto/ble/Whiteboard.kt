@@ -145,7 +145,7 @@ internal class Whiteboard(private val transport: SuuntoTransport) {
 
     /** Samotná data tréninku tečou proudem; konec se pozná podle toho, že hodinky dvě sekundy nic nepošlou. */
     @Suppress("ThrowsCount") // každá vada přenosu se hlásí zvlášť
-    suspend fun readStream(path: String, progress: (Int) -> Unit): ByteArray {
+    suspend fun readStream(path: String): ByteArray {
         val handle = openLogbook(path)
         do { val leftover = bulk.tryReceive() } while (leftover.isSuccess) // zbytky dřívějšího proudu
         val out = ByteArrayOutputStream()
@@ -160,13 +160,12 @@ internal class Whiteboard(private val transport: SuuntoTransport) {
                 if (u32(body, 10) != out.size().toLong() || CHUNK_HEADER + size > body.size) throw SuuntoException(tr("$path: v přenosu něco chybí.", "$path: something is missing in the transfer."))
                 out.write(body, CHUNK_HEADER, size)
                 if (out.size() > MAX_BYTES) throw SuuntoException(tr("$path je větší, než čekáme.", "$path is larger than expected."))
-                progress(out.size())
             }
         } finally {
             // Bez zastavení by hodinky další trénink už neposlaly, platí to i po přerušení.
             withContext(NonCancellable) { runCatchingCancellable { request(FrameType.STREAM_STOP, handle + bytes(0x00)) } }
         }
-        if (out.size() == 0) throw SuuntoException("$path: hodinky data neposlaly.")
+        if (out.size() == 0) throw SuuntoException(tr("$path: hodinky data neposlaly.", "$path: the watch sent no data."))
         return out.toByteArray()
     }
 

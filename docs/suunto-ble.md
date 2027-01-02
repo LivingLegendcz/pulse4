@@ -44,6 +44,18 @@ v kódu pevné. Tréninky ani nastavení se nemění.
 Bez aplikace Suunto proto hodinky nedostanou novou verzi, mapy, trasy, upozornění ani předpověď drah družic
 (první určení polohy pak trvá déle). Čas se po úplném vybití musí nastavit ručně nebo z GPS.
 
+## Kdy a co se ukládá
+
+Ukládání, přednost zdrojů a plánování dělá společná část značek (`:brand-watch`, `BrandSourceService`); převod je v
+`SuuntoBrandRead`, hledání a párování v `SuuntoWatchLink`.
+
+- Na pozadí nejčastěji jednou za hodinu a nejvýš pět tréninků naráz, na přání všechny nové. Nejnovější jdou první.
+- Uloží se kroky, aktivní kalorie, tep, zdroje energie (jako Body Battery), spánek, noční HRV, kvalita spánku a tréninky s trasou.
+  Klidový tep ani SpO2 se neukládají: hodinky dávají jen nejnižší tep a nejvyšší SpO2 noci, což je jiný údaj.
+- Trénink, který se třikrát nepodařil, už se na pozadí nezkouší, jen na přání. Nepovedená denní data se znovu čtou od téhož dne,
+  také nejvýš třikrát.
+- Nejstarší den v paměti hodinek bývá neúplný. Jeho součet se neukládá, aby nepřepsal dřívější úplný.
+
 ## Kdo chce zůstat u aplikace Suunto
 
 Podle nápovědy výrobce jde trénink z aplikace Suunto vyvézt jako FIT. V Pulse4 se načte stejným importem souboru jako

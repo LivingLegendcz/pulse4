@@ -14,12 +14,12 @@ interface SuuntoSink {
     suspend fun sleep(sleep: List<SuuntoSleep>)
     suspend fun workout(workout: SuuntoWorkout)
 
-    /** Trénink [index] z [count]; [percent] je podíl přenesených dat. */
-    fun progress(index: Int, count: Int, percent: Int) = Unit
+    /** Začíná se číst trénink [id], v pořadí [index] z [count]. Volá se dřív, než se hodinek zeptáme. */
+    fun starting(id: Long, index: Int, count: Int) = Unit
 }
 
 /** Co se povedlo; u částí, které hodinky nedaly, krátký důvod do diagnostiky (bez sériového čísla a hodnot). */
-class SuuntoReport(val problems: List<String>, val failedWorkouts: Set<Long>, val storedWorkouts: Int)
+class SuuntoReport(val problems: List<String>, val dailyComplete: Boolean, val storedWorkouts: Int)
 
 /**
  * Jedno čtení hodinek. Hodinky si drží jediné spárování a na jednu věc odpovídají pomalu (trénink asi 4,7 kB/s), proto
@@ -56,9 +56,9 @@ class SuuntoReader(
         }
         part(tr("spánek", "sleep")) {
             val sleep = board.readSleepFile()?.let(SuuntoSleepFile::read).orEmpty()
-            sleep.filter { it.endMs >= sinceMs }.takeIf { it.isNotEmpty() }?.let { sink.sleep(it) }
+            wholeNights(sleep, sinceMs).takeIf { it.isNotEmpty() }?.let { sink.sleep(it) }
         }
-        part("zdroje") {
+        part(tr("zdroje", "resources")) {
             val values = LinkedHashMap<Long, SuuntoResources>()
             board.readSince("/Activity/Moments/Sync/Data", sinceMs / 1000) { body ->
                 val page = SuuntoSeries.resources(body, now())
@@ -67,31 +67,35 @@ class SuuntoReader(
             }
             values.values.filter { it.timeMs >= sinceMs }.takeIf { it.isNotEmpty() }?.let { sink.resources(it) }
         }
-        val failed = LinkedHashSet<Long>()
+        val dailyComplete = problems.isEmpty()
         var stored = 0
         part(tr("tréninky", "workouts")) {
             val wanted = board.entries().filterNot { skip(it.id) }.sortedByDescending { it.id }.take(maxWorkouts)
             wanted.forEachIndexed { i, entry ->
                 part(tr("trénink", "workout")) {
-                    failed += entry.id
-                    sink.workout(workout(entry) { sink.progress(i + 1, wanted.size, it) })
-                    failed -= entry.id
+                    sink.starting(entry.id, i + 1, wanted.size)
+                    sink.workout(workout(entry))
                     stored++
                 }
             }
         }
-        return SuuntoReport(problems, failed, stored)
+        return SuuntoReport(problems, dailyComplete, stored)
     }
 
-    private suspend fun workout(entry: LogEntry, progress: (Int) -> Unit): SuuntoWorkout {
+    /** Spánek od [sinceMs]; noc, kterou hodinky rozdělily probuzením, zůstane celá i s částí před půlnocí. */
+    private fun wholeNights(sleep: List<SuuntoSleep>, sinceMs: Long): List<SuuntoSleep> {
+        var next = Long.MAX_VALUE
+        return sleep.takeLastWhile { s -> (s.endMs >= sinceMs || next - s.endMs <= NIGHT_GAP_MS).also { next = s.startMs } }
+    }
+
+    private suspend fun workout(entry: LogEntry): SuuntoWorkout {
         val path = "/Logbook/byId/${entry.id}"
-        progress(0)
         // Tabulka polí se liší podle verze hodinek, ve které trénink vznikl, proto se čte u každého znovu. Neukládá se,
         // je v ní sériové číslo.
         val descriptors = board.readPaged("$path/Descriptors")
         val summary = board.readPaged("$path/Summary")
         val expected = entry.size - summary.size
-        val data = board.readStream("$path/Data") { if (expected > 0) progress((it * 100L / expected).toInt().coerceAtMost(100)) }
+        val data = board.readStream("$path/Data")
         val reader = SuuntoWorkoutReader(entry.id, descriptors, summary, data, provider, zone)
         // Délka v seznamu se potvrdila na dvou modelech; kde nesedí, rozhodne, jestli data sahají do konce tréninku.
         if (data.size.toLong() != expected && !reader.reachesEnd()) throw SuuntoException(tr("Přenos tréninku skončil předčasně.", "The workout transfer ended too early."))
@@ -109,6 +113,9 @@ class SuuntoReader(
     }
 
     private companion object {
+        /** Stejná mezera, při které aplikace skládá úseky do jedné noci. */
+        const val NIGHT_GAP_MS = 90 * 60_000L
+
         /** Číslo tréninku je čas jeho začátku, do diagnostiky nepatří. */
         val LONG_NUMBER = Regex("\\d{6,}")
     }

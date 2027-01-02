@@ -1,10 +1,17 @@
 package app.pulse4.suunto.ble
 
+import app.pulse4.brand.BrandException
+import app.pulse4.brand.BrandMemory
+import app.pulse4.brand.BrandProblem
+import app.pulse4.brand.BrandProgress
+import app.pulse4.brand.BrandRead
+import app.pulse4.brand.BrandWatchData
 import app.pulse4.domain.ActivityKinds
 import app.pulse4.domain.Provider
 import app.pulse4.domain.Sport
 import app.pulse4.domain.durationS
 import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneId
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
@@ -27,12 +34,12 @@ class SuuntoReaderTest {
         val resources = ArrayList<SuuntoResources>()
         val sleep = ArrayList<SuuntoSleep>()
         val workouts = ArrayList<SuuntoWorkout>()
-        val progress = ArrayList<Triple<Int, Int, Int>>()
+        val progress = ArrayList<Triple<Long, Int, Int>>()
         override suspend fun blocks(blocks: List<SuuntoBlock>) { this.blocks += blocks }
         override suspend fun resources(resources: List<SuuntoResources>) { this.resources += resources }
         override suspend fun sleep(sleep: List<SuuntoSleep>) { this.sleep += sleep }
         override suspend fun workout(workout: SuuntoWorkout) { workouts += workout }
-        override fun progress(index: Int, count: Int, percent: Int) { progress += Triple(index, count, percent) }
+        override fun starting(id: Long, index: Int, count: Int) { progress += Triple(id, index, count) }
     }
 
     private val watch = FakeSuuntoWatch()
@@ -112,7 +119,7 @@ class SuuntoReaderTest {
         assertTrue(track.none { it.tMs in run + 40_000 until run + 59_000 }, "V pauze žádný bod")
         assertEquals(setOf(200.0), track.map { Math.round(it.elevationM!!).toDouble() }.toSet(), "Oprava výšky nesmí udělat schod")
         assertEquals(160, track.last().cadence)
-        assertEquals(Triple(1, 1, 100), kept.progress.last())
+        assertEquals(Triple(run / 1000, 1, 1), kept.progress.single())
     }
 
     @Test
@@ -141,7 +148,7 @@ class SuuntoReaderTest {
         store(run - 86_400_000L)
         watch.workouts[run / 1000] = watch.workouts.getValue(run / 1000).let { FakeSuuntoWatch.Stored(it.descriptors, it.summary, it.packed.copyOf(700), it.size) }
         val report = read()
-        assertEquals(setOf(run / 1000), report.failedWorkouts)
+        assertEquals(1, report.storedWorkouts)
         assertEquals(listOf(run - 86_400_000L), kept.workouts.map { it.activity.startUtcMs })
         assertTrue(report.problems.none { (run / 1000).toString() in it }, "Čas tréninku nepatří do diagnostiky")
     }
@@ -217,6 +224,84 @@ class SuuntoReaderTest {
         watch.sleep = WatchData.file("SBEM0102", emptyList())
         watch.silentPaths = setOf("/Activity/TrendData", "/Daily/Sleep/Timeline/Data")
         assertFailsWith<SuuntoSilentException> { read() }
+    }
+
+    private class Memory : BrandMemory {
+        val files = HashMap<String, ByteArray>()
+        override fun get(name: String) = files[name]
+        override fun put(name: String, value: ByteArray?) { if (value == null) files -= name else files[name] = value }
+    }
+
+    private val memory = Memory()
+    private val parts = ArrayList<BrandWatchData>()
+    private val steps = ArrayList<BrandProgress>()
+
+    private suspend fun brandRead(interactive: Boolean = true, today: String = "2026-12-20", from: String = "2026-12-19", known: Set<String> = emptySet()) {
+        parts.clear()
+        val how = BrandRead(interactive, zone.id, LocalDate.parse(today), LocalDate.parse(from), memory, known::contains, { steps += it }, { parts += it })
+        SuuntoBrandRead(how) { now }.read(watch) { watch.deliver = it }
+    }
+
+    @Test
+    fun brandReadHandsOverDaysNightsEnergyAndWorkouts() = runTest {
+        store(run)
+        store(run - 86_400_000L)
+        for (i in 0 until 200) watch.blocks += WatchData.block(midnight + i * 600_000L, steps = 1, kcal = 2.0, bpm = 60)
+        watch.resources += le(midnight / 1000, 4) + bytes(70, 1, 0, 0)
+        watch.resources += le(midnight / 1000 + 1800, 4) + bytes(72, 1, 0, 0)
+        // Noc rozdělená probuzením začala ještě před prvním čteným dnem, musí přijít celá.
+        watch.sleep = WatchData.file("SBEM0102", WatchData.segment(ms("2026-12-18T02:00:00Z"), 100) + WatchData.segment(midnight - 3 * 3_600_000L, 170) + WatchData.segment(midnight, 300))
+        brandRead(known = setOf((run / 1000 - 86_400).toString()))
+        val days = parts.flatMap { it.days }
+        assertEquals(listOf("2026-12-19" to 144, "2026-12-20" to 56), days.map { it.date.toString() to it.steps })
+        assertEquals(288.0, days.first().activeKcal!!, 0.01)
+        assertEquals(200, parts.sumOf { it.heartRate.size })
+        assertEquals(listOf(70.0, 72.0), parts.flatMap { it.energy }.map { it.value })
+        assertEquals(listOf(midnight - 3 * 3_600_000L, midnight), parts.flatMap { it.sleep }.map { it.startMs })
+        assertEquals(listOf((run / 1000).toString()), parts.flatMap { it.activities }.map { it.activity.externalId })
+        assertEquals(listOf(BrandProgress(1, 1)), steps)
+        assertTrue(memory.files.isEmpty())
+    }
+
+    @Test
+    fun brandReadLeavesOutTheCutOldestDay() = runTest {
+        for (i in 30 until 300) watch.blocks += WatchData.block(midnight + i * 600_000L, steps = 1, kcal = 2.0, bpm = null)
+        brandRead(today = "2026-12-26")
+        assertEquals("2026-12-20", parts.flatMap { it.days }.first().date.toString(), "Neúplný součet by přepsal dřívější úplný")
+        brandRead()
+        assertEquals("2026-12-19", parts.flatMap { it.days }.first().date.toString(), "Hodinky zapnuté až během dne")
+    }
+
+    @Test
+    fun brokenWorkoutIsTriedThreeTimesAndThenOnlyOnRequest() = runTest {
+        store(run)
+        watch.sleep = WatchData.file("SBEM0102", emptyList())
+        val good = watch.workouts.getValue(run / 1000)
+        watch.workouts[run / 1000] = FakeSuuntoWatch.Stored(good.descriptors, good.summary, good.packed.copyOf(700), good.size)
+        repeat(5) { brandRead(interactive = false) }
+        assertEquals(3, steps.size)
+        watch.workouts[run / 1000] = good
+        brandRead()
+        assertEquals(1, parts.sumOf { it.activities.size })
+        assertTrue(memory.files.isEmpty())
+    }
+
+    @Test
+    fun missedDaysAreReadAgainAndSilenceHasAReason() = runTest {
+        watch.sleep = WatchData.file("SBEM0102", emptyList())
+        for (i in 0 until 200) watch.blocks += WatchData.block(midnight + i * 600_000L, steps = 1, kcal = 2.0, bpm = null)
+        watch.silentPaths = setOf("/Activity/TrendData")
+        brandRead()
+        watch.silentPaths = emptySet()
+        brandRead(from = "2026-12-20")
+        assertEquals("2026-12-19", parts.flatMap { it.days }.first().date.toString())
+        brandRead(from = "2026-12-20")
+        assertEquals("2026-12-20", parts.flatMap { it.days }.first().date.toString())
+        val mute = SuuntoTransport { }
+        suspend fun problem(interactive: Boolean) = assertFailsWith<BrandException> {
+            SuuntoBrandRead(BrandRead(interactive, zone.id, LocalDate.parse("2026-12-20"), LocalDate.parse("2026-12-20"), memory, { false }, {}, {})) { now }.read(mute) { }
+        }.problem
+        assertEquals(BrandProblem.SIGN_IN to BrandProblem.NOT_FOUND, problem(true) to problem(false))
     }
 
     @Test

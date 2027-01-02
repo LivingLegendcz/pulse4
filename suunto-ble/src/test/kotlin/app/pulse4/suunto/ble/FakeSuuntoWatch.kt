@@ -142,6 +142,7 @@ internal class FakeSuuntoWatch : SuuntoTransport {
     private fun answer(frame: Frame) {
         fun reply(status: Int, rest: ByteArray = ByteArray(0)) = send(frame.type - 8, frame.requestId, frame.body.copyOf(6) + le(status.toLong(), 2) + rest)
         if (frame.type == FrameType.HANDSHAKE) {
+            openHandles.clear() // nové spojení
             // Hodinky se hned ptají samy, a to číslem, které nesmí splést naše odpovědi.
             send(FrameType.GET, 0x0100, bytes(1, 0x80, 0, 1, 0x2F))
             return send(FrameType.HANDSHAKE_ACK, 0, bytes(1, 2, 3))

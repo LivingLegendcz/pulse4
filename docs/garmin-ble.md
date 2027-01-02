@@ -137,9 +137,10 @@ Bez Garmin Connect nejdou Garmin Pay (přidání karty), aktualizace hodinek, sa
 ## Ovládání hodinek z telefonu
 
 Na kartě hodinek v Nastavení, přes stálé spojení, jinak krátkou vlastní relací i vedle Garmin Connect
-(`GarminDirectService.control` → `WatchControl`). **Na skutečných hodinkách zatím neověřeno nic z tohoto oddílu.**
+(`GarminDirectService.control` → `WatchControl`). **Na fenixu ověřeno jen zvonění hodinek (0.2.28, 2027-01-02: funguje, ale je potichu), zbytek oddílu ne.**
 
-- **Najít hodinky** (`WatchFinder`): hodinky se rozezvoní nejdéle na minutu (protobuf 5043, pole 12); když vlastní hledání
+- **Najít hodinky** (`WatchFinder`): hodinky se rozezvoní (protobuf 5043, pole 12); žádost určuje jen dobu, ne hlasitost ani tón, proto se po
+  55 s opakuje, nejdéle 10 minut. Když vlastní hledání
   odmítnou, zkusí se standardní profil Bluetooth Find Me (služba 0x1802), pokud ho nabízejí. Radar kreslí sílu signálu
   (`SignalRadar`), kterou měří telefon sám, takže funguje i bez zvonění. Ukazuje jen blíž a dál: směr ani metry ze síly signálu
   poznat nejdou a fenix 7 UWB nemá. Běží jen s otevřenou obrazovkou a ztracené spojení zkouší znovu.

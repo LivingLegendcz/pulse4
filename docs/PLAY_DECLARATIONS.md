@@ -73,7 +73,7 @@ Live delivery (`PulseSyncService`) and `FOREGROUND_SERVICE_SPECIAL_USE` were rem
 
 ### 2.2 `connectedDevice`: Bluetooth sessions (`BleSessionService`)
 
-- **What it does.** Runs only while a Bluetooth LE session the user started, or the opt-in reading below, is in progress: a manual sync with a paired Garmin watch, sending a workout to that watch, or the morning HRV measurement with a heart-rate strap or watch.
+- **What it does.** Runs only while a Bluetooth LE session the user started, or the opt-in reading below, is in progress: a manual sync with a paired Garmin watch, sending a workout to that watch, the morning HRV measurement or a breathing exercise with a heart-rate strap or watch.
 - **Reading alongside Garmin Connect (opt-in).** When the user turns it on for their paired watch, the service stays connected to the watch and stores a copy of the files it sends to the phone. It resumes after a restart of the phone and stops with one tap in the notification or on the watch card.
 - **Permanent watch connection without Garmin Connect (opt-in, off by default).** The same service keeps the watch connected: files, phone notifications for the watch and find-my-phone/watch. Turned off with one tap in the notification or on the watch card.
 - **User control.** Started by a tap in the app, with a visible notification; a sync or a measurement stops by itself when the session ends. Periodic watch sync does not use it (WorkManager job).

@@ -294,6 +294,17 @@ fun getMetricUiConfig(type: MetricType): MetricUiConfig = when (type) {
             "A two-minute measurement at rest that you start on the watch. The number is the average heart rate during it.",
         )
     )
+    MetricType.BREATHING_HRV -> MetricUiConfig(
+        icon = PulseIcons.Respiration,
+        title = tr("Dýchání", "Breathing"),
+        shortLabel = tr("Dýchání", "Breathing"),
+        unit = "bpm",
+        color = MetricPalette.of(type),
+        explanation = tr(
+            "Dechové cvičení s odezvou srdce. Číslo říká, o kolik tepů za minutu se srdce s každým dechem zrychlí a zase zpomalí.",
+            "A breathing exercise with your heart's response. The number says by how many beats per minute your heart speeds up and slows down with each breath.",
+        )
+    )
     MetricType.RESTING_HEART_RATE, MetricType.HEART_RATE -> MetricUiConfig(
         icon = PulseIcons.HeartRate,
         title = if (type == MetricType.HEART_RATE) tr("Srdeční frekvence", "Heart rate") else tr("Klidový tep (RHR)", "Resting heart rate (RHR)"),
@@ -1843,7 +1854,7 @@ internal fun formatMetricValue(type: MetricType, v: Double): String {
     return when (type) {
         MetricType.SLEEP_DURATION -> fmt.sleep(v)
         MetricType.HRV, MetricType.HRV_MORNING -> "${fmt.number(v, 0)} ms"
-        MetricType.RESTING_HEART_RATE, MetricType.HEALTH_SNAPSHOT -> "${fmt.number(v, 0)} bpm"
+        MetricType.RESTING_HEART_RATE, MetricType.HEALTH_SNAPSHOT, MetricType.BREATHING_HRV -> "${fmt.number(v, 0)} bpm"
         MetricType.BODY_BATTERY -> fmt.number(v, 0)
         MetricType.STRESS -> fmt.number(v, 0)
         MetricType.STEPS -> "${fmt.number(v, 0)} ${app.pulse4.ui.CzechPlural.word(kotlin.math.round(v).toLong(), "krok", "kroky", "kroků", "step", "steps")}"

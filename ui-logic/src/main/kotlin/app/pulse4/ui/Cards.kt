@@ -42,6 +42,7 @@ object Aggregation {
         MetricType.SLEEP_NAP,
         MetricType.ECG_AFIB,
         MetricType.HRV_MORNING,
+        MetricType.BREATHING_HRV,
         MetricType.ECG -> Agg.LAST
         else -> Agg.AVG
     }

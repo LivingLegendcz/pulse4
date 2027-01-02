@@ -2073,7 +2073,7 @@ private fun GroupBranchMembersAndSharingSection(
                     val isAdmin = memberId in effectiveAdmins
                     val contact = contacts.firstOrNull { it.identity == memberId }
                     val passedOnKey = passedOn[memberId]?.takeIf { contact == null }
-                    val name = if (isMe) tr("Já (toto zařízení)", "Me (this device)") else nameOf(memberId)
+                    val name = if (isMe) tr("Já", "Me") else nameOf(memberId)
                     val manages = !isMe && currentGroup != null && isSelfAdmin
                     CircleMemberRow(
                         name = name,

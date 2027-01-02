@@ -933,7 +933,7 @@ private fun GroupTreeFolderCard(
                                 contentAlignment = Alignment.Center
                             ) {
                                 Text(
-                                    mName.take(1).uppercase(),
+                                    initials(mName),
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.ExtraBold,
                                     color = if (i == 0) Color(0xFF06101A) else Color.White,

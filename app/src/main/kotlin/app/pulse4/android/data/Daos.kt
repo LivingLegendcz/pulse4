@@ -168,8 +168,8 @@ interface OutboxDao {
     @Query("SELECT eventId, recipient FROM outbox WHERE state IN ('CANCELLED','SUPERSEDED','ACKED','FAILED_PERMANENT','REJECTED_BY_PEER')") fun terminalKeys(): List<OutboxKey>
     /** Vznik nejstarší zprávy, která ještě neodešla z telefonu; `null` = nic nečeká. */
     @Query("SELECT MIN(createdAtMs) FROM outbox WHERE state = 'QUEUED'") fun oldestWaitingInPhone(): Long?
-    /** Komu leží něco nedoručeného už od doby před [before]. */
-    @Query("SELECT DISTINCT recipient FROM outbox WHERE state IN ('QUEUED','HANDED_TO_TRANSPORT','STORED_IN_PROPAGATION') AND createdAtMs < :before") fun waitingSince(before: Long): Flow<List<String>>
+    /** Od kdy čeká nejstarší nedoručená zpráva, pro každého příjemce. */
+    @Query("SELECT recipient, MIN(createdAtMs) AS sinceMs FROM outbox WHERE state IN ('QUEUED','HANDED_TO_TRANSPORT','STORED_IN_PROPAGATION') GROUP BY recipient") fun oldestWaiting(): Flow<List<WaitingSince>>
     @Query("SELECT * FROM outbox ORDER BY createdAtMs DESC LIMIT 1000") fun recent(): Flow<List<OutboxRow>>
     @Query("DELETE FROM outbox WHERE state IN ('SUPERSEDED','CANCELLED') AND createdAtMs < :before") fun purge(before: Long)
     /**
@@ -255,6 +255,8 @@ interface DeliveredKeyDao {
 }
 
 data class OutboxKey(val eventId: String, val recipient: String)
+
+data class WaitingSince(val recipient: String, val sinceMs: Long)
 
 @Dao
 interface PlanDao {

@@ -1,6 +1,8 @@
 package app.pulse4.android.brand
 
 import android.content.Context
+import app.pulse4.android.brand.polar.PolarDriver
+import app.pulse4.android.brand.polar.SdkPolarLink
 import app.pulse4.android.di.ServiceLocator
 import app.pulse4.brand.BrandDriver
 import app.pulse4.brand.SourceBrand
@@ -27,6 +29,6 @@ class BrandSources internal constructor(context: Context, sl: ServiceLocator, dr
         /** Složka s pamětí ovladačů, mimo zálohy. */
         const val DIR = "brand-watch"
 
-        private fun drivers(context: Context): List<BrandDriver> = listOf(corosDriver(context))
+        private fun drivers(context: Context): List<BrandDriver> = listOf(PolarDriver(SdkPolarLink(context)), corosDriver(context))
     }
 }

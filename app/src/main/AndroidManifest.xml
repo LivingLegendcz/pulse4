@@ -105,6 +105,10 @@
             android:name=".ui.RequestNotificationEntry"
             android:exported="false"
             android:targetActivity=".ui.MainActivity" />
+        <!-- Součást knihovny Polaru pro její vlastní párování, kterou Pulse4 nepoužívá. -->
+        <activity
+            android:name="com.polar.androidcommunications.common.ble.companion.PolarCompanionAssociationActivity"
+            tools:node="remove" />
         <!-- Health Connect vyžaduje obrazovku s vysvětlením oprávnění (Android 13: rationale intent, 14+: alias níže). -->
         <activity
             android:name=".ui.HealthConnectRationaleActivity"

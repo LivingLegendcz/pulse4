@@ -87,6 +87,7 @@ internal fun SettingsPage.artwork(): Artwork? = when (this) {
     SettingsPage.OVERVIEW -> null
     SettingsPage.GARMIN -> CardArt.Watch
     SettingsPage.WITHINGS -> CardArt.Scale
+    SettingsPage.OTHER_WATCHES -> CardArt.Run
     SettingsPage.HEALTH_CONNECT -> metricArtwork(MetricType.HEART_RATE)
     SettingsPage.WEIGHT -> metricArtwork(MetricType.WEIGHT)
     SettingsPage.SHARING -> CardArt.People

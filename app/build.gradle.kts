@@ -288,6 +288,8 @@ dependencies {
 
     // QR: tvorba a čtení jen v telefonu (ZXing), obraz z kamery přes CameraX; bez Google Play služeb a ML Kitu.
     implementation(libs.zxing.core)
+    implementation(libs.polar.ble.sdk) // hodinky Polar; podmínky v assets/licenses/polar-ble-sdk.txt
+    implementation(libs.protobuf.javalite) // tréninky vydává knihovna Polaru jako protobuf
     implementation(libs.camera.core)
     implementation(libs.camera.camera2)
     implementation(libs.camera.lifecycle)

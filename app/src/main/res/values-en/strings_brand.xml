@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_other_watches_title">Other watches</string>
+    <string name="settings_other_watches_body">Watches of other brands directly, without Health Connect</string>
+    <string name="settings_other_watches_find">Polar watch over Bluetooth|Connect a COROS account|Add a watch of another brand</string>
+    <string name="brand_add_watch">Add the watch</string>
+    <string name="brand_read_note">Pulse4 also reads by itself when the watch is near the phone and when the app is opened.</string>
+    <string name="brand_battery">battery %1$d%%</string>
+    <string name="brand_running">Finding and reading, stop</string>
+    <string name="brand_progress">Reading workout %1$d of %2$d, stop</string>
+    <string name="brand_running_note">Keep the watch near the phone, the first reading can take several minutes. What has been read stays even if you stop.</string>
+    <string name="brand_forget">Remove</string>
+    <string name="brand_forget_note">Pulse4 stops reading new data. Data already read stays and nothing changes in the watch.</string>
+    <string name="brand_choose_title">Which watch is yours?</string>
+    <string name="brand_choose_note">There are several nearby. Choose the one you wear yourself.</string>
+    <string name="brand_problem_not_found">The watch did not respond. Move it closer to the phone, close the maker\'s app and try again.</string>
+    <string name="brand_problem_busy">The watch cannot hand over data now, a workout may be running. Try again when it ends.</string>
+    <string name="brand_problem_unsupported">This model does not hand over stored data this way.</string>
+    <string name="brand_problem_failed">Reading did not finish. Keep the watch near the phone and try again.</string>
+    <string name="brand_polar_lead">Pulse4 can read a Polar watch directly over Bluetooth, without a Polar account.</string>
+    <string name="brand_polar_add_note">First close the Polar Flow app completely. Confirm the pairing on both the phone and the watch.</string>
+    <string name="brand_polar_sign_in">The watch is not paired with the phone. Add it again and confirm the pairing on both the phone and the watch.</string>
+    <string name="brand_polar_details">Depending on the model, Pulse4 reads steps, calories, sleep, heart rate, HRV, breathing, blood oxygen, night skin temperature and workouts with the route. Vantage V3 and M3, Grit X2 and Street X should offer the most. Pacer does not hand over stored data.\n\nResting heart rate from Polar is the average of the first hours of sleep, so it tends to be slightly higher than with other brands.\n\nPolar Flow may compete for the connection to the watch. If the watch does not respond, close Flow completely. Pulse4 deletes nothing in the watch and does not send workouts to it.\n\nSo far tested only with a simulated watch. Pulse4 uses the Polar BLE SDK library but is not connected with the Polar company in any way.</string>
+    <string name="ui_licence_polar">• Polar BLE SDK (Polar Electro Oy) — Polar SDK Limited License. Pulse4 is not associated with Polar in any way.</string>
+    <string name="ui_licence_polar_cela">Full Polar BLE SDK license</string>
+    <string name="brand_coros_lead">Pulse4 can read your COROS watch data from your account, without Health Connect.</string>
+    <string name="brand_coros_stored">Steps, calories, sleep, heart rate, HRV, stress, blood oxygen, breathing and activities with their routes are stored on this phone.</string>
+    <string name="brand_coros_add">Connect COROS account</string>
+    <string name="brand_coros_add_note">You sign in on the COROS page in your browser, Pulse4 never sees your password. Then come back here.</string>
+    <string name="brand_coros_sign_in">The COROS sign-in is no longer valid. Connect the account again, the data already read stays.</string>
+    <string name="brand_coros_running">Connecting and reading, stop</string>
+    <string name="brand_coros_running_note">If the browser opens, sign in there and come back here. The first read can take a few minutes.</string>
+    <string name="brand_coros_read_note">Pulse4 also reads on its own, at most once an hour, and when you open the app.</string>
+    <string name="brand_coros_failed">The read did not finish. Check the internet connection and try again. What was already read is saved.</string>
+    <string name="brand_coros_details">The watch has to sync with the COROS app first, only then does Pulse4 see new data.\n\nThe first read takes the last month, and activities from the last 90 days. Activities are added gradually from the newest, at most 40 a day, because COROS limits how many it hands out.\n\nYou can send running and cycling workouts to the COROS calendar with the watch arrow in Training. They can only be deleted in the COROS app.\n\nTried only with a simulated server so far. Pulse4 uses the official COROS connection for other apps, but is not affiliated with COROS.</string>
+</resources>

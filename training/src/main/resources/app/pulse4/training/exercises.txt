@@ -65,10 +65,10 @@ CHEST FLYE/INCLINE_DUMBBELL_FLYE 3 FLYE_INCLINE|Rozpažky na šikmé lavici|Incl
 CHEST PUSH_UP/DIAMOND_PUSH_UP 15 PUSH_UP_CLOSE|Diamantový klik|Diamond push-up
 CHEST PUSH_UP/WIDE_HANDS_PUSH_UP 69 PUSH_UP_WIDE|Klik se širokým postavením rukou|Wide push-up
 CHEST PUSH_UP/DECLINE_PUSH_UP 13 PUSH_UP_DECLINE|Klik s nohama na vyvýšení|Decline push-up
-CHEST PULL_UP/EZ_BAR_PULLOVER 8 PULLOVER|Přenášení činky za hlavu vleže|Pullover
+CHEST PULL_UP/EZ_BAR_PULLOVER 8 PULLOVER:barbell|Přenášení činky za hlavu vleže|Pullover
 BACK PULL_UP/PULL_UP 38 PULL_UP|Shyb nadhmatem|Pull-up
 BACK PULL_UP/CHIN_UP 39 CHIN_UP|Shyb podhmatem|Chin-up
-BACK PULL_UP/BANDED_PULL_UPS 0 PULL_UP|Shyb s gumou|Banded pull-up
+BACK PULL_UP/BANDED_PULL_UPS 0 PULL_UP:::bandbar|Shyb s gumou|Banded pull-up
 BACK PULL_UP/LAT_PULLDOWN 13 PULLDOWN|Stahování kladky na hrudník|Lat pulldown
 BACK ROW/SEATED_CABLE_ROW 18 ROW_SEATED|Přítahy spodní kladky vsedě|Seated cable row
 BACK ROW/DUMBBELL_ROW 2 ROW:dumbbell|Přítahy jednoručky v předklonu|Bent-over dumbbell row
@@ -96,7 +96,7 @@ SHOULDERS SHOULDER_PRESS/MILITARY_PRESS 25 OVERHEAD_PRESS|Tlak s činkou nad hla
 SHOULDERS SHOULDER_PRESS/SEATED_DUMBBELL_SHOULDER_PRESS 17 OVERHEAD_PRESS:dumbbell:seat|Tlak nad hlavu vsedě s jednoručkami|Seated dumbbell shoulder press
 SHOULDERS SHOULDER_PRESS/BARBELL_PUSH_PRESS 3 PUSH_PRESS|Výrazový tlak s činkou|Push press
 SHOULDERS LATERAL_RAISE/DUMBBELL_LATERAL_RAISE 34 LATERAL_RAISE|Upažování s jednoručkami|Dumbbell lateral raise
-SHOULDERS LATERAL_RAISE/ONE_ARM_CABLE_LATERAL_RAISE 14 LATERAL_RAISE_ONE|Upažování jednou rukou na kladce|One-arm cable lateral raise
+SHOULDERS LATERAL_RAISE/ONE_ARM_CABLE_LATERAL_RAISE 14 LATERAL_RAISE_ONE:cablesR::cable=.05,.10,-.75|Upažování jednou rukou na kladce|One-arm cable lateral raise
 SHOULDERS SHRUG/BARBELL_UPRIGHT_ROW 2 HIGH_PULL|Přítahy činky k bradě|Barbell upright row
 SHOULDERS PUSH_UP/HANDSTAND_PUSH_UP 25 HANDSTAND_PUSH_UP|Klik ve stojce|Handstand push-up
 ARMS CURL/STANDING_DUMBBELL_BICEPS_CURL 37 CURL|Bicepsový zdvih s jednoručkami|Dumbbell biceps curl
@@ -147,7 +147,7 @@ LEGS LUNGE/DUMBBELL_REVERSE_LUNGE 82 LUNGE_BACK|Výpad vzad s jednoručkami|Dumb
 LEGS LUNGE/CURTSY_LUNGE 86 CURTSY|Výpad křížem vzad|Curtsy lunge
 LEGS HIP_RAISE/SINGLE_LEG_HIP_RAISE 30 BRIDGE_SINGLE|Hýžďový most na jedné noze|Single-leg glute bridge
 LEGS HIP_RAISE/CLAMS 44 CLAM|Mušle s koleny do strany|Clamshell
-LEGS HIP_STABILITY/STANDING_CABLE_HIP_ABDUCTION 27 HIP_ABD|Unožování na kladce|Cable hip abduction
+LEGS HIP_STABILITY/STANDING_CABLE_HIP_ABDUCTION 27 HIP_ABD:::anklepull=.0,.12,-.75|Unožování na kladce|Cable hip abduction
 LEGS CALF_RAISE/SEATED_CALF_RAISE 6 CALF_SEATED|Výpon na lýtka vsedě|Seated calf raise
 LEGS CALF_RAISE/SINGLE_LEG_STANDING_CALF_RAISE 15 CALF_RAISE_SINGLE|Výpon na jedné noze|Single-leg calf raise
 CORE PLANK/PLANK 43 PLANK|Prkno|Plank
@@ -238,63 +238,63 @@ PILATES CORE/SINGLE_LEG_STRETCH 67 LEG_STRETCH_PILATES|Protahování jedné nohy
 PILATES CORE/DOUBLE_LEG_STRETCH 55 LEG_STRETCH_PILATES|Protahování obou nohou|Double-leg stretch
 PILATES CORE/ROLL_UP 61 ROLL_UP|Rolování do sedu|Roll-up
 PILATES CORE/SWAN 69 SWAN|Labuť|Swan
-CORE BANDED_EXERCISES/AB_TWIST 1 TWIST_STAND|Rotace trupu s gumou
-SHOULDERS BANDED_EXERCISES/AROUND_THE_WORLD_WHEELCHAIR 58 TWIST_STAND::wheel|Kroužení gumou kolem těla (na vozíku)
-BACK BANDED_EXERCISES/BACK_EXTENSION 2 GOOD_MORNING|Zaklánění trupu s gumou
-CORE BANDED_EXERCISES/BICYCLE_CRUNCH 3 BICYCLE|Zkracovačka „kolo“ s gumou
-LEGS BANDED_EXERCISES/CALF_RAISES 4 CALF_RAISE|Výpon na lýtka s gumou
-CHEST BANDED_EXERCISES/CHEST_FLY_DECLINE_WHEELCHAIR 52 CROSSOVER::wheel|Rozpažky s gumou směrem dolů (na vozíku)
-CHEST BANDED_EXERCISES/CHEST_FLY_INCLINE_WHEELCHAIR 51 CROSSOVER::wheel|Rozpažky s gumou směrem nahoru (na vozíku)
-LEGS BANDED_EXERCISES/CLAM_SHELLS 6 CLAM|Mušle s gumou
+CORE BANDED_EXERCISES/AB_TWIST 1 CORE_PRESS:::elastic|Rotace trupu s gumou
+SHOULDERS BANDED_EXERCISES/AROUND_THE_WORLD_WHEELCHAIR 58 CORE_PRESS::wheel:elastic|Kroužení gumou kolem těla (na vozíku)
+BACK BANDED_EXERCISES/BACK_EXTENSION 2 GOOD_MORNING:neckband|Zaklánění trupu s gumou
+CORE BANDED_EXERCISES/BICYCLE_CRUNCH 3 BICYCLE:::ankleband|Zkracovačka „kolo“ s gumou
+LEGS BANDED_EXERCISES/CALF_RAISES 4 CALF_RAISE:band|Výpon na lýtka s gumou
+CHEST BANDED_EXERCISES/CHEST_FLY_DECLINE_WHEELCHAIR 52 CROSSOVER::wheel:elastic|Rozpažky s gumou směrem dolů (na vozíku)
+CHEST BANDED_EXERCISES/CHEST_FLY_INCLINE_WHEELCHAIR 51 CROSSOVER::wheel:elastic|Rozpažky s gumou směrem nahoru (na vozíku)
+LEGS BANDED_EXERCISES/CLAM_SHELLS 6 CLAM:::band|Mušle s gumou
 ARMS BANDED_EXERCISES/CURL 7 CURL:band|Bicepsový zdvih s gumou
 ARMS BANDED_EXERCISES/CURL_WHEELCHAIR 55 CURL:band:wheel|Bicepsový zdvih s gumou (na vozíku)
-CORE BANDED_EXERCISES/DEADBUG 8 DEAD_BUG|Mrtvý brouk s gumou
+CORE BANDED_EXERCISES/DEADBUG 8 DEAD_BUG:::ankleband|Mrtvý brouk s gumou
 LEGS BANDED_EXERCISES/DEADLIFT 9 DEADLIFT:band|Mrtvý tah s gumou
-LEGS BANDED_EXERCISES/DONKEY_KICK 10 DONKEY_KICK|Zanožování v kleku s gumou
-SHOULDERS BANDED_EXERCISES/EXTERNAL_ROTATION 11 ROTATION_OUT|Zevní rotace ramene s gumou
-BACK BANDED_EXERCISES/EXTERNAL_ROTATION_AT_90_DEGREE_ABDUCTION 12 ROTATION_OUT|Zevní rotace ramene s gumou v upažení
-SHOULDERS BANDED_EXERCISES/FACE_PULL_WHEELCHAIR 57 FACE_PULL::wheel|Přítahy gumy k obličeji (na vozíku)
-LEGS BANDED_EXERCISES/FIRE_HYDRANT 14 FIRE_HYDRANT|Unožování v kleku s gumou
-CHEST BANDED_EXERCISES/FLY 15 CROSSOVER|Rozpažky s gumou
+LEGS BANDED_EXERCISES/DONKEY_KICK 10 DONKEY_KICK:::ankleband|Zanožování v kleku s gumou
+SHOULDERS BANDED_EXERCISES/EXTERNAL_ROTATION 11 ROTATION_OUT:::elastic|Zevní rotace ramene s gumou
+BACK BANDED_EXERCISES/EXTERNAL_ROTATION_AT_90_DEGREE_ABDUCTION 12 ROTATION_OUT:::elastic|Zevní rotace ramene s gumou v upažení
+SHOULDERS BANDED_EXERCISES/FACE_PULL_WHEELCHAIR 57 FACE_PULL::wheel:elastic|Přítahy gumy k obličeji (na vozíku)
+LEGS BANDED_EXERCISES/FIRE_HYDRANT 14 FIRE_HYDRANT:::band|Unožování v kleku s gumou
+CHEST BANDED_EXERCISES/FLY 15 CROSSOVER:::elastic|Rozpažky s gumou
 SHOULDERS BANDED_EXERCISES/FRONT_RAISE 16 FRONT_RAISE:band|Předpažování s gumou
-LEGS BANDED_EXERCISES/GLUTE_BRIDGE 17 BRIDGE|Hýžďový most s gumou
-LEGS BANDED_EXERCISES/HAMSTRING_CURLS 18 LEG_CURL|Zakopávání s gumou
-LEGS BANDED_EXERCISES/HIGH_PLANK_LEG_LIFTS 19 PLANK_LEG_LIFT|Zvedání nohou ve vzporu s gumou
-LEGS BANDED_EXERCISES/HIP_EXTENSION 20 HIP_EXT|Zanožování s gumou
-SHOULDERS BANDED_EXERCISES/INTERNAL_ROTATION 21 ROTATION_IN|Vnitřní rotace ramene s gumou
-LEGS BANDED_EXERCISES/JUMPING_JACK 22 JUMPING_JACK|Skákací panák s gumou
-CORE BANDED_EXERCISES/KNEELING_CRUNCH 23 CABLE_CRUNCH|Zkracovačka vkleče s gumou
+LEGS BANDED_EXERCISES/GLUTE_BRIDGE 17 BRIDGE:::band|Hýžďový most s gumou
+LEGS BANDED_EXERCISES/HAMSTRING_CURLS 18 LEG_CURL:::anklepull=-1.7,.10,.1|Zakopávání s gumou
+LEGS BANDED_EXERCISES/HIGH_PLANK_LEG_LIFTS 19 PLANK_LEG_LIFT:::ankleband|Zvedání nohou ve vzporu s gumou
+LEGS BANDED_EXERCISES/HIP_EXTENSION 20 HIP_EXT:::ankleband|Zanožování s gumou
+SHOULDERS BANDED_EXERCISES/INTERNAL_ROTATION 21 ROTATION_IN:::elastic|Vnitřní rotace ramene s gumou
+LEGS BANDED_EXERCISES/JUMPING_JACK 22 JUMPING_JACK:::ankleband|Skákací panák s gumou
+CORE BANDED_EXERCISES/KNEELING_CRUNCH 23 CABLE_CRUNCH:::elastic|Zkracovačka vkleče s gumou
 LEGS BANDED_EXERCISES/LATERAL_BAND_WALKS 24 BAND_WALK|Úkroky stranou s gumou
 SHOULDERS BANDED_EXERCISES/LATERAL_RAISE 25 LATERAL_RAISE:band|Upažování s gumou
 SHOULDERS BANDED_EXERCISES/LATERAL_RAISE_WHEELCHAIR 49 LATERAL_RAISE:band:wheel|Upažování s gumou (na vozíku)
-BACK BANDED_EXERCISES/LATPULL 26 PULLDOWN|Stahování gumy na hrudník
-LEGS BANDED_EXERCISES/LEG_ABDUCTION 27 HIP_ABD|Unožování s gumou
-LEGS BANDED_EXERCISES/LEG_ADDUCTION 28 HIP_ADD|Přinožování s gumou
-LEGS BANDED_EXERCISES/LEG_EXTENSION 29 LEG_EXTENSION|Předkopávání s gumou
-LEGS BANDED_EXERCISES/LUNGE 30 LUNGE:none|Výpad s gumou
+BACK BANDED_EXERCISES/LATPULL 26 PULLDOWN:::elastic|Stahování gumy na hrudník
+LEGS BANDED_EXERCISES/LEG_ABDUCTION 27 HIP_ABD:::ankleband|Unožování s gumou
+LEGS BANDED_EXERCISES/LEG_ADDUCTION 28 HIP_ADD:::ankleband|Přinožování s gumou
+LEGS BANDED_EXERCISES/LEG_EXTENSION 29 LEG_EXTENSION:::anklepull=-.3,.10,.1|Předkopávání s gumou
+LEGS BANDED_EXERCISES/LUNGE 30 LUNGE:band|Výpad s gumou
 ARMS BANDED_EXERCISES/OVERHEAD_CURL_WHEELCHAIR 56 CURL:band:wheel|Bicepsový zdvih s gumou nad hlavou (na vozíku)
 ARMS BANDED_EXERCISES/OVERHEAD_PRESS_WHEELCHAIR 61 OVERHEAD_PRESS:band:wheel|Tlak nad hlavu s gumou (na vozíku)
-CORE BANDED_EXERCISES/PLANK 31 PLANK|Prkno s gumou
+CORE BANDED_EXERCISES/PLANK 31 PLANK:::band|Prkno s gumou
 SHOULDERS BANDED_EXERCISES/PULL_APART 32 PULL_APART|Roztahování gumy před tělem
 SHOULDERS BANDED_EXERCISES/PULL_APART_WHEELCHAIR 59 PULL_APART::wheel|Roztahování gumy před tělem (na vozíku)
-BACK BANDED_EXERCISES/PULL_DOWN_WHEELCHAIR 53 PULLDOWN::wheel|Stahování gumy shora (na vozíku)
-CHEST BANDED_EXERCISES/PUSH_UPS 33 PUSH_UP|Klik s gumou
-CORE BANDED_EXERCISES/REVERSE_CRUNCH 34 REVERSE_CRUNCH|Obrácená zkracovačka s gumou
-BACK BANDED_EXERCISES/ROW 35 ROW_STANDING|Přítahy gumy k tělu
+BACK BANDED_EXERCISES/PULL_DOWN_WHEELCHAIR 53 PULLDOWN::wheel:elastic|Stahování gumy shora (na vozíku)
+CHEST BANDED_EXERCISES/PUSH_UPS 33 PUSH_UP:::backband|Klik s gumou
+CORE BANDED_EXERCISES/REVERSE_CRUNCH 34 REVERSE_CRUNCH:::ankleband|Obrácená zkracovačka s gumou
+BACK BANDED_EXERCISES/ROW 35 ROW_STANDING:::elastic|Přítahy gumy k tělu
 BACK BANDED_EXERCISES/SHOULDER_ABDUCTION 36 LATERAL_RAISE:band|Zvedání paže stranou s gumou
-SHOULDERS BANDED_EXERCISES/SHOULDER_EXTENSION 37 PULLDOWN_STRAIGHT|Zapažování s gumou
-SHOULDERS BANDED_EXERCISES/SHOULDER_EXTERNAL_ROTATION 38 ROTATION_OUT|Zevní rotace v rameni s gumou u těla
+SHOULDERS BANDED_EXERCISES/SHOULDER_EXTENSION 37 PULLDOWN_STRAIGHT:::elastic|Zapažování s gumou
+SHOULDERS BANDED_EXERCISES/SHOULDER_EXTERNAL_ROTATION 38 ROTATION_OUT:::elastic|Zevní rotace v rameni s gumou u těla
 SHOULDERS BANDED_EXERCISES/SHOULDER_FLEXION_TO_90_DEGREES 39 FRONT_RAISE:band|Předpažování s gumou do vodorovné polohy
 ARMS BANDED_EXERCISES/SIDE_CURL_WHEELCHAIR 60 CURL:band:wheel|Bicepsový zdvih s gumou stranou (na vozíku)
-CORE BANDED_EXERCISES/SIDE_PLANK_LEG_LIFTS 40 SIDE_PLANK_LEG|Boční prkno se zvedáním nohy a gumou
-LEGS BANDED_EXERCISES/SQUAT 42 SQUAT|Dřep s gumou
+CORE BANDED_EXERCISES/SIDE_PLANK_LEG_LIFTS 40 SIDE_PLANK_LEG:::ankleband|Boční prkno se zvedáním nohy a gumou
+LEGS BANDED_EXERCISES/SQUAT 42 SQUAT:::band|Dřep s gumou
 LEGS BANDED_EXERCISES/SQUAT_TO_PRESS 43 THRUSTER:band|Dřep s tlakem nad hlavu a gumou
-LEGS BANDED_EXERCISES/STRAIGHT_ARM_PULL_DOWN_WHEELCHAIR 54 PULLDOWN_STRAIGHT::wheel|Stahování gumy nataženýma rukama (na vozíku)
+LEGS BANDED_EXERCISES/STRAIGHT_ARM_PULL_DOWN_WHEELCHAIR 54 PULLDOWN_STRAIGHT::wheel:elastic|Stahování gumy nataženýma rukama (na vozíku)
 ARMS BANDED_EXERCISES/TRICEPS_EXTENSION_WHEELCHAIR 50 OVERHEAD_EXTENSION:band:wheel|Tricepsová extenze s gumou (na vozíku)
 ARMS BANDED_EXERCISES/TRICEP_EXTENSION 44 OVERHEAD_EXTENSION:band|Tricepsová extenze s gumou
 ARMS BANDED_EXERCISES/TRICEP_KICKBACK 45 KICKBACK:band|Tricepsový kickback s gumou
 SHOULDERS BANDED_EXERCISES/UPRIGHT_ROW 46 HIGH_PULL:band|Přítahy gumy k bradě
-BACK BANDED_EXERCISES/WALL_CRAWL_WITH_EXTERNAL_ROTATION 47 WALL_SLIDE|Šplhání rukama po zdi s gumou
+BACK BANDED_EXERCISES/WALL_CRAWL_WITH_EXTERNAL_ROTATION 47 WALL_SLIDE:handband|Šplhání rukama po zdi s gumou
 CARDIO BATTLE_ROPE/ALTERNATING_FIGURE_EIGHT 0 BATTLE_ROPE_CIRCLE|Střídavé osmičky s lany
 CARDIO BATTLE_ROPE/ALTERNATING_JUMP_WAVE 1 BATTLE_ROPE|Střídavé vlny s lany ve výskoku
 CARDIO BATTLE_ROPE/ALTERNATING_KNEELING_TO_STANDING_WAVE 2 BATTLE_ROPE|Střídavé vlny s lany z kleku do stoje
@@ -323,7 +323,7 @@ CARDIO BATTLE_ROPE/STAGE_COACH 25 BATTLE_ROPE|Kočí s lany
 CARDIO BATTLE_ROPE/ULTIMATE_WARRIOR 26 BATTLE_ROPE|Bojovník s lany
 CARDIO BATTLE_ROPE/UPPER_CUTS 27 BATTLE_ROPE_BOTH|Zvedáky s lany
 CHEST BENCH_PRESS/ALTERNATING_DUMBBELL_CHEST_PRESS 26 BENCH_ALT|Střídavý tlak na prsa s jednoručkami
-CHEST BENCH_PRESS/ALTERNATING_DUMBBELL_CHEST_PRESS_ON_SWISS_BALL 0 BENCH_ALT|Střídavý tlak na prsa s jednoručkami na gymnastickém míči
+CHEST BENCH_PRESS/ALTERNATING_DUMBBELL_CHEST_PRESS_ON_SWISS_BALL 0 BENCH_ALT:::-box+ball=-.30,.22,0,.22|Střídavý tlak na prsa s jednoručkami na gymnastickém míči
 CHEST BENCH_PRESS/BARBELL_BOARD_BENCH_PRESS 2 BENCH_PRESS|Bench press s prknem na hrudi
 CHEST BENCH_PRESS/BARBELL_FLOOR_PRESS 3 FLOOR_PRESS:barbell|Tlak s činkou vleže na zemi
 CHEST BENCH_PRESS/DECLINE_DUMBBELL_BENCH_PRESS 5 DECLINE_PRESS|Bench press hlavou dolů s jednoručkami
@@ -339,7 +339,7 @@ CHEST BENCH_PRESS/REVERSE_GRIP_BARBELL_BENCH_PRESS 18 BENCH_PRESS|Bench press po
 CHEST BENCH_PRESS/REVERSE_GRIP_INCLINE_BENCH_PRESS 19 INCLINE_PRESS|Šikmý bench press podhmatem
 CHEST BENCH_PRESS/SINGLE_ARM_CABLE_CHEST_PRESS 20 CHEST_PRESS_ONE|Tlak na prsa jednou rukou na kladce
 CHEST BENCH_PRESS/SINGLE_ARM_DUMBBELL_BENCH_PRESS 21 BENCH_ONE|Bench press s jednoručkou jednou rukou
-CHEST BENCH_PRESS/SWISS_BALL_DUMBBELL_CHEST_PRESS 23 BENCH_PRESS:dumbbell|Tlak na prsa s jednoručkami na gymnastickém míči
+CHEST BENCH_PRESS/SWISS_BALL_DUMBBELL_CHEST_PRESS 23 BENCH_PRESS:dumbbell::-box+ball=-.30,.22,0,.22|Tlak na prsa s jednoručkami na gymnastickém míči
 CHEST BENCH_PRESS/TRIPLE_STOP_BARBELL_BENCH_PRESS 24 BENCH_PRESS|Bench press se třemi zastaveními
 CHEST BENCH_PRESS/WEIGHTED_ONE_ARM_FLOOR_PRESS 16 FLOOR_PRESS_ONE|Tlak jednou rukou vleže na zemi se zátěží
 CHEST BENCH_PRESS/WIDE_GRIP_BARBELL_BENCH_PRESS 25 BENCH_PRESS|Bench press širokým úchopem
@@ -406,10 +406,10 @@ ARMS CARRY/FARMERS_CARRY_WALK_LUNGE 6 LUNGE_WALK:none|Výpady v chůzi se záva�
 ARMS CARRY/FARMERS_WALK_ON_TOES 2 CARRY|Farmářská chůze po špičkách
 ARMS CARRY/HEX_DUMBBELL_HOLD 3 STAND_HOLD|Výdrž s jednoručkou drženou za hlavu činky
 ARMS CARRY/OVERHEAD_CARRY 4 CARRY_OVERHEAD|Chůze se závažím nad hlavou
-CORE CHOP/CABLE_PULL_THROUGH 0 SWING|Protahování kladky mezi nohama
+CORE CHOP/CABLE_PULL_THROUGH 0 SWING:cableone::cable=-1.2,.15,0|Protahování kladky mezi nohama
 CORE CHOP/CABLE_ROTATIONAL_LIFT 1 CHOP_UP|Zdvih kladky s rotací
 CORE CHOP/CROSS_CHOP_TO_KNEE 3 WOODCHOP|Dřevorubec křížem ke koleni
-CORE CHOP/DUMBBELL_CHOP 5 WOODCHOP|Dřevorubec s jednoručkou
+CORE CHOP/DUMBBELL_CHOP 5 WOODCHOP:medball|Dřevorubec s jednoručkou
 CORE CHOP/HALF_KNEELING_ROTATION 6 TWIST_STAND|Rotace trupu v kleku na jedné noze
 CORE CHOP/HALF_KNEELING_ROTATIONAL_CHOP 8 WOODCHOP|Dřevorubec s rotací v kleku na jedné noze
 CORE CHOP/HALF_KNEELING_ROTATIONAL_REVERSE_CHOP 9 CHOP_UP|Obrácený dřevorubec s rotací v kleku na jedné noze
@@ -419,7 +419,7 @@ CORE CHOP/KNEELING_ROTATIONAL_CHOP 12 WOODCHOP|Dřevorubec s rotací vkleče
 CORE CHOP/KNEELING_ROTATIONAL_REVERSE_CHOP 13 CHOP_UP|Obrácený dřevorubec s rotací vkleče
 CORE CHOP/KNEELING_STABILITY_CHOP 14 WOODCHOP|Dřevorubec s pevným trupem vkleče
 CORE CHOP/KNEELING_WOODCHOPPER 15 WOODCHOP|Dřevorubec vkleče
-CORE CHOP/MEDICINE_BALL_WOOD_CHOPS 16 WOODCHOP|Dřevorubec s medicinbalem
+CORE CHOP/MEDICINE_BALL_WOOD_CHOPS 16 WOODCHOP:medball|Dřevorubec s medicinbalem
 CORE CHOP/POWER_SQUAT_CHOPS 17 WOODCHOP|Dřevorubec s dřepem
 CORE CHOP/STANDING_ROTATIONAL_CHOP 19 WOODCHOP|Dřevorubec s rotací vestoje
 CORE CHOP/STANDING_SPLIT_ROTATIONAL_CHOP 20 WOODCHOP|Dřevorubec s rotací v nakročení
@@ -429,16 +429,16 @@ CORE CHOP/WEIGHTED_CROSS_CHOP_TO_KNEE 4 WOODCHOP|Dřevorubec křížem ke koleni
 CORE CHOP/WEIGHTED_HALF_KNEELING_ROTATION 7 TWIST_STAND|Rotace trupu v kleku na jedné noze se zátěží
 CORE CHOP/WEIGHTED_POWER_SQUAT_CHOPS 18 WOODCHOP|Dřevorubec s dřepem se zátěží
 CORE CORE/ABS_JABS 0 PUNCH|Údery vsedě na břicho
-CORE CORE/ALTERNATING_PLATE_REACH 2 SIT_UP|Střídavé natahování s kotoučem
-CORE CORE/ALTERNATING_SLIDE_OUT 39 AB_WHEEL|Střídavé vysouvání rukou na kluzácích
+CORE CORE/ALTERNATING_PLATE_REACH 2 RUSSIAN_TWIST|Střídavé natahování s kotoučem
+CORE CORE/ALTERNATING_SLIDE_OUT 39 AB_WHEEL:none::handdisc|Střídavé vysouvání rukou na kluzácích
 CORE CORE/ARM_AND_LEG_EXTENSION_ON_KNEES 48 BIRD_DOG|Natažení ruky a nohy v kleku
-CORE CORE/BARBELL_ROLLOUT 3 AB_WHEEL|Vyjíždění s činkou vkleče
+CORE CORE/BARBELL_ROLLOUT 3 AB_WHEEL:barbell::handlift|Vyjíždění s činkou vkleče
 CORE CORE/BICEP_CURL_WITH_LEG_EXTENSION 50 CURL|Bicepsový zdvih s natažením nohy
 CORE CORE/BICEP_CURL_WITH_LEG_EXTENSION_WITH_WEIGHTS 73 CURL|Bicepsový zdvih s natažením nohy a závažím
 CORE CORE/BICYCLE 49 BICYCLE|Šlapání na kole vleže
 CORE CORE/BODY_BAR_OBLIQUE_TWIST 5 TWIST_STAND|Rotace trupu s tyčí
 CORE CORE/CABLE_CORE_PRESS 6 CORE_PRESS|Vytlačování kladky před tělo
-CORE CORE/CABLE_SIDE_BEND 7 SIDE_BEND|Úklony do strany na kladce
+CORE CORE/CABLE_SIDE_BEND 7 SIDE_BEND:cablesR::cable=0,.10,.75|Úklony do strany na kladce
 CORE CORE/CAT_COW 51 CAT_COW|Kočka a kráva
 CORE CORE/CORKSCREW 52 LEG_CIRCLES|Vývrtka
 CORE CORE/CRESCENT_CIRCLE 10 SIDE_STRETCH|Půlměsícové kroužení trupem
@@ -457,7 +457,7 @@ CORE CORE/NECK_PULL 58 ROLL_UP|Rolování do sedu s rukama za hlavou
 CORE CORE/OPEN_KNEE_TUCKS 21 BOAT|Přitahování kolen s nohama od sebe
 CORE CORE/OVERHEAD_WALK 43 CARRY_OVERHEAD|Chůze s rukama nad hlavou
 CORE CORE/PELVIC_CLOCKS 59 PELVIC_TILT|Kroužení pánví vleže
-CORE CORE/RING_L_SIT 79 L_SIT|Přednos na kruzích
+CORE CORE/RING_L_SIT 79 L_SIT:::-rails+handstrap|Přednos na kruzích
 CORE CORE/ROLLING 62 SEAL|Kolébání na zádech
 CORE CORE/ROLL_OVER 60 ROLL_OVER|Převalení nohou za hlavu
 CORE CORE/ROWING_1 63 ROW_STANDING|Veslování vsedě 1
@@ -474,16 +474,16 @@ CORE CORE/SINGLE_LEG_CIRCLES 66 LEG_CIRCLES|Kroužení jednou nohou vleže
 CORE CORE/SINGLE_LEG_STRETCH_WITH_WEIGHTS 83 LEG_STRETCH_PILATES|Protahování jedné nohy se závažím
 CORE CORE/SNAKE_TWIST_1_AND_2 68 TWIST_STAND|Had s rotací 1 a 2
 CORE CORE/SWIMMING 70 SWIMMING|Plavání na břiše na podložce
-CORE CORE/SWISS_BALL_JACKKNIFE 25 JACKKNIFE|Přitahování kolen na gymnastickém míči
-CORE CORE/SWISS_BALL_PIKE 27 PLANK_PIKE|Střecha na gymnastickém míči
-CORE CORE/SWISS_BALL_ROLLOUT 29 AB_WHEEL|Vyjíždění na gymnastickém míči
+CORE CORE/SWISS_BALL_JACKKNIFE 25 JACKKNIFE:::football|Přitahování kolen na gymnastickém míči
+CORE CORE/SWISS_BALL_PIKE 27 PLANK_PIKE:::football|Střecha na gymnastickém míči
+CORE CORE/SWISS_BALL_ROLLOUT 29 AB_WHEEL:none::handball|Vyjíždění na gymnastickém míči
 CORE CORE/TOES_TO_ELBOWS 84 TOES_TO_BAR|Špičky k loktům ve visu
 CORE CORE/TRIANGLE_HIP_PRESS 31 BRIDGE|Zvedání pánve s nohama v trojúhelníku
-CORE CORE/TRX_SUSPENDED_JACKKNIFE 33 JACKKNIFE|Přitahování kolen v závěsném systému TRX
+CORE CORE/TRX_SUSPENDED_JACKKNIFE 33 JACKKNIFE:::footstrap=-.9|Přitahování kolen v závěsném systému TRX
 CORE CORE/U_BOAT 35 TEASER|Ponorka vsedě
 CORE CORE/WEIGHTED_ABS_JABS 1 PUNCH|Údery vsedě na břicho se zátěží
-CORE CORE/WEIGHTED_ALTERNATING_SLIDE_OUT 40 AB_WHEEL|Střídavé vysouvání rukou na kluzácích se zátěží
-CORE CORE/WEIGHTED_BARBELL_ROLLOUT 4 AB_WHEEL|Vyjíždění s naloženou činkou vkleče
+CORE CORE/WEIGHTED_ALTERNATING_SLIDE_OUT 40 AB_WHEEL:none::handdisc|Střídavé vysouvání rukou na kluzácích se zátěží
+CORE CORE/WEIGHTED_BARBELL_ROLLOUT 4 AB_WHEEL:barbell::handlift|Vyjíždění s naloženou činkou vkleče
 CORE CORE/WEIGHTED_CRESCENT_CIRCLE 11 SIDE_STRETCH|Půlměsícové kroužení trupem se zátěží
 CORE CORE/WEIGHTED_CRISS_CROSS 85 BICYCLE|Křížové zkracovačky se zátěží
 CORE CORE/WEIGHTED_CYCLING_RUSSIAN_TWIST 13 RUSSIAN_TWIST|Ruský twist se šlapáním nohou se zátěží
@@ -495,15 +495,15 @@ CORE CORE/WEIGHTED_KNEELING_AB_WHEEL 19 AB_WHEEL|Posilovací kolečko na kolenou
 CORE CORE/WEIGHTED_L_SIT 92 L_SIT|Přednos v sedu se zátěží
 CORE CORE/WEIGHTED_MODIFIED_FRONT_LEVER 45 HANGING_RAISE|Zjednodušená váha ve visu se zátěží
 CORE CORE/WEIGHTED_OPEN_KNEE_TUCKS 22 BOAT|Přitahování kolen s nohama od sebe se zátěží
-CORE CORE/WEIGHTED_RING_L_SIT 90 L_SIT|Přednos na kruzích se zátěží
+CORE CORE/WEIGHTED_RING_L_SIT 90 L_SIT:::-rails+handstrap|Přednos na kruzích se zátěží
 CORE CORE/WEIGHTED_SIDE_ABS_LEG_LIFT 24 SIDE_LEG_RAISE|Zvedání nohou vleže na boku se zátěží
 CORE CORE/WEIGHTED_SIDE_BEND 9 SIDE_BEND|Úklony do strany se zátěží
-CORE CORE/WEIGHTED_SWISS_BALL_JACKKNIFE 26 JACKKNIFE|Přitahování kolen na gymnastickém míči se zátěží
-CORE CORE/WEIGHTED_SWISS_BALL_PIKE 28 PLANK_PIKE|Střecha na gymnastickém míči se zátěží
-CORE CORE/WEIGHTED_SWISS_BALL_ROLLOUT 30 AB_WHEEL|Vyjíždění na gymnastickém míči se zátěží
+CORE CORE/WEIGHTED_SWISS_BALL_JACKKNIFE 26 JACKKNIFE:::football|Přitahování kolen na gymnastickém míči se zátěží
+CORE CORE/WEIGHTED_SWISS_BALL_PIKE 28 PLANK_PIKE:::football|Střecha na gymnastickém míči se zátěží
+CORE CORE/WEIGHTED_SWISS_BALL_ROLLOUT 30 AB_WHEEL:none::handball|Vyjíždění na gymnastickém míči se zátěží
 CORE CORE/WEIGHTED_THE_HUNDRED 87 HUNDRED|Stovka se zátěží
 CORE CORE/WEIGHTED_TRIANGLE_HIP_PRESS 32 BRIDGE|Zvedání pánve s nohama v trojúhelníku se zátěží
-CORE CORE/WEIGHTED_TRX_SUSPENDED_JACKKNIFE 34 JACKKNIFE|Přitahování kolen v závěsném systému TRX se zátěží
+CORE CORE/WEIGHTED_TRX_SUSPENDED_JACKKNIFE 34 JACKKNIFE:::footstrap=-.9|Přitahování kolen v závěsném systému TRX se zátěží
 CORE CORE/WEIGHTED_U_BOAT 36 TEASER|Ponorka vsedě se zátěží
 CORE CORE/WEIGHTED_WINDMILL_SWITCHES 38 KNEE_DROP|Větrný mlýn se střídáním stran se zátěží
 CORE CORE/WINDMILL_SWITCHES 37 KNEE_DROP|Větrný mlýn se střídáním stran
@@ -514,9 +514,9 @@ CORE CRUNCH/CRUNCH_CHOP 7 CRUNCH|Zkracovačka se sekáním rukama
 CORE CRUNCH/DOUBLE_CRUNCH 9 BICYCLE|Dvojitá zkracovačka
 CORE CRUNCH/ELBOW_TO_KNEE_CRUNCH 11 BICYCLE|Zkracovačka loktem ke koleni
 CORE CRUNCH/FLUTTER_KICKS 13 FLUTTER|Kmitání nohama vleže
-CORE CRUNCH/FOAM_ROLLER_REVERSE_CRUNCH_ON_BENCH 15 REVERSE_CRUNCH|Obrácená zkracovačka na lavici s pěnovým válcem
-CORE CRUNCH/FOAM_ROLLER_REVERSE_CRUNCH_WITH_DUMBBELL 17 REVERSE_CRUNCH|Obrácená zkracovačka s pěnovým válcem a jednoručkou
-CORE CRUNCH/FOAM_ROLLER_REVERSE_CRUNCH_WITH_MEDICINE_BALL 18 REVERSE_CRUNCH|Obrácená zkracovačka s pěnovým válcem a medicinbalem
+CORE CRUNCH/FOAM_ROLLER_REVERSE_CRUNCH_ON_BENCH 15 REVERSE_CRUNCH:::kneeroll|Obrácená zkracovačka na lavici s pěnovým válcem
+CORE CRUNCH/FOAM_ROLLER_REVERSE_CRUNCH_WITH_DUMBBELL 17 REVERSE_CRUNCH:::kneeroll|Obrácená zkracovačka s pěnovým válcem a jednoručkou
+CORE CRUNCH/FOAM_ROLLER_REVERSE_CRUNCH_WITH_MEDICINE_BALL 18 REVERSE_CRUNCH:::kneeroll+kneeball|Obrácená zkracovačka s pěnovým válcem a medicinbalem
 CORE CRUNCH/FROG_PRESS 19 REVERSE_CRUNCH|Žabí vytlačování nohou vleže
 CORE CRUNCH/HANGING_KNEE_RAISE_OBLIQUE_CRUNCH 20 HANGING_KNEES|Přitahování kolen do strany ve visu
 CORE CRUNCH/HIP_CROSSOVER 22 KNEE_DROP|Přetáčení nohou ze strany na stranu
@@ -529,9 +529,9 @@ CORE CRUNCH/KNEES_TO_ELBOW 32 HANGING_KNEES|Kolena k loktům ve visu
 CORE CRUNCH/LEG_CLIMB_CRUNCH 86 SIT_UP|Zkracovačka se šplháním po noze
 CORE CRUNCH/LEG_LEVERS 35 LEG_RAISE|Zvedání natažených nohou vleže
 CORE CRUNCH/MCGILL_CURL_UP 36 CRUNCH|McGillova zkracovačka
-CORE CRUNCH/MODIFIED_PILATES_ROLL_UP_WITH_BALL 38 ROLL_UP|Zjednodušené rolování do sedu s míčem
+CORE CRUNCH/MODIFIED_PILATES_ROLL_UP_WITH_BALL 38 ROLL_UP:medball|Zjednodušené rolování do sedu s míčem
 CORE CRUNCH/PILATES_CRUNCH 40 CRUNCH|Pilates zkracovačka
-CORE CRUNCH/PILATES_ROLL_UP_WITH_BALL 42 ROLL_UP|Rolování do sedu s míčem
+CORE CRUNCH/PILATES_ROLL_UP_WITH_BALL 42 ROLL_UP:medball|Rolování do sedu s míčem
 CORE CRUNCH/RAISED_LEGS_CRUNCH 44 CRUNCH_LEGS_UP|Zkracovačka se zvednutýma nohama
 CORE CRUNCH/REVERSE_CRUNCH_ON_A_BENCH 48 REVERSE_CRUNCH|Obrácená zkracovačka na lavici
 CORE CRUNCH/REVERSE_CURL_AND_LIFT 50 REVERSE_CRUNCH|Obrácená zkracovačka se zdvihem pánve
@@ -544,12 +544,12 @@ CORE CRUNCH/SKATER_CRUNCH_CROSS 62 BICYCLE|Bruslařská zkracovačka křížem
 CORE CRUNCH/STANDING_CABLE_CRUNCH 64 CABLE_CRUNCH|Zkracovačka na kladce vestoje
 CORE CRUNCH/STANDING_SIDE_CRUNCH 65 STAND_KNEE_RAISE|Boční zkracovačka vestoje
 CORE CRUNCH/STEP_CLIMB 66 SIT_UP|Šplhání nohama vleže
-CORE CRUNCH/STRAIGHT_LEG_CRUNCH_WITH_BALL 84 V_UP|Zkracovačka s nataženýma nohama a míčem
-CORE CRUNCH/SWISS_BALL_CRUNCH 68 CRUNCH|Zkracovačka na gymnastickém míči
-CORE CRUNCH/SWISS_BALL_REVERSE_CRUNCH 69 REVERSE_CRUNCH|Obrácená zkracovačka s gymnastickým míčem
-CORE CRUNCH/SWISS_BALL_RUSSIAN_TWIST 71 RUSSIAN_TWIST:none|Ruský twist na gymnastickém míči
-CORE CRUNCH/SWISS_BALL_SIDE_CRUNCH 73 SIDE_BEND|Boční zkracovačka na gymnastickém míči
-CORE CRUNCH/THORACIC_CRUNCHES_ON_FOAM_ROLLER 75 CRUNCH|Zkracovačka přes pěnový válec pod zády
+CORE CRUNCH/STRAIGHT_LEG_CRUNCH_WITH_BALL 84 V_UP:::ankleball|Zkracovačka s nataženýma nohama a míčem
+CORE CRUNCH/SWISS_BALL_CRUNCH 68 CRUNCH_BALL|Zkracovačka na gymnastickém míči
+CORE CRUNCH/SWISS_BALL_REVERSE_CRUNCH 69 REVERSE_CRUNCH:::kneeball|Obrácená zkracovačka s gymnastickým míčem
+CORE CRUNCH/SWISS_BALL_RUSSIAN_TWIST 71 RUSSIAN_TWIST_BALL:none|Ruský twist na gymnastickém míči
+CORE CRUNCH/SWISS_BALL_SIDE_CRUNCH 73 SIDE_BEND:none:seat:seatball|Boční zkracovačka na gymnastickém míči
+CORE CRUNCH/THORACIC_CRUNCHES_ON_FOAM_ROLLER 75 CRUNCH:::roll=-.34,.04,0,.05|Zkracovačka přes pěnový válec pod zády
 CORE CRUNCH/TOES_TO_BAR 81 TOES_TO_BAR|Špičky k hrazdě
 CORE CRUNCH/TRICEPS_CRUNCH 77 CRUNCH|Zkracovačka s natažením tricepsu
 CORE CRUNCH/WEIGHTED_BICYCLE_CRUNCH 78 BICYCLE|Zkracovačka „kolo“ se zátěží
@@ -560,7 +560,7 @@ CORE CRUNCH/WEIGHTED_CRUNCH_CHOP 8 CRUNCH|Zkracovačka se sekáním rukama se z�
 CORE CRUNCH/WEIGHTED_DOUBLE_CRUNCH 10 BICYCLE|Dvojitá zkracovačka se zátěží
 CORE CRUNCH/WEIGHTED_ELBOW_TO_KNEE_CRUNCH 12 BICYCLE|Zkracovačka loktem ke koleni se zátěží
 CORE CRUNCH/WEIGHTED_FLUTTER_KICKS 14 FLUTTER|Kmitání nohama vleže se zátěží
-CORE CRUNCH/WEIGHTED_FOAM_ROLLER_REVERSE_CRUNCH_ON_BENCH 16 REVERSE_CRUNCH|Obrácená zkracovačka na lavici s pěnovým válcem se zátěží
+CORE CRUNCH/WEIGHTED_FOAM_ROLLER_REVERSE_CRUNCH_ON_BENCH 16 REVERSE_CRUNCH:::kneeroll|Obrácená zkracovačka na lavici s pěnovým válcem se zátěží
 CORE CRUNCH/WEIGHTED_HANGING_KNEE_RAISE_OBLIQUE_CRUNCH 21 HANGING_KNEES|Přitahování kolen do strany ve visu se zátěží
 CORE CRUNCH/WEIGHTED_HIP_CROSSOVER 23 KNEE_DROP|Přetáčení nohou ze strany na stranu se zátěží
 CORE CRUNCH/WEIGHTED_HOLLOW_ROCK 25 HOLLOW|Houpání v kolíbce se zátěží
@@ -568,9 +568,9 @@ CORE CRUNCH/WEIGHTED_INCLINE_REVERSE_CRUNCH 27 REVERSE_CRUNCH|Obrácená zkracov
 CORE CRUNCH/WEIGHTED_KNEELING_CROSS_CRUNCH 30 BICYCLE|Zkracovačka křížem vkleče se zátěží
 CORE CRUNCH/WEIGHTED_LEG_EXTENSIONS 34 LEG_EXTENSION|Předkopávání na stroji se zátěží
 CORE CRUNCH/WEIGHTED_MCGILL_CURL_UP 37 CRUNCH|McGillova zkracovačka se zátěží
-CORE CRUNCH/WEIGHTED_MODIFIED_PILATES_ROLL_UP_WITH_BALL 39 ROLL_UP|Zjednodušené rolování do sedu s míčem se zátěží
+CORE CRUNCH/WEIGHTED_MODIFIED_PILATES_ROLL_UP_WITH_BALL 39 ROLL_UP:medball|Zjednodušené rolování do sedu s míčem se zátěží
 CORE CRUNCH/WEIGHTED_PILATES_CRUNCH 41 CRUNCH|Pilates zkracovačka se zátěží
-CORE CRUNCH/WEIGHTED_PILATES_ROLL_UP_WITH_BALL 43 ROLL_UP|Rolování do sedu s míčem se zátěží
+CORE CRUNCH/WEIGHTED_PILATES_ROLL_UP_WITH_BALL 43 ROLL_UP:medball|Rolování do sedu s míčem se zátěží
 CORE CRUNCH/WEIGHTED_RAISED_LEGS_CRUNCH 45 CRUNCH_LEGS_UP|Zkracovačka se zvednutýma nohama se zátěží
 CORE CRUNCH/WEIGHTED_REVERSE_CRUNCH 47 REVERSE_CRUNCH|Obrácená zkracovačka se zátěží
 CORE CRUNCH/WEIGHTED_REVERSE_CRUNCH_ON_A_BENCH 49 REVERSE_CRUNCH|Obrácená zkracovačka na lavici se zátěží
@@ -582,14 +582,14 @@ CORE CRUNCH/WEIGHTED_SIDE_TO_SIDE_CRUNCH_AND_WEAVE 59 BICYCLE|Zkracovačka ze st
 CORE CRUNCH/WEIGHTED_SINGLE_LEG_REVERSE_CRUNCH 61 REVERSE_CRUNCH|Obrácená zkracovačka jednou nohou se zátěží
 CORE CRUNCH/WEIGHTED_SKATER_CRUNCH_CROSS 63 BICYCLE|Bruslařská zkracovačka křížem se zátěží
 CORE CRUNCH/WEIGHTED_STEP_CLIMB 67 SIT_UP|Šplhání nohama vleže se zátěží
-CORE CRUNCH/WEIGHTED_SWISS_BALL_CRUNCH 80 CRUNCH|Zkracovačka na gymnastickém míči se zátěží
-CORE CRUNCH/WEIGHTED_SWISS_BALL_REVERSE_CRUNCH 70 REVERSE_CRUNCH|Obrácená zkracovačka s gymnastickým míčem se zátěží
-CORE CRUNCH/WEIGHTED_SWISS_BALL_RUSSIAN_TWIST 72 RUSSIAN_TWIST|Ruský twist na gymnastickém míči se zátěží
-CORE CRUNCH/WEIGHTED_SWISS_BALL_SIDE_CRUNCH 74 SIDE_BEND|Boční zkracovačka na gymnastickém míči se zátěží
-CORE CRUNCH/WEIGHTED_THORACIC_CRUNCHES_ON_FOAM_ROLLER 76 CRUNCH|Zkracovačka přes pěnový válec pod zády se zátěží
+CORE CRUNCH/WEIGHTED_SWISS_BALL_CRUNCH 80 CRUNCH_BALL|Zkracovačka na gymnastickém míči se zátěží
+CORE CRUNCH/WEIGHTED_SWISS_BALL_REVERSE_CRUNCH 70 REVERSE_CRUNCH:::kneeball|Obrácená zkracovačka s gymnastickým míčem se zátěží
+CORE CRUNCH/WEIGHTED_SWISS_BALL_RUSSIAN_TWIST 72 RUSSIAN_TWIST_BALL|Ruský twist na gymnastickém míči se zátěží
+CORE CRUNCH/WEIGHTED_SWISS_BALL_SIDE_CRUNCH 74 SIDE_BEND:none:seat:seatball|Boční zkracovačka na gymnastickém míči se zátěží
+CORE CRUNCH/WEIGHTED_THORACIC_CRUNCHES_ON_FOAM_ROLLER 76 CRUNCH:::roll=-.34,.04,0,.05|Zkracovačka přes pěnový válec pod zády se zátěží
 CORE CRUNCH/WEIGHTED_TOES_TO_BAR 82 TOES_TO_BAR|Špičky k hrazdě se zátěží
 ARMS CURL/ALTERNATING_DUMBBELL_BICEPS_CURL 0 CURL_ALT|Střídavý bicepsový zdvih s jednoručkami
-ARMS CURL/ALTERNATING_DUMBBELL_BICEPS_CURL_ON_SWISS_BALL 1 CURL_ALT|Střídavý bicepsový zdvih s jednoručkami na gymnastickém míči
+ARMS CURL/ALTERNATING_DUMBBELL_BICEPS_CURL_ON_SWISS_BALL 1 CURL_ALT::seat:seatball|Střídavý bicepsový zdvih s jednoručkami na gymnastickém míči
 ARMS CURL/ALTERNATING_INCLINE_DUMBBELL_BICEPS_CURL 2 CURL_INCLINE|Střídavý bicepsový zdvih na šikmé lavici
 ARMS CURL/BARBELL_REVERSE_WRIST_CURL 4 WRIST_CURL:barbell|Zápěstní zdvih s činkou nadhmatem
 ARMS CURL/BEHIND_THE_BACK_BARBELL_REVERSE_WRIST_CURL 6 WRIST_CURL:barbell|Zápěstní zdvih s činkou za zády
@@ -611,10 +611,10 @@ ARMS CURL/HAMMER_CURL_TO_PRESS 21 CURL_PRESS|Kladivový zdvih s tlakem nad hlavu
 ARMS CURL/INCLINE_DUMBBELL_BICEPS_CURL 22 CURL_INCLINE|Bicepsový zdvih s jednoručkami na šikmé lavici
 ARMS CURL/INCLINE_OFFSET_THUMB_DUMBBELL_CURL 23 CURL_INCLINE|Bicepsový zdvih na šikmé lavici s palcem u kraje činky
 ARMS CURL/KETTLEBELL_BICEPS_CURL 24 CURL_ONE:kettleR|Bicepsový zdvih s kettlebellem
-ARMS CURL/LYING_CONCENTRATION_CABLE_CURL 25 PREACHER_CURL:band|Koncentrovaný bicepsový zdvih na kladce vleže
+ARMS CURL/LYING_CONCENTRATION_CABLE_CURL 25 PREACHER_CURL:cables::cable=1.2,.12,.18|Koncentrovaný bicepsový zdvih na kladce vleže
 ARMS CURL/ONE_ARM_PREACHER_CURL 26 PREACHER_ONE|Bicepsový zdvih na Scottově lavici jednou rukou
 ARMS CURL/PLATE_PINCH_CURL 27 CURL|Bicepsový zdvih s kotoučem ve špetce
-ARMS CURL/PREACHER_CURL_WITH_CABLE 28 PREACHER_CURL:band|Bicepsový zdvih na Scottově lavici s kladkou
+ARMS CURL/PREACHER_CURL_WITH_CABLE 28 PREACHER_CURL:cables::cable=1.2,.12,.18|Bicepsový zdvih na Scottově lavici s kladkou
 ARMS CURL/REVERSE_EZ_BAR_CURL 29 CURL_REVERSE|Bicepsový zdvih s EZ činkou nadhmatem
 ARMS CURL/REVERSE_GRIP_BARBELL_BICEPS_CURL 31 CURL_REVERSE|Bicepsový zdvih s činkou nadhmatem
 ARMS CURL/REVERSE_GRIP_WRIST_CURL 30 WRIST_CURL|Zápěstní zdvih nadhmatem
@@ -626,8 +626,8 @@ ARMS CURL/STANDING_ALTERNATING_DUMBBELL_CURLS 36 CURL_ALT|Střídavý bicepsový
 ARMS CURL/STANDING_EZ_BAR_BICEPS_CURL 38 CURL:barbell|Bicepsový zdvih s EZ činkou vestoje
 ARMS CURL/STANDING_ZOTTMAN_BICEPS_CURL 45 CURL|Zottmanův bicepsový zdvih
 ARMS CURL/STATIC_CURL 39 CURL_HOLD|Výdrž v bicepsovém zdvihu
-ARMS CURL/SWISS_BALL_DUMBBELL_OVERHEAD_TRICEPS_EXTENSION 40 OVERHEAD_EXTENSION|Tricepsová extenze nad hlavou na gymnastickém míči
-ARMS CURL/SWISS_BALL_EZ_BAR_PREACHER_CURL 41 PREACHER_CURL:barbell|Bicepsový zdvih s EZ činkou o gymnastický míč
+ARMS CURL/SWISS_BALL_DUMBBELL_OVERHEAD_TRICEPS_EXTENSION 40 OVERHEAD_EXTENSION::seat:seatball|Tricepsová extenze nad hlavou na gymnastickém míči
+ARMS CURL/SWISS_BALL_EZ_BAR_PREACHER_CURL 41 PREACHER_CURL_BALL|Bicepsový zdvih s EZ činkou o gymnastický míč
 ARMS CURL/TWISTING_STANDING_DUMBBELL_BICEPS_CURL 42 CURL|Bicepsový zdvih s jednoručkami a vytočením zápěstí
 ARMS CURL/WIDE_GRIP_EZ_BAR_BICEPS_CURL 43 CURL:barbell|Bicepsový zdvih s EZ činkou širokým úchopem
 LEGS DEADLIFT/BARBELL_STRAIGHT_LEG_DEADLIFT 1 RDL|Mrtvý tah s činkou a nataženýma nohama
@@ -657,51 +657,51 @@ SHOULDERS FLYE/INCLINE_REVERSE_FLYE 11 REAR_RAISE|Obrácené rozpažky na šikm�
 CHEST FLYE/KETTLEBELL_FLYE 4 FLYE:kettle2|Rozpažky s kettlebelly
 SHOULDERS FLYE/KNEELING_REAR_FLYE 5 REAR_RAISE|Obrácené rozpažky vkleče
 LEGS FLYE/REAR_DELT_FLY_WHEELCHAIR 12 REAR_RAISE::wheel|Obrácené rozpažky na zadní ramena (na vozíku)
-SHOULDERS FLYE/SINGLE_ARM_STANDING_CABLE_REVERSE_FLYE 6 REAR_RAISE_ONE|Obrácené rozpažky na kladce jednou rukou
-CHEST FLYE/SWISS_BALL_DUMBBELL_FLYE 7 FLYE|Rozpažky s jednoručkami na gymnastickém míči
-LEGS HIP_RAISE/BARBELL_HIP_THRUST_ON_FLOOR 0 BRIDGE|Hip thrust s činkou na zemi
-CORE HIP_RAISE/BENT_KNEE_SWISS_BALL_REVERSE_HIP_RAISE 2 REVERSE_HYPER|Obrácené zvedání pánve s pokrčenými koleny na gymnastickém míči
+SHOULDERS FLYE/SINGLE_ARM_STANDING_CABLE_REVERSE_FLYE 6 REAR_RAISE_ONE:cablesR::cable=.10,.10,-.75|Obrácené rozpažky na kladce jednou rukou
+CHEST FLYE/SWISS_BALL_DUMBBELL_FLYE 7 FLYE:::-box+ball=-.30,.22,0,.22|Rozpažky s jednoručkami na gymnastickém míči
+LEGS HIP_RAISE/BARBELL_HIP_THRUST_ON_FLOOR 0 BRIDGE:hipbar|Hip thrust s činkou na zemi
+CORE HIP_RAISE/BENT_KNEE_SWISS_BALL_REVERSE_HIP_RAISE 2 REVERSE_HYPER_BALL|Obrácené zvedání pánve s pokrčenými koleny na gymnastickém míči
 LEGS HIP_RAISE/BRIDGE_WITH_LEG_EXTENSION 4 BRIDGE_SINGLE|Most s natažením nohy
 LEGS HIP_RAISE/CLAM_BRIDGE 6 CLAM|Most s otevíráním kolen
 LEGS HIP_RAISE/FRONT_KICK_TABLETOP 7 REVERSE_PLANK|Přednožování ve stolečku
 LEGS HIP_RAISE/HIP_EXTENSION_AND_CROSS 9 DONKEY_KICK|Zanožení s překřížením
-LEGS HIP_RAISE/HIP_RAISE_WITH_FEET_ON_SWISS_BALL 13 BRIDGE|Hýžďový most s nohama na gymnastickém míči
-LEGS HIP_RAISE/HIP_RAISE_WITH_HEAD_ON_BOSU_BALL 15 HIP_THRUST:none|Hýžďový most s hlavou na bosu
-LEGS HIP_RAISE/HIP_RAISE_WITH_HEAD_ON_SWISS_BALL 17 HIP_THRUST:none|Hýžďový most s hlavou na gymnastickém míči
+LEGS HIP_RAISE/HIP_RAISE_WITH_FEET_ON_SWISS_BALL 13 BRIDGE_BALL|Hýžďový most s nohama na gymnastickém míči
+LEGS HIP_RAISE/HIP_RAISE_WITH_HEAD_ON_BOSU_BALL 15 HIP_THRUST:none::-box+ball=-.52,.20,0,.20|Hýžďový most s hlavou na bosu
+LEGS HIP_RAISE/HIP_RAISE_WITH_HEAD_ON_SWISS_BALL 17 HIP_THRUST:none::-box+ball=-.52,.20,0,.20|Hýžďový most s hlavou na gymnastickém míči
 LEGS HIP_RAISE/HIP_RAISE_WITH_KNEE_SQUEEZE 19 BRIDGE|Hýžďový most se stiskem kolen
 LEGS HIP_RAISE/INCLINE_REAR_LEG_EXTENSION 21 HIP_THRUST:none|Zanožování na šikmé lavici
 LEGS HIP_RAISE/LEG_LIFT 48 SIDE_LEG_RAISE|Zvedání nohy
 LEGS HIP_RAISE/LEG_LIFT_IN_EXTERNAL_ROTATION 49 SIDE_LEG_RAISE|Zvedání nohy s vytočenou špičkou
 LEGS HIP_RAISE/MARCHING_HIP_RAISE 24 BRIDGE_MARCH|Hýžďový most s pochodem
-LEGS HIP_RAISE/MARCHING_HIP_RAISE_WITH_FEET_ON_A_SWISS_BALL 26 BRIDGE_MARCH|Hýžďový most s pochodem na gymnastickém míči
+LEGS HIP_RAISE/MARCHING_HIP_RAISE_WITH_FEET_ON_A_SWISS_BALL 26 BRIDGE_MARCH:::football|Hýžďový most s pochodem na gymnastickém míči
 LEGS HIP_RAISE/REVERSE_HIP_RAISE 28 REVERSE_HYPER|Obrácené zvedání pánve
-LEGS HIP_RAISE/SINGLE_LEG_HIP_RAISE_WITH_FOOT_ON_BENCH 32 BRIDGE_SINGLE|Hýžďový most na jedné noze s chodidlem na lavici
-LEGS HIP_RAISE/SINGLE_LEG_HIP_RAISE_WITH_FOOT_ON_BOSU_BALL 34 BRIDGE_SINGLE|Hýžďový most na jedné noze s chodidlem na bosu
-LEGS HIP_RAISE/SINGLE_LEG_HIP_RAISE_WITH_FOOT_ON_FOAM_ROLLER 36 BRIDGE_SINGLE|Hýžďový most na jedné noze s chodidlem na pěnovém válci
-LEGS HIP_RAISE/SINGLE_LEG_HIP_RAISE_WITH_FOOT_ON_MEDICINE_BALL 38 BRIDGE_SINGLE|Hýžďový most na jedné noze s chodidlem na medicinbalu
-LEGS HIP_RAISE/SINGLE_LEG_HIP_RAISE_WITH_HEAD_ON_BOSU_BALL 40 HIP_THRUST:none|Hýžďový most na jedné noze s hlavou na bosu
-LEGS HIP_RAISE/SINGLE_LEG_SWISS_BALL_HIP_RAISE_AND_LEG_CURL 43 LEG_CURL_SLIDE|Hýžďový most se zakopáváním jednou nohou na gymnastickém míči
-CORE HIP_RAISE/WEIGHTED_BENT_KNEE_SWISS_BALL_REVERSE_HIP_RAISE 3 REVERSE_HYPER|Obrácené zvedání pánve s pokrčenými koleny na gymnastickém míči se zátěží
+LEGS HIP_RAISE/SINGLE_LEG_HIP_RAISE_WITH_FOOT_ON_BENCH 32 BRIDGE_SINGLE:::footbox|Hýžďový most na jedné noze s chodidlem na lavici
+LEGS HIP_RAISE/SINGLE_LEG_HIP_RAISE_WITH_FOOT_ON_BOSU_BALL 34 BRIDGE_SINGLE:::footbosu|Hýžďový most na jedné noze s chodidlem na bosu
+LEGS HIP_RAISE/SINGLE_LEG_HIP_RAISE_WITH_FOOT_ON_FOAM_ROLLER 36 BRIDGE_SINGLE:::footroll|Hýžďový most na jedné noze s chodidlem na pěnovém válci
+LEGS HIP_RAISE/SINGLE_LEG_HIP_RAISE_WITH_FOOT_ON_MEDICINE_BALL 38 BRIDGE_SINGLE:::footmed|Hýžďový most na jedné noze s chodidlem na medicinbalu
+LEGS HIP_RAISE/SINGLE_LEG_HIP_RAISE_WITH_HEAD_ON_BOSU_BALL 40 HIP_THRUST:none::-box+ball=-.52,.20,0,.20|Hýžďový most na jedné noze s hlavou na bosu
+LEGS HIP_RAISE/SINGLE_LEG_SWISS_BALL_HIP_RAISE_AND_LEG_CURL 43 LEG_CURL_BALL|Hýžďový most se zakopáváním jednou nohou na gymnastickém míči
+CORE HIP_RAISE/WEIGHTED_BENT_KNEE_SWISS_BALL_REVERSE_HIP_RAISE 3 REVERSE_HYPER_BALL|Obrácené zvedání pánve s pokrčenými koleny na gymnastickém míči se zátěží
 LEGS HIP_RAISE/WEIGHTED_BRIDGE_WITH_LEG_EXTENSION 5 BRIDGE_SINGLE|Most s natažením nohy se zátěží
 LEGS HIP_RAISE/WEIGHTED_CLAM_BRIDGE 42 CLAM|Most s otevíráním kolen se zátěží
 LEGS HIP_RAISE/WEIGHTED_FRONT_KICK_TABLETOP 8 REVERSE_PLANK|Přednožování ve stolečku se zátěží
 LEGS HIP_RAISE/WEIGHTED_HIP_EXTENSION_AND_CROSS 10 DONKEY_KICK|Zanožení s překřížením se zátěží
 LEGS HIP_RAISE/WEIGHTED_HIP_RAISE 12 BRIDGE|Hýžďový most se zátěží
-LEGS HIP_RAISE/WEIGHTED_HIP_RAISE_WITH_FEET_ON_SWISS_BALL 14 BRIDGE|Hýžďový most s nohama na gymnastickém míči se zátěží
-LEGS HIP_RAISE/WEIGHTED_HIP_RAISE_WITH_HEAD_ON_BOSU_BALL 16 HIP_THRUST:none|Hýžďový most s hlavou na bosu se zátěží
-LEGS HIP_RAISE/WEIGHTED_HIP_RAISE_WITH_HEAD_ON_SWISS_BALL 18 HIP_THRUST:none|Hýžďový most s hlavou na gymnastickém míči se zátěží
+LEGS HIP_RAISE/WEIGHTED_HIP_RAISE_WITH_FEET_ON_SWISS_BALL 14 BRIDGE_BALL|Hýžďový most s nohama na gymnastickém míči se zátěží
+LEGS HIP_RAISE/WEIGHTED_HIP_RAISE_WITH_HEAD_ON_BOSU_BALL 16 HIP_THRUST:none::-box+ball=-.52,.20,0,.20|Hýžďový most s hlavou na bosu se zátěží
+LEGS HIP_RAISE/WEIGHTED_HIP_RAISE_WITH_HEAD_ON_SWISS_BALL 18 HIP_THRUST:none::-box+ball=-.52,.20,0,.20|Hýžďový most s hlavou na gymnastickém míči se zátěží
 LEGS HIP_RAISE/WEIGHTED_HIP_RAISE_WITH_KNEE_SQUEEZE 20 BRIDGE|Hýžďový most se stiskem kolen se zátěží
 LEGS HIP_RAISE/WEIGHTED_INCLINE_REAR_LEG_EXTENSION 22 HIP_THRUST:none|Zanožování na šikmé lavici se zátěží
 LEGS HIP_RAISE/WEIGHTED_MARCHING_HIP_RAISE 25 BRIDGE_MARCH|Hýžďový most s pochodem se zátěží
-LEGS HIP_RAISE/WEIGHTED_MARCHING_HIP_RAISE_WITH_FEET_ON_A_SWISS_BALL 27 BRIDGE_MARCH|Hýžďový most s pochodem na gymnastickém míči se zátěží
+LEGS HIP_RAISE/WEIGHTED_MARCHING_HIP_RAISE_WITH_FEET_ON_A_SWISS_BALL 27 BRIDGE_MARCH:::football|Hýžďový most s pochodem na gymnastickém míči se zátěží
 LEGS HIP_RAISE/WEIGHTED_REVERSE_HIP_RAISE 29 REVERSE_HYPER|Obrácené zvedání pánve se zátěží
 LEGS HIP_RAISE/WEIGHTED_SINGLE_LEG_HIP_RAISE 31 BRIDGE_SINGLE|Hýžďový most na jedné noze se zátěží
-LEGS HIP_RAISE/WEIGHTED_SINGLE_LEG_HIP_RAISE_WITH_FOOT_ON_BENCH 33 BRIDGE_SINGLE|Hýžďový most na jedné noze s chodidlem na lavici se zátěží
-LEGS HIP_RAISE/WEIGHTED_SINGLE_LEG_HIP_RAISE_WITH_FOOT_ON_BOSU_BALL 35 BRIDGE_SINGLE|Hýžďový most na jedné noze s chodidlem na bosu se zátěží
-LEGS HIP_RAISE/WEIGHTED_SINGLE_LEG_HIP_RAISE_WITH_FOOT_ON_FOAM_ROLLER 37 BRIDGE_SINGLE|Hýžďový most na jedné noze s chodidlem na pěnovém válci se zátěží
-LEGS HIP_RAISE/WEIGHTED_SINGLE_LEG_HIP_RAISE_WITH_FOOT_ON_MEDICINE_BALL 39 BRIDGE_SINGLE|Hýžďový most na jedné noze s chodidlem na medicinbalu se zátěží
-LEGS HIP_RAISE/WEIGHTED_SINGLE_LEG_HIP_RAISE_WITH_HEAD_ON_BOSU_BALL 41 HIP_THRUST:none|Hýžďový most na jedné noze s hlavou na bosu se zátěží
-LEGS HIP_STABILITY/BAND_SIDE_LYING_LEG_RAISE 0 SIDE_LEG_RAISE|Zvedání nohy vleže na boku s gumou
+LEGS HIP_RAISE/WEIGHTED_SINGLE_LEG_HIP_RAISE_WITH_FOOT_ON_BENCH 33 BRIDGE_SINGLE:::footbox|Hýžďový most na jedné noze s chodidlem na lavici se zátěží
+LEGS HIP_RAISE/WEIGHTED_SINGLE_LEG_HIP_RAISE_WITH_FOOT_ON_BOSU_BALL 35 BRIDGE_SINGLE:::footbosu|Hýžďový most na jedné noze s chodidlem na bosu se zátěží
+LEGS HIP_RAISE/WEIGHTED_SINGLE_LEG_HIP_RAISE_WITH_FOOT_ON_FOAM_ROLLER 37 BRIDGE_SINGLE:::footroll|Hýžďový most na jedné noze s chodidlem na pěnovém válci se zátěží
+LEGS HIP_RAISE/WEIGHTED_SINGLE_LEG_HIP_RAISE_WITH_FOOT_ON_MEDICINE_BALL 39 BRIDGE_SINGLE:::footmed|Hýžďový most na jedné noze s chodidlem na medicinbalu se zátěží
+LEGS HIP_RAISE/WEIGHTED_SINGLE_LEG_HIP_RAISE_WITH_HEAD_ON_BOSU_BALL 41 HIP_THRUST:none::-box+ball=-.52,.20,0,.20|Hýžďový most na jedné noze s hlavou na bosu se zátěží
+LEGS HIP_STABILITY/BAND_SIDE_LYING_LEG_RAISE 0 SIDE_LEG_RAISE:::ankleband|Zvedání nohy vleže na boku s gumou
 LEGS HIP_STABILITY/EXTERNAL_HIP_RAISE 3 SIDE_LEG_RAISE|Zvedání nohy se zevní rotací kyčle
 LEGS HIP_STABILITY/FIRE_HYDRANT_KICKS 5 FIRE_HYDRANT|Unožování v kleku s kopem
 CORE HIP_STABILITY/HIP_CIRCLES 7 HIP_CIRCLES|Kroužení kyčlí v kleku
@@ -713,7 +713,7 @@ LEGS HIP_STABILITY/PRONE_HIP_INTERNAL_ROTATION 14 HIP_90|Vnitřní rotace kyčle
 LEGS HIP_STABILITY/QUADRUPED_HIP_EXTENSION 17 DONKEY_KICK|Zanožování v kleku na čtyřech
 LEGS HIP_STABILITY/QUADRUPED_WITH_LEG_LIFT 19 DONKEY_KICK|Zvedání nohy v kleku na čtyřech
 LEGS HIP_STABILITY/SIDE_LYING_LEG_RAISE 21 SIDE_LEG_RAISE|Zvedání nohy vleže na boku
-LEGS HIP_STABILITY/SLIDING_HIP_ADDUCTION 23 HIP_ADD|Přinožování na kluzáku
+LEGS HIP_STABILITY/SLIDING_HIP_ADDUCTION 23 HIP_ADD_SLIDE|Přinožování na kluzáku
 LEGS HIP_STABILITY/STANDING_ADDUCTION 25 HIP_ADD|Přinožování vestoje
 LEGS HIP_STABILITY/STANDING_HIP_ABDUCTION 28 HIP_ABD|Unožování vestoje
 LEGS HIP_STABILITY/STANDING_REAR_LEG_RAISE 30 HIP_EXT|Zanožování vestoje
@@ -728,7 +728,7 @@ LEGS HIP_STABILITY/WEIGHTED_PRONE_HIP_INTERNAL_ROTATION 15 HIP_90|Vnitřní rota
 LEGS HIP_STABILITY/WEIGHTED_QUADRUPED_HIP_EXTENSION 18 DONKEY_KICK|Zanožování v kleku na čtyřech se zátěží
 LEGS HIP_STABILITY/WEIGHTED_QUADRUPED_WITH_LEG_LIFT 20 DONKEY_KICK|Zvedání nohy v kleku na čtyřech se zátěží
 LEGS HIP_STABILITY/WEIGHTED_SIDE_LYING_LEG_RAISE 22 SIDE_LEG_RAISE|Zvedání nohy vleže na boku se zátěží
-LEGS HIP_STABILITY/WEIGHTED_SLIDING_HIP_ADDUCTION 24 HIP_ADD|Přinožování na kluzáku se zátěží
+LEGS HIP_STABILITY/WEIGHTED_SLIDING_HIP_ADDUCTION 24 HIP_ADD_SLIDE|Přinožování na kluzáku se zátěží
 LEGS HIP_STABILITY/WEIGHTED_STANDING_ADDUCTION 26 HIP_ADD|Přinožování vestoje se zátěží
 LEGS HIP_STABILITY/WEIGHTED_STANDING_HIP_ABDUCTION 29 HIP_ABD|Unožování vestoje se zátěží
 LEGS HIP_STABILITY/WEIGHTED_STANDING_REAR_LEG_RAISE 31 HIP_EXT|Zanožování vestoje se zátěží
@@ -747,16 +747,16 @@ LEGS HYPEREXTENSION/KNEE_RAISES 10 STAND_KNEE_RAISE|Zvedání kolen
 BACK HYPEREXTENSION/LAT_PULL_DOWN_WITH_ROW 14 PULLDOWN|Stahování kladky s přitažením
 LEGS HYPEREXTENSION/MEDICINE_BALL_DEADLIFT_TO_REACH 15 RDL_SINGLE:medball|Mrtvý tah s medicinbalem a natažením nahoru
 BACK HYPEREXTENSION/ONE_ARM_ONE_LEG_ROW 16 ROW_ONE_LEG|Přítahy jednou rukou na jedné noze
-BACK HYPEREXTENSION/ONE_ARM_ROW_WITH_BAND 17 ROW_STANDING_ONE|Přítahy gumy jednou rukou
+BACK HYPEREXTENSION/ONE_ARM_ROW_WITH_BAND 17 ROW_STANDING_ONE:::elastic|Přítahy gumy jednou rukou
 LEGS HYPEREXTENSION/OVERHEAD_LUNGE_WITH_MEDICINE_BALL 18 LUNGE_OVERHEAD:medball|Výpad s medicinbalem nad hlavou
 CORE HYPEREXTENSION/PLANK_KNEE_TUCKS 19 JACKKNIFE|Prkno s přitahováním kolen
 LEGS HYPEREXTENSION/SIDE_STEP 21 BAND_WALK|Úkrok stranou
 BACK HYPEREXTENSION/SINGLE_LEG_BACK_EXTENSION 23 BACK_EXTENSION|Zaklánění trupu na jedné noze
 BACK HYPEREXTENSION/STATIC_BACK_EXTENSION 27 BACK_EXTENSION_HOLD|Výdrž v zaklonění trupu
-BACK HYPEREXTENSION/SUPERMAN_ON_SWISS_BALL 37 SUPERMAN|Superman na gymnastickém míči
-BACK HYPEREXTENSION/SWISS_BALL_BACK_EXTENSION 31 BACK_EXTENSION|Zaklánění trupu na gymnastickém míči
-BACK HYPEREXTENSION/SWISS_BALL_HYPEREXTENSION 33 BACK_EXTENSION|Hyperextenze na gymnastickém míči
-BACK HYPEREXTENSION/SWISS_BALL_OPPOSITE_ARM_AND_LEG_LIFT 35 SUPERMAN|Zvedání protější ruky a nohy na gymnastickém míči
+BACK HYPEREXTENSION/SUPERMAN_ON_SWISS_BALL 37 SUPERMAN:::bellyball|Superman na gymnastickém míči
+BACK HYPEREXTENSION/SWISS_BALL_BACK_EXTENSION 31 BACK_EXTENSION_BALL|Zaklánění trupu na gymnastickém míči
+BACK HYPEREXTENSION/SWISS_BALL_HYPEREXTENSION 33 BACK_EXTENSION_BALL|Hyperextenze na gymnastickém míči
+BACK HYPEREXTENSION/SWISS_BALL_OPPOSITE_ARM_AND_LEG_LIFT 35 SUPERMAN_BALL|Zvedání protější ruky a nohy na gymnastickém míči
 BACK HYPEREXTENSION/WEIGHTED_BACK_EXTENSION_WITH_OPPOSITE_ARM_AND_LEG_REACH 1 SUPERMAN|Zaklánění s natažením protější ruky a nohy se zátěží
 CORE HYPEREXTENSION/WEIGHTED_BASE_ROTATIONS 3 TWIST_STAND|Základní rotace trupu se zátěží
 LEGS HYPEREXTENSION/WEIGHTED_BENT_KNEE_REVERSE_HYPEREXTENSION 5 REVERSE_HYPER|Zvedání pokrčených nohou vleže na břiše se zátěží
@@ -770,9 +770,9 @@ BACK HYPEREXTENSION/WEIGHTED_SINGLE_LEG_BACK_EXTENSION 24 BACK_EXTENSION|Zaklán
 BACK HYPEREXTENSION/WEIGHTED_SPINE_EXTENSION 26 SWAN|Zaklánění trupu se zátěží
 BACK HYPEREXTENSION/WEIGHTED_STATIC_BACK_EXTENSION 28 BACK_EXTENSION_HOLD|Výdrž v zaklonění trupu se zátěží
 BACK HYPEREXTENSION/WEIGHTED_SUPERMAN_FROM_FLOOR 30 SUPERMAN|Superman na zemi se zátěží
-BACK HYPEREXTENSION/WEIGHTED_SWISS_BALL_BACK_EXTENSION 32 BACK_EXTENSION|Zaklánění trupu na gymnastickém míči se zátěží
-BACK HYPEREXTENSION/WEIGHTED_SWISS_BALL_HYPEREXTENSION 34 BACK_EXTENSION|Hyperextenze na gymnastickém míči se zátěží
-BACK HYPEREXTENSION/WEIGHTED_SWISS_BALL_OPPOSITE_ARM_AND_LEG_LIFT 36 SUPERMAN|Zvedání protější ruky a nohy na gymnastickém míči se zátěží
+BACK HYPEREXTENSION/WEIGHTED_SWISS_BALL_BACK_EXTENSION 32 BACK_EXTENSION_BALL|Zaklánění trupu na gymnastickém míči se zátěží
+BACK HYPEREXTENSION/WEIGHTED_SWISS_BALL_HYPEREXTENSION 34 BACK_EXTENSION_BALL|Hyperextenze na gymnastickém míči se zátěží
+BACK HYPEREXTENSION/WEIGHTED_SWISS_BALL_OPPOSITE_ARM_AND_LEG_LIFT 36 SUPERMAN_BALL|Zvedání protější ruky a nohy na gymnastickém míči se zátěží
 CARDIO INDOOR_BIKE/AIR_BIKE 0 BIKE|Vzduchový rotoped
 CARDIO INDOOR_BIKE/ASSAULT_BIKE 1 BIKE|Vzduchový rotoped Assault
 CARDIO INDOOR_BIKE/STATIONARY_BIKE 3 BIKE|Rotoped
@@ -781,8 +781,8 @@ CARDIO LADDER/SPEED 1 STAND_KNEE_RAISE|Koordinační žebřík, rychlost
 SHOULDERS LATERAL_RAISE/ALTERNATING_LATERAL_RAISE_WITH_STATIC_HOLD 1 LATERAL_HOLD_ALT|Střídavé upažování s výdrží
 SHOULDERS LATERAL_RAISE/ARM_CIRCLES 32 ARM_CIRCLES|Kroužení upaženými pažemi
 SHOULDERS LATERAL_RAISE/BAR_MUSCLE_UP 2 MUSCLE_UP|Muscle-up na hrazdě
-SHOULDERS LATERAL_RAISE/CABLE_DIAGONAL_RAISE 4 FRONT_RAISE:band|Šikmé upažování na kladce
-SHOULDERS LATERAL_RAISE/CABLE_FRONT_RAISE 5 FRONT_RAISE:band|Předpažování na kladce
+SHOULDERS LATERAL_RAISE/CABLE_DIAGONAL_RAISE 4 FRONT_RAISE:cablesR::cable=-.55,.10,.22|Šikmé upažování na kladce
+SHOULDERS LATERAL_RAISE/CABLE_FRONT_RAISE 5 FRONT_RAISE:cables::cable=-.55,.10,.22|Předpažování na kladce
 CARDIO LATERAL_RAISE/CALORIE_ROW 6 ROWING|Veslařský trenažér na kalorie
 SHOULDERS LATERAL_RAISE/COMBO_SHOULDER_RAISE 7 FRONT_RAISE|Kombinované zvedání paží na ramena
 SHOULDERS LATERAL_RAISE/DUMBBELL_DIAGONAL_RAISE 8 FRONT_RAISE|Šikmé upažování s jednoručkou
@@ -793,47 +793,47 @@ SHOULDERS LATERAL_RAISE/LEANING_DUMBBELL_LATERAL_RAISE 11 LATERAL_RAISE|Upažov�
 SHOULDERS LATERAL_RAISE/LYING_DUMBBELL_RAISE 12 REAR_RAISE|Zvedání jednoručky vleže
 SHOULDERS LATERAL_RAISE/MUSCLE_UP 13 MUSCLE_UP|Muscle-up (vzepření tahem)
 SHOULDERS LATERAL_RAISE/OVERHAND_GRIP_REAR_LATERAL_RAISE 15 REAR_RAISE|Upažování v předklonu nadhmatem
-SHOULDERS LATERAL_RAISE/PLATE_RAISES 16 FRONT_RAISE|Zvedání kotouče před tělem
+SHOULDERS LATERAL_RAISE/PLATE_RAISES 16 FRONT_RAISE:plate|Zvedání kotouče před tělem
 SHOULDERS LATERAL_RAISE/POLE_DOUBLE_ARM_OVERHEAD_AND_FORWARD_WHEELCHAIR 40 OVERHEAD_PRESS:pole:wheel|Tyč obouruč nad hlavu a dopředu (na vozíku)
 SHOULDERS LATERAL_RAISE/POLE_STRAIGHT_ARM_OVERHEAD_WHEELCHAIR 41 OVERHEAD_PRESS:pole:wheel|Tyč nataženýma rukama nad hlavu (na vozíku)
-SHOULDERS LATERAL_RAISE/RING_DIP 17 DIP|Klik na kruzích v oporu
-SHOULDERS LATERAL_RAISE/RING_DIP_KIPPING 36 DIP|Klik na kruzích v oporu se švihem
-SHOULDERS LATERAL_RAISE/RING_MUSCLE_UP 19 MUSCLE_UP|Muscle-up na kruzích
+SHOULDERS LATERAL_RAISE/RING_DIP 17 DIP:::-rails+handstrap|Klik na kruzích v oporu
+SHOULDERS LATERAL_RAISE/RING_DIP_KIPPING 36 DIP:::-rails+handstrap|Klik na kruzích v oporu se švihem
+SHOULDERS LATERAL_RAISE/RING_MUSCLE_UP 19 MUSCLE_UP:::-bar+handstrap|Muscle-up na kruzích
 SHOULDERS LATERAL_RAISE/ROPE_CLIMB 21 ROPE_CLIMB|Šplh na laně
 SHOULDERS LATERAL_RAISE/SCAPTION 23 FRONT_RAISE|Zvedání paží šikmo vpřed
 SHOULDERS LATERAL_RAISE/SEATED_REAR_LATERAL_RAISE 25 REAR_RAISE::seat|Upažování v předklonu vsedě
 SHOULDERS LATERAL_RAISE/SHAVING_THE_HEAD 33 ARM_CIRCLES|Tlak rukama za hlavou nahoru
 SHOULDERS LATERAL_RAISE/SIDE_LYING_LATERAL_RAISE 26 LATERAL_RAISE|Upažování vleže na boku
 SHOULDERS LATERAL_RAISE/STANDING_LIFT 27 FRONT_RAISE|Zdvih paží vestoje
-SHOULDERS LATERAL_RAISE/SUSPENDED_ROW 28 INVERTED_ROW|Přítahy těla v závěsném systému s upažením
+SHOULDERS LATERAL_RAISE/SUSPENDED_ROW 28 INVERTED_ROW:::-bar+handstrap=-.44|Přítahy těla v závěsném systému s upažením
 SHOULDERS LATERAL_RAISE/UNDERHAND_GRIP_REAR_LATERAL_RAISE 29 REAR_RAISE|Upažování v předklonu podhmatem
 SHOULDERS LATERAL_RAISE/WALL_SLIDE 30 WALL_SLIDE|Klouzání paží po zdi
 SHOULDERS LATERAL_RAISE/WALL_WALK 37 HANDSTAND_PUSH_UP|Chůze rukama po zdi do stojky
-SHOULDERS LATERAL_RAISE/WEIGHTED_RING_DIP 18 DIP|Klik na kruzích v oporu se zátěží
-SHOULDERS LATERAL_RAISE/WEIGHTED_RING_MUSCLE_UP 20 MUSCLE_UP|Muscle-up na kruzích se zátěží
+SHOULDERS LATERAL_RAISE/WEIGHTED_RING_DIP 18 DIP:::-rails+handstrap|Klik na kruzích v oporu se zátěží
+SHOULDERS LATERAL_RAISE/WEIGHTED_RING_MUSCLE_UP 20 MUSCLE_UP:::-bar+handstrap|Muscle-up na kruzích se zátěží
 SHOULDERS LATERAL_RAISE/WEIGHTED_ROPE_CLIMB 22 ROPE_CLIMB|Šplh na laně se zátěží
 SHOULDERS LATERAL_RAISE/WEIGHTED_WALL_SLIDE 31 WALL_SLIDE|Klouzání paží po zdi se zátěží
 SHOULDERS LATERAL_RAISE/_45_DEGREE_CABLE_EXTERNAL_ROTATION 0 ROTATION_OUT|Zevní rotace ramene na kladce v úhlu 45°
-LEGS LEG_CURL/BAND_GOOD_MORNING 12 GOOD_MORNING|Předklon s gumou
+LEGS LEG_CURL/BAND_GOOD_MORNING 12 GOOD_MORNING:neckband|Předklon s gumou
 LEGS LEG_CURL/BAR_GOOD_MORNING 13 GOOD_MORNING|Předklon s osou na zádech
 LEGS LEG_CURL/SEATED_BARBELL_GOOD_MORNING 3 GOOD_MORNING::seat|Předklon s činkou na zádech vsedě
 LEGS LEG_CURL/SINGLE_LEG_BARBELL_GOOD_MORNING 4 GOOD_MORNING|Předklon s činkou na zádech na jedné noze
-LEGS LEG_CURL/SINGLE_LEG_SLIDING_LEG_CURL 5 LEG_CURL_SLIDE|Zakopávání jednou nohou na kluzáku
-LEGS LEG_CURL/SLIDING_LEG_CURL 6 LEG_CURL_SLIDE|Zakopávání na kluzácích
+LEGS LEG_CURL/SINGLE_LEG_SLIDING_LEG_CURL 5 LEG_CURL_SLIDE:::footdisc|Zakopávání jednou nohou na kluzáku
+LEGS LEG_CURL/SLIDING_LEG_CURL 6 LEG_CURL_SLIDE:::footdisc|Zakopávání na kluzácích
 LEGS LEG_CURL/SPLIT_BARBELL_GOOD_MORNING 7 GOOD_MORNING|Předklon s činkou na zádech v nakročení
 LEGS LEG_CURL/SPLIT_STANCE_EXTENSION 8 GOOD_MORNING|Napřimování trupu v nakročení
 LEGS LEG_CURL/STAGGERED_STANCE_GOOD_MORNING 9 GOOD_MORNING|Předklon s předsunutou nohou
-LEGS LEG_CURL/SWISS_BALL_HIP_RAISE_AND_LEG_CURL 10 LEG_CURL_SLIDE|Hýžďový most se zakopáváním na gymnastickém míči
+LEGS LEG_CURL/SWISS_BALL_HIP_RAISE_AND_LEG_CURL 10 LEG_CURL_BALL|Hýžďový most se zakopáváním na gymnastickém míči
 LEGS LEG_CURL/WEIGHTED_LEG_CURL 1 LEG_CURL|Zakopávání na stroji se zátěží
 LEGS LEG_CURL/ZERCHER_GOOD_MORNING 11 GOOD_MORNING|Předklon s činkou v loktech
 CORE LEG_RAISE/HANGING_SINGLE_LEG_RAISE 3 HANGING_RAISE|Zvedání jedné nohy ve visu
 CORE LEG_RAISE/KETTLEBELL_LEG_RAISES 5 LEG_RAISE|Zvedání nohou s kettlebellem
 LEGS LEG_RAISE/LATERAL_STEPOVER 20 HIP_CIRCLES|Překračování stranou
 CORE LEG_RAISE/LEG_LOWERING_DRILL 6 LEG_RAISE|Spouštění nohou vleže
-CORE LEG_RAISE/MEDICINE_BALL_LEG_DROPS 10 KNEE_DROP|Spouštění nohou s medicinbalem
+CORE LEG_RAISE/MEDICINE_BALL_LEG_DROPS 10 KNEE_DROP:::kneeball|Spouštění nohou s medicinbalem
 LEGS LEG_RAISE/QUADRUPED_LEG_RAISE 11 DONKEY_KICK|Zanožování na čtyřech s nataženou nohou
 LEGS LEG_RAISE/REVERSE_LEG_RAISE 13 REVERSE_HYPER|Zvedání nohou vleže na břiše
-LEGS LEG_RAISE/REVERSE_LEG_RAISE_ON_SWISS_BALL 15 REVERSE_HYPER|Zvedání nohou vleže na břiše na gymnastickém míči
+LEGS LEG_RAISE/REVERSE_LEG_RAISE_ON_SWISS_BALL 15 REVERSE_HYPER_BALL|Zvedání nohou vleže na břiše na gymnastickém míči
 CORE LEG_RAISE/SINGLE_LEG_LOWERING_DRILL 17 LEG_RAISE_SINGLE|Spouštění jedné nohy vleže
 CORE LEG_RAISE/WEIGHTED_HANGING_KNEE_RAISE 19 HANGING_KNEES|Přitahování kolen ve visu se zátěží
 CORE LEG_RAISE/WEIGHTED_HANGING_LEG_RAISE 2 HANGING_RAISE|Zvedání nohou ve visu se zátěží
@@ -843,13 +843,13 @@ CORE LEG_RAISE/WEIGHTED_LEG_LOWERING_DRILL 7 LEG_RAISE|Spouštění nohou vleže
 CORE LEG_RAISE/WEIGHTED_LYING_STRAIGHT_LEG_RAISE 9 LEG_RAISE|Zvedání nohou vleže se zátěží
 LEGS LEG_RAISE/WEIGHTED_QUADRUPED_LEG_RAISE 12 DONKEY_KICK|Zanožování na čtyřech s nataženou nohou se zátěží
 LEGS LEG_RAISE/WEIGHTED_REVERSE_LEG_RAISE 14 REVERSE_HYPER|Zvedání nohou vleže na břiše se zátěží
-LEGS LEG_RAISE/WEIGHTED_REVERSE_LEG_RAISE_ON_SWISS_BALL 16 REVERSE_HYPER|Zvedání nohou vleže na břiše na gymnastickém míči se zátěží
+LEGS LEG_RAISE/WEIGHTED_REVERSE_LEG_RAISE_ON_SWISS_BALL 16 REVERSE_HYPER_BALL|Zvedání nohou vleže na břiše na gymnastickém míči se zátěží
 CORE LEG_RAISE/WEIGHTED_SINGLE_LEG_LOWERING_DRILL 18 LEG_RAISE_SINGLE|Spouštění jedné nohy vleže se zátěží
 LEGS LUNGE/ALTERNATING_BARBELL_FORWARD_LUNGE 3 LUNGE_ALT:backbar|Střídavý výpad vpřed s činkou
 LEGS LUNGE/ALTERNATING_DUMBBELL_LUNGE 81 LUNGE_ALT|Střídavý výpad s jednoručkami
 LEGS LUNGE/ALTERNATING_DUMBBELL_LUNGE_WITH_REACH 4 LUNGE_ALT|Střídavý výpad s jednoručkami a předklonem
 LEGS LUNGE/BACK_FOOT_ELEVATED_DUMBBELL_SPLIT_SQUAT 5 SPLIT_SQUAT|Dřep v nakročení s jednoručkami a zadní nohou na vyvýšení
-LEGS LUNGE/BARBELL_BOX_LUNGE 6 SPLIT_SQUAT_FRONT:backbar|Výpad s činkou na bednu
+LEGS LUNGE/BARBELL_BOX_LUNGE 6 LUNGE_BACK_BOX:backbar|Výpad s činkou na bednu
 LEGS LUNGE/BARBELL_BULGARIAN_SPLIT_SQUAT 7 SPLIT_SQUAT:backbar|Bulharský dřep s činkou
 LEGS LUNGE/BARBELL_CROSSOVER_LUNGE 8 CURTSY:backbar|Výpad křížem s činkou
 LEGS LUNGE/BARBELL_FRONT_SPLIT_SQUAT 9 SPLIT_SQUAT_LOW:backbar|Dřep v nakročení s činkou vpředu
@@ -859,7 +859,7 @@ LEGS LUNGE/BARBELL_SPLIT_SQUAT 13 SPLIT_SQUAT_LOW:backbar|Dřep v nakročení s 
 LEGS LUNGE/CORE_CONTROL_REAR_LUNGE 14 LUNGE_BACK:none|Výpad vzad s pevným trupem
 LEGS LUNGE/DIAGONAL_LUNGE 15 SIDE_LUNGE|Výpad šikmo
 LEGS LUNGE/DROP_LUNGE 16 CURTSY|Výpad šikmo vzad
-LEGS LUNGE/DUMBBELL_BOX_LUNGE 17 SPLIT_SQUAT_FRONT|Výpad s jednoručkami na bednu
+LEGS LUNGE/DUMBBELL_BOX_LUNGE 17 LUNGE_BACK_BOX|Výpad s jednoručkami na bednu
 LEGS LUNGE/DUMBBELL_CROSSOVER_LUNGE 19 CURTSY:dumbbell|Výpad křížem s jednoručkami
 LEGS LUNGE/DUMBBELL_DIAGONAL_LUNGE 20 SIDE_LUNGE:dumbbell|Výpad šikmo s jednoručkami
 LEGS LUNGE/DUMBBELL_LUNGE_AND_ROTATION 22 LUNGE_TURN:dumbbell|Výpad s jednoručkou a rotací
@@ -885,15 +885,15 @@ LEGS LUNGE/OVERHEAD_DUMBBELL_REVERSE_LUNGE 40 LUNGE_OVERHEAD|Výpad vzad s jedno
 LEGS LUNGE/OVERHEAD_DUMBBELL_SPLIT_SQUAT 41 LUNGE_OVERHEAD|Dřep v nakročení s jednoručkami nad hlavou
 LEGS LUNGE/OVERHEAD_LUNGE 0 LUNGE_OVERHEAD|Výpad s rukama nad hlavou
 LEGS LUNGE/OVERHEAD_LUNGE_WITH_ROTATION 42 LUNGE_TURN:none|Výpad s rukama nad hlavou a rotací
-LEGS LUNGE/REVERSE_BARBELL_BOX_LUNGE 43 LUNGE_BACK:backbar|Výpad vzad z bedny s činkou
-LEGS LUNGE/REVERSE_BOX_LUNGE 44 LUNGE_BACK:none|Výpad vzad z bedny
-LEGS LUNGE/REVERSE_DUMBBELL_BOX_LUNGE 45 LUNGE_BACK|Výpad vzad z bedny s jednoručkami
+LEGS LUNGE/REVERSE_BARBELL_BOX_LUNGE 43 LUNGE_BACK_BOX:backbar|Výpad vzad z bedny s činkou
+LEGS LUNGE/REVERSE_BOX_LUNGE 44 LUNGE_BACK_BOX:none|Výpad vzad z bedny
+LEGS LUNGE/REVERSE_DUMBBELL_BOX_LUNGE 45 LUNGE_BACK_BOX|Výpad vzad z bedny s jednoručkami
 LEGS LUNGE/REVERSE_DUMBBELL_CROSSOVER_LUNGE 46 CURTSY:dumbbell|Výpad křížem vzad s jednoručkami
 LEGS LUNGE/REVERSE_DUMBBELL_DIAGONAL_LUNGE 47 SIDE_LUNGE:dumbbell|Výpad šikmo vzad s jednoručkami
 LEGS LUNGE/REVERSE_LUNGE_WITH_REACH_BACK 48 LUNGE_BACK:none|Výpad vzad s natažením paží dozadu
 LEGS LUNGE/REVERSE_LUNGE_WITH_TWIST_AND_OVERHEAD_REACH 50 LUNGE_TURN:none|Výpad vzad s rotací a pažemi nad hlavou
-LEGS LUNGE/REVERSE_SLIDING_BOX_LUNGE 52 LUNGE_BACK:none|Výpad vzad z bedny na kluzáku
-LEGS LUNGE/REVERSE_SLIDING_LUNGE 54 LUNGE_BACK:none|Výpad vzad na kluzáku
+LEGS LUNGE/REVERSE_SLIDING_BOX_LUNGE 52 LUNGE_BACK_BOX:none::footdisc|Výpad vzad z bedny na kluzáku
+LEGS LUNGE/REVERSE_SLIDING_LUNGE 54 LUNGE_BACK:none::footdisc|Výpad vzad na kluzáku
 LEGS LUNGE/RUNNERS_LUNGE_TO_BALANCE 56 LUNGE_KNEE|Běžecký výpad do rovnováhy na jedné noze
 LEGS LUNGE/SCISSOR_POWER_SWITCH 84 LUNGE_JUMP|Výbušné střídání nohou ve výpadu
 LEGS LUNGE/SHIFTING_SIDE_LUNGE 58 SIDE_LUNGE_ALT|Přenášení váhy v bočním výpadu
@@ -905,7 +905,7 @@ LEGS LUNGE/SIDE_LUNGE_TO_CROSSOVER_TAP 67 CURTSY|Výpad do strany s ťuknutím k
 LEGS LUNGE/SIDE_TO_SIDE_LUNGE_CHOPS 69 LUNGE_TURN:none|Výpady ze strany na stranu s dřevorubcem
 LEGS LUNGE/SIFF_JUMP_LUNGE 71 LUNGE_JUMP|Výpad s výskokem na špičkách
 LEGS LUNGE/SINGLE_ARM_REVERSE_LUNGE_AND_PRESS 73 LUNGE_BACK_PRESS|Výpad vzad s tlakem jednou rukou
-LEGS LUNGE/SLIDING_LATERAL_LUNGE 74 SIDE_LUNGE|Výpad do strany na kluzáku
+LEGS LUNGE/SLIDING_LATERAL_LUNGE 74 SIDE_LUNGE:::footdisc|Výpad do strany na kluzáku
 LEGS LUNGE/WALKING_BARBELL_LUNGE 76 LUNGE_WALK:backbar|Výpady v chůzi s činkou
 LEGS LUNGE/WALKING_DUMBBELL_LUNGE 77 LUNGE_WALK|Výpady v chůzi s jednoručkami
 LEGS LUNGE/WEIGHTED_CURTSY_LUNGE 87 CURTSY:dumbbell|Výpad křížem vzad se zátěží
@@ -913,8 +913,8 @@ LEGS LUNGE/WEIGHTED_LUNGE 33 LUNGE|Výpad se zátěží
 LEGS LUNGE/WEIGHTED_LUNGE_MATRIX 2 LUNGE_ALT|Výpady do všech směrů se zátěží
 LEGS LUNGE/WEIGHTED_REVERSE_LUNGE_WITH_REACH_BACK 49 LUNGE_BACK|Výpad vzad s natažením paží dozadu se zátěží
 LEGS LUNGE/WEIGHTED_REVERSE_LUNGE_WITH_TWIST_AND_OVERHEAD_REACH 51 LUNGE_TURN:dumbbell|Výpad vzad s rotací a pažemi nad hlavou se zátěží
-LEGS LUNGE/WEIGHTED_REVERSE_SLIDING_BOX_LUNGE 53 LUNGE_BACK|Výpad vzad z bedny na kluzáku se zátěží
-LEGS LUNGE/WEIGHTED_REVERSE_SLIDING_LUNGE 55 LUNGE_BACK|Výpad vzad na kluzáku se zátěží
+LEGS LUNGE/WEIGHTED_REVERSE_SLIDING_BOX_LUNGE 53 LUNGE_BACK_BOX:::footdisc|Výpad vzad z bedny na kluzáku se zátěží
+LEGS LUNGE/WEIGHTED_REVERSE_SLIDING_LUNGE 55 LUNGE_BACK:::footdisc|Výpad vzad na kluzáku se zátěží
 LEGS LUNGE/WEIGHTED_RUNNERS_LUNGE_TO_BALANCE 57 LUNGE_KNEE:dumbbell|Běžecký výpad do rovnováhy na jedné noze se zátěží
 LEGS LUNGE/WEIGHTED_SHIFTING_SIDE_LUNGE 88 SIDE_LUNGE_ALT:dumbbell|Přenášení váhy v bočním výpadu se zátěží
 LEGS LUNGE/WEIGHTED_SIDE_AND_CROSSOVER_LUNGE 60 CURTSY:dumbbell|Výpad do strany a křížem se zátěží
@@ -925,7 +925,7 @@ LEGS LUNGE/WEIGHTED_SIDE_LUNGE_SWEEP 66 LUNGE_TURN:dumbbell|Výpad do strany se 
 LEGS LUNGE/WEIGHTED_SIDE_LUNGE_TO_CROSSOVER_TAP 68 CURTSY:dumbbell|Výpad do strany s ťuknutím křížem se zátěží
 LEGS LUNGE/WEIGHTED_SIDE_TO_SIDE_LUNGE_CHOPS 70 LUNGE_TURN:dumbbell|Výpady ze strany na stranu s dřevorubcem se zátěží
 LEGS LUNGE/WEIGHTED_SIFF_JUMP_LUNGE 72 LUNGE_JUMP:dumbbell|Výpad s výskokem na špičkách se zátěží
-LEGS LUNGE/WEIGHTED_SLIDING_LATERAL_LUNGE 75 SIDE_LUNGE:dumbbell|Výpad do strany na kluzáku se zátěží
+LEGS LUNGE/WEIGHTED_SLIDING_LATERAL_LUNGE 75 SIDE_LUNGE:dumbbell::footdisc|Výpad do strany na kluzáku se zátěží
 LEGS LUNGE/WEIGHTED_WALKING_LUNGE 79 LUNGE_WALK|Výpady v chůzi se zátěží
 LEGS LUNGE/WIDE_GRIP_OVERHEAD_BARBELL_SPLIT_SQUAT 80 LUNGE_OVERHEAD:barbell|Dřep v nakročení s činkou nad hlavou širokým úchopem
 PILATES MOVE/ARCH_AND_CURL 0 CAT_COW|Prohnutí a vyhrbení páteře
@@ -935,13 +935,13 @@ MOBILITY MOVE/ARM_CIRCLES_LOW_BACKWARD_WHEELCHAIR 71 ARM_CIRCLES::wheel|Kroužen
 MOBILITY MOVE/ARM_CIRCLES_LOW_FORWARD_WHEELCHAIR 68 ARM_CIRCLES::wheel|Kroužení pažemi dole vpřed (na vozíku)
 MOBILITY MOVE/ARM_CIRCLES_MID_BACKWARD_WHEELCHAIR 72 ARM_CIRCLES::wheel|Kroužení pažemi ve výši ramen vzad (na vozíku)
 MOBILITY MOVE/ARM_CIRCLES_MID_FORWARD_WHEELCHAIR 69 ARM_CIRCLES::wheel|Kroužení pažemi ve výši ramen vpřed (na vozíku)
-MOBILITY MOVE/ARM_CIRCLES_WITH_BALL_BAND_AND_WEIGHT 1 ARM_CIRCLES|Kroužení pažemi s míčem, gumou a závažím
+MOBILITY MOVE/ARM_CIRCLES_WITH_BALL_BAND_AND_WEIGHT 1 ARM_CIRCLES:handband|Kroužení pažemi s míčem, gumou a závažím
 MOBILITY MOVE/ARM_EXTEND_WHEELCHAIR 77 PUNCH_BOTH::wheel|Natahování paží (na vozíku)
 MOBILITY MOVE/ARM_RAISE_WHEELCHAIR 75 FRONT_RAISE:none:wheel|Zvedání paží (na vozíku)
 MOBILITY MOVE/ARM_STRETCH 2 SHOULDER_STRETCH|Protažení paží
 MOBILITY MOVE/BACK_MASSAGE 3 SEAL|Masáž zad
 MOBILITY MOVE/BELLY_BREATHING 4 BREATHING|Dýchání do břicha
-PILATES MOVE/BRIDGE_WITH_BALL 5 BRIDGE|Most s míčem
+PILATES MOVE/BRIDGE_WITH_BALL 5 BRIDGE_BALL|Most s míčem
 MOBILITY MOVE/CHEST_EXPAND_WHEELCHAIR 76 CHEST_OPEN::wheel|Otevírání hrudníku (na vozíku)
 MOBILITY MOVE/CORE_TWISTS_WHEELCHAIR 74 TWIST_STAND::wheel|Rotace trupu (na vozíku)
 PILATES MOVE/DIAMOND_LEG_CRUNCH 6 CRUNCH|Zkracovačka s nohama do kosočtverce
@@ -955,14 +955,14 @@ MOBILITY MOVE/FORWARD_BEND_WHEELCHAIR 78 SEATED_REACH::wheel|Ohnutí trupu vpře
 MOBILITY MOVE/FORWARD_FOLD 12 FORWARD_FOLD|Předklon k nohám
 MOBILITY MOVE/FORWARD_FOLD_PLUS_WHEELCHAIR 67 SEATED_REACH::wheel|Hlubší předklon k nohám (na vozíku)
 MOBILITY MOVE/FORWARD_FOLD_WHEELCHAIR 66 SEATED_REACH::wheel|Předklon k nohám (na vozíku)
-PILATES MOVE/FROG_WITH_BAND 13 LEG_STRETCH_PILATES|Žába s gumou
+PILATES MOVE/FROG_WITH_BAND 13 LEG_STRETCH_PILATES:::soleband|Žába s gumou
 PILATES MOVE/HAMSTRING_CURL 15 LEG_CURL|Přitahování patou k hýždím
 MOBILITY MOVE/HIP_STRETCH 17 HIP_90|Protažení kyčlí
 PILATES MOVE/HUG_A_TREE_WITH_BALL_BAND_AND_WEIGHT 18 PULL_APART|Objímání stromu s míčem, gumou a závažím
 PILATES MOVE/KNEE_CIRCLES 19 LEG_CIRCLES|Kroužení koleny
 MOBILITY MOVE/KNEE_FOLDS_ON_DISC 20 KNEE_FOLD|Střídavé zvedání pokrčených nohou na balanční podložce
 PILATES MOVE/LATERAL_FLEXION 21 SEATED_SIDE|Úklon trupu
-MOBILITY MOVE/LEG_STRETCH_WITH_BAND 22 HAMSTRING_LYING|Protažení nohy s gumou
+MOBILITY MOVE/LEG_STRETCH_WITH_BAND 22 HAMSTRING_LYING:::soleband|Protažení nohy s gumou
 MOBILITY MOVE/LEG_STRETCH_WITH_LEG_CIRCLES 23 LEG_CIRCLES|Protažení nohy s kroužením
 PILATES MOVE/LOWER_LIFT_ON_DISC 24 LEG_RAISE|Spouštění a zvedání nohou na balanční podložce
 PILATES MOVE/LUNGES_WITH_KNEE_LIFT 26 LUNGE_KNEE|Výpady se zvednutím kolene
@@ -975,23 +975,23 @@ PILATES MOVE/PLANK_KNEE_PULLS 33 JACKKNIFE|Prkno s přitažením kolene k hrudi
 PILATES MOVE/PLANK_UP_DOWNS 34 PLANK_UP_DOWN|Prkno střídavě na předloktí a na rukou
 PILATES MOVE/PRAYER_MUDRA 35 PRAYER|Dlaně sepnuté před hrudí
 MOBILITY MOVE/RIBCAGE_BREATHING 37 BREATHING|Dýchání do žeber
-PILATES MOVE/ROLL_UP_WITH_WEIGHT_AND_BAND 39 ROLL_UP|Rolování do sedu se závažím a gumou
+PILATES MOVE/ROLL_UP_WITH_WEIGHT_AND_BAND 39 ROLL_UP:::soleband|Rolování do sedu se závažím a gumou
 PILATES MOVE/SCAPULAR_STABILIZATION 41 SHOULDER_ROLLS|Zpevnění lopatek
 PILATES MOVE/SCISSORS_ON_DISC 42 FLUTTER|Nůžky na balanční podložce
 MOBILITY MOVE/SEATED_HIP_STRETCHUP 43 HIP_90|Protažení kyčlí vsedě
 MOBILITY MOVE/SEATED_TWIST 44 SEATED_TWIST|Rotace trupu vsedě
-PILATES MOVE/SHAVING_THE_HEAD_WITH_BALL_BAND_AND_WEIGHT 45 ARM_CIRCLES|Tlak rukama za hlavou nahoru s míčem, gumou a závažím
+PILATES MOVE/SHAVING_THE_HEAD_WITH_BALL_BAND_AND_WEIGHT 45 ARM_CIRCLES:handband|Tlak rukama za hlavou nahoru s míčem, gumou a závažím
 MOBILITY MOVE/SPINAL_TWIST_STRETCH 47 SUPINE_TWIST|Protažení s rotací páteře
-PILATES MOVE/SQUATS_WITH_BALL 50 SQUAT|Dřepy s míčem
+PILATES MOVE/SQUATS_WITH_BALL 50 SQUAT:::kneeball|Dřepy s míčem
 MOBILITY MOVE/STANDING_SIDE_STRETCH 52 SIDE_STRETCH|Protažení boku vestoje
 MOBILITY MOVE/STANDING_SINGLE_LEG_FORWARD_BEND_WITH_IT_BAND_OPENER 53 FORWARD_FOLD|Předklon na jedné noze s protažením vnější strany stehna
 PILATES MOVE/STAND_AND_HANG 51 FORWARD_FOLD|Uvolněný předklon vestoje
 PILATES MOVE/STRAIGHT_LEG_CRUNCH_WITH_LEGS_CROSSED 56 V_UP|Zkracovačka s nataženýma zkříženýma nohama
-PILATES MOVE/STRAIGHT_LEG_CRUNCH_WITH_LEGS_CROSSED_WITH_BALL 57 V_UP|Zkracovačka s nataženýma zkříženýma nohama a míčem
+PILATES MOVE/STRAIGHT_LEG_CRUNCH_WITH_LEGS_CROSSED_WITH_BALL 57 V_UP:::ankleball|Zkracovačka s nataženýma zkříženýma nohama a míčem
 PILATES MOVE/STRAIGHT_LEG_CRUNCH_WITH_LEG_LIFT 54 V_UP|Zkracovačka s nataženýma nohama a zdvihem nohy
-PILATES MOVE/STRAIGHT_LEG_CRUNCH_WITH_LEG_LIFT_WITH_BALL 55 V_UP|Zkracovačka s nataženýma nohama, zdvihem nohy a míčem
+PILATES MOVE/STRAIGHT_LEG_CRUNCH_WITH_LEG_LIFT_WITH_BALL 55 V_UP:::ankleball|Zkracovačka s nataženýma nohama, zdvihem nohy a míčem
 PILATES MOVE/STRAIGHT_LEG_DIAGONAL_CRUNCH 58 V_UP|Šikmá zkracovačka s nataženýma nohama
-PILATES MOVE/STRAIGHT_LEG_DIAGONAL_CRUNCH_WITH_BALL 59 V_UP|Šikmá zkracovačka s nataženýma nohama a míčem
+PILATES MOVE/STRAIGHT_LEG_DIAGONAL_CRUNCH_WITH_BALL 59 V_UP:::ankleball|Šikmá zkracovačka s nataženýma nohama a míčem
 PILATES MOVE/TAILBONE_CURL 60 PELVIC_TILT|Podsazování kostrče
 PILATES MOVE/THROAT_LOCK 61 NECK_NOD|Hrdelní zámek
 PILATES MOVE/TICK_TOCK_SIDE_ROLL 62 KNEE_DROP|Přetáčení kolen ze strany na stranu jako hodiny
@@ -1030,7 +1030,7 @@ LEGS PLANK/BRIDGE_ONE_LEG_BRIDGE 131 BRIDGE_SINGLE|Most na jedné noze
 LEGS PLANK/BRIDGE_WITH_GLUTE_LOWER_LIFT 130 BRIDGE_SINGLE|Most se spouštěním a zvedáním pánve
 CORE PLANK/CROSS_BODY_MOUNTAIN_CLIMBER 6 MOUNTAIN_CROSS|Horolezec křížem
 CORE PLANK/ELBOW_PLANK_PIKE_JACKS 8 PLANK_HOP|Prkno na předloktí s poskoky do střechy
-CORE PLANK/ELEVATED_FEET_PLANK 10 PLANK_HIGH|Prkno s nohama na vyvýšení
+CORE PLANK/ELEVATED_FEET_PLANK 10 PLANK_HIGH:::footbox|Prkno s nohama na vyvýšení
 CORE PLANK/ELEVATOR_ABS 12 PLANK_UP_DOWN|Výtah v prkně
 CORE PLANK/EXTENDED_PLANK 14 PLANK_HIGH|Prkno s rukama daleko vpředu
 CORE PLANK/FULL_PLANK_PASSE_TWIST 16 SIDE_PLANK_REACH|Prkno na rukou s kolenem do strany a rotací
@@ -1040,50 +1040,50 @@ CORE PLANK/KNEELING_PLANK 22 PLANK_KNEES|Prkno na kolenou
 CORE PLANK/KNEELING_SIDE_PLANK_WITH_LEG_LIFT 24 SIDE_PLANK_LEG|Boční prkno na koleni se zvedáním nohy
 CORE PLANK/LATERAL_ROLL 26 SIDE_PLANK_REACH|Přetáčení stranou
 CORE PLANK/LYING_REVERSE_PLANK 28 REVERSE_PLANK|Obrácené prkno
-CORE PLANK/MEDICINE_BALL_MOUNTAIN_CLIMBER 30 MOUNTAIN_CLIMBER|Horolezec s rukama na medicinbalu
+CORE PLANK/MEDICINE_BALL_MOUNTAIN_CLIMBER 30 MOUNTAIN_CLIMBER:::handmed|Horolezec s rukama na medicinbalu
 CORE PLANK/MODIFIED_MOUNTAIN_CLIMBER_AND_EXTENSION 32 MOUNTAIN_CLIMBER|Zjednodušený horolezec s natažením nohy
-CORE PLANK/MOUNTAIN_CLIMBER_ON_SLIDING_DISCS 36 MOUNTAIN_CLIMBER|Horolezec na kluzácích
-CORE PLANK/MOUNTAIN_CLIMBER_WITH_FEET_ON_BOSU_BALL 38 MOUNTAIN_CLIMBER|Horolezec s nohama na bosu
-CORE PLANK/MOUNTAIN_CLIMBER_WITH_HANDS_ON_BENCH 40 MOUNTAIN_CLIMBER|Horolezec s rukama na lavici
-CORE PLANK/MOUNTAIN_CLIMBER_WITH_HANDS_ON_SWISS_BALL 41 MOUNTAIN_CLIMBER|Horolezec s rukama na gymnastickém míči
-CORE PLANK/PLANK_JACKS_WITH_FEET_ON_SLIDING_DISCS 44 PLANK_JACK|Prkno s roznožováním na kluzácích
+CORE PLANK/MOUNTAIN_CLIMBER_ON_SLIDING_DISCS 36 MOUNTAIN_CLIMBER:::footdisc|Horolezec na kluzácích
+CORE PLANK/MOUNTAIN_CLIMBER_WITH_FEET_ON_BOSU_BALL 38 MOUNTAIN_CLIMBER:::footbosu=-1.08|Horolezec s nohama na bosu
+CORE PLANK/MOUNTAIN_CLIMBER_WITH_HANDS_ON_BENCH 40 MOUNTAIN_CLIMBER:::handlift+box=.16,.07,0,.4,.14,.8|Horolezec s rukama na lavici
+CORE PLANK/MOUNTAIN_CLIMBER_WITH_HANDS_ON_SWISS_BALL 41 MOUNTAIN_CLIMBER:::handball|Horolezec s rukama na gymnastickém míči
+CORE PLANK/PLANK_JACKS_WITH_FEET_ON_SLIDING_DISCS 44 PLANK_JACK:::footdisc|Prkno s roznožováním na kluzácích
 CORE PLANK/PLANK_KNEE_TWIST 46 SPIDER|Prkno s kolenem do strany
 CORE PLANK/PLANK_PIKES 50 PLANK_PIKE|Prkno do střechy
 CORE PLANK/PLANK_PIKE_JUMPS 48 PLANK_HOP|Prkno s výskoky do střechy
 CORE PLANK/PLANK_TO_STAND_UP 52 PLANK_UP_DOWN|Z prkna do stoje
 CORE PLANK/PLANK_WITH_ARM_RAISE 54 SHOULDER_TAP|Prkno se zvedáním ruky
 CORE PLANK/PLANK_WITH_ARM_VARIATIONS 132 SHOULDER_TAP|Prkno se střídáním poloh rukou
-CORE PLANK/PLANK_WITH_FEET_ON_SWISS_BALL 128 PLANK_HIGH|Prkno s nohama na gymnastickém míči
+CORE PLANK/PLANK_WITH_FEET_ON_SWISS_BALL 128 PLANK_HIGH:::football|Prkno s nohama na gymnastickém míči
 CORE PLANK/PLANK_WITH_KNEE_TO_ELBOW 56 JACKKNIFE|Prkno s kolenem k lokti
 CORE PLANK/PLANK_WITH_LEG_LIFT 133 PLANK_LEG_LIFT|Prkno se zvedáním nohy
 CORE PLANK/PLANK_WITH_OBLIQUE_CRUNCH 58 SPIDER|Prkno se zkrácením boku
 CORE PLANK/PLYOMETRIC_SIDE_PLANK 60 SIDE_PLANK|Boční prkno s odrazem
 CORE PLANK/REVERSE_PLANK_WITH_LEG_PULL 134 REVERSE_PLANK|Obrácené prkno se zvedáním nohy
-ARMS PLANK/RING_PLANK_SPRAWLS 135 INCHWORM|Prkno na kruzích s přechodem do vzporu
+ARMS PLANK/RING_PLANK_SPRAWLS 135 MOUNTAIN_CLIMBER:::handstrap=.2|Prkno na kruzích s přechodem do vzporu
 CORE PLANK/ROLLING_SIDE_PLANK 62 SIDE_PLANK_REACH|Boční prkno s přetáčením
 CORE PLANK/SIDE_KICK_PLANK 64 SIDE_PLANK_LEG|Prkno s kopem do strany
 CORE PLANK/SIDE_PLANK_AND_ROW 68 SIDE_PLANK_REACH|Boční prkno s přitahováním
 CORE PLANK/SIDE_PLANK_LIFT 70 SIDE_PLANK_DIP|Boční prkno se zvedáním boků
 CORE PLANK/SIDE_PLANK_TO_PLANK_WITH_REACH_UNDER 129 SIDE_PLANK_REACH|Z bočního prkna do prkna s protažením ruky pod tělem
-CORE PLANK/SIDE_PLANK_WITH_ELBOW_ON_BOSU_BALL 72 SIDE_PLANK|Boční prkno s loktem na bosu
+CORE PLANK/SIDE_PLANK_WITH_ELBOW_ON_BOSU_BALL 72 SIDE_PLANK:::ball=.15,.1,.2,.1|Boční prkno s loktem na bosu
 CORE PLANK/SIDE_PLANK_WITH_FEET_ON_BENCH 74 SIDE_PLANK|Boční prkno s nohama na lavici
 CORE PLANK/SIDE_PLANK_WITH_KNEE_CIRCLE 76 SIDE_PLANK_LEG|Boční prkno s kroužením kolenem
 CORE PLANK/SIDE_PLANK_WITH_KNEE_TUCK 78 SIDE_PLANK_LEG|Boční prkno s přitažením kolene
 CORE PLANK/SIDE_PLANK_WITH_LEG_LIFT 80 SIDE_PLANK_LEG|Boční prkno se zvedáním nohy
 CORE PLANK/SIDE_PLANK_WITH_REACH_UNDER 82 SIDE_PLANK_REACH|Boční prkno s protažením ruky pod tělem
-CORE PLANK/SINGLE_LEG_ELEVATED_FEET_PLANK 84 PLANK_LEG_HOLD|Prkno na jedné noze s chodidlem na vyvýšení
+CORE PLANK/SINGLE_LEG_ELEVATED_FEET_PLANK 84 PLANK_LEG_HOLD:::footbox|Prkno na jedné noze s chodidlem na vyvýšení
 CORE PLANK/SINGLE_LEG_FLEX_AND_EXTEND 86 SPIDER|Krčení a natahování jedné nohy v prkně
 CORE PLANK/SINGLE_LEG_SIDE_PLANK 88 SIDE_PLANK_LEG_HOLD|Boční prkno na jedné noze
 CORE PLANK/SPIDERMAN_PLANK 90 SPIDER|Prkno spiderman
 CORE PLANK/STRAIGHT_ARM_PLANK 92 PLANK_HIGH|Prkno na natažených rukou
-CORE PLANK/SWISS_BALL_PLANK 96 PLANK|Prkno na gymnastickém míči
-CORE PLANK/SWISS_BALL_PLANK_LEG_LIFT 98 PLANK_LEG_LIFT|Prkno na gymnastickém míči se zvedáním nohy
-CORE PLANK/SWISS_BALL_PLANK_LEG_LIFT_AND_HOLD 100 PLANK_LEG_HOLD|Prkno na gymnastickém míči se zvednutím nohy a výdrží
-CORE PLANK/SWISS_BALL_PLANK_WITH_FEET_ON_BENCH 101 PLANK_HIGH|Prkno na gymnastickém míči s nohama na lavici
-CORE PLANK/SWISS_BALL_PRONE_JACKKNIFE 103 JACKKNIFE|Přitahování kolen ve vzporu na gymnastickém míči
-CORE PLANK/SWISS_BALL_SIDE_PLANK 105 SIDE_PLANK|Boční prkno na gymnastickém míči
+CORE PLANK/SWISS_BALL_PLANK 96 PLANK:::handball|Prkno na gymnastickém míči
+CORE PLANK/SWISS_BALL_PLANK_LEG_LIFT 98 PLANK_LEG_LIFT:::handball|Prkno na gymnastickém míči se zvedáním nohy
+CORE PLANK/SWISS_BALL_PLANK_LEG_LIFT_AND_HOLD 100 PLANK_LEG_HOLD:::handball|Prkno na gymnastickém míči se zvednutím nohy a výdrží
+CORE PLANK/SWISS_BALL_PLANK_WITH_FEET_ON_BENCH 101 PLANK_HIGH:::football|Prkno na gymnastickém míči s nohama na lavici
+CORE PLANK/SWISS_BALL_PRONE_JACKKNIFE 103 JACKKNIFE:::football|Přitahování kolen ve vzporu na gymnastickém míči
+CORE PLANK/SWISS_BALL_SIDE_PLANK 105 SIDE_PLANK:::ball=.05,.12,.3,.12|Boční prkno na gymnastickém míči
 CORE PLANK/THREE_WAY_PLANK 107 SHOULDER_TAP|Prkno ve třech polohách
-CORE PLANK/TOWEL_PLANK_AND_KNEE_IN 109 JACKKNIFE|Prkno s přitahováním kolen na ručníku
+CORE PLANK/TOWEL_PLANK_AND_KNEE_IN 109 PLANK_TUCK_SLIDE|Prkno s přitahováním kolen na ručníku
 CORE PLANK/TURKISH_GET_UP_TO_SIDE_PLANK 113 GET_UP|Turecký zvedák do bočního prkna
 CORE PLANK/TWO_POINT_PLANK 115 PLANK_TWO_POINT|Prkno na dvou bodech
 CORE PLANK/T_STABILIZATION 111 SIDE_PLANK_REACH|Přetáčení z prkna do T
@@ -1092,7 +1092,7 @@ CORE PLANK/WEIGHTED_90_DEGREE_STATIC_HOLD 3 PLANK_HIGH|Výdrž v úhlu 90° se z
 CORE PLANK/WEIGHTED_BEAR_CRAWL 5 BEAR_CRAWL|Medvědí chůze v prkně se zátěží
 CORE PLANK/WEIGHTED_CROSS_BODY_MOUNTAIN_CLIMBER 7 MOUNTAIN_CROSS|Horolezec křížem se zátěží
 CORE PLANK/WEIGHTED_ELBOW_PLANK_PIKE_JACKS 9 PLANK_HOP|Prkno na předloktí s poskoky do střechy se zátěží
-CORE PLANK/WEIGHTED_ELEVATED_FEET_PLANK 11 PLANK_HIGH|Prkno s nohama na vyvýšení se zátěží
+CORE PLANK/WEIGHTED_ELEVATED_FEET_PLANK 11 PLANK_HIGH:::footbox|Prkno s nohama na vyvýšení se zátěží
 CORE PLANK/WEIGHTED_ELEVATOR_ABS 13 PLANK_UP_DOWN|Výtah v prkně se zátěží
 CORE PLANK/WEIGHTED_EXTENDED_PLANK 15 PLANK_HIGH|Prkno s rukama daleko vpředu se zátěží
 CORE PLANK/WEIGHTED_FULL_PLANK_PASSE_TWIST 17 SIDE_PLANK_REACH|Prkno na rukou s kolenem do strany a rotací se zátěží
@@ -1102,15 +1102,15 @@ CORE PLANK/WEIGHTED_KNEELING_PLANK 23 PLANK_KNEES|Prkno na kolenou se zátěží
 CORE PLANK/WEIGHTED_KNEELING_SIDE_PLANK_WITH_LEG_LIFT 25 SIDE_PLANK_LEG|Boční prkno na koleni se zvedáním nohy se zátěží
 CORE PLANK/WEIGHTED_LATERAL_ROLL 27 SIDE_PLANK_REACH|Přetáčení stranou se zátěží
 CORE PLANK/WEIGHTED_LYING_REVERSE_PLANK 29 REVERSE_PLANK|Obrácené prkno se zátěží
-CORE PLANK/WEIGHTED_MEDICINE_BALL_MOUNTAIN_CLIMBER 31 MOUNTAIN_CLIMBER|Horolezec s rukama na medicinbalu se zátěží
+CORE PLANK/WEIGHTED_MEDICINE_BALL_MOUNTAIN_CLIMBER 31 MOUNTAIN_CLIMBER:::handmed|Horolezec s rukama na medicinbalu se zátěží
 CORE PLANK/WEIGHTED_MODIFIED_MOUNTAIN_CLIMBER_AND_EXTENSION 33 MOUNTAIN_CLIMBER|Zjednodušený horolezec s natažením nohy se zátěží
 CORE PLANK/WEIGHTED_MOUNTAIN_CLIMBER 35 MOUNTAIN_CLIMBER|Horolezec se zátěží
-CORE PLANK/WEIGHTED_MOUNTAIN_CLIMBER_ON_SLIDING_DISCS 37 MOUNTAIN_CLIMBER|Horolezec na kluzácích se zátěží
-CORE PLANK/WEIGHTED_MOUNTAIN_CLIMBER_WITH_FEET_ON_BOSU_BALL 39 MOUNTAIN_CLIMBER|Horolezec s nohama na bosu se zátěží
-CORE PLANK/WEIGHTED_MOUNTAIN_CLIMBER_WITH_HANDS_ON_BENCH 125 MOUNTAIN_CLIMBER|Horolezec s rukama na lavici se zátěží
-CORE PLANK/WEIGHTED_MOUNTAIN_CLIMBER_WITH_HANDS_ON_SWISS_BALL 42 MOUNTAIN_CLIMBER|Horolezec s rukama na gymnastickém míči se zátěží
+CORE PLANK/WEIGHTED_MOUNTAIN_CLIMBER_ON_SLIDING_DISCS 37 MOUNTAIN_CLIMBER:::footdisc|Horolezec na kluzácích se zátěží
+CORE PLANK/WEIGHTED_MOUNTAIN_CLIMBER_WITH_FEET_ON_BOSU_BALL 39 MOUNTAIN_CLIMBER:::footbosu=-1.08|Horolezec s nohama na bosu se zátěží
+CORE PLANK/WEIGHTED_MOUNTAIN_CLIMBER_WITH_HANDS_ON_BENCH 125 MOUNTAIN_CLIMBER:::handlift+box=.16,.07,0,.4,.14,.8|Horolezec s rukama na lavici se zátěží
+CORE PLANK/WEIGHTED_MOUNTAIN_CLIMBER_WITH_HANDS_ON_SWISS_BALL 42 MOUNTAIN_CLIMBER:::handball|Horolezec s rukama na gymnastickém míči se zátěží
 CORE PLANK/WEIGHTED_PLANK 117 PLANK|Prkno se zátěží
-CORE PLANK/WEIGHTED_PLANK_JACKS_WITH_FEET_ON_SLIDING_DISCS 45 PLANK_JACK|Prkno s roznožováním na kluzácích se zátěží
+CORE PLANK/WEIGHTED_PLANK_JACKS_WITH_FEET_ON_SLIDING_DISCS 45 PLANK_JACK:::footdisc|Prkno s roznožováním na kluzácích se zátěží
 CORE PLANK/WEIGHTED_PLANK_KNEE_TWIST 47 SPIDER|Prkno s kolenem do strany se zátěží
 CORE PLANK/WEIGHTED_PLANK_PIKES 51 PLANK_PIKE|Prkno do střechy se zátěží
 CORE PLANK/WEIGHTED_PLANK_PIKE_JUMPS 49 PLANK_HOP|Prkno s výskoky do střechy se zátěží
@@ -1124,26 +1124,26 @@ CORE PLANK/WEIGHTED_SIDE_KICK_PLANK 65 SIDE_PLANK_LEG|Prkno s kopem do strany se
 CORE PLANK/WEIGHTED_SIDE_PLANK 67 SIDE_PLANK|Boční prkno se zátěží
 CORE PLANK/WEIGHTED_SIDE_PLANK_AND_ROW 69 SIDE_PLANK_REACH|Boční prkno s přitahováním se zátěží
 CORE PLANK/WEIGHTED_SIDE_PLANK_LIFT 71 SIDE_PLANK_DIP|Boční prkno se zvedáním boků se zátěží
-CORE PLANK/WEIGHTED_SIDE_PLANK_WITH_ELBOW_ON_BOSU_BALL 73 SIDE_PLANK|Boční prkno s loktem na bosu se zátěží
+CORE PLANK/WEIGHTED_SIDE_PLANK_WITH_ELBOW_ON_BOSU_BALL 73 SIDE_PLANK:::ball=.15,.1,.2,.1|Boční prkno s loktem na bosu se zátěží
 CORE PLANK/WEIGHTED_SIDE_PLANK_WITH_FEET_ON_BENCH 75 SIDE_PLANK|Boční prkno s nohama na lavici se zátěží
 CORE PLANK/WEIGHTED_SIDE_PLANK_WITH_KNEE_CIRCLE 77 SIDE_PLANK_LEG|Boční prkno s kroužením kolenem se zátěží
 CORE PLANK/WEIGHTED_SIDE_PLANK_WITH_KNEE_TUCK 79 SIDE_PLANK_LEG|Boční prkno s přitažením kolene se zátěží
 CORE PLANK/WEIGHTED_SIDE_PLANK_WITH_LEG_LIFT 81 SIDE_PLANK_LEG|Boční prkno se zvedáním nohy se zátěží
 CORE PLANK/WEIGHTED_SIDE_PLANK_WITH_REACH_UNDER 83 SIDE_PLANK_REACH|Boční prkno s protažením ruky pod tělem se zátěží
-CORE PLANK/WEIGHTED_SINGLE_LEG_ELEVATED_FEET_PLANK 85 PLANK_LEG_HOLD|Prkno na jedné noze s chodidlem na vyvýšení se zátěží
+CORE PLANK/WEIGHTED_SINGLE_LEG_ELEVATED_FEET_PLANK 85 PLANK_LEG_HOLD:::footbox|Prkno na jedné noze s chodidlem na vyvýšení se zátěží
 CORE PLANK/WEIGHTED_SINGLE_LEG_FLEX_AND_EXTEND 87 SPIDER|Krčení a natahování jedné nohy v prkně se zátěží
 CORE PLANK/WEIGHTED_SINGLE_LEG_SIDE_PLANK 89 SIDE_PLANK_LEG_HOLD|Boční prkno na jedné noze se zátěží
 LEGS PLANK/WEIGHTED_SPIDERMAN_PLANK 91 SPIDER|Prkno spiderman se zátěží
 CORE PLANK/WEIGHTED_STRAIGHT_ARM_PLANK 93 PLANK_HIGH|Prkno na natažených rukou se zátěží
 CORE PLANK/WEIGHTED_STRAIGHT_ARM_PLANK_WITH_SHOULDER_TOUCH 95 SHOULDER_TAP|Prkno s dotykem ramen se zátěží
-CORE PLANK/WEIGHTED_SWISS_BALL_PLANK 97 PLANK|Prkno na gymnastickém míči se zátěží
-CORE PLANK/WEIGHTED_SWISS_BALL_PLANK_LEG_LIFT 99 PLANK_LEG_LIFT|Prkno na gymnastickém míči se zvedáním nohy se zátěží
-CORE PLANK/WEIGHTED_SWISS_BALL_PLANK_LEG_LIFT_AND_HOLD 126 PLANK_LEG_HOLD|Prkno na gymnastickém míči se zvednutím nohy a výdrží se zátěží
-CORE PLANK/WEIGHTED_SWISS_BALL_PLANK_WITH_FEET_ON_BENCH 102 PLANK_HIGH|Prkno na gymnastickém míči s nohama na lavici se zátěží
-CORE PLANK/WEIGHTED_SWISS_BALL_PRONE_JACKKNIFE 104 JACKKNIFE|Přitahování kolen ve vzporu na gymnastickém míči se zátěží
-CORE PLANK/WEIGHTED_SWISS_BALL_SIDE_PLANK 106 SIDE_PLANK|Boční prkno na gymnastickém míči se zátěží
+CORE PLANK/WEIGHTED_SWISS_BALL_PLANK 97 PLANK:::handball|Prkno na gymnastickém míči se zátěží
+CORE PLANK/WEIGHTED_SWISS_BALL_PLANK_LEG_LIFT 99 PLANK_LEG_LIFT:::handball|Prkno na gymnastickém míči se zvedáním nohy se zátěží
+CORE PLANK/WEIGHTED_SWISS_BALL_PLANK_LEG_LIFT_AND_HOLD 126 PLANK_LEG_HOLD:::handball|Prkno na gymnastickém míči se zvednutím nohy a výdrží se zátěží
+CORE PLANK/WEIGHTED_SWISS_BALL_PLANK_WITH_FEET_ON_BENCH 102 PLANK_HIGH:::football|Prkno na gymnastickém míči s nohama na lavici se zátěží
+CORE PLANK/WEIGHTED_SWISS_BALL_PRONE_JACKKNIFE 104 JACKKNIFE:::football|Přitahování kolen ve vzporu na gymnastickém míči se zátěží
+CORE PLANK/WEIGHTED_SWISS_BALL_SIDE_PLANK 106 SIDE_PLANK:::ball=.05,.12,.3,.12|Boční prkno na gymnastickém míči se zátěží
 CORE PLANK/WEIGHTED_THREE_WAY_PLANK 108 SHOULDER_TAP|Prkno ve třech polohách se zátěží
-CORE PLANK/WEIGHTED_TOWEL_PLANK_AND_KNEE_IN 110 JACKKNIFE|Prkno s přitahováním kolen na ručníku se zátěží
+CORE PLANK/WEIGHTED_TOWEL_PLANK_AND_KNEE_IN 110 PLANK_TUCK_SLIDE|Prkno s přitahováním kolen na ručníku se zátěží
 CORE PLANK/WEIGHTED_TURKISH_GET_UP_TO_SIDE_PLANK 114 GET_UP|Turecký zvedák do bočního prkna se zátěží
 CORE PLANK/WEIGHTED_TWO_POINT_PLANK 116 PLANK_TWO_POINT|Prkno na dvou bodech se zátěží
 CORE PLANK/WEIGHTED_T_STABILIZATION 112 SIDE_PLANK_REACH|Přetáčení z prkna do T se zátěží
@@ -1169,7 +1169,7 @@ CARDIO PLYO/ISOMETRIC_EXPLOSIVE_BODY_WEIGHT_JUMP_SQUAT 15 JUMP_SQUAT_HOLD|Výdr�
 CARDIO PLYO/JUMP_SQUAT 37 JUMP_SQUAT|Skok z dřepu
 CARDIO PLYO/LATERAL_LEAP_AND_HOP 17 SKATER|Skok stranou s poskokem
 CARDIO PLYO/LATERAL_PLYO_SQUATS 19 SKATER|Dřepy s výskokem do strany
-CARDIO PLYO/LATERAL_SLIDE 21 SHUFFLE|Rychlé úkroky stranou
+CARDIO PLYO/LATERAL_SLIDE 21 SHUFFLE:::footdisc|Rychlé úkroky stranou
 CARDIO PLYO/MEDICINE_BALL_OVERHEAD_THROWS 23 SLAM|Hody medicinbalem přes hlavu
 CARDIO PLYO/MEDICINE_BALL_SIDE_THROW 24 THROW|Hod medicinbalem do strany
 CARDIO PLYO/SIDE_TO_SIDE_MEDICINE_BALL_THROWS 26 THROW|Hody medicinbalem ze strany na stranu
@@ -1186,7 +1186,7 @@ CARDIO PLYO/WEIGHTED_ISOMETRIC_EXPLOSIVE_JUMP_SQUAT 16 JUMP_SQUAT_HOLD:dumbbell|
 CARDIO PLYO/WEIGHTED_JUMP_SQUAT 4 JUMP_SQUAT:dumbbell|Skok z dřepu se zátěží
 CARDIO PLYO/WEIGHTED_LATERAL_LEAP_AND_HOP 18 SKATER|Skok stranou s poskokem se zátěží
 CARDIO PLYO/WEIGHTED_LATERAL_PLYO_SQUATS 20 SKATER|Dřepy s výskokem do strany se zátěží
-CARDIO PLYO/WEIGHTED_LATERAL_SLIDE 22 SHUFFLE|Rychlé úkroky stranou se zátěží
+CARDIO PLYO/WEIGHTED_LATERAL_SLIDE 22 SHUFFLE:::footdisc|Rychlé úkroky stranou se zátěží
 CARDIO PLYO/WEIGHTED_SIDE_TO_SIDE_SHUFFLE_JUMP 28 SHUFFLE|Úkroky ze strany na stranu s výskokem se zátěží
 CARDIO PLYO/WEIGHTED_SQUAT_JUMPS_IN_AND_OUT 32 JUMP_STAR:dumbbell|Dřepy s výskokem a roznožením se zátěží
 CARDIO PLYO/WEIGHTED_SQUAT_JUMP_ONTO_BOX 30 BOX_JUMP|Výskok z dřepu na bednu se zátěží
@@ -1283,8 +1283,8 @@ MOBILITY POSE/UPWARD_FACING_PLANK 81 REVERSE_PLANK|Obrácené prkno v józe
 MOBILITY POSE/WARRIOR_WHEELCHAIR 112 ARMS_OPEN::wheel|Bojovník (na vozíku)
 MOBILITY POSE/WHEEL 85 WHEEL|Kruh (hluboký záklon)
 MOBILITY POSE/WIDE_SIDE_LUNGE 86 SIDE_LUNGE_STRETCH|Široký výpad do strany
-BACK PULL_UP/BAND_ASSISTED_CHIN_UP 2 CHIN_UP|Shyb podhmatem s dopomocí gumy
-BACK PULL_UP/BAND_ASSISTED_PULL_UP 42 PULL_UP|Shyb nadhmatem s dopomocí gumy
+BACK PULL_UP/BAND_ASSISTED_CHIN_UP 2 CHIN_UP:::bandbar|Shyb podhmatem s dopomocí gumy
+BACK PULL_UP/BAND_ASSISTED_PULL_UP 42 PULL_UP:::bandbar|Shyb nadhmatem s dopomocí gumy
 BACK PULL_UP/BURPEE_PULL_UP 28 BURPEE_PULL_UP|Angličák se shybem
 BACK PULL_UP/CLOSE_GRIP_CHIN_UP 3 CHIN_UP|Shyb podhmatem úzkým úchopem
 BACK PULL_UP/CROSSOVER_CHIN_UP 6 CHIN_UP|Shyb podhmatem ze strany na stranu
@@ -1300,9 +1300,9 @@ BACK PULL_UP/NEUTRAL_GRIP_CHIN_UP 40 CHIN_UP|Shyb neutrálním úchopem, brada n
 BACK PULL_UP/NEUTRAL_GRIP_PULL_UP 43 PULL_UP|Shyb neutrálním úchopem
 BACK PULL_UP/REVERSE_GRIP_PULLDOWN 18 PULLDOWN|Stahování kladky podhmatem
 BACK PULL_UP/STANDING_CABLE_PULLOVER 19 PULLDOWN_STRAIGHT|Přenášení kladky přes hlavu vestoje
-BACK PULL_UP/SUSPENDED_CHIN_UP 36 CHIN_UP|Shyb podhmatem v závěsném systému
-BACK PULL_UP/SWISS_BALL_EZ_BAR_PULLOVER 21 PULLOVER|Přenášení EZ činky za hlavu na gymnastickém míči
-BACK PULL_UP/TOWEL_PULL_UP 22 PULL_UP|Shyb na ručníku
+BACK PULL_UP/SUSPENDED_CHIN_UP 36 CHIN_UP:::-bar+handstrap|Shyb podhmatem v závěsném systému
+BACK PULL_UP/SWISS_BALL_EZ_BAR_PULLOVER 21 PULLOVER:barbell::-box+ball=-.30,.22,0,.22|Přenášení EZ činky za hlavu na gymnastickém míči
+BACK PULL_UP/TOWEL_PULL_UP 22 PULL_UP:::towel|Shyb na ručníku
 BACK PULL_UP/WEIGHTED_BURPEE_PULL_UP 29 BURPEE_PULL_UP|Angličák se shybem se zátěží
 BACK PULL_UP/WEIGHTED_CHIN_UP 41 CHIN_UP|Shyb podhmatem se zátěží
 BACK PULL_UP/WEIGHTED_CLOSE_GRIP_CHIN_UP 4 CHIN_UP|Shyb podhmatem úzkým úchopem se zátěží
@@ -1316,17 +1316,17 @@ BACK PULL_UP/WEIGHTED_MIXED_GRIP_PULL_UP 17 PULL_UP|Shyb smíšeným úchopem se
 BACK PULL_UP/WEIGHTED_NEUTRAL_GRIP_CHIN_UP 44 CHIN_UP|Shyb neutrálním úchopem, brada nad hrazdu se zátěží
 BACK PULL_UP/WEIGHTED_NEUTRAL_GRIP_PULL_UP 45 PULL_UP|Shyb neutrálním úchopem se zátěží
 BACK PULL_UP/WEIGHTED_PULL_UP 24 PULL_UP|Shyb nadhmatem se zátěží
-BACK PULL_UP/WEIGHTED_SUSPENDED_CHIN_UP 37 CHIN_UP|Shyb podhmatem v závěsném systému se zátěží
-BACK PULL_UP/WEIGHTED_TOWEL_PULL_UP 23 PULL_UP|Shyb na ručníku se zátěží
+BACK PULL_UP/WEIGHTED_SUSPENDED_CHIN_UP 37 CHIN_UP:::-bar+handstrap|Shyb podhmatem v závěsném systému se zátěží
+BACK PULL_UP/WEIGHTED_TOWEL_PULL_UP 23 PULL_UP:::towel|Shyb na ručníku se zátěží
 BACK PULL_UP/WEIGHTED_WIDE_GRIP_PULL_UP 27 PULL_UP_WIDE|Shyb širokým úchopem se zátěží
 BACK PULL_UP/_30_DEGREE_LAT_PULLDOWN 1 PULLDOWN|Stahování kladky v záklonu 30°
-CHEST PUSH_UP/ALTERNATING_HANDS_MEDICINE_BALL_PUSH_UP 3 PUSH_UP|Klik na medicinbalu se střídáním rukou
+CHEST PUSH_UP/ALTERNATING_HANDS_MEDICINE_BALL_PUSH_UP 3 PUSH_UP:::handmed|Klik na medicinbalu se střídáním rukou
 CHEST PUSH_UP/ALTERNATING_STAGGERED_PUSH_UP 1 PUSH_UP|Klik se střídavě předsunutou rukou
 CHEST PUSH_UP/BICEPS_PUSH_UP 82 PUSH_UP_CLOSE|Klik s prsty otočenými k nohám
-CHEST PUSH_UP/BOSU_BALL_PUSH_UP 5 PUSH_UP|Klik na bosu
-CHEST PUSH_UP/CHEST_PRESS_WITH_BAND 0 CHEST_PRESS|Tlak na prsa s gumou
+CHEST PUSH_UP/BOSU_BALL_PUSH_UP 5 PUSH_UP:::handbosu|Klik na bosu
+CHEST PUSH_UP/CHEST_PRESS_WITH_BAND 0 CHEST_PRESS:::elastic|Tlak na prsa s gumou
 CHEST PUSH_UP/CLAPPING_PUSH_UP 7 PUSH_UP_JUMP|Klik s tlesknutím
-CHEST PUSH_UP/CLOSE_GRIP_MEDICINE_BALL_PUSH_UP 9 PUSH_UP_CLOSE|Úzký klik na medicinbalu
+CHEST PUSH_UP/CLOSE_GRIP_MEDICINE_BALL_PUSH_UP 9 PUSH_UP_CLOSE:::handmed|Úzký klik na medicinbalu
 CHEST PUSH_UP/CLOSE_HANDS_PUSH_UP 11 PUSH_UP_CLOSE|Klik s rukama u sebe
 CHEST PUSH_UP/DYNAMIC_PUSH_UP 79 PUSH_UP_JUMP|Dynamický klik
 CHEST PUSH_UP/EXPLOSIVE_CROSSOVER_PUSH_UP 17 PUSH_UP_JUMP|Výbušný klik s přesunem stranou
@@ -1339,34 +1339,34 @@ CHEST PUSH_UP/JUDO_PUSH_UP 31 PUSH_UP_DIVE|Klik judo
 SHOULDERS PUSH_UP/KIPPING_HANDSTAND_PUSH_UP 80 HANDSTAND_PUSH_UP|Klik ve stojce se švihem
 SHOULDERS PUSH_UP/KIPPING_PARALLETTE_HANDSTAND_PUSH_UP 89 HANDSTAND_PUSH_UP|Klik ve stojce na stálkách se švihem
 CHEST PUSH_UP/MEDICINE_BALL_CHEST_PASS 35 CHEST_PASS|Přihrávka medicinbalem od prsou
-CHEST PUSH_UP/MEDICINE_BALL_PUSH_UP 36 PUSH_UP|Klik na medicinbalu
+CHEST PUSH_UP/MEDICINE_BALL_PUSH_UP 36 PUSH_UP:::handmed|Klik na medicinbalu
 CHEST PUSH_UP/ONE_ARM_PUSH_UP 38 PUSH_UP_ONE_ARM|Klik na jedné ruce
 SHOULDERS PUSH_UP/PARALLETTE_HANDSTAND_PUSH_UP 71 HANDSTAND_PUSH_UP|Klik ve stojce na stálkách
 CHEST PUSH_UP/PIKE_PUSH_UP 84 PIKE_PUSH_UP|Klik ve střeše
 CHEST PUSH_UP/PILATES_PUSHUP 78 PUSH_UP|Pilates klik
 CHEST PUSH_UP/PUSH_UP_AND_ROW 41 RENEGADE_ROW|Klik s přitažením
 CHEST PUSH_UP/PUSH_UP_PLUS 43 PUSH_UP|Klik s vytlačením lopatek
-CHEST PUSH_UP/PUSH_UP_WITH_FEET_ON_SWISS_BALL 45 PUSH_UP_DECLINE|Klik s nohama na gymnastickém míči
-CHEST PUSH_UP/PUSH_UP_WITH_ONE_HAND_ON_MEDICINE_BALL 47 PUSH_UP|Klik s jednou rukou na medicinbalu
-SHOULDERS PUSH_UP/RING_HANDSTAND_PUSH_UP 73 HANDSTAND_PUSH_UP|Klik ve stojce na kruzích
-CHEST PUSH_UP/RING_PUSH_UP 75 PUSH_UP|Klik na kruzích
+CHEST PUSH_UP/PUSH_UP_WITH_FEET_ON_SWISS_BALL 45 PUSH_UP_DECLINE:::-box+football|Klik s nohama na gymnastickém míči
+CHEST PUSH_UP/PUSH_UP_WITH_ONE_HAND_ON_MEDICINE_BALL 47 PUSH_UP:::handmed|Klik s jednou rukou na medicinbalu
+SHOULDERS PUSH_UP/RING_HANDSTAND_PUSH_UP 73 HANDSTAND_PUSH_UP:::handdisc|Klik ve stojce na kruzích
+CHEST PUSH_UP/RING_PUSH_UP 75 PUSH_UP:::handstrap=.2|Klik na kruzích
 SHOULDERS PUSH_UP/SHOULDER_PUSH_UP 49 PIKE_PUSH_UP|Klik na ramena
 CHEST PUSH_UP/SHOULDER_TAPPING_PUSH_UP 81 SHOULDER_TAP|Klik s dotykem ramen
-CHEST PUSH_UP/SINGLE_ARM_MEDICINE_BALL_PUSH_UP 51 PUSH_UP_ONE_ARM|Klik na jedné ruce na medicinbalu
+CHEST PUSH_UP/SINGLE_ARM_MEDICINE_BALL_PUSH_UP 51 PUSH_UP_ONE_ARM:::handmed|Klik na jedné ruce na medicinbalu
 CHEST PUSH_UP/SPIDERMAN_PUSH_UP 53 SPIDER|Klik spiderman
 CHEST PUSH_UP/STACKED_FEET_PUSH_UP 55 PUSH_UP|Klik s nohama na sobě
 CHEST PUSH_UP/STAGGERED_HANDS_PUSH_UP 57 PUSH_UP|Klik s jednou rukou předsunutou
-CHEST PUSH_UP/SUSPENDED_PUSH_UP 59 PUSH_UP|Klik v závěsném systému
-CHEST PUSH_UP/SWISS_BALL_PUSH_UP 61 PUSH_UP|Klik s rukama na gymnastickém míči
-CHEST PUSH_UP/SWISS_BALL_PUSH_UP_PLUS 63 PUSH_UP|Klik na gymnastickém míči s vytlačením lopatek
+CHEST PUSH_UP/SUSPENDED_PUSH_UP 59 PUSH_UP:::handstrap=.2|Klik v závěsném systému
+CHEST PUSH_UP/SWISS_BALL_PUSH_UP 61 PUSH_UP:::handball|Klik s rukama na gymnastickém míči
+CHEST PUSH_UP/SWISS_BALL_PUSH_UP_PLUS 63 PUSH_UP:::handball|Klik na gymnastickém míči s vytlačením lopatek
 CHEST PUSH_UP/TRIPLE_STOP_PUSH_UP 67 PUSH_UP|Klik se třemi zastaveními
 CHEST PUSH_UP/T_PUSH_UP 65 PUSH_UP_T|Klik s otočením do T
-CHEST PUSH_UP/WEIGHTED_ALTERNATING_HANDS_MEDICINE_BALL_PUSH_UP 4 PUSH_UP|Klik na medicinbalu se střídáním rukou se zátěží
+CHEST PUSH_UP/WEIGHTED_ALTERNATING_HANDS_MEDICINE_BALL_PUSH_UP 4 PUSH_UP:::handmed|Klik na medicinbalu se střídáním rukou se zátěží
 CHEST PUSH_UP/WEIGHTED_ALTERNATING_STAGGERED_PUSH_UP 2 PUSH_UP|Klik se střídavě předsunutou rukou se zátěží
 CHEST PUSH_UP/WEIGHTED_BICEPS_PUSH_UP 86 PUSH_UP_CLOSE|Klik s prsty otočenými k nohám se zátěží
-CHEST PUSH_UP/WEIGHTED_BOSU_BALL_PUSH_UP 6 PUSH_UP|Klik na bosu se zátěží
+CHEST PUSH_UP/WEIGHTED_BOSU_BALL_PUSH_UP 6 PUSH_UP:::handbosu|Klik na bosu se zátěží
 CHEST PUSH_UP/WEIGHTED_CLAPPING_PUSH_UP 8 PUSH_UP_JUMP|Klik s tlesknutím se zátěží
-CHEST PUSH_UP/WEIGHTED_CLOSE_GRIP_MEDICINE_BALL_PUSH_UP 10 PUSH_UP_CLOSE|Úzký klik na medicinbalu se zátěží
+CHEST PUSH_UP/WEIGHTED_CLOSE_GRIP_MEDICINE_BALL_PUSH_UP 10 PUSH_UP_CLOSE:::handmed|Úzký klik na medicinbalu se zátěží
 CHEST PUSH_UP/WEIGHTED_CLOSE_HANDS_PUSH_UP 12 PUSH_UP_CLOSE|Klik s rukama u sebe se zátěží
 CHEST PUSH_UP/WEIGHTED_DECLINE_PUSH_UP 14 PUSH_UP_DECLINE|Klik s nohama na vyvýšení se zátěží
 CHEST PUSH_UP/WEIGHTED_DIAMOND_PUSH_UP 16 PUSH_UP_CLOSE|Diamantový klik se zátěží
@@ -1380,72 +1380,72 @@ CHEST PUSH_UP/WEIGHTED_INCLINE_PUSH_UP 28 PUSH_UP_INCLINE|Klik s rukama na vyvý
 CHEST PUSH_UP/WEIGHTED_ISOMETRIC_EXPLOSIVE_PUSH_UP 30 PUSH_UP_JUMP_HOLD|Výbušný klik s výdrží se zátěží
 CHEST PUSH_UP/WEIGHTED_JUDO_PUSH_UP 32 PUSH_UP_DIVE|Klik judo se zátěží
 CHEST PUSH_UP/WEIGHTED_KNEELING_PUSH_UP 34 PUSH_UP_KNEES|Klik na kolenou se zátěží
-CHEST PUSH_UP/WEIGHTED_MEDICINE_BALL_PUSH_UP 37 PUSH_UP|Klik na medicinbalu se zátěží
+CHEST PUSH_UP/WEIGHTED_MEDICINE_BALL_PUSH_UP 37 PUSH_UP:::handmed|Klik na medicinbalu se zátěží
 CHEST PUSH_UP/WEIGHTED_ONE_ARM_PUSH_UP 39 PUSH_UP_ONE_ARM|Klik na jedné ruce se zátěží
 SHOULDERS PUSH_UP/WEIGHTED_PARALLETTE_HANDSTAND_PUSH_UP 72 HANDSTAND_PUSH_UP|Klik ve stojce na stálkách se zátěží
 CHEST PUSH_UP/WEIGHTED_PIKE_PUSH_UP 88 PIKE_PUSH_UP|Klik ve střeše se zátěží
 CHEST PUSH_UP/WEIGHTED_PUSH_UP 40 PUSH_UP|Klik se zátěží
 CHEST PUSH_UP/WEIGHTED_PUSH_UP_AND_ROW 42 RENEGADE_ROW|Klik s přitažením se zátěží
 CHEST PUSH_UP/WEIGHTED_PUSH_UP_PLUS 44 PUSH_UP|Klik s vytlačením lopatek se zátěží
-CHEST PUSH_UP/WEIGHTED_PUSH_UP_WITH_FEET_ON_SWISS_BALL 46 PUSH_UP_DECLINE|Klik s nohama na gymnastickém míči se zátěží
-CHEST PUSH_UP/WEIGHTED_PUSH_UP_WITH_ONE_HAND_ON_MEDICINE_BALL 48 PUSH_UP|Klik s jednou rukou na medicinbalu se zátěží
-SHOULDERS PUSH_UP/WEIGHTED_RING_HANDSTAND_PUSH_UP 74 HANDSTAND_PUSH_UP|Klik ve stojce na kruzích se zátěží
-CHEST PUSH_UP/WEIGHTED_RING_PUSH_UP 76 PUSH_UP|Klik na kruzích se zátěží
+CHEST PUSH_UP/WEIGHTED_PUSH_UP_WITH_FEET_ON_SWISS_BALL 46 PUSH_UP_DECLINE:::-box+football|Klik s nohama na gymnastickém míči se zátěží
+CHEST PUSH_UP/WEIGHTED_PUSH_UP_WITH_ONE_HAND_ON_MEDICINE_BALL 48 PUSH_UP:::handmed|Klik s jednou rukou na medicinbalu se zátěží
+SHOULDERS PUSH_UP/WEIGHTED_RING_HANDSTAND_PUSH_UP 74 HANDSTAND_PUSH_UP:::handdisc|Klik ve stojce na kruzích se zátěží
+CHEST PUSH_UP/WEIGHTED_RING_PUSH_UP 76 PUSH_UP:::handstrap=.2|Klik na kruzích se zátěží
 SHOULDERS PUSH_UP/WEIGHTED_SHOULDER_PUSH_UP 50 PIKE_PUSH_UP|Klik na ramena se zátěží
-CHEST PUSH_UP/WEIGHTED_SINGLE_ARM_MEDICINE_BALL_PUSH_UP 52 PUSH_UP_ONE_ARM|Klik na jedné ruce na medicinbalu se zátěží
+CHEST PUSH_UP/WEIGHTED_SINGLE_ARM_MEDICINE_BALL_PUSH_UP 52 PUSH_UP_ONE_ARM:::handmed|Klik na jedné ruce na medicinbalu se zátěží
 CHEST PUSH_UP/WEIGHTED_SPIDERMAN_PUSH_UP 54 SPIDER|Klik spiderman se zátěží
 CHEST PUSH_UP/WEIGHTED_STACKED_FEET_PUSH_UP 56 PUSH_UP|Klik s nohama na sobě se zátěží
 CHEST PUSH_UP/WEIGHTED_STAGGERED_HANDS_PUSH_UP 58 PUSH_UP|Klik s jednou rukou předsunutou se zátěží
-CHEST PUSH_UP/WEIGHTED_SUSPENDED_PUSH_UP 60 PUSH_UP|Klik v závěsném systému se zátěží
-CHEST PUSH_UP/WEIGHTED_SWISS_BALL_PUSH_UP 62 PUSH_UP|Klik s rukama na gymnastickém míči se zátěží
-CHEST PUSH_UP/WEIGHTED_SWISS_BALL_PUSH_UP_PLUS 64 PUSH_UP|Klik na gymnastickém míči s vytlačením lopatek se zátěží
+CHEST PUSH_UP/WEIGHTED_SUSPENDED_PUSH_UP 60 PUSH_UP:::handstrap=.2|Klik v závěsném systému se zátěží
+CHEST PUSH_UP/WEIGHTED_SWISS_BALL_PUSH_UP 62 PUSH_UP:::handball|Klik s rukama na gymnastickém míči se zátěží
+CHEST PUSH_UP/WEIGHTED_SWISS_BALL_PUSH_UP_PLUS 64 PUSH_UP:::handball|Klik na gymnastickém míči s vytlačením lopatek se zátěží
 CHEST PUSH_UP/WEIGHTED_TRIPLE_STOP_PUSH_UP 68 PUSH_UP|Klik se třemi zastaveními se zátěží
 CHEST PUSH_UP/WEIGHTED_T_PUSH_UP 66 PUSH_UP_T|Klik s otočením do T se zátěží
 CHEST PUSH_UP/WEIGHTED_WIDE_HANDS_PUSH_UP 70 PUSH_UP_WIDE|Klik se širokým postavením rukou se zátěží
 CHEST PUSH_UP/WIDE_GRIP_PUSH_UP 85 PUSH_UP_WIDE|Široký klik
 BACK ROW/ALTERNATING_DUMBBELL_ROW 34 ROW:dumbbell|Střídavé přítahy jednoruček v předklonu
-BACK ROW/BANDED_FACE_PULLS 39 FACE_PULL|Přítahy gumy k obličeji
+BACK ROW/BANDED_FACE_PULLS 39 FACE_PULL:::elastic|Přítahy gumy k obličeji
 BACK ROW/BARBELL_STRAIGHT_LEG_DEADLIFT_TO_ROW 0 ROW|Mrtvý tah s nataženýma nohama a přitažením činky
 BACK ROW/BENT_OVER_ROW_WITH_BARBELL 46 ROW|Přítahy velké činky v předklonu
 BACK ROW/BENT_OVER_ROW_WITH_DUMBELL 47 ROW:dumbbell|Přítahy jednoruček v předklonu obouruč
 BACK ROW/CABLE_ROW_STANDING 1 ROW_STANDING|Přítahy kladky vestoje
 BACK ROW/CHEST_SUPPORTED_DUMBBELL_ROW 40 ROW:dumbbell|Přítahy jednoruček s hrudí opřenou o lavici
-BACK ROW/DECLINE_RING_ROW 41 INVERTED_ROW|Přítahy na kruzích s nohama na vyvýšení
-BACK ROW/DUMBBELL_ROW_WHEELCHAIR 52 ROW_STANDING::wheel|Přítahy jednoručky v předklonu (na vozíku)
+BACK ROW/DECLINE_RING_ROW 41 INVERTED_ROW:::-bar+handstrap=-.44|Přítahy na kruzích s nohama na vyvýšení
+BACK ROW/DUMBBELL_ROW_WHEELCHAIR 52 ROW_STANDING:dumbbell:wheel|Přítahy jednoručky v předklonu (na vozíku)
 BACK ROW/ELEVATED_FEET_INVERTED_ROW 3 INVERTED_ROW|Přítahy těla k hrazdě s nohama na vyvýšení
-BACK ROW/ELEVATED_RING_ROW 42 INVERTED_ROW|Přítahy na kruzích v mírném záklonu
+BACK ROW/ELEVATED_RING_ROW 42 INVERTED_ROW:::-bar+handstrap=-.44|Přítahy na kruzích v mírném záklonu
 BACK ROW/FACE_PULL_WITH_EXTERNAL_ROTATION 6 FACE_PULL|Přítahy kladky k obličeji se zevní rotací
-BACK ROW/INVERTED_ROW_WITH_FEET_ON_SWISS_BALL 7 INVERTED_ROW|Přítahy těla k hrazdě s nohama na gymnastickém míči
+BACK ROW/INVERTED_ROW_WITH_FEET_ON_SWISS_BALL 7 INVERTED_ROW:::football|Přítahy těla k hrazdě s nohama na gymnastickém míči
 BACK ROW/MODIFIED_INVERTED_ROW 10 INVERTED_ROW|Přítahy těla k hrazdě s pokrčenými koleny
 BACK ROW/NEUTRAL_GRIP_ALTERNATING_DUMBBELL_ROW 12 ROW:dumbbell|Střídavé přítahy jednoruček neutrálním úchopem
 BACK ROW/ONE_ARM_BENT_OVER_ROW 13 ROW_ONE_ARM|Přítahy jednou rukou v předklonu
 BACK ROW/ONE_LEGGED_DUMBBELL_ROW 14 ROW:dumbbell|Přítahy jednoručky na jedné noze
 BACK ROW/RENEGADE_ROW 15 RENEGADE_ROW|Přítahy jednoruček v prkně
 BACK ROW/REVERSE_GRIP_BARBELL_ROW 16 ROW|Přítahy činky v předklonu podhmatem
-BACK ROW/RING_ROW 44 INVERTED_ROW|Přítahy na kruzích
+BACK ROW/RING_ROW 44 INVERTED_ROW:::-bar+handstrap=-.44|Přítahy na kruzích
 BACK ROW/ROPE_HANDLE_CABLE_ROW 17 ROW_SEATED|Přítahy kladky s lanem
 BACK ROW/ROW 36 ROWING|Veslování
-BACK ROW/SEATED_DUMBBELL_ROW 19 ROW_STANDING::seat|Přítahy jednoruček vsedě
+BACK ROW/SEATED_DUMBBELL_ROW 19 ROW_STANDING:dumbbell:seat|Přítahy jednoruček vsedě
 BACK ROW/SEATED_UNDERHAND_GRIP_CABLE_ROW 48 ROW_SEATED|Přítahy spodní kladky vsedě podhmatem
 BACK ROW/SINGLE_ARM_CABLE_ROW 20 ROW_STANDING_ONE|Přítahy kladky jednou rukou
 BACK ROW/SINGLE_ARM_CABLE_ROW_AND_ROTATION 21 ROW_STANDING_ONE|Přítahy kladky jednou rukou s rotací
 BACK ROW/SINGLE_ARM_INVERTED_ROW 22 INVERTED_ROW|Přítahy těla k hrazdě jednou rukou
 BACK ROW/SINGLE_ARM_NEUTRAL_GRIP_DUMBBELL_ROW 24 ROW_ONE_ARM|Přítahy jednoručky jednou rukou neutrálním úchopem
 BACK ROW/SINGLE_ARM_NEUTRAL_GRIP_DUMBBELL_ROW_AND_ROTATION 25 ROW_ONE_ARM|Přítahy jednoručky jednou rukou neutrálním úchopem s rotací
-BACK ROW/SUSPENDED_INVERTED_ROW 26 INVERTED_ROW|Přítahy těla v závěsném systému
-BACK ROW/TOWEL_GRIP_INVERTED_ROW 29 INVERTED_ROW|Přítahy těla k hrazdě za ručník
-BACK ROW/TRX_INVERTED_ROW 49 INVERTED_ROW|Přítahy těla na TRX
+BACK ROW/SUSPENDED_INVERTED_ROW 26 INVERTED_ROW:::-bar+handstrap=-.44|Přítahy těla v závěsném systému
+BACK ROW/TOWEL_GRIP_INVERTED_ROW 29 INVERTED_ROW:::towel|Přítahy těla k hrazdě za ručník
+BACK ROW/TRX_INVERTED_ROW 49 INVERTED_ROW:::-bar+handstrap=-.44|Přítahy těla na TRX
 BACK ROW/UNDERHAND_GRIP_CABLE_ROW 31 ROW_SEATED|Přítahy kladky podhmatem
 BACK ROW/V_GRIP_CABLE_ROW 32 ROW_SEATED|Přítahy kladky úzkým madlem V
 BACK ROW/WEIGHTED_ELEVATED_FEET_INVERTED_ROW 4 INVERTED_ROW|Přítahy těla k hrazdě s nohama na vyvýšení se zátěží
 BACK ROW/WEIGHTED_INVERTED_ROW 50 INVERTED_ROW|Přítahy těla k hrazdě vleže se zátěží
-BACK ROW/WEIGHTED_INVERTED_ROW_WITH_FEET_ON_SWISS_BALL 8 INVERTED_ROW|Přítahy těla k hrazdě s nohama na gymnastickém míči se zátěží
+BACK ROW/WEIGHTED_INVERTED_ROW_WITH_FEET_ON_SWISS_BALL 8 INVERTED_ROW:::football|Přítahy těla k hrazdě s nohama na gymnastickém míči se zátěží
 BACK ROW/WEIGHTED_MODIFIED_INVERTED_ROW 11 INVERTED_ROW|Přítahy těla k hrazdě s pokrčenými koleny se zátěží
 BACK ROW/WEIGHTED_ROW 37 ROWING|Veslování se zátěží
 BACK ROW/WEIGHTED_SINGLE_ARM_INVERTED_ROW 23 INVERTED_ROW|Přítahy těla k hrazdě jednou rukou se zátěží
-BACK ROW/WEIGHTED_SUSPENDED_INVERTED_ROW 27 INVERTED_ROW|Přítahy těla v závěsném systému se zátěží
-BACK ROW/WEIGHTED_TOWEL_GRIP_INVERTED_ROW 30 INVERTED_ROW|Přítahy těla k hrazdě za ručník se zátěží
-BACK ROW/WEIGHTED_TRX_INVERTED_ROW 51 INVERTED_ROW|Přítahy těla na TRX se zátěží
+BACK ROW/WEIGHTED_SUSPENDED_INVERTED_ROW 27 INVERTED_ROW:::-bar+handstrap=-.44|Přítahy těla v závěsném systému se zátěží
+BACK ROW/WEIGHTED_TOWEL_GRIP_INVERTED_ROW 30 INVERTED_ROW:::towel|Přítahy těla k hrazdě za ručník se zátěží
+BACK ROW/WEIGHTED_TRX_INVERTED_ROW 51 INVERTED_ROW:::-bar+handstrap=-.44|Přítahy těla na TRX se zátěží
 BACK ROW/WIDE_GRIP_SEATED_CABLE_ROW 33 ROW_SEATED|Přítahy spodní kladky vsedě širokým úchopem
 CARDIO RUN/JOG 2 RUN|Klus
 CARDIO RUN/RUN 0 RUN|Běh
@@ -1454,26 +1454,26 @@ CARDIO RUN/SPRINT 3 SPRINT|Sprint
 CARDIO RUN/WALK 1 WALK|Chůze
 CARDIO RUN_INDOOR/INDOOR_TRACK_RUN 0 RUN|Běh na halové dráze
 CARDIO RUN_INDOOR/TREADMILL 1 RUN|Běžecký pás
-SHOULDERS SANDBAG/AROUND_THE_WORLD 0 TWIST_STAND|Kroužení pytlem s pískem kolem hlavy
-LEGS SANDBAG/BACK_SQUAT 1 SQUAT_BACK|Dřep s pytlem s pískem na zádech
+SHOULDERS SANDBAG/AROUND_THE_WORLD 0 TWIST_STAND:bearbag|Kroužení pytlem s pískem kolem hlavy
+LEGS SANDBAG/BACK_SQUAT 1 SQUAT_BACK:backbag|Dřep s pytlem s pískem na zádech
 CORE SANDBAG/BEAR_CRAWL_PULL_THROUGH 2 BEAR_CRAWL|Medvědí chůze s protahováním pytle s pískem
-LEGS SANDBAG/BEAR_HUG_SQUAT 3 SQUAT_GOBLET|Dřep s pytlem s pískem v objetí
-LEGS SANDBAG/CLEAN 4 CLEAN|Přemístění pytle s pískem
-LEGS SANDBAG/CLEAN_AND_PRESS 5 CLEAN_JERK|Přemístění pytle s pískem s tlakem nad hlavu
-ARMS SANDBAG/CURL 6 CURL|Bicepsový zdvih s pytlem s pískem
-CORE SANDBAG/FRONT_CARRY 7 CARRY|Nošení pytle s pískem před tělem
-LEGS SANDBAG/FRONT_SQUAT 8 SQUAT_FRONT|Dřep s pytlem s pískem vpředu
-ARMS SANDBAG/LUNGE 9 LUNGE:goblet|Výpad s pytlem s pískem
-SHOULDERS SANDBAG/OVERHEAD_PRESS 10 OVERHEAD_PRESS|Tlak nad hlavu s pytlem s pískem
+LEGS SANDBAG/BEAR_HUG_SQUAT 3 SQUAT_GOBLET:bearbag|Dřep s pytlem s pískem v objetí
+LEGS SANDBAG/CLEAN 4 CLEAN:sandbag|Přemístění pytle s pískem
+LEGS SANDBAG/CLEAN_AND_PRESS 5 CLEAN_JERK:sandbag|Přemístění pytle s pískem s tlakem nad hlavu
+ARMS SANDBAG/CURL 6 CURL:sandbag|Bicepsový zdvih s pytlem s pískem
+CORE SANDBAG/FRONT_CARRY 7 CARRY:bearbag|Nošení pytle s pískem před tělem
+LEGS SANDBAG/FRONT_SQUAT 8 SQUAT_FRONT:bearbag|Dřep s pytlem s pískem vpředu
+ARMS SANDBAG/LUNGE 9 LUNGE:bearbag|Výpad s pytlem s pískem
+SHOULDERS SANDBAG/OVERHEAD_PRESS 10 OVERHEAD_PRESS:sandbag|Tlak nad hlavu s pytlem s pískem
 CORE SANDBAG/PLANK_PULL_THROUGH 11 SHOULDER_TAP|Prkno s protahováním pytle s pískem
-LEGS SANDBAG/ROTATIONAL_LUNGE 12 LUNGE_TURN:goblet|Výpad s rotací a pytlem s pískem
-BACK SANDBAG/ROW 13 ROW|Přítahy pytle s pískem v předklonu
-CORE SANDBAG/RUSSIAN_TWIST 14 RUSSIAN_TWIST|Ruský twist s pytlem s pískem
-LEGS SANDBAG/SHOULDERING 15 CLEAN|Zvedání pytle s pískem na rameno
-LEGS SANDBAG/SHOVELING 16 CHOP_UP|Lopatování s pytlem s pískem
-LEGS SANDBAG/SIDE_LUNGE 17 SIDE_LUNGE:goblet|Výpad do strany s pytlem s pískem
-LEGS SANDBAG/SPRINT 18 SPRINT|Sprint s pytlem s pískem
-LEGS SANDBAG/ZERCHER_SQUAT 19 SQUAT_GOBLET|Dřep s pytlem s pískem v loktech
+LEGS SANDBAG/ROTATIONAL_LUNGE 12 LUNGE_TURN:sandbag|Výpad s rotací a pytlem s pískem
+BACK SANDBAG/ROW 13 ROW:sandbag|Přítahy pytle s pískem v předklonu
+CORE SANDBAG/RUSSIAN_TWIST 14 RUSSIAN_TWIST:sandbag|Ruský twist s pytlem s pískem
+LEGS SANDBAG/SHOULDERING 15 CLEAN:sandbag|Zvedání pytle s pískem na rameno
+LEGS SANDBAG/SHOVELING 16 CHOP_UP:sandbag|Lopatování s pytlem s pískem
+LEGS SANDBAG/SIDE_LUNGE 17 SIDE_LUNGE:bearbag|Výpad do strany s pytlem s pískem
+LEGS SANDBAG/SPRINT 18 SPRINT:bearbag|Sprint s pytlem s pískem
+LEGS SANDBAG/ZERCHER_SQUAT 19 SQUAT_GOBLET:bearbag|Dřep s pytlem s pískem v loktech
 SHOULDERS SHOULDER_PRESS/ALTERNATING_DUMBBELL_SHOULDER_PRESS 0 PRESS_ALT|Střídavý tlak nad hlavu s jednoručkami
 SHOULDERS SHOULDER_PRESS/ARNOLD_PRESS_WHEELCHAIR 30 PRESS_ARNOLD:dumbbell:wheel|Arnoldův tlak (na vozíku)
 SHOULDERS SHOULDER_PRESS/BARBELL_FRONT_SQUAT_TO_PUSH_PRESS 2 THRUSTER|Přední dřep s činkou a výrazovým tlakem
@@ -1494,45 +1494,45 @@ SHOULDERS SHOULDER_PRESS/SINGLE_ARM_STEP_UP_AND_PRESS 19 STEP_UP_PRESS|Výstup n
 SHOULDERS SHOULDER_PRESS/SMITH_MACHINE_OVERHEAD_PRESS 20 OVERHEAD_PRESS|Tlak nad hlavu na multipressu
 SHOULDERS SHOULDER_PRESS/SPLIT_STANCE_HAMMER_CURL_TO_PRESS 21 CURL_PRESS|Kladivový zdvih v nakročení s tlakem nad hlavu
 SHOULDERS SHOULDER_PRESS/STRICT_PRESS 27 OVERHEAD_PRESS|Striktní tlak nad hlavu
-SHOULDERS SHOULDER_PRESS/SWISS_BALL_DUMBBELL_SHOULDER_PRESS 22 OVERHEAD_PRESS:dumbbell|Tlak nad hlavu s jednoručkami na gymnastickém míči
+SHOULDERS SHOULDER_PRESS/SWISS_BALL_DUMBBELL_SHOULDER_PRESS 22 OVERHEAD_PRESS:dumbbell:seat:seatball|Tlak nad hlavu s jednoručkami na gymnastickém míči
 SHOULDERS SHOULDER_PRESS/WEIGHTED_FLOOR_INVERTED_SHOULDER_PRESS 10 PIKE_PUSH_UP|Tlak na ramena ve střeše na zemi se zátěží
 SHOULDERS SHOULDER_PRESS/WEIGHTED_INVERTED_SHOULDER_PRESS 12 PIKE_PUSH_UP|Tlak na ramena hlavou dolů se zátěží
-SHOULDERS SHOULDER_PRESS/WEIGHT_PLATE_FRONT_RAISE 23 FRONT_RAISE|Předpažování s kotoučem
-SHOULDERS SHOULDER_STABILITY/BAND_EXTERNAL_ROTATION 1 ROTATION_OUT|Zevní rotace ramene proti gumě
-SHOULDERS SHOULDER_STABILITY/BAND_INTERNAL_ROTATION 2 ROTATION_IN|Vnitřní rotace ramene proti gumě
+SHOULDERS SHOULDER_PRESS/WEIGHT_PLATE_FRONT_RAISE 23 FRONT_RAISE:plate|Předpažování s kotoučem
+SHOULDERS SHOULDER_STABILITY/BAND_EXTERNAL_ROTATION 1 ROTATION_OUT:::elastic|Zevní rotace ramene proti gumě
+SHOULDERS SHOULDER_STABILITY/BAND_INTERNAL_ROTATION 2 ROTATION_IN:::elastic|Vnitřní rotace ramene proti gumě
 SHOULDERS SHOULDER_STABILITY/BENT_ARM_LATERAL_RAISE_AND_EXTERNAL_ROTATION 3 ROTATION_OUT|Upažování s pokrčenými lokty a zevní rotací
 SHOULDERS SHOULDER_STABILITY/CABLE_EXTERNAL_ROTATION 4 ROTATION_OUT|Zevní rotace ramene na kladce
 SHOULDERS SHOULDER_STABILITY/CABLE_INTERNAL_ROTATION 33 ROTATION_IN|Vnitřní rotace ramene na kladce
-SHOULDERS SHOULDER_STABILITY/DUMBBELL_FACE_PULL_WITH_EXTERNAL_ROTATION 5 FACE_PULL|Přítahy jednoruček k obličeji se zevní rotací
+SHOULDERS SHOULDER_STABILITY/DUMBBELL_FACE_PULL_WITH_EXTERNAL_ROTATION 5 FACE_PULL:dumbbell|Přítahy jednoruček k obličeji se zevní rotací
 SHOULDERS SHOULDER_STABILITY/FLOOR_I_RAISE 6 I_RAISE|Zvedání paží do I vleže na zemi
 SHOULDERS SHOULDER_STABILITY/FLOOR_T_RAISE 8 T_RAISE|Zvedání paží do T vleže na zemi
 SHOULDERS SHOULDER_STABILITY/FLOOR_Y_RAISE 10 Y_RAISE|Zvedání paží do Y vleže na zemi
-SHOULDERS SHOULDER_STABILITY/INCLINE_I_RAISE 12 I_RAISE|Zvedání paží do I na šikmé lavici
+SHOULDERS SHOULDER_STABILITY/INCLINE_I_RAISE 12 I_RAISE:::incline|Zvedání paží do I na šikmé lavici
 SHOULDERS SHOULDER_STABILITY/INCLINE_L_RAISE 14 ROTATION_OUT|Zvedání paží do L na šikmé lavici
-SHOULDERS SHOULDER_STABILITY/INCLINE_T_RAISE 16 T_RAISE|Zvedání paží do T na šikmé lavici
-SHOULDERS SHOULDER_STABILITY/INCLINE_W_RAISE 18 W_RAISE|Zvedání paží do W na šikmé lavici
-SHOULDERS SHOULDER_STABILITY/INCLINE_Y_RAISE 20 Y_RAISE|Zvedání paží do Y na šikmé lavici
+SHOULDERS SHOULDER_STABILITY/INCLINE_T_RAISE 16 T_RAISE:::incline|Zvedání paží do T na šikmé lavici
+SHOULDERS SHOULDER_STABILITY/INCLINE_W_RAISE 18 W_RAISE:::incline|Zvedání paží do W na šikmé lavici
+SHOULDERS SHOULDER_STABILITY/INCLINE_Y_RAISE 20 Y_RAISE:::incline|Zvedání paží do Y na šikmé lavici
 SHOULDERS SHOULDER_STABILITY/LYING_EXTERNAL_ROTATION 22 ROTATION_OUT|Zevní rotace ramene vleže
 SHOULDERS SHOULDER_STABILITY/LYING_INTERNAL_ROTATION 34 ROTATION_IN|Vnitřní rotace ramene vleže
-SHOULDERS SHOULDER_STABILITY/SEATED_DUMBBELL_EXTERNAL_ROTATION 23 ROTATION_OUT::seat|Zevní rotace ramene s jednoručkou vsedě
-SHOULDERS SHOULDER_STABILITY/SEATED_DUMBBELL_INTERNAL_ROTATION 35 ROTATION_IN::seat|Vnitřní rotace ramene s jednoručkou vsedě
+SHOULDERS SHOULDER_STABILITY/SEATED_DUMBBELL_EXTERNAL_ROTATION 23 ROTATION_OUT:dumbbellR:seat|Zevní rotace ramene s jednoručkou vsedě
+SHOULDERS SHOULDER_STABILITY/SEATED_DUMBBELL_INTERNAL_ROTATION 35 ROTATION_IN:dumbbellR:seat|Vnitřní rotace ramene s jednoručkou vsedě
 SHOULDERS SHOULDER_STABILITY/STANDING_L_RAISE 24 ROTATION_OUT|Zvedání paží do L vestoje
-SHOULDERS SHOULDER_STABILITY/SWISS_BALL_I_RAISE 25 I_RAISE|Zvedání paží do I na gymnastickém míči
-SHOULDERS SHOULDER_STABILITY/SWISS_BALL_T_RAISE 27 T_RAISE|Zvedání paží do T na gymnastickém míči
-SHOULDERS SHOULDER_STABILITY/SWISS_BALL_W_RAISE 29 W_RAISE|Zvedání paží do W na gymnastickém míči
-SHOULDERS SHOULDER_STABILITY/SWISS_BALL_Y_RAISE 31 Y_RAISE|Zvedání paží do Y na gymnastickém míči
+SHOULDERS SHOULDER_STABILITY/SWISS_BALL_I_RAISE 25 I_RAISE:::bellyball|Zvedání paží do I na gymnastickém míči
+SHOULDERS SHOULDER_STABILITY/SWISS_BALL_T_RAISE 27 T_RAISE:::bellyball|Zvedání paží do T na gymnastickém míči
+SHOULDERS SHOULDER_STABILITY/SWISS_BALL_W_RAISE 29 W_RAISE:::bellyball|Zvedání paží do W na gymnastickém míči
+SHOULDERS SHOULDER_STABILITY/SWISS_BALL_Y_RAISE 31 Y_RAISE:::bellyball|Zvedání paží do Y na gymnastickém míči
 SHOULDERS SHOULDER_STABILITY/WEIGHTED_FLOOR_I_RAISE 7 I_RAISE|Zvedání paží do I vleže na zemi se zátěží
 SHOULDERS SHOULDER_STABILITY/WEIGHTED_FLOOR_T_RAISE 9 T_RAISE|Zvedání paží do T vleže na zemi se zátěží
 SHOULDERS SHOULDER_STABILITY/WEIGHTED_FLOOR_Y_RAISE 11 Y_RAISE|Zvedání paží do Y vleže na zemi se zátěží
-SHOULDERS SHOULDER_STABILITY/WEIGHTED_INCLINE_I_RAISE 13 I_RAISE|Zvedání paží do I na šikmé lavici se zátěží
+SHOULDERS SHOULDER_STABILITY/WEIGHTED_INCLINE_I_RAISE 13 I_RAISE:::incline|Zvedání paží do I na šikmé lavici se zátěží
 SHOULDERS SHOULDER_STABILITY/WEIGHTED_INCLINE_L_RAISE 15 ROTATION_OUT|Zvedání paží do L na šikmé lavici se zátěží
-SHOULDERS SHOULDER_STABILITY/WEIGHTED_INCLINE_T_RAISE 17 T_RAISE|Zvedání paží do T na šikmé lavici se zátěží
-SHOULDERS SHOULDER_STABILITY/WEIGHTED_INCLINE_W_RAISE 19 W_RAISE|Zvedání paží do W na šikmé lavici se zátěží
-SHOULDERS SHOULDER_STABILITY/WEIGHTED_INCLINE_Y_RAISE 21 Y_RAISE|Zvedání paží do Y na šikmé lavici se zátěží
-SHOULDERS SHOULDER_STABILITY/WEIGHTED_SWISS_BALL_I_RAISE 26 I_RAISE|Zvedání paží do I na gymnastickém míči se zátěží
-SHOULDERS SHOULDER_STABILITY/WEIGHTED_SWISS_BALL_T_RAISE 28 T_RAISE|Zvedání paží do T na gymnastickém míči se zátěží
-SHOULDERS SHOULDER_STABILITY/WEIGHTED_SWISS_BALL_W_RAISE 30 W_RAISE|Zvedání paží do W na gymnastickém míči se zátěží
-SHOULDERS SHOULDER_STABILITY/WEIGHTED_SWISS_BALL_Y_RAISE 32 Y_RAISE|Zvedání paží do Y na gymnastickém míči se zátěží
+SHOULDERS SHOULDER_STABILITY/WEIGHTED_INCLINE_T_RAISE 17 T_RAISE:::incline|Zvedání paží do T na šikmé lavici se zátěží
+SHOULDERS SHOULDER_STABILITY/WEIGHTED_INCLINE_W_RAISE 19 W_RAISE:::incline|Zvedání paží do W na šikmé lavici se zátěží
+SHOULDERS SHOULDER_STABILITY/WEIGHTED_INCLINE_Y_RAISE 21 Y_RAISE:::incline|Zvedání paží do Y na šikmé lavici se zátěží
+SHOULDERS SHOULDER_STABILITY/WEIGHTED_SWISS_BALL_I_RAISE 26 I_RAISE:::bellyball|Zvedání paží do I na gymnastickém míči se zátěží
+SHOULDERS SHOULDER_STABILITY/WEIGHTED_SWISS_BALL_T_RAISE 28 T_RAISE:::bellyball|Zvedání paží do T na gymnastickém míči se zátěží
+SHOULDERS SHOULDER_STABILITY/WEIGHTED_SWISS_BALL_W_RAISE 30 W_RAISE:::bellyball|Zvedání paží do W na gymnastickém míči se zátěží
+SHOULDERS SHOULDER_STABILITY/WEIGHTED_SWISS_BALL_Y_RAISE 32 Y_RAISE:::bellyball|Zvedání paží do Y na gymnastickém míči se zátěží
 SHOULDERS SHOULDER_STABILITY/_90_DEGREE_CABLE_EXTERNAL_ROTATION 0 ROTATION_OUT|Zevní rotace ramene na kladce v úhlu 90°
 SHOULDERS SHRUG/BARBELL_JUMP_SHRUG 0 SHRUG:barbell|Krčení ramen s činkou a výskokem
 BACK SHRUG/BEHIND_THE_BACK_SHRUG 18 SHRUG|Krčení ramen s činkou za zády
@@ -1565,16 +1565,16 @@ CORE SIT_UP/GET_UP_SIT_UP 10 GET_UP|Sed-leh s paží vzhůru
 CORE SIT_UP/GHD_SIT_UPS 38 SIT_UP|Sed-leh na lavici GHD
 CORE SIT_UP/HOVERING_SIT_UP 12 SIT_UP|Sed-leh bez dotyku země
 CORE SIT_UP/KETTLEBELL_SIT_UP 14 SIT_UP_WEIGHT|Sed-leh s kettlebellem
-CORE SIT_UP/MEDICINE_BALL_ALTERNATING_V_UP 15 V_UP|Střídavá sklapovačka s medicinbalem
-CORE SIT_UP/MEDICINE_BALL_SIT_UP 16 SIT_UP|Sed-leh s medicinbalem
-CORE SIT_UP/MEDICINE_BALL_V_UP 17 V_UP|Sklapovačka s medicinbalem
+CORE SIT_UP/MEDICINE_BALL_ALTERNATING_V_UP 15 V_UP:medball|Střídavá sklapovačka s medicinbalem
+CORE SIT_UP/MEDICINE_BALL_SIT_UP 16 SIT_UP:medball|Sed-leh s medicinbalem
+CORE SIT_UP/MEDICINE_BALL_V_UP 17 V_UP:medball|Sklapovačka s medicinbalem
 CORE SIT_UP/MODIFIED_SIT_UP 18 SIT_UP|Zjednodušený sed-leh
 CORE SIT_UP/NEGATIVE_SIT_UP 19 SIT_UP|Pomalé spouštění ze sedu
 CORE SIT_UP/ONE_ARM_FULL_SIT_UP 20 SIT_UP|Sed-leh s jednou rukou vzhůru
 CORE SIT_UP/RECLINING_CIRCLE 21 SIT_UP|Kroužení nohama v pololehu
 CORE SIT_UP/REVERSE_CURL_UP 23 REVERSE_CRUNCH|Obrácené rolování
-CORE SIT_UP/RUSSIAN_TWIST_ON_SWISS_BALL 40 RUSSIAN_TWIST:none|Ruský twist vleže na gymnastickém míči
-CORE SIT_UP/SINGLE_LEG_SWISS_BALL_JACKKNIFE 25 JACKKNIFE|Přitahování jednoho kolene na gymnastickém míči
+CORE SIT_UP/RUSSIAN_TWIST_ON_SWISS_BALL 40 RUSSIAN_TWIST_BALL:none|Ruský twist vleže na gymnastickém míči
+CORE SIT_UP/SINGLE_LEG_SWISS_BALL_JACKKNIFE 25 JACKKNIFE:::football|Přitahování jednoho kolene na gymnastickém míči
 CORE SIT_UP/SIT_UP_TURKISH_GET_UP 39 GET_UP|Sed-leh z tureckého zvedáku
 CORE SIT_UP/THE_TEASER 27 TEASER|Teaser, sed do V s rolováním
 CORE SIT_UP/THE_TEASER_WEIGHTED 28 TEASER|Teaser, sed do V s rolováním a zátěží
@@ -1588,18 +1588,18 @@ CORE SIT_UP/WEIGHTED_GET_UP_SIT_UP 11 GET_UP|Sed-leh s paží vzhůru se zátě�
 CORE SIT_UP/WEIGHTED_HOVERING_SIT_UP 13 SIT_UP|Sed-leh bez dotyku země se zátěží
 CORE SIT_UP/WEIGHTED_RECLINING_CIRCLE 22 SIT_UP|Kroužení nohama v pololehu se zátěží
 CORE SIT_UP/WEIGHTED_REVERSE_CURL_UP 24 REVERSE_CRUNCH|Obrácené rolování se zátěží
-CORE SIT_UP/WEIGHTED_RUSSIAN_TWIST_ON_SWISS_BALL 33 RUSSIAN_TWIST|Ruský twist vleže na gymnastickém míči se zátěží
-CORE SIT_UP/WEIGHTED_SINGLE_LEG_SWISS_BALL_JACKKNIFE 26 JACKKNIFE|Přitahování jednoho kolene na gymnastickém míči se zátěží
+CORE SIT_UP/WEIGHTED_RUSSIAN_TWIST_ON_SWISS_BALL 33 RUSSIAN_TWIST_BALL|Ruský twist vleže na gymnastickém míči se zátěží
+CORE SIT_UP/WEIGHTED_SINGLE_LEG_SWISS_BALL_JACKKNIFE 26 JACKKNIFE:::football|Přitahování jednoho kolene na gymnastickém míči se zátěží
 CORE SIT_UP/WEIGHTED_SIT_UP 34 SIT_UP|Sed-leh se zátěží
 CORE SIT_UP/WEIGHTED_THREE_PART_ROLL_DOWN 30 ROLL_UP|Rolování dolů ve třech krocích se zátěží
 CORE SIT_UP/WEIGHTED_V_UP 32 V_UP|Sklapovačka se zátěží
 CORE SIT_UP/WEIGHTED_X_ABS 36 V_UP|Zkracovačka z polohy do X se zátěží
 CORE SIT_UP/X_ABS 35 V_UP|Zkracovačka z polohy do X
-CARDIO SLED/BACKWARD_DRAG 0 SLED_PULL|Tažení saní pozpátku
-CARDIO SLED/CHEST_PRESS 1 CHEST_PRESS|Vytlačování saní od prsou
+CARDIO SLED/BACKWARD_DRAG 0 SLED_PULL:::cable=1.15,.25,.10+sled=1.35|Tažení saní pozpátku
+CARDIO SLED/CHEST_PRESS 1 CHEST_PRESS:::cable=-.95,.45,.0+sled=-.95|Vytlačování saní od prsou
 CARDIO SLED/FORWARD_DRAG 2 SLED_PUSH|Tažení saní popředu
 CARDIO SLED/LOW_PUSH 3 SLED_PUSH|Tlačení saní v nízkém postoji
-CARDIO SLED/ROW 5 SLED_PULL|Přítahy saní k tělu
+CARDIO SLED/ROW 5 SLED_PULL:::cable=1.15,.25,.10+sled=1.35|Přítahy saní k tělu
 CARDIO SLEDGE_HAMMER/HAMMER_SLAM 1 HAMMER|Údery kladivem do pneumatiky
 CARDIO SLEDGE_HAMMER/LATERAL_SWING 0 HAMMER|Švih kladivem ze strany
 LEGS SQUAT/AIR_SQUAT 100 SQUAT|Dřep bez zátěže
@@ -1616,7 +1616,7 @@ LEGS SQUAT/BARBELL_SQUAT_SNATCH 14 SNATCH_SQUAT|Trh s činkou do dřepu
 LEGS SQUAT/BARBELL_SQUAT_WITH_HEELS_RAISED 15 SQUAT_BACK|Dřep s činkou a podloženými patami
 LEGS SQUAT/BARBELL_STEPOVER 16 STEP_UP:backbar|Přechod přes bednu s činkou
 LEGS SQUAT/BARBELL_STEP_UP 17 STEP_UP:backbar|Výstup na bednu s činkou
-LEGS SQUAT/BENCH_SQUAT_WITH_ROTATIONAL_CHOP 18 WOODCHOP|Dřep na lavici s dřevorubcem
+LEGS SQUAT/BENCH_SQUAT_WITH_ROTATIONAL_CHOP 18 WOODCHOP:medball|Dřep na lavici s dřevorubcem
 LEGS SQUAT/BOX_STEP_SQUAT 22 STEP_UP:none|Dřep s výstupem na bednu
 LEGS SQUAT/BRACED_SQUAT 24 SQUAT_GOBLET|Dřep se závažím drženým před hrudí
 LEGS SQUAT/CROSSED_ARM_BARBELL_FRONT_SQUAT 25 SQUAT_FRONT|Přední dřep s činkou a zkříženýma rukama
@@ -1633,102 +1633,102 @@ LEGS SQUAT/FIGURE_FOUR_SQUATS 35 PISTOL|Dřep na jedné noze s kotníkem na kole
 LEGS SQUAT/KETTLEBELL_SWING_OVERHEAD 39 SWING_OVER|Švih s kettlebellem nad hlavu
 LEGS SQUAT/KETTLEBELL_SWING_WITH_FLIP_TO_SQUAT 40 SWING|Švih s kettlebellem, přetočením a dřepem
 LEGS SQUAT/LATERAL_DUMBBELL_STEP_UP 41 STEP_UP_SIDE|Výstup na bednu stranou s jednoručkami
-LEGS SQUAT/MEDICINE_BALL_SQUAT 95 SQUAT_GOBLET|Dřep s medicinbalem
+LEGS SQUAT/MEDICINE_BALL_SQUAT 95 SQUAT_GOBLET:medball|Dřep s medicinbalem
 LEGS SQUAT/ONE_LEGGED_SQUAT 42 PISTOL|Jednonožní dřep
 LEGS SQUAT/OVERHEAD_BARBELL_SQUAT 102 SQUAT_OVERHEAD|Dřep s činkou nad hlavou
 LEGS SQUAT/OVERHEAD_DUMBBELL_SQUAT 43 SQUAT_OVERHEAD:dumbbell|Dřep s jednoručkami nad hlavou
 LEGS SQUAT/OVERHEAD_SQUAT 44 SQUAT_OVERHEAD|Dřep se závažím nad hlavou
 LEGS SQUAT/PARTIAL_SINGLE_LEG_SQUAT 45 PISTOL|Částečný dřep na jedné noze
 LEGS SQUAT/PILATES_PLIE_SQUATS_PARALLEL_TURNED_OUT_FLAT_AND_HEELS 90 PLIE|Pilates dřepy plié v různých postaveních chodidel
-LEGS SQUAT/PLIE_SLIDES 49 PLIE|Plié s klouzáním nohy
+LEGS SQUAT/PLIE_SLIDES 49 PLIE:::footdisc|Plié s klouzáním nohy
 LEGS SQUAT/PLIE_SQUAT 51 PLIE|Dřep plié
 LEGS SQUAT/PRISONER_SQUAT 53 SQUAT|Dřep s rukama za hlavou
 LEGS SQUAT/RELEVE_STRAIGHT_LEG_AND_KNEE_BENT_WITH_ONE_LEG_VARIATION 91 CALF_RAISE_SINGLE|Výpony s nataženým i pokrčeným kolenem, i na jedné noze
-LEGS SQUAT/SINGLE_LEG_BENCH_GET_UP 55 PISTOL|Vstávání z lavice na jedné noze
-LEGS SQUAT/SINGLE_LEG_BENCH_SQUAT 57 PISTOL|Dřep na lavici na jedné noze
-LEGS SQUAT/SINGLE_LEG_SQUAT_ON_SWISS_BALL 59 PISTOL|Dřep na jedné noze s gymnastickým míčem
-LEGS SQUAT/SQUATS_WITH_BAND 63 SQUAT|Dřepy s odporovou gumou
+LEGS SQUAT/SINGLE_LEG_BENCH_GET_UP 55 PISTOL:::box=-.40,.155,0,.36,.31,.6|Vstávání z lavice na jedné noze
+LEGS SQUAT/SINGLE_LEG_BENCH_SQUAT 57 PISTOL:::box=-.40,.155,0,.36,.31,.6|Dřep na lavici na jedné noze
+LEGS SQUAT/SINGLE_LEG_SQUAT_ON_SWISS_BALL 59 PISTOL:::ball=-.34,.16,0,.16|Dřep na jedné noze s gymnastickým míčem
+LEGS SQUAT/SQUATS_WITH_BAND 63 SQUAT:::band|Dřepy s odporovou gumou
 LEGS SQUAT/SQUAT_AMERICAN_SWING 98 SWING_OVER|Dřep s americkým švihem
 LEGS SQUAT/SQUAT_AND_SIDE_KICK 88 SQUAT|Dřep s kopem do strany
 LEGS SQUAT/SQUAT_JUMPS_IN_N_OUT 89 JUMP_STAR|Dřepy s výskokem, nohy k sobě a od sebe
 LEGS SQUAT/STAGGERED_SQUAT 64 SQUAT|Dřep s předsunutou nohou
 LEGS SQUAT/SUITCASE_SQUATS 68 SQUAT_SIDE|Dřep se závažím po stranách jako s kufry
-LEGS SQUAT/SUMO_SQUAT_SLIDE_IN 70 SQUAT_SUMO:none|Dřep sumo s přisunutím nohy
+LEGS SQUAT/SUMO_SQUAT_SLIDE_IN 70 SQUAT_SUMO:none::footdisc|Dřep sumo s přisunutím nohy
 LEGS SQUAT/SUMO_SQUAT_TO_HIGH_PULL 72 HIGH_PULL_SUMO|Dřep sumo s vysokým tahem
 LEGS SQUAT/SUMO_SQUAT_TO_STAND 73 SQUAT_SUMO:none|Dřep sumo s předklonem a napřímením
 LEGS SQUAT/SUMO_SQUAT_WITH_ROTATION 75 SQUAT_SUMO:none|Dřep sumo s rotací
-LEGS SQUAT/SWISS_BALL_BODY_WEIGHT_WALL_SQUAT 77 WALL_SQUAT|Dřep u zdi s gymnastickým míčem
+LEGS SQUAT/SWISS_BALL_BODY_WEIGHT_WALL_SQUAT 77 WALL_SQUAT_BALL|Dřep u zdi s gymnastickým míčem
 LEGS SQUAT/UNEVEN_SQUAT 80 SQUAT|Dřep s jednou nohou výš
 LEGS SQUAT/WAIST_SLIMMING_SQUAT 82 WOODCHOP|Dřep s úklonem do pasu
 LEGS SQUAT/WALL_BALL_SQUAT_AND_PRESS 97 THRUSTER:medball|Dřep s míčem u zdi a tlakem nad hlavu
 LEGS SQUAT/WEIGHTED_BACK_SQUATS 3 SQUAT_BACK|Zadní dřep se zátěží
 LEGS SQUAT/WEIGHTED_BALANCING_SQUAT 5 PISTOL|Dřep s udržením rovnováhy se zátěží
-LEGS SQUAT/WEIGHTED_BENCH_SQUAT_WITH_ROTATIONAL_CHOP 19 WOODCHOP|Dřep na lavici s dřevorubcem se zátěží
+LEGS SQUAT/WEIGHTED_BENCH_SQUAT_WITH_ROTATIONAL_CHOP 19 WOODCHOP:medball|Dřep na lavici s dřevorubcem se zátěží
 LEGS SQUAT/WEIGHTED_BOX_STEP_SQUAT 23 STEP_UP|Dřep s výstupem na bednu se zátěží
 LEGS SQUAT/WEIGHTED_ELEVATED_SINGLE_LEG_SQUAT 34 SPLIT_SQUAT|Dřep na jedné noze z vyvýšení se zátěží
 LEGS SQUAT/WEIGHTED_FIGURE_FOUR_SQUATS 36 PISTOL|Dřep na jedné noze s kotníkem na koleni se zátěží
 LEGS SQUAT/WEIGHTED_PARTIAL_SINGLE_LEG_SQUAT 46 PISTOL|Částečný dřep na jedné noze se zátěží
 LEGS SQUAT/WEIGHTED_PISTOL_SQUAT 48 PISTOL|Dřep na jedné noze se zátěží
-LEGS SQUAT/WEIGHTED_PLIE_SLIDES 50 PLIE:dumbbell|Plié s klouzáním nohy se zátěží
+LEGS SQUAT/WEIGHTED_PLIE_SLIDES 50 PLIE:dumbbell::footdisc|Plié s klouzáním nohy se zátěží
 LEGS SQUAT/WEIGHTED_PLIE_SQUAT 52 PLIE:dumbbell|Dřep plié se zátěží
 LEGS SQUAT/WEIGHTED_PRISONER_SQUAT 54 SQUAT|Dřep s rukama za hlavou se zátěží
-LEGS SQUAT/WEIGHTED_SINGLE_LEG_BENCH_GET_UP 56 PISTOL|Vstávání z lavice na jedné noze se zátěží
-LEGS SQUAT/WEIGHTED_SINGLE_LEG_BENCH_SQUAT 58 PISTOL|Dřep na lavici na jedné noze se zátěží
-LEGS SQUAT/WEIGHTED_SINGLE_LEG_SQUAT_ON_SWISS_BALL 60 PISTOL|Dřep na jedné noze s gymnastickým míčem se zátěží
+LEGS SQUAT/WEIGHTED_SINGLE_LEG_BENCH_GET_UP 56 PISTOL:::box=-.40,.155,0,.36,.31,.6|Vstávání z lavice na jedné noze se zátěží
+LEGS SQUAT/WEIGHTED_SINGLE_LEG_BENCH_SQUAT 58 PISTOL:::box=-.40,.155,0,.36,.31,.6|Dřep na lavici na jedné noze se zátěží
+LEGS SQUAT/WEIGHTED_SINGLE_LEG_SQUAT_ON_SWISS_BALL 60 PISTOL:::ball=-.34,.16,0,.16|Dřep na jedné noze s gymnastickým míčem se zátěží
 LEGS SQUAT/WEIGHTED_SQUAT 62 SQUAT|Dřep se zátěží
 LEGS SQUAT/WEIGHTED_STAGGERED_SQUAT 65 SQUAT|Dřep s předsunutou nohou se zátěží
 LEGS SQUAT/WEIGHTED_STEP_UP 67 STEP_UP|Výstup na bednu se zátěží
-LEGS SQUAT/WEIGHTED_SUMO_SQUAT_SLIDE_IN 71 SQUAT_SUMO:none|Dřep sumo s přisunutím nohy se zátěží
+LEGS SQUAT/WEIGHTED_SUMO_SQUAT_SLIDE_IN 71 SQUAT_SUMO:none::footdisc|Dřep sumo s přisunutím nohy se zátěží
 LEGS SQUAT/WEIGHTED_SUMO_SQUAT_TO_STAND 74 SQUAT_SUMO:none|Dřep sumo s předklonem a napřímením se zátěží
 LEGS SQUAT/WEIGHTED_SUMO_SQUAT_WITH_ROTATION 76 SQUAT_SUMO:none|Dřep sumo s rotací se zátěží
-LEGS SQUAT/WEIGHTED_SWISS_BALL_WALL_SQUAT 78 WALL_SQUAT|Dřep u zdi s gymnastickým míčem se zátěží
+LEGS SQUAT/WEIGHTED_SWISS_BALL_WALL_SQUAT 78 WALL_SQUAT_BALL|Dřep u zdi s gymnastickým míčem se zátěží
 LEGS SQUAT/WEIGHTED_UNEVEN_SQUAT 81 SQUAT|Dřep s jednou nohou výš se zátěží
 LEGS SQUAT/WEIGHTED_WALL_SQUAT 21 WALL_SQUAT|Sed u zdi se zátěží v rukou
 LEGS SQUAT/WIDE_STANCE_BARBELL_SQUAT 84 SQUAT_BACK|Široký dřep s činkou
 LEGS SQUAT/WIDE_STANCE_GOBLET_SQUAT 85 SQUAT_SUMO|Široký goblet dřep
 LEGS SQUAT/ZERCHER_SQUAT 86 SQUAT_FRONT|Dřep s činkou v loktech
 CARDIO STAIR_STEPPER/STAIR_STEPPER 0 STAIRS|Schodový trenažér
-CHEST SUSPENSION/CHEST_FLY 0 FLYE|Rozpažky v závěsném systému
-CHEST SUSPENSION/CHEST_PRESS 1 PUSH_UP_INCLINE|Tlak na prsa v závěsném systému
-CORE SUSPENSION/CRUNCH 2 JACKKNIFE|Zkracovačka v závěsném systému
-ARMS SUSPENSION/CURL 3 CURL|Bicepsový zdvih v závěsném systému
-ARMS SUSPENSION/DIP 4 DIP|Klik na triceps v závěsném systému
-SHOULDERS SUSPENSION/FACE_PULL 5 FACE_PULL|Přítahy k obličeji v závěsném systému
-LEGS SUSPENSION/GLUTE_BRIDGE 6 BRIDGE|Hýžďový most v závěsném systému
-LEGS SUSPENSION/HAMSTRING_CURL 7 LEG_CURL_SLIDE|Zakopávání v závěsném systému
-CORE SUSPENSION/HIP_DROP 8 SIDE_BEND|Spouštění boků v závěsném systému
-CORE SUSPENSION/KNEE_DRIVE_JUMP 10 JUMP_SQUAT|Výskok s kolenem vzhůru v závěsném systému
-CORE SUSPENSION/KNEE_TO_CHEST 11 JACKKNIFE|Přitahování kolen k hrudi v závěsném systému
-CHEST SUSPENSION/LAT_PULLOVER 12 AB_WHEEL|Přenášení paží za hlavu v závěsném systému
-LEGS SUSPENSION/LUNGE 13 SPLIT_SQUAT:none|Výpad v závěsném systému
-CORE SUSPENSION/MOUNTAIN_CLIMBER 14 MOUNTAIN_CLIMBER|Horolezec v závěsném systému
-CORE SUSPENSION/PENDULUM 15 SPIDER|Kyvadlo v závěsném systému
-CORE SUSPENSION/PIKE 16 PLANK_PIKE|Střecha v závěsném systému
-CORE SUSPENSION/PLANK 17 PLANK|Prkno v závěsném systému
-ARMS SUSPENSION/POWER_PULL 18 INVERTED_ROW|Výbušný přítah v závěsném systému
-BACK SUSPENSION/PULL_UP 19 PULL_UP|Shyb v závěsném systému
-CHEST SUSPENSION/PUSH_UP 20 PUSH_UP_INCLINE|Klik s rukama v závěsném systému
-CORE SUSPENSION/REVERSE_MOUNTAIN_CLIMBER 21 LEG_CURL_SLIDE|Obrácený horolezec v závěsném systému
-LEGS SUSPENSION/REVERSE_PLANK 22 REVERSE_PLANK|Obrácené prkno v závěsném systému
-CORE SUSPENSION/ROLLOUT 23 AB_WHEEL|Vyjíždění v závěsném systému
-BACK SUSPENSION/ROW 24 INVERTED_ROW|Přítahy v závěsném systému
-LEGS SUSPENSION/SIDE_LUNGE 25 SIDE_LUNGE|Výpad do strany v závěsném systému
-CORE SUSPENSION/SIDE_PLANK 26 SIDE_PLANK|Boční prkno v závěsném systému
-LEGS SUSPENSION/SINGLE_LEG_DEADLIFT 27 RDL_SINGLE|Mrtvý tah na jedné noze v závěsném systému
-LEGS SUSPENSION/SINGLE_LEG_SQUAT 28 PISTOL|Dřep na jedné noze v závěsném systému
-CORE SUSPENSION/SIT_UP 29 SIT_UP|Sed-leh v závěsném systému
-LEGS SUSPENSION/SQUAT 31 SQUAT|Dřep v závěsném systému
-LEGS SUSPENSION/SQUAT_JUMP 32 JUMP_SQUAT|Dřep s výskokem v závěsném systému
-ARMS SUSPENSION/TRICEP_PRESS 33 PUSH_UP_CLOSE|Tlak na triceps v závěsném systému
-BACK SUSPENSION/Y_FLY 34 Y_RAISE|Zvedání paží do Y v závěsném systému
+CHEST SUSPENSION/CHEST_FLY 0 STRAP_FLY|Rozpažky v závěsném systému
+CHEST SUSPENSION/CHEST_PRESS 1 PUSH_UP_INCLINE:::-box+handstrap=.25|Tlak na prsa v závěsném systému
+CORE SUSPENSION/CRUNCH 2 JACKKNIFE:::footstrap=-.9|Zkracovačka v závěsném systému
+ARMS SUSPENSION/CURL 3 STRAP_CURL|Bicepsový zdvih v závěsném systému
+ARMS SUSPENSION/DIP 4 DIP:::-rails+handstrap|Klik na triceps v závěsném systému
+SHOULDERS SUSPENSION/FACE_PULL 5 FACE_PULL:none::handstrap=1.25|Přítahy k obličeji v závěsném systému
+LEGS SUSPENSION/GLUTE_BRIDGE 6 BRIDGE_BALL:::-football+footstrap=.78|Hýžďový most v závěsném systému
+LEGS SUSPENSION/HAMSTRING_CURL 7 LEG_CURL_BALL:::-football+footstrap=.6|Zakopávání v závěsném systému
+CORE SUSPENSION/HIP_DROP 8 SIDE_PLANK:::footstrap|Spouštění boků v závěsném systému
+CORE SUSPENSION/KNEE_DRIVE_JUMP 10 JUMP_SQUAT:::handstrap=1.1|Výskok s kolenem vzhůru v závěsném systému
+CORE SUSPENSION/KNEE_TO_CHEST 11 JACKKNIFE:::footstrap=-.9|Přitahování kolen k hrudi v závěsném systému
+CHEST SUSPENSION/LAT_PULLOVER 12 AB_WHEEL:none::handstrap=.5|Přenášení paží za hlavu v závěsném systému
+LEGS SUSPENSION/LUNGE 13 SPLIT_SQUAT:none::-box+footstrap=-.85|Výpad v závěsném systému
+CORE SUSPENSION/MOUNTAIN_CLIMBER 14 MOUNTAIN_CLIMBER:::footstrap=-.9|Horolezec v závěsném systému
+CORE SUSPENSION/PENDULUM 15 SPIDER:::footstrap=-.9|Kyvadlo v závěsném systému
+CORE SUSPENSION/PIKE 16 PLANK_PIKE:::footstrap=-.9|Střecha v závěsném systému
+CORE SUSPENSION/PLANK 17 PLANK:::footstrap=-1.1|Prkno v závěsném systému
+ARMS SUSPENSION/POWER_PULL 18 INVERTED_ROW:::-bar+handstrap=-.44|Výbušný přítah v závěsném systému
+BACK SUSPENSION/PULL_UP 19 PULL_UP:::-bar+handstrap|Shyb v závěsném systému
+CHEST SUSPENSION/PUSH_UP 20 PUSH_UP_INCLINE:::-box+handstrap=.25|Klik s rukama v závěsném systému
+CORE SUSPENSION/REVERSE_MOUNTAIN_CLIMBER 21 LEG_CURL_BALL:::-football+footstrap=.6|Obrácený horolezec v závěsném systému
+LEGS SUSPENSION/REVERSE_PLANK 22 REVERSE_PLANK:::footstrap=.6|Obrácené prkno v závěsném systému
+CORE SUSPENSION/ROLLOUT 23 AB_WHEEL:none::handstrap=.5|Vyjíždění v závěsném systému
+BACK SUSPENSION/ROW 24 INVERTED_ROW:::-bar+handstrap=-.44|Přítahy v závěsném systému
+LEGS SUSPENSION/SIDE_LUNGE 25 SIDE_LUNGE:::handstrap=1.1|Výpad do strany v závěsném systému
+CORE SUSPENSION/SIDE_PLANK 26 SIDE_PLANK:::footstrap|Boční prkno v závěsném systému
+LEGS SUSPENSION/SINGLE_LEG_DEADLIFT 27 RDL_SINGLE:none::handstrap=1.0|Mrtvý tah na jedné noze v závěsném systému
+LEGS SUSPENSION/SINGLE_LEG_SQUAT 28 PISTOL:::handstrap=1.1|Dřep na jedné noze v závěsném systému
+CORE SUSPENSION/SIT_UP 29 SIT_UP:::footstrap=.5|Sed-leh v závěsném systému
+LEGS SUSPENSION/SQUAT 31 SQUAT:::handstrap=1.1|Dřep v závěsném systému
+LEGS SUSPENSION/SQUAT_JUMP 32 JUMP_SQUAT:::handstrap=1.1|Dřep s výskokem v závěsném systému
+ARMS SUSPENSION/TRICEP_PRESS 33 PUSH_UP_CLOSE:::handstrap=.2|Tlak na triceps v závěsném systému
+BACK SUSPENSION/Y_FLY 34 STRAP_Y|Zvedání paží do Y v závěsném systému
 CARDIO TIRE/FLIP 0 TIRE_FLIP|Převracení pneumatiky
-CARDIO TOTAL_BODY/BARBELL_BURPEE 13 BURPEE|Angličák s činkou
+CARDIO TOTAL_BODY/BARBELL_BURPEE 13 BURPEE:::floorbar=.45|Angličák s činkou
 CARDIO TOTAL_BODY/BURPEE_BOX_JUMP 2 BURPEE_BOX|Angličák s výskokem na bednu
 CARDIO TOTAL_BODY/BURPEE_BOX_JUMP_OVER 19 BURPEE_BOX|Angličák s přeskokem bedny
 CARDIO TOTAL_BODY/BURPEE_BOX_JUMP_STEP_UP_OVER 16 BURPEE_BOX|Angličák s přechodem přes bednu
 CARDIO TOTAL_BODY/BURPEE_WHEELCHAIR 20 OVERHEAD_PRESS:none:wheel|Angličák (na vozíku)
 CARDIO TOTAL_BODY/HIGH_PULL_BURPEE 4 BURPEE|Angličák s vysokým tahem
-CARDIO TOTAL_BODY/LATERAL_BARBELL_BURPEE 17 BURPEE_OVER|Angličák s přeskokem činky stranou
+CARDIO TOTAL_BODY/LATERAL_BARBELL_BURPEE 17 BURPEE:::floorbar=.45|Angličák s přeskokem činky stranou
 CARDIO TOTAL_BODY/MAN_MAKERS 5 RENEGADE_ROW|Angličák s jednoručkami, přitažením a tlakem
 CARDIO TOTAL_BODY/ONE_ARM_BURPEE 6 BURPEE|Angličák na jedné ruce
 CARDIO TOTAL_BODY/SQUAT_PLANK_PUSH_UP 9 BURPEE|Dřep, prkno a klik
@@ -1740,9 +1740,9 @@ CARDIO TOTAL_BODY/WEIGHTED_SQUAT_PLANK_PUSH_UP 10 BURPEE|Dřep, prkno a klik se 
 CARDIO TOTAL_BODY/WEIGHTED_SQUAT_THRUSTS 8 SQUAT_THRUST|Dřep a vzpor se zátěží
 CARDIO TOTAL_BODY/WEIGHTED_STANDING_T_ROTATION_BALANCE 12 WARRIOR_3|Rovnováha na jedné noze s rotací do T se zátěží
 ARMS TRICEPS_EXTENSION/ALTERNATING_DUMBBELL_LYING_TRICEPS_EXTENSION 41 SKULLCRUSHER:dumbbell|Střídavý francouzský tlak vleže s jednoručkami
-ARMS TRICEPS_EXTENSION/CABLE_KICKBACK 3 KICKBACK:band|Tricepsový kickback na kladce
-ARMS TRICEPS_EXTENSION/CABLE_LYING_TRICEPS_EXTENSION 4 SKULLCRUSHER:band|Francouzský tlak vleže na kladce
-ARMS TRICEPS_EXTENSION/CABLE_OVERHEAD_TRICEPS_EXTENSION 5 OVERHEAD_EXTENSION:band|Tricepsová extenze nad hlavou na kladce
+ARMS TRICEPS_EXTENSION/CABLE_KICKBACK 3 KICKBACK:cablesR::cable=1.0,.35,.2|Tricepsový kickback na kladce
+ARMS TRICEPS_EXTENSION/CABLE_LYING_TRICEPS_EXTENSION 4 SKULLCRUSHER:cableone::cable=-1.35,.15,0|Francouzský tlak vleže na kladce
+ARMS TRICEPS_EXTENSION/CABLE_OVERHEAD_TRICEPS_EXTENSION 5 OVERHEAD_EXTENSION:cableone::cable=-.85,.12,0|Tricepsová extenze nad hlavou na kladce
 ARMS TRICEPS_EXTENSION/DUMBBELL_KICKBACK_WHEELCHAIR 43 KICKBACK::wheel|Tricepsový kickback s jednoručkou (na vozíku)
 ARMS TRICEPS_EXTENSION/DUMBBELL_LYING_TRICEPS_EXTENSION 7 SKULLCRUSHER:dumbbell|Francouzský tlak vleže s jednoručkami
 ARMS TRICEPS_EXTENSION/EZ_BAR_OVERHEAD_TRICEPS_EXTENSION 8 OVERHEAD_EXTENSION:barbell|Tricepsová extenze nad hlavou s EZ činkou
@@ -1763,10 +1763,10 @@ ARMS TRICEPS_EXTENSION/SINGLE_DUMBBELL_SEATED_OVERHEAD_TRICEPS_EXTENSION 25 OVER
 ARMS TRICEPS_EXTENSION/SINGLE_LEG_BENCH_DIP_AND_KICK 26 BENCH_DIP|Klik na triceps o lavici s přednožením
 ARMS TRICEPS_EXTENSION/SINGLE_LEG_DIP 28 DIP|Klik na triceps na jedné noze
 ARMS TRICEPS_EXTENSION/STATIC_LYING_TRICEPS_EXTENSION 30 SKULLCRUSHER_HOLD|Francouzský tlak vleže s výdrží
-ARMS TRICEPS_EXTENSION/SUSPENDED_DIP 31 DIP|Klik na triceps v závěsných popruzích
-ARMS TRICEPS_EXTENSION/SWISS_BALL_DUMBBELL_LYING_TRICEPS_EXTENSION 33 SKULLCRUSHER:dumbbell|Francouzský tlak s jednoručkami vleže na gymnastickém míči
-ARMS TRICEPS_EXTENSION/SWISS_BALL_EZ_BAR_LYING_TRICEPS_EXTENSION 34 SKULLCRUSHER|Francouzský tlak s EZ činkou vleže na gymnastickém míči
-ARMS TRICEPS_EXTENSION/SWISS_BALL_EZ_BAR_OVERHEAD_TRICEPS_EXTENSION 35 OVERHEAD_EXTENSION:barbell|Tricepsová extenze s EZ činkou nad hlavou na gymnastickém míči
+ARMS TRICEPS_EXTENSION/SUSPENDED_DIP 31 DIP:::-rails+handstrap|Klik na triceps v závěsných popruzích
+ARMS TRICEPS_EXTENSION/SWISS_BALL_DUMBBELL_LYING_TRICEPS_EXTENSION 33 SKULLCRUSHER:dumbbell::-box+ball=-.30,.22,0,.22|Francouzský tlak s jednoručkami vleže na gymnastickém míči
+ARMS TRICEPS_EXTENSION/SWISS_BALL_EZ_BAR_LYING_TRICEPS_EXTENSION 34 SKULLCRUSHER:::-box+ball=-.30,.22,0,.22|Francouzský tlak s EZ činkou vleže na gymnastickém míči
+ARMS TRICEPS_EXTENSION/SWISS_BALL_EZ_BAR_OVERHEAD_TRICEPS_EXTENSION 35 OVERHEAD_EXTENSION:barbell:seat:seatball|Tricepsová extenze s EZ činkou nad hlavou na gymnastickém míči
 ARMS TRICEPS_EXTENSION/TABLETOP_DIP 36 BENCH_DIP|Klik na triceps ve stolečku
 ARMS TRICEPS_EXTENSION/TRICEPS_EXTENSION_ON_FLOOR 38 SKULLCRUSHER|Tricepsová extenze na zemi
 ARMS TRICEPS_EXTENSION/TRICEPS_PRESS 42 PRESSDOWN|Tlak na triceps
@@ -1775,11 +1775,11 @@ ARMS TRICEPS_EXTENSION/WEIGHTED_DIP 40 DIP|Klik na bradlech se zátěží na opa
 ARMS TRICEPS_EXTENSION/WEIGHTED_INCLINE_DIP 10 DIP|Klik na bradlech v náklonu se zátěží
 ARMS TRICEPS_EXTENSION/WEIGHTED_SINGLE_LEG_BENCH_DIP_AND_KICK 27 BENCH_DIP|Klik na triceps o lavici s přednožením se zátěží
 ARMS TRICEPS_EXTENSION/WEIGHTED_SINGLE_LEG_DIP 29 DIP|Klik na triceps na jedné noze se zátěží
-ARMS TRICEPS_EXTENSION/WEIGHTED_SUSPENDED_DIP 32 DIP|Klik na triceps v závěsných popruzích se zátěží
+ARMS TRICEPS_EXTENSION/WEIGHTED_SUSPENDED_DIP 32 DIP:::-rails+handstrap|Klik na triceps v závěsných popruzích se zátěží
 ARMS TRICEPS_EXTENSION/WEIGHTED_TABLETOP_DIP 37 BENCH_DIP|Klik na triceps ve stolečku se zátěží
 MOBILITY WARM_UP/ACTIVE_FROG 75 FROG|Aktivní žába
 MOBILITY WARM_UP/ANKLE_CIRCLES 2 ANKLE|Kroužení kotníky
-MOBILITY WARM_UP/ANKLE_DORSIFLEXION_WITH_BAND 3 ANKLE_LUNGE|Přitahování špičky s gumou
+MOBILITY WARM_UP/ANKLE_DORSIFLEXION_WITH_BAND 3 ANKLE_LUNGE:::anklepull=-.9,.10,.1|Přitahování špičky s gumou
 MOBILITY WARM_UP/ANKLE_INTERNAL_ROTATION 4 ANKLE|Vtáčení kotníku dovnitř
 MOBILITY WARM_UP/ANKLE_LUNGES 77 ANKLE_LUNGE|Výpady na rozhýbání kotníku
 MOBILITY WARM_UP/ANKLE_STRETCH 87 CALF_STRETCH|Protažení kotníku
@@ -1809,7 +1809,7 @@ MOBILITY WARM_UP/SHOULDER_ROLLS 82 SHOULDER_ROLLS|Protáčení ramen
 MOBILITY WARM_UP/SHOULDER_SWEEPS 76 ARM_CIRCLES|Velké oblouky pažemi vleže na boku
 MOBILITY WARM_UP/SIDE_TO_SIDE_LEG_SWINGS 18 LEG_SWING_SIDE|Švihy nohou ze strany na stranu
 MOBILITY WARM_UP/SLEEPER_STRETCH 19 SLEEPER|Protažení ramene vleže na boku
-MOBILITY WARM_UP/SLIDE_OUT 20 AB_WHEEL|Vysouvání rukou vpřed
+MOBILITY WARM_UP/SLIDE_OUT 20 AB_WHEEL:none::handdisc|Vysouvání rukou vpřed
 MOBILITY WARM_UP/STANDING_HAMSTRING_STRETCH 33 HAMSTRING_STAND|Protažení zadní strany stehen vestoje
 MOBILITY WARM_UP/STRETCH_90_90 34 HIP_90|Protažení kyčlí v sedu 90/90
 MOBILITY WARM_UP/STRETCH_ABS 35 SPHINX|Protažení břicha
@@ -1843,9 +1843,9 @@ MOBILITY WARM_UP/STRETCH_SIDE_LUNGE 65 SIDE_LUNGE_STRETCH|Protažení v bočním
 MOBILITY WARM_UP/STRETCH_SIDE_SPLIT 66 STRADDLE|Protažení v bočním provazu
 MOBILITY WARM_UP/STRETCH_STANDING_IT_BAND 67 SIDE_STRETCH|Protažení vnější strany stehna vestoje
 MOBILITY WARM_UP/STRETCH_STRADDLE 68 STRADDLE|Protažení v širokém sedu
-MOBILITY WARM_UP/SWISS_BALL_HIP_CROSSOVER 21 KNEE_DROP|Přetáčení nohou s gymnastickým míčem
-MOBILITY WARM_UP/SWISS_BALL_REACH_ROLL_AND_LIFT 22 T_ROTATION|Natažení, přetočení a zvednutí paže na gymnastickém míči
-MOBILITY WARM_UP/SWISS_BALL_WINDSHIELD_WIPERS 23 KNEE_DROP|Stěrače s gymnastickým míčem
+MOBILITY WARM_UP/SWISS_BALL_HIP_CROSSOVER 21 KNEE_DROP:::ankleball=.18|Přetáčení nohou s gymnastickým míčem
+MOBILITY WARM_UP/SWISS_BALL_REACH_ROLL_AND_LIFT 22 CHILD:::handball|Natažení, přetočení a zvednutí paže na gymnastickém míči
+MOBILITY WARM_UP/SWISS_BALL_WINDSHIELD_WIPERS 23 KNEE_DROP:::ankleball=.18|Stěrače s gymnastickým míčem
 MOBILITY WARM_UP/THREE_WAY_ANKLE_MOBILIZATION 73 ANKLE|Rozhýbání kotníku ve třech směrech
 MOBILITY WARM_UP/TRICEPS_STRETCH 84 TRICEPS_STRETCH|Protažení tricepsu za hlavou
 MOBILITY WARM_UP/TRICEPS_STRETCH_WHEELCHAIR 89 TRICEPS_STRETCH::wheel|Protažení tricepsu za hlavou (na vozíku)

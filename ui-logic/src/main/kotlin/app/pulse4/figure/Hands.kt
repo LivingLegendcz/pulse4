@@ -25,17 +25,18 @@ internal fun Arm.grip(palm: Palm) = wrist + hand * 0.088 + palm.normal * 0.030
  */
 internal object Hands {
     private const val RELAXED = 0.3f
-    private val ACROSS = setOf("barbell", "backbar", "backpole", "pullbar", "hipbar", "wheel", "kettlebell", "cableone")
+    private val ACROSS = setOf("barbell", "backbar", "backpole", "pullbar", "hipbar", "wheel", "kettlebell", "cableone", "sandbag", "backbag")
     private val EMPTY = setOf("", "none")
-    private val HUGGED = setOf("medball", "goblet", "plate")
+    private val HUGGED = setOf("medball", "goblet", "plate", "bearbag")
 
     @Suppress("CyclomaticComplexMethod") // rozhodnutí jdou za sebou od nejjistějšího
     fun of(s: Skeleton, load: String, hold: Hold?, place: Map<String, List<Double>>): List<Palm> = s.arms.mapIndexed { i, arm ->
         val sign = Skeleton.SIDES[i].second
         val fixed = onBar(arm, place)
-        val empty = load.endsWith("R") && i == 0 || hold == null && load in EMPTY
+        val strap = "handstrap" in place
+        val empty = load.endsWith("R") && i == 0 || hold == null && load in EMPTY && !strap && "backband" !in place && "soleband" !in place
         when {
-            (arm.wrist.y < 0.12 || abs(arm.hand.y) < 0.1 && arm.lower.y < -0.4 && load in EMPTY) && (abs(arm.hand dot arm.lower) < 0.9 || arm.elbow.y < 0.16) -> Palm((-V3.Y).off(arm.hand).unit, 0f)
+            !strap && (arm.wrist.y < 0.12 || abs(arm.hand.y) < 0.1 && arm.lower.y < -0.4 && load in EMPTY) && (abs(arm.hand dot arm.lower) < 0.9 || arm.elbow.y < 0.16) -> Palm((-V3.Y).off(arm.hand).unit, 0f)
             load in HUGGED -> Palm(((s.arms[1 - i].wrist - arm.wrist).unit + arm.hand * 0.2).off(arm.hand).or({ turned(arm, sign, 90.0) }, 0.2), 0.4f)
             load in ACROSS -> Palm(across(arm, sign, s.chest.r, hold ?: Hold.OVER), 1f)
             fixed != null -> Palm(across(arm, sign, fixed, hold ?: Hold.OVER), 1f)

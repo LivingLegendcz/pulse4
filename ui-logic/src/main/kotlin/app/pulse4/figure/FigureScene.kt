@@ -48,8 +48,8 @@ class Frame(val bones: FloatArray, val parts: List<Part>, val shadows: FloatArra
 /** Přehrává ukázku cviku. Nic nekreslí; jen říká, kde co v daném okamžiku je. */
 class FigureScene(val demo: Demo) {
     private val movement = demo.movement
-    private val poses = joined(movement.poses.map(::seated))
-    private val motion = Motion(poses, "loop" in movement.place || "mirror" in movement.place, "slide" in movement.place) { p -> Skeleton.solve(p).let { Gear.ball(it.arms) } }
+    private val poses = joined(Aids.lifted(movement.poses, demo.aids).map(::seated))
+    private val motion = Motion(poses, "loop" in demo.place || "mirror" in demo.place, "slide" in demo.place, if ("close" in demo.place) null else Arcs(poses, demo.load in TWO_HANDED)) { p -> Skeleton.solve(p).let { Gear.ball(it.arms) } }
 
     /** Jak dlouho trvá jedno opakování; u jediné polohy je to klidné dýchání. */
     val seconds: Double get() = motion.seconds
@@ -63,8 +63,8 @@ class FigureScene(val demo: Demo) {
 
     private fun frame(pose: Pose, passed: Double): Frame {
         val s = Skeleton.solve(holding(pose))
-        val palms = Hands.of(s, demo.load, movement.hold, movement.place)
-        val parts = Gear.parts(s, palms, demo.load, movement.place, demo.seat, Moment(passed, if ("b" in pose) pose.point("b") else null))
+        val palms = Hands.of(s, demo.load, movement.hold, demo.place)
+        val parts = Gear.parts(s, palms, demo.load, demo.place, demo.seat, Moment(passed, if ("b" in pose) pose.point("b") else null))
         val bones = FloatArray(Rig.size * 8).also { Rig.write(s, palms, it) }
         return Frame(bones, parts, shadows(s), palms, listOf(s.head + s.headBasis.u * 0.1, s.neck, s.center + s.pelvis.f * 0.14, s.center - s.pelvis.f * 0.16) + s.arms.flatMap { listOf(it.shoulder, it.elbow, it.wrist + it.hand * 0.1) } + s.legs.flatMap { listOf(it.knee, it.ankle, it.ankle + it.toe * 0.15) })
     }
@@ -94,11 +94,11 @@ class FigureScene(val demo: Demo) {
 
     /** Ruce na činku na zádech nebo na závaží u hrudníku, i když je pohyb zapsaný s volnýma rukama. */
     private fun holding(pose: Pose): Pose {
-        if (demo.load != "backbar" && demo.load != "goblet" && demo.load != "backpole") return pose
+        if (demo.load !in ON_TORSO) return pose
         val s = Skeleton.solve(pose)
         val c = s.chest
-        return Skeleton.SIDES.fold(pose) { p, (side, sign) ->
-            if (demo.load == "goblet") p.with("h$side", s.neck - c.u * 0.16 + c.f * 0.19 + c.r * (sign * 0.05), sign).with("e$side", V3(0.1, -1.0, sign * 0.4), sign)
+        return Skeleton.SIDES.fold(pose.with("c", s.center, 1.0)) { p, (side, sign) ->
+            if (demo.load == "goblet" || demo.load == "bearbag") p.with("h$side", s.neck - c.u * 0.16 + c.f * 0.19 + c.r * (sign * 0.05), sign).with("e$side", V3(0.1, -1.0, sign * 0.4), sign)
             else {
                 val hand = (c.u - c.f * 0.3).unit
                 p.with("h$side", Gear.backBar(s) + c.r * (sign * 0.38) - hand * 0.088 - (c.f + c.u * 0.3).unit * 0.030, sign).with("e$side", c.f * -0.45 - c.u + c.r * (sign * 0.1), sign)
@@ -132,7 +132,7 @@ class FigureScene(val demo: Demo) {
     private val bounds: Triple<V3, Double, Double> by lazy {
         val all = (0 until SAMPLES).flatMap { i ->
             at(seconds * i / SAMPLES).let { f ->
-                f.joints + (if ("tire" in movement.place) listOf(V3(1.18, 0.1, 0.0)) else emptyList()) + f.parts.filter { it.shape == Shape.Barbell }.flatMap { p -> listOf(-1, 1).flatMap { end -> listOf(-1, 1).map { edge -> p.at + p.basis.r * (end * 0.72) + V3.Y * (edge * 0.12) } } } +
+                f.joints + (if ("tire" in demo.place) listOf(V3(1.18, 0.1, 0.0)) else emptyList()) + f.parts.filter { it.shape == Shape.Barbell }.flatMap { p -> listOf(-1, 1).flatMap { end -> listOf(-1, 1).map { edge -> p.at + p.basis.r * (end * 0.72) + V3.Y * (edge * 0.12) } } } +
                     f.parts.filter { it.shape is Shape.Ball || demo.load == "jumprope" }.flatMap { listOf(it.at, it.at + V3(0.0, 0.1, 0.0), it.at + V3(0.1, 0.0, 0.1), it.at - V3(0.1, 0.0, 0.1)) }
             }
         }
@@ -143,6 +143,8 @@ class FigureScene(val demo: Demo) {
 
     companion object {
         const val SHADOWS = 20
+        private val TWO_HANDED = setOf("barbell", "pole", "pullbar", "cableone", "kettlebell", "medball", "plate", "sandbag", "hammer", "wheel")
+        private val ON_TORSO = setOf("backbar", "goblet", "backpole", "bearbag", "backbag", "neckband")
         private val PLACED = listOf("hL", "hR", "fL", "fR")
         private const val SAMPLES = 24
         private const val SMALLEST = 0.45

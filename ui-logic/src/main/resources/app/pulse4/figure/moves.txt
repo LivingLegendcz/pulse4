@@ -221,7 +221,7 @@ c=0,.94 r=0 n=0 hR=.50,1.32,.08 aL=-20,25,10
 c=-.26,.78 r=66 n=-20 f=0,.08,.20 o=15 h=-.24,.62,.04 e=0,0,1 d=.5
 c=0,.93 r=4 n=0 h=.50,1.30,.04 d=.4
 c=0,.94 r=-2 h=.06,1.90,.04 d=.5
-=CLEAN|Přemístění na ramena|Power clean|-38|barbell||GLUTES,QUADS,HAMSTRINGS;TRAPS,SHOULDERS,UPPER_BACK,CALVES;ABS,LOWER_BACK,FOREARMS;
+=CLEAN|Přemístění na ramena|Power clean|-38|barbell|close|GLUTES,QUADS,HAMSTRINGS;TRAPS,SHOULDERS,UPPER_BACK,CALVES;ABS,LOWER_BACK,FOREARMS;
 *Zvedněte závaží ze země, prudce se narovnejte a zachyťte ho na ramenou v mírném dřepu.|Lift the weight from the floor, extend fast and catch it on your shoulders in a shallow squat.|Techniku se učte s lehkou vahou, nejlépe s trenérem.|Learn the technique with a light weight, ideally with a coach.
 c=-.24,.62 r=56 u=-2 n=-25 f=-.03,.08,.13 o=10 h=.10,.27,.25 e=0,0,1 d=0.6
 c=0,.99 r=-4 n=0 s=.05 f=0,.14,.13 t=-35 h=.12,1.08,.25 e=-.2,.6,1 d=0.25
@@ -239,7 +239,7 @@ c=-.24,.62 r=56 u=-2 n=-25 f=-.03,.08,.13 o=10 h=.10,.27,.25 e=0,0,1 d=.6
 c=0,.99 r=-4 n=0 s=.05 f=0,.14,.13 t=-35 h=.12,1.06,.25 e=-.2,.6,1 d=.35
 c=-.18,.48 r=24 u=-2 n=-10 s=0 f=0,.08,.17 o=15 k=1,0,.45 t=0 h=.22,.96,.22 e=.3,-1,.5 d=.9
 c=0,.935 r=0 u=0 n=0 h=.13,1.40,.22
-=SNATCH|Trh|Snatch|-38|barbell+O||GLUTES,QUADS,SHOULDERS;HAMSTRINGS,TRAPS,UPPER_BACK,CALVES;ABS,LOWER_BACK,TRICEPS,FOREARMS;
+=SNATCH|Trh|Snatch|-38|barbell+O|close|GLUTES,QUADS,SHOULDERS;HAMSTRINGS,TRAPS,UPPER_BACK,CALVES;ABS,LOWER_BACK,TRICEPS,FOREARMS;
 *Zvedněte závaží ze země a jedním tahem ho dostaňte nad hlavu. Zachyťte ho v podřepu a vstaňte.|Lift the weight from the floor and bring it overhead in one pull. Catch it in a squat and stand up.|Techniku se učte s lehkou vahou, nejlépe s trenérem.|Learn the technique with a light weight, ideally with a coach.
 c=-.24,.60 r=58 u=-2 n=-25 f=-.03,.08,.13 o=10 h=.10,.27,.40 e=0,0,1 d=0.6
 c=0,.99 r=-4 n=0 s=.05 f=0,.14,.13 t=-35 h=.12,1.12,.38 e=-.2,.6,1 d=0.3
@@ -578,7 +578,7 @@ c=-.08,1.44 r=-10 n=-8
 *Hrazdu chytněte dlaněmi k sobě a přitáhněte se bradou nad ni. Pomalu klesněte.|Grip the bar with palms facing you and pull your chin over it. Lower slowly.|Ramena držte dole od uší.|Keep the shoulders away from the ears.
 c=0,1.05 h=0,2.07,.18 e=1,-.3,.2 l=4,2,30
 c=-.10,1.52 r=-10 n=-8
-=MUSCLE_UP|Shyb s přechodem do vzporu|Muscle-up|-35||bar=.02,2.15|LATS,CHEST,TRICEPS;BICEPS,UPPER_BACK,ABS;OBLIQUES,SHOULDERS,FOREARMS;
+=MUSCLE_UP|Shyb s přechodem do vzporu|Muscle-up|-35||bar=.02,2.15 close|LATS,CHEST,TRICEPS;BICEPS,UPPER_BACK,ABS;OBLIQUES,SHOULDERS,FOREARMS;
 *Prudce se přitáhněte až k hrudníku, překlopte lokty nad hrazdu a vytlačte se do vzporu.|Pull explosively to your chest, turn the elbows over the bar and press up to support.|Jen pro zkušené, nejdřív zvládněte hluboké shyby a kliky na bradlech.|For experienced people, master deep pull-ups and dips first.
 c=0,1.08 h=0,2.07,.27 e=.3,-.5,1 l=8,2,40 d=0.5
 c=-.16,1.56 r=-12 n=-5 e=-.3,-1,.6 d=0.35
@@ -721,7 +721,7 @@ c=-.34,.84 r=126 n=0 f=-.72,.12,.08
 =JACKKNIFE|Přitahování kolen v podporu|Plank knee tuck|-22|||ABS,HIP_FLEXORS;SHOULDERS;OBLIQUES,TRICEPS,QUADS;
 *V podporu s nohama na míči, popruzích nebo ručníku přitáhněte kolena pod břicho a zase je natáhněte.|In a plank with feet on a ball, straps or a towel, pull your knees under your belly and extend again.|Ramena zůstávají nad rukama.|Keep the shoulders above the hands.
 c=-.30,.50 r=80 n=-12 h=.13,.05,.19 e=-.7,.2,.7 f=-1.12,.50,.08 k=0,-1,0 t=-62
-c=-.34,.58 r=88 u=14 f=-.52,.40,.08
+c=-.34,.64 r=88 u=14 f=-.52,.50,.08
 =PLANK_UP_DOWN|Přechod z předloktí na ruce|Plank up-down|-35|||ABS,TRICEPS,SHOULDERS;CHEST,OBLIQUES;GLUTES,QUADS;
 *Z podporu na předloktí se zvedněte po jedné ruce do podporu na rukou a zpátky.|From a forearm plank, push up to straight arms one hand at a time and go back.|Začínejte střídavě pravou a levou a nekývejte boky.|Alternate the leading arm and do not rock the hips.
 c=-.30,.30 r=81 n=-8 h=.38,.05,.16 e=-1,-1,.2 f=-1.14,.12,.14 t=-65
@@ -782,9 +782,9 @@ c=0,.89 r=4 h=0,.86,.24 e=-1,0,.2 l=30,3,60
 l=92,3,4 p=8
 =SIDE_BEND|Úklon do strany|Side bend|-75|dumbbellR||OBLIQUES;LOWER_BACK,ABS;FOREARMS,GLUTES;
 *Stůjte vzpřímeně, jednu ruku nechte klouzat po stehně a narovnejte se druhým bokem.|Stand tall, slide one hand down your thigh and straighten up with the other side.|Nepředklánějte se ani nezaklánějte.|Do not lean forward or back.
-c=0,.94 f=0,.08,.12 aR=0,8,4 hL=.05,1.50,.16 eL=0,.4,1
-r=0,6 u=0,26 hL=.05,1.47,.02
-c=0,.94,-.03 r=0,-6 u=0,-20 hL=.05,1.46,.30
+c=0,.94 f=0,.08,.12 aR=0,8,4 hL=-.07,1.60,.09 eL=-.2,.2,1
+r=0,6 u=0,26 aR=0,38,4 hL=-.07,1.55,-.16
+c=0,.94,-.03 r=0,-6 u=0,-20 aR=0,-10,4 hL=-.07,1.57,.28
 =WOODCHOP|Sekání shora dolů|Wood chop|-55|cableone|cable=-.1,1.95,1.1|OBLIQUES;ABS,SHOULDERS,GLUTES;LOWER_BACK,QUADS;
 *Táhněte oběma rukama shora od jednoho ramene šikmo dolů k opačnému boku.|Pull with both hands from above one shoulder diagonally down to the opposite hip.|Otáčí se trup i boky, paže jen vedou.|Turn the torso and hips, the arms only guide.
 c=0,.90 r=0,0,0 u=2,0,42 f=0,.08,.20 k=1,0,.3 h=.28,1.62,.0 hR=.30,1.62,.46 hL=.30,1.62,-.40 e=.2,-1,.6
@@ -899,7 +899,7 @@ c=0,.80 f=0,.08,.06 k=1,0,.2 a=-4,20,70,35 d=.26
 c=0,.985 f=0,.14,.06 t=-36 d=.85
 c=0,1.38 f=.05,.64,.06 t=-38 d=.85
 c=0,.985 f=0,.14,.06 t=-36 d=.26
-=ROPE_CROSS<ROPE_JUMP|Švihadlo s křížením rukou|Crossover jump rope|||loop turns=2,.25,0|
+=ROPE_CROSS<ROPE_JUMP|Švihadlo s křížením rukou|Crossover jump rope|||loop turns=2,.25,0 close|
 *Jeden skok udělejte s rukama od sebe, před dalším je zkřižte před tělem.|Make one jump with the arms apart, then cross them in front of you for the next.|Zkřížené ruce držte nízko u boků, ať je smyčka dost široká.|Keep the crossed hands low by your hips so the loop stays wide.
 c=0,.90 f=0,.08,.06 a=-4,20,70,35 d=.2
 c=0,1.03 f=.02,.21,.06 t=-42 d=.2
@@ -1185,8 +1185,11 @@ c=-.02,.60 fR=.40,.08,.09 fL=-.48,.08,.09 kL=.5,-1,0 tL=-165 h=.32,.60,.10 e=-.5
 c=.14,.46 r=-4 u=-6 fL=-.62,.08,.09 a=168,6,4 p=8
 =LUNGE_TWIST|Výpad s rotací hrudníku|Lunge with rotation|-58|||;GLUTES,QUADS,SHOULDERS;ABS,OBLIQUES;HIP_FLEXORS,UPPER_BACK,CHEST,HAMSTRINGS
 *Ve výpadu otočte trup k přední noze a horní ruku natáhněte ke stropu.|In a lunge, turn your torso towards the front leg and reach one arm up.|Zadní nohu držte silnou a dlouhou.|Keep the back leg long and strong.
-c=-.02,.44 r=64 n=-10 fR=.42,.08,.16 fL=-.84,.12,.10 tL=-55 kL=.3,-1,0 h=.44,.05,.05 e=-.5,0,1 hL=.44,.05,.14
-u=0,0,60 aR=0,92,3 p=8
+c=-.02,.44 r=64 n=-10 fR=.42,.08,.16 fL=-.84,.12,.10 tL=-55 kL=.3,-1,0 h=.50,.05,.05 e=-.5,0,1 hL=.44,.05,.14 d=.7 p=.5
+u=0,0,15 n=-8,10 hR=.64,.33,.52 d=.6 p=0
+u=0,0,32 n=-6,22 hR=.58,.74,.64 d=.6
+u=0,0,45 n=-4,32 hR=.48,1.11,.48 d=.7
+u=0,0,52 n=-4,38 hR=.42,1.26,.23 p=8
 =PIGEON|Holub|Pigeon pose|-45|||;;ABS;GLUTES,HIP_FLEXORS
 *Přední nohu pokrčte před sebe na zem, zadní natáhněte dozadu a předkloňte se.|Bend the front leg on the floor, stretch the other behind you and fold forward.|Když bolí koleno, zkuste raději cvik vleže.|If your knee hurts, do the lying version instead.
 c=-.04,.17 r=24 u=-10 lR=86,32,104,-60 lL=-46,4,8 tL=-70 h=.30,.05,.22 e=-1,0,.4
@@ -1226,7 +1229,8 @@ u=0,34 aL=0,158,24 hR=.05,.05,.56 p=8
 =SEATED_TWIST|Otočení trupu vsedě|Seated twist|-50|||OBLIQUES;;LOWER_BACK;OBLIQUES,GLUTES,LOWER_BACK
 *Vsedě dejte jednu nohu přes druhou a otočte trup k pokrčenému kolenu.|Sit, cross one leg over the other and turn your torso towards the bent knee.|Nejdřív se narovnejte, až pak otáčejte.|Sit tall first, then turn.
 c=0,.11 lL=88,4,3 lR=112,2,110 h=.25,.45,.10 e=-.3,0,1
-u=0,0,52 hL=.20,.42,-.20 eL=1,.1,-.3 hR=-.30,.05,.10 eR=-1,0,.4 p=8
+u=0,0,26 hL=.24,.46,-.06 eL=1,.1,0 hR=.02,.28,.50 eR=-.6,0,.8 d=.8
+u=0,0,52 hL=.20,.42,-.20 eL=1,.1,-.3 hR=-.30,.05,.22 eR=-1,0,.4 p=8
 =SUPINE_TWIST|Otočení vleže|Supine twist|-52|||;;;OBLIQUES,LOWER_BACK,GLUTES,CHEST
 *Vleže položte pokrčená kolena na jednu stranu a hlavu otočte na druhou.|Lie down, drop your bent knees to one side and turn your head to the other.|Obě ramena nechte na zemi.|Keep both shoulders down.
 c=0,.11 r=-90 l=84,4,90 a=0,86,4
@@ -1270,7 +1274,7 @@ aR=86,-34,4 hL=.30,1.30,-.06 eL=.2,-1,.4 p=8
 =TRICEPS_STRETCH|Protažení tricepsu za hlavou|Triceps stretch|-118|||;;;TRICEPS,LATS
 *Pokrčte paži za hlavu a druhou rukou jemně zatlačte na loket.|Bend one arm behind your head and press gently on the elbow.|Hlavu nepředklánějte.|Do not push your head forward.
 c=0,.94 f=0,.08,.10 aR=5,10,6 hL=.36,1.38,.20 eL=-.2,-1,.6
-aR=172,8,138,-10 hL=-.04,1.72,.02 eL=-.3,.2,1 p=8
+aR=172,8,138,-10 hL=-.03,1.77,-.10 eL=-.3,.2,1 p=8
 =LAT_STRETCH|Protažení zad s oporou|Lat stretch|-22||box=.95,.45,0,.4,.90,.7|;;;LATS,SHOULDERS,HAMSTRINGS
 *Chytněte se opory, posuňte boky dozadu a protáhněte bok a záda.|Hold on to a support, push your hips back and stretch your side and back.|Rameno nevytahujte k uchu silou.|Do not force the shoulder towards the ear.
 c=-.10,.92 r=20 f=0,.08,.11 h=.80,.95,.18 g=.90 e=0,-1,.3
@@ -1410,8 +1414,11 @@ c=.05,.24 r=-78 n=8 f=.46,.08,.12 k=0,1,.1 h=-.53,.38,.17 e=0,.2,1
 c=-.12,.24 h=-.70,.38,.17 f=.40,.08,.12
 =T_ROTATION|Otáčení hrudníku v kleku|Quadruped thoracic rotation|-55|||;SHOULDERS,OBLIQUES;ABS;UPPER_BACK,CHEST
 *V kleku na čtyřech zvedněte jednu ruku ze země, otočte za ní hrudník ke stropu a sledujte ji očima. Pak se vraťte.|On all fours, lift one hand off the floor, turn your chest towards the ceiling after it and follow it with your eyes. Then return.|Boky zůstávají v klidu.|Keep the hips still.
-c=0,.50 r=84 n=-4 h=.44,.05,.16 e=-1,0,.2 f=-.44,.07,.10 k=1,-1,0 t=-165
-u=0,0,66 n=-4,65 aR=0,100,3 p=1.5
+c=0,.50 r=84 n=-4 h=.44,.05,.16 e=-1,0,.2 f=-.44,.07,.10 k=1,-1,0 t=-165 d=.7 p=.5
+u=-3,0,12 n=-4,10 hR=.46,.17,.54 d=.6 p=0
+u=-7,0,28 n=-4,22 hR=.46,.60,.66 d=.6
+u=-11,0,42 n=-4,32 hR=.45,1.00,.52 d=.7
+u=-14,0,50 n=-4,38 hR=.44,1.19,.27 p=1.5
 =SHOULDER_ROLLS|Kroužení rameny|Shoulder rolls|-50||loop|TRAPS,SHOULDERS;UPPER_BACK;;TRAPS
 *Kružte rameny pomalu dozadu a potom dopředu.|Roll your shoulders slowly backwards and then forwards.|Krk a paže nechte uvolněné.|Keep the neck and arms relaxed.
 c=0,.94 f=0,.08,.10 a=2,9,5 s=0,.05 d=0.6
@@ -1432,9 +1439,12 @@ c=0,.13 r=-90,0,0,52 u=0,0,-50 l=86,4,92 a=0,84,4
 r=-90,0,0,-52 u=0,0,50
 =INVERTED_REACH|Dotyk země v předklonu|Bend and reach|-45|||;GLUTES;ABS;HAMSTRINGS,UPPER_BACK
 *Rozkročte se, předkloňte se a jednou rukou sáhněte k opačnému chodidlu, druhou zvedněte ke stropu.|Stand wide, bend forward, reach one hand to the opposite foot and lift the other towards the ceiling.|Otáčejte hrudník a kolena klidně mírně pokrčte.|Turn from the chest and bend the knees slightly if you need to.
-c=-.14,.90 r=88 n=-5 f=0,.08,.20 aL=88,4,4 aR=88,4,4
-c=-.18,.89 r=100 u=6,0,62 aR=86,86,3 hL=.10,.17,-.17 eL=.3,0,1 n=-5,40 p=1.5
-=CLEAN_JERK|Přemístění a výraz nad hlavu|Clean and jerk|-38|barbell+O||GLUTES,QUADS,SHOULDERS;HAMSTRINGS,TRICEPS,TRAPS,UPPER_BACK,CALVES;ABS,LOWER_BACK,FOREARMS;
+c=-.14,.90 r=88 n=-5 f=0,.08,.20 h=.34,.40,.20 e=-.5,0,1 d=.7 p=.5
+c=-.15,.90 r=92 u=3,0,12 n=-5,8 hR=.34,.54,.54 hL=.29,.33,.10 d=.6 p=0
+c=-.16,.895 r=96 u=6,0,30 n=-5,18 hR=.33,.90,.66 hL=.21,.25,-.02 d=.6
+c=-.17,.89 r=100 u=8,0,42 n=-5,28 hR=.31,1.22,.49 hL=.14,.20,-.12 d=.7
+c=-.18,.89 r=104 u=10,0,50 n=-5,34 hR=.29,1.35,.23 hL=.10,.17,-.17 p=1.5
+=CLEAN_JERK|Přemístění a výraz nad hlavu|Clean and jerk|-38|barbell+O|close|GLUTES,QUADS,SHOULDERS;HAMSTRINGS,TRICEPS,TRAPS,UPPER_BACK,CALVES;ABS,LOWER_BACK,FOREARMS;
 *Přemístěte závaží ze země na ramena, vstaňte a výrazem ho dostaňte nad hlavu.|Bring the weight from the floor to your shoulders, stand up and drive it overhead.|Mezi oběma částmi se ustalte a znovu zpevněte břicho.|Settle between the two parts and brace again.
 c=-.24,.62 r=56 u=-2 n=-25 f=-.03,.08,.13 o=10 h=.10,.27,.25 e=0,0,1 d=0.6
 c=0,.99 r=-4 n=0 s=.05 f=0,.14,.13 t=-35 h=.12,1.08,.25 e=-.2,.6,1 d=0.25
@@ -1540,7 +1550,7 @@ c=0,.935 r=0 n=0 h=.12,.82,.05
 =DEADLIFT_SUMO_KETTLE<DEADLIFT_SUMO|Mrtvý tah v širokém postoji s kettlebellem|Kettlebell sumo deadlift||kettlebell
 c=-.14,.56 r=42 n=-22 f=0,.08,.40 o=40 k=1,0,1 h=.10,.37,.05 e=0,0,1
 c=0,.86 r=0 n=0 h=.12,.76,.05
-=SHELF_LIFT<DEADLIFT|Zvednutí závaží ze země na polici|Floor-to-shelf lift||kettlebell|box=.78,.37,0,.44,.74,.8|GLUTES,HAMSTRINGS,SHOULDERS;QUADS,LOWER_BACK,TRAPS,FOREARMS;ABS,OBLIQUES,UPPER_BACK;
+=SHELF_LIFT<DEADLIFT|Zvednutí závaží ze země na polici|Floor-to-shelf lift||kettlebell|box=.78,.37,0,.44,.74,.8 close|GLUTES,HAMSTRINGS,SHOULDERS;QUADS,LOWER_BACK,TRAPS,FOREARMS;ABS,OBLIQUES,UPPER_BACK;
 *Zvedněte závaží ze země s rovnými zády, veďte ho těsně u těla a položte ho před sebe na polici.|Lift the weight off the floor with a flat back, keep it close and place it on the shelf in front of you.
 c=-.30,.62 r=52 u=-2 n=-25 f=-.10,.08,.20 o=18 k=1,0,.5 h=.0,.37,.05 e=0,0,1 d=.9
 c=-.08,.935 r=0 n=0 h=.06,.90,.05 e=-.2,0,1 d=.7
@@ -1678,9 +1688,72 @@ c=.02,.50 r=84 n=-6 h=.42,.05,.16 e=-1,0,.2 f=-.44,.07,.12 k=1,-1,.2 t=-165
 c=-.28,.36 r=92 n=-6
 =DEEP_SQUAT_TWIST<DEEP_SQUAT|Hluboký podřep s otočením do strany|Deep squat with rotation
 *V hlubokém dřepu opřete jednu ruku o zem, druhou otevřete ke stropu a sledujte ji očima.|In a deep squat, place one hand on the floor, open the other to the ceiling and follow it with your eyes.
-c=-.16,.28 r=44 n=-16 f=0,.08,.20 o=30 k=1,0,.8 h=.34,.05,.10 e=0,.3,1
-u=0,0,55 n=-4,45 aR=0,128,3 p=3
+c=-.16,.28 r=44 n=-16 f=0,.08,.20 o=30 k=1,0,.8 h=.34,.05,.10 e=0,.3,1 d=.7 p=.5
+u=0,0,12 n=-14,10 hR=.44,.32,.48 d=.6 p=0
+u=0,0,28 n=-10,20 hR=.40,.72,.60 d=.6
+u=0,0,42 n=-6,30 hR=.30,1.07,.46 d=.7
+u=0,0,50 n=-4,36 hR=.21,1.25,.24 p=3
 =STAND_SPLIT<FORWARD_FOLD|Provaz ve stoji|Standing split|||flat|;GLUTES,QUADS;ABS,LOWER_BACK;HAMSTRINGS,CALVES,HIP_FLEXORS
 *V předklonu opřete ruce o zem a jednu nataženou nohu zvedněte co nejvýš za sebe.|Fold forward, place your hands on the floor and lift one straight leg as high as you can behind you.
 c=-.10,.93 r=130 u=22 n=10 f=0,.08,.07 h=.16,.10,.16 e=-.3,0,1
 c=-.04,.92 r=140 u=14 fR=0,.08,.04 lL=8,2,4 tL=-40 p=8
+=CRUNCH_BALL<CRUNCH|Zkracovačka na míči|Ball crunch|||ball=-.14,.22,0,.22
+*Lehněte si bedry na míč, chodidla opřete o zem a zvedněte lopatky silou břicha.|Lie with your lower back on the ball, feet on the floor, and lift your shoulder blades with your abs.
+c=.06,.52 r=-84 u=-14 f=.50,.08,.16 k=0,1,.2 h=-.52,.50,.17 e=0,.2,1
+r=-80 u=26 n=10 h=-.38,.82,.17
+=BRIDGE_BALL<BRIDGE|Zvedání pánve s patami na míči|Glute bridge on a ball|||football
+*Lehněte si na záda, paty položte na míč a zvedněte boky, až je tělo rovné.|Lie on your back with your heels on the ball and lift your hips until your body is straight.
+c=0,.11 r=-90 n=8 f=.70,.50,.10 k=0,1,.1 t=50 h=.03,.04,.28 e=0,0,1
+c=.02,.36 r=-118 u=8 n=40 f=.78,.50,.10 h=.12,.04,.26 p=1.5
+=LEG_CURL_BALL<LEG_CURL_SLIDE|Přitahování míče patami|Ball leg curl|||football
+*Vleže zvedněte boky, paty mějte na míči a přitáhněte ho k sobě.|Lie with your hips up and heels on the ball, then pull it towards you.
+c=.02,.34 r=-116 u=8 n=38 f=.80,.50,.10 k=0,1,.1 t=50 h=.12,.04,.26 e=0,0,1
+c=.0,.46 r=-126 u=6 n=50 f=.42,.52,.10 t=10
+=BACK_EXTENSION_BALL<BACK_EXTENSION|Zvedání trupu na míči|Ball back extension|||ball=.02,.22,0,.22
+*Lehněte si břichem na míč, špičky opřete o zem a zvedněte trup do roviny s nohama.|Lie with your stomach on the ball, toes on the floor, and lift your chest in line with your legs.
+c=-.06,.52 r=104 u=18 f=-.74,.12,.14 k=.2,-1,0 t=-60 a=70,10,120
+c=-.06,.52 r=78 u=-10 n=-6 p=1.5
+=REVERSE_HYPER_BALL<REVERSE_HYPER|Zvedání nohou na míči|Ball reverse hyperextension|||ball=.06,.22,0,.22
+*Lehněte si břichem na míč, ruce opřete o zem a zvedněte nohy do roviny s tělem.|Lie with your stomach on the ball, hands on the floor, and lift your legs in line with your body.
+c=-.04,.55 r=92 n=-8 l=42,3,6 h=.52,.05,.22 e=-.5,0,1
+l=-6,3,4 p=1.5
+=SUPERMAN_BALL<SUPERMAN|Zvedání protilehlé paže a nohy na míči|Opposite arm and leg lift on a ball|||mirror ball=.06,.22,0,.22
+*Lehněte si břichem na míč a střídavě zvedejte pravou paži s levou nohou a naopak.|Lie with your stomach on the ball and alternate lifting the right arm with the left leg, then switch.
+c=-.02,.55 r=88 n=-8 fR=-.72,.12,.14 kR=.2,-1,0 tR=-60 lL=30,3,4 tL=-60 hL=.50,.05,.18 eL=-.5,0,1 aR=110,6,6
+lL=-8,3,4 aR=178,6,4 p=1
+=WALL_SQUAT_BALL<WALL_SQUAT|Dřep s míčem u zdi|Ball wall squat|||wall=-.56 lumbarball
+*Opřete se bedry o míč u zdi a jeďte po něm do dřepu a zpátky.|Lean your lower back on a ball against the wall and roll down into a squat and back up.
+c=-.10,.90 f=.14,.08,.14 k=1,0,.2 a=10,5,5 p=0
+c=-.12,.52 f=.14,.08,.14 a=70,5,5
+=STRAP_CURL<CURL|Bicepsový zdvih v popruzích|Suspension curl|-35|none|handstrap=.75
+*Zakloňte se s nataženými pažemi a přitáhněte se ohnutím loktů, tělo držte rovné.|Lean back with straight arms and pull yourself up by bending your elbows, keep your body straight.
+c=.02,.82 r=-32 n=8 f=.50,.09,.10 k=1,0,.1 t=20 h=.36,1.34,.16 e=.6,-.4,.3
+c=.20,.88 r=-16 h=.20,1.46,.14 e=1,.1,.3
+=STRAP_FLY<FLYE|Rozpažování v popruzích|Suspension chest fly|-30|none|-box handstrap=.25
+*V předklonu s rukama v popruzích rozpažte a stažením prsních svalů ruce zase spojte.|Lean forward with your hands in the straps, open your arms and bring them back together with your chest.
+c=-.42,.66 r=42 n=-8 f=-1.06,.12,.10 t=-45 k=.3,-1,0 h=.24,.78,.12 e=-.4,-.2,1
+c=-.34,.56 r=50 n=-10 h=.12,.84,.60
+=STRAP_Y<Y_RAISE|Zvedání paží do Y v popruzích|Suspension Y fly|-35||handstrap=.75
+*Zakloňte se v popruzích a zvedněte natažené paže šikmo nad hlavu.|Lean back in the straps and raise your straight arms diagonally overhead.
+c=.02,.82 r=-32 n=8 f=.50,.09,.10 k=1,0,.1 t=20 h=.36,1.32,.16 e=0,-.6,1
+c=.24,.90 r=-14 h=.16,1.90,.36
+=LUNGE_BACK_BOX<LUNGE_BACK|Výpad vzad z bedny|Reverse lunge off a box|||box=.24,.075,0,.42,.15,.6
+*Ze stoje na nízké bedně ukročte vzad na zem a zase se vraťte nahoru.|From standing on a low box, step back down to the floor and return to the top.
+c=.22,1.08 f=.22,.23,.09 h=.22,1.00,.27 e=-1,0,.3 d=1.1
+c=-.16,.66 r=8 fL=-.68,.12,.10 tL=-50 h=-.12,.57,.27
+=PLANK_TUCK_SLIDE<JACKKNIFE|Přitahování kolen po ručníku|Sliding knee tuck|||slide footdisc
+*V podporu s chodidly na ručníku nebo kluzácích přitáhněte kolena k hrudníku.|In a plank with your feet on a towel or sliders, pull your knees towards your chest.
+c=-.30,.41 r=70 n=-10 h=.13,.05,.19 e=-.7,.2,.7 f=-1.10,.12,.08 k=.2,-1,0 t=-62
+c=-.36,.52 r=90 u=14 f=-.56,.12,.08
+=RUSSIAN_TWIST_BALL<RUSSIAN_TWIST|Otáčení trupu na míči|Ball Russian twist|||ball=-.34,.22,0,.22
+*Lopatky opřete o míč, boky držte nahoře a otáčejte trup ze strany na stranu.|Rest your shoulder blades on the ball, keep your hips up and turn your torso from side to side.
+c=.06,.50 r=-88 u=0,0,48 n=4 f=.46,.08,.18 k=0,1,.2 a=88,-10,6
+u=0,0,-48
+=HIP_ADD_SLIDE<SIDE_LUNGE|Přitahování nohy na kluzáku|Sliding hip adduction|||slide footdisc
+*Jednu nohu odsuňte na kluzáku do strany a silou vnitřního stehna ji přitáhněte zpátky.|Slide one leg out to the side and pull it back with your inner thigh.
+c=0,.94,0 f=0,.08,.09 a=30,4,10 d=1.1
+c=-.06,.78,.0 r=10 n=-6 fR=0,.08,.66 oR=8 kR=1,0,.3 a=70,4,10
+=PREACHER_CURL_BALL<PREACHER_CURL|Bicepsový zdvih s oporou o míč|Ball preacher curl||barbell+U|ball=.20,.30,0,.30
+*Klekněte si za míč, opřete o něj zadní stranu paží a zvedejte činku jen ohnutím loktů.|Kneel behind the ball, rest the backs of your arms on it and lift the bar by bending only your elbows.
+c=-.22,.50 r=30 n=-10 f=-.64,.08,.10 k=.3,-1,0 t=-165 a=74,2,14
+a=74,2,120

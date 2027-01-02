@@ -168,10 +168,18 @@ class MorningHrvTrendTest {
         assertEquals(emptyMap(), MorningHrvTrend.dailyValues(suspectOnly, zone))
     }
 
+    @Test fun `an evening measurement neither replaces the morning one nor makes a day of its own`() {
+        val d = LocalDate.of(2026, 12, 9)
+        fun at(hour: Int, minute: Int, value: Double, quality: Quality = Quality.OK) =
+            obs("$hour:$minute", d.atTime(hour, minute).atZone(zone).toInstant().toEpochMilli(), value, d.toString(), quality)
+        val evening = listOf(at(0, 30, 70.0), at(12, 0, 30.0), at(23, 18, 16.0))
+        assertEquals(mapOf(d to 48.0), MorningHrvTrend.dailyValues(evening + at(7, 0, 48.0, Quality.ESTIMATED), zone))
+        assertEquals(emptyMap(), MorningHrvTrend.dailyValues(evening, zone))
+    }
+
     @Test fun `missing local date falls back to the zone of the device`() {
         val d2 = LocalDate.of(2026, 12, 11)
-        // 23:30 UTC 10. 12. = 00:30 v Praze 11. 12.
-        val start = LocalDate.of(2026, 12, 10).atStartOfDay(ZoneId.of("UTC")).toInstant().toEpochMilli() + 23 * 3_600_000L + 1_800_000L
+        val start = d2.atTime(6, 30).atZone(zone).toInstant().toEpochMilli()
         assertEquals(mapOf(d2 to 42.0), MorningHrvTrend.dailyValues(listOf(obs("x", start, 42.0, null)), zone))
         assertEquals(mapOf(d2 to 42.0), MorningHrvTrend.dailyValues(listOf(obs("y", start, 42.0, "not-a-date")), zone))
     }

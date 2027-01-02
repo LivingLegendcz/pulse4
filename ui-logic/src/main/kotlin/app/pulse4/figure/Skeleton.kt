@@ -51,6 +51,7 @@ class Skeleton private constructor(
         private const val CHEST = 0.33
         private const val HEAD = 0.165
         private const val TOE = 0.15
+        private const val PALM = 0.19
         val SIDES = listOf("L" to -1.0, "R" to 1.0)
 
         fun solve(p: Pose): Skeleton {
@@ -64,13 +65,14 @@ class Skeleton private constructor(
             val neck = center + pelvis.u * WAIST + chest.u * CHEST
             val s = Skeleton(
                 pelvis, chest, head, center,
-                SIDES.map { (side, sign) -> arm(p, side, sign, chest, neck) },
-                SIDES.map { (side, sign) -> leg(p, side, sign, pelvis, center, yaw) },
+                SIDES.map { (side, sign) -> arm(p, side, sign, chest, neck, !onGround) },
+                SIDES.map { (side, sign) -> leg(p, side, sign, pelvis, center, yaw, !onGround) },
             )
             return if (onGround) s.moved(-s.lowest()) else s
         }
 
-        private fun arm(p: Pose, side: String, sign: Double, chest: Basis, neck: V3): Arm {
+        @Suppress("LongParameterList") // paže potřebuje stranu, hrudník a zem
+        private fun arm(p: Pose, side: String, sign: Double, chest: Basis, neck: V3, floor: Boolean): Arm {
             val shrug = p.get("s", 0.0, 0.0)
             val rest = neck + chest.u * (shrug[0] - 0.055) + chest.r * (sign * 0.185) + chest.f * shrug[1]
             fun reach(shoulder: V3) = if ("h$side" in p) {
@@ -84,8 +86,8 @@ class Skeleton private constructor(
                 val lift = (((reach(shoulder).first - shoulder).unit dot chest.u) + 0.25).div(1.15).coerceIn(0.0, 1.0)
                 shoulder = rest + chest.u * (lift * 0.065) - chest.r * (sign * lift * 0.03)
             }
-            val (elbow, wrist, bend) = reach(shoulder)
-            return Arm(shoulder, elbow, wrist, bend, hand(p, side, chest, (wrist - elbow).unit, wrist))
+            val (elbow, wrist, bend) = reach(shoulder).let { if (floor) Floor.above(shoulder, it, 0.045, 0.04, "h$side" in p) else it }
+            return Arm(shoulder, elbow, wrist, bend, hand(p, side, chest, (wrist - elbow).unit, wrist).let { if (floor) higher(it, (0.025 - wrist.y) / PALM) else it })
         }
 
         /** Ruka opřená o zem leží naplocho, jinak pokračuje ve směru předloktí. */
@@ -95,31 +97,45 @@ class Skeleton private constructor(
                 val up = (chest.r cross lower).let { if (it.y > 0) it.unit else -it.unit }
                 return (lower * cos(a) + up * sin(a)).unit
             }
-            val ground = if ("h$side" in p) fade(0.18 - wrist.y, 0.07) * fade(abs(lower.y) - 0.25, 0.2) else 0.0
+            val ground = if ("h$side" in p) fade(0.18 + p.get("g$side", 0.0)[0] - wrist.y, 0.07) * fade(abs(lower.y) - 0.25, 0.2) else 0.0
             return (lower * (1 - ground) + V3(chest.u.x, 0.0, chest.u.z).or({ V3(chest.f.x, 0.0, chest.f.z) }, 0.35) * ground).unit
+        }
+
+        /** Směr [d] zvednutý tak, aby prsty neprošly zemí. */
+        private fun higher(d: V3, lowest: Double): V3 {
+            if (d.y >= lowest || lowest > 0.9) return d
+            return V3(d.x, 0.0, d.z).or({ V3.X }, 1e-4).unit * sqrt(1 - lowest * lowest) + V3.Y * lowest
         }
 
         /** Plynulý náběh od nuly do jedné na úseku [over]. */
         private fun fade(x: Double, over: Double) = (x / over).coerceIn(0.0, 1.0)
 
         @Suppress("LongParameterList") // noha potřebuje stranu, pánev a její natočení
-        private fun leg(p: Pose, side: String, sign: Double, pelvis: Basis, center: V3, yaw: Double): Leg {
+        private fun leg(p: Pose, side: String, sign: Double, pelvis: Basis, center: V3, yaw: Double, floor: Boolean): Leg {
             val hip = center + pelvis.r * (sign * 0.095) - pelvis.u * 0.02
             val tilt = rad(p.get("t$side", 0.0)[0])
             if ("f$side" in p) {
                 val pole = p.get("k$side", *Pose.KNEE).let { V3(it[0], it[1], it[2] * sign) }
-                val (knee, ankle, bend) = bendTo(hip, p.point("f$side", sign), THIGH, SHIN, pole)
                 val out = rad(p.get("o$side", 8.0)[0])
                 val forward = V3(cos(rad(yaw)), 0.0, sin(rad(yaw)))
                 val level = forward * cos(out) + V3(-forward.z, 0.0, forward.x) * (sign * sin(out))
-                return Leg(hip, knee, ankle, bend, level * cos(tilt) + V3.Y * sin(tilt))
+                val toe = level * cos(tilt) + V3.Y * sin(tilt)
+                val at = p.point("f$side", sign).let { if (floor) V3(it.x, max(it.y, heel(toe)), it.z) else it }
+                val (knee, ankle, bend) = bendTo(hip, at, THIGH, SHIN, pole).let { if (floor) Floor.above(hip, it, 0.06, 0.0, true) else it }
+                return Leg(hip, knee, ankle, bend, toe)
             }
             val angles = p.get("l$side", 0.0, 3.0, 0.0, 0.0)
-            val (knee, ankle, bend) = swing(pelvis, sign, angles, THIGH, SHIN, hip, forward = false)
-            val shin = (ankle - knee).unit
-            val front = (knee - hip).unit * sin(rad(angles[2])) - bend * cos(rad(angles[2]))
-            return Leg(hip, knee, ankle, bend, front * cos(tilt) - shin * sin(tilt))
+            fun toe(l: Triple<V3, V3, V3>): V3 {
+                val front = (l.first - hip).unit * sin(rad(angles[2])) - l.third * cos(rad(angles[2]))
+                return front * cos(tilt) - (l.second - l.first).unit * sin(tilt)
+            }
+            val free = swing(pelvis, sign, angles, THIGH, SHIN, hip, forward = false)
+            val leg = if (floor) Floor.above(hip, free, 0.06, heel(toe(free)), false) else free
+            return Leg(hip, leg.first, leg.second, leg.third, toe(leg))
         }
+
+        /** Nejnižší výška kotníku, při které špička [toe] neprojde zemí. */
+        private fun heel(toe: V3) = max(0.055, 0.035 - toe.y * TOE)
 
         /** Dvě kosti z bodu [from] k bodu [to]; kloub mezi nimi se vychýlí k [pole]. Vrací kloub, konec a směr ohybu. */
         @Suppress("LongParameterList")
@@ -143,5 +159,42 @@ class Skeleton private constructor(
             val joint = from + down * a
             return Triple(joint, joint + (down * cos(bend) + hinge * sin(bend)) * b, hinge)
         }
+    }
+}
+
+/** Drží ruce a nohy nad zemí. */
+private object Floor {
+    /**
+     * Zvedne loket nebo koleno a konec končetiny nad zem. Opřená ([held]) ruka nebo noha zůstane, kde je, a kloub se
+     * kolem ní jen pootočí; volná končetina se o zem opře a leží na ní.
+     */
+    fun above(from: V3, limb: Triple<V3, V3, V3>, joint: Double, end: Double, held: Boolean): Triple<V3, V3, V3> {
+        val (middle, tip, bend) = limb
+        if (held) return if (middle.y < joint) turned(from, limb, joint) else limb
+        val m = laid(from, middle, joint)
+        val t = laid(m, tip + (m - middle), end)
+        return if (m === middle && t.y == tip.y) limb else Triple(m, t, bend.off((m - from).unit).or({ bend }, 1e-3).unit)
+    }
+
+    /** Kloub pootočený kolem spojnice konců končetiny do výšky [joint]. */
+    private fun turned(from: V3, limb: Triple<V3, V3, V3>, joint: Double): Triple<V3, V3, V3> {
+        val (middle, tip) = limb
+        val axis = (tip - from).unit
+        val center = from + axis * ((middle - from) dot axis)
+        val out = middle - center
+        val up = V3.Y.off(axis)
+        if (out.length < 1e-3 || up.length < 1e-3) return limb
+        val rise = ((joint - center.y) / (out.length * up.length)).coerceIn(-1.0, 1.0)
+        val aside = (out - up.unit * (out dot up.unit)).or({ axis cross up.unit }, 1e-4).unit
+        val side = up.unit * rise + aside * sqrt(1 - rise * rise)
+        return Triple(center + side * out.length, tip, -side)
+    }
+
+    /** Konec kosti [b] zvednutý nad [lowest] tak, aby kost z [a] zůstala stejně dlouhá. */
+    private fun laid(a: V3, b: V3, lowest: Double): V3 {
+        val length = (b - a).length
+        val drop = lowest - a.y
+        if (b.y >= lowest || -drop > length) return b
+        return a + V3(b.x - a.x, 0.0, b.z - a.z).or({ V3.X }, 1e-4).unit * sqrt(max(length * length - drop * drop, 0.0)) + V3.Y * drop
     }
 }

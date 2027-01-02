@@ -2,7 +2,7 @@
 <resources>
     <string name="settings_other_watches_title">Další hodinky</string>
     <string name="settings_other_watches_body">Hodinky jiných značek přímo, bez Health Connect</string>
-    <string name="settings_other_watches_find">Hodinky Polar přes Bluetooth|Přidat hodinky jiné značky</string>
+    <string name="settings_other_watches_find">Hodinky Polar přes Bluetooth|Připojit účet Coros|Přidat hodinky jiné značky</string>
     <string name="brand_add_watch">Přidat hodinky</string>
     <string name="brand_read_note">Pulse4 čte i samo, když jsou hodinky u telefonu a při otevření aplikace.</string>
     <string name="brand_battery">baterie %1$d %%</string>
@@ -23,4 +23,14 @@
     <string name="brand_polar_details">Podle modelu se čtou kroky, kalorie, spánek, tep, HRV, dech, kyslík v krvi, teplota kůže v noci a tréninky s trasou. Nejvíc by měly umět Vantage V3 a M3, Grit X2 a Street X. Pacer ukládaná data nevydává.\n\nKlidový tep je u Polaru průměr z prvních hodin spánku, proto bývá o něco vyšší než u jiných značek.\n\nPolar Flow se může o spojení s hodinkami přetahovat. Když se hodinky neozvou, Flow úplně zavřete. Pulse4 v hodinkách nic nemaže a tréninky do nich neposílá.\n\nZkoušeno zatím jen s napodobenými hodinkami. Pulse4 používá knihovnu Polar BLE SDK, se společností Polar ale není nijak spojené.</string>
     <string name="ui_licence_polar">• Polar BLE SDK (Polar Electro Oy) — licence Polar SDK Limited License. Pulse4 s firmou Polar není nijak spojený.</string>
     <string name="ui_licence_polar_cela">Celé znění licence Polar BLE SDK</string>
+    <string name="brand_coros_lead">Pulse4 umí číst data hodinek Coros z vašeho účtu, bez Health Connect.</string>
+    <string name="brand_coros_stored">Do telefonu se uloží kroky, kalorie, spánek, tep, HRV, stres, kyslík v krvi, dech a aktivity s trasou.</string>
+    <string name="brand_coros_add">Připojit účet Coros</string>
+    <string name="brand_coros_add_note">Přihlásíte se v prohlížeči na stránce Corosu, Pulse4 vaše heslo neuvidí. Potom se vraťte sem.</string>
+    <string name="brand_coros_sign_in">Přihlášení ke Corosu už neplatí. Připojte účet znovu, načtená data zůstanou.</string>
+    <string name="brand_coros_running">Připojuji a čtu, ukončit</string>
+    <string name="brand_coros_running_note">Když se otevře prohlížeč, přihlaste se v něm a vraťte se sem. První načtení může trvat několik minut.</string>
+    <string name="brand_coros_read_note">Pulse4 čte i samo, nejvýš jednou za hodinu, a při otevření aplikace.</string>
+    <string name="brand_coros_failed">Čtení se nedokončilo. Zkontrolujte připojení k internetu a zkuste to znovu. Co už je načtené, zůstalo.</string>
+    <string name="brand_coros_details">Hodinky se nejdřív musí synchronizovat s aplikací Coros, teprve potom Pulse4 nová data uvidí.\n\nPři prvním čtení se načte poslední měsíc a aktivity za 90 dní. Aktivity se doplňují postupně od nejnovějších, nejvýš 40 za den, protože Coros jejich počet omezuje.\n\nBěh a kolo můžete šipkou s hodinkami v Trénincích poslat do kalendáře Coros. Smazat je tam jde jen v aplikaci Coros.\n\nZkoušeno zatím jen s napodobeným serverem. Pulse4 používá oficiální připojení Corosu pro jiné aplikace, se společností Coros ale není nijak spojené.</string>
 </resources>

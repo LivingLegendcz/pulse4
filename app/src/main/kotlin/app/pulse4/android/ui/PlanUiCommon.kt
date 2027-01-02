@@ -143,6 +143,13 @@ internal fun GarminCalendarHintText(hint: GarminCalendarHint?) {
         is GarminCalendarHint.LeftOnOldDays ->
             pluralStringResource(R.plurals.plans_garmin_left_on_old_days, hint.dates.size, hint.dates.joinToString(", ") { fmt.date(it) })
     }
+    PlanHint(text)
+}
+
+/** Co uživatel musí srovnat sám v kalendáři mimo Pulse4. */
+@Suppress("FunctionNaming")
+@Composable
+internal fun PlanHint(text: String) {
     Spacer(Modifier.height(2.dp))
     Text(text, style = MaterialTheme.typography.bodySmall, color = PlanWarning)
 }

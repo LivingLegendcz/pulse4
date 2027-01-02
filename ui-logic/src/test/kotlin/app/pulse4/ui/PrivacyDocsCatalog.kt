@@ -82,6 +82,16 @@ internal object PrivacyDocsCatalog {
             policyMentions = listOf("account.withings.com", "scalews.withings.com", "app.withings.com"),
         ),
         DataFlow(
+            name = "COROS account (official interface, browser sign-in)",
+            destination = "COROS (the user's own account)",
+            leaves = "access tokens; a workout the user chooses to send to the COROS calendar; the password is typed on the COROS page, not in the app",
+            trigger = "user connects the account; off by default",
+            policySection = "5.2a",
+            playClass = PlayClass.USER_INITIATED,
+            hosts = listOf("mcp.coros.com"),
+            policyMentions = listOf("coros.com"),
+        ),
+        DataFlow(
             name = "Online map tiles",
             destination = "OpenStreetMap by default, or the source the user chose (OpenFreeMap, OpenTopoMap, CyclOSM, Esri with the user's own key or a custom address)",
             leaves = "IP address and tile coordinates around the user's routes (a whole fixed square of about 50 km when an OpenFreeMap area is downloaded; nothing for routes in stored areas); for Esri also the user's API key",

@@ -9,6 +9,8 @@
     "baselineprofile:main": 127,
     "brand-watch:main": 173,
     "brand-watch:test": 89,
+    "connector-coros:main": 1074,
+    "connector-coros:test": 451,
     "connector-garmin-personal:main": 420,
     "connector-garmin-personal:test": 872,
     "connector-withings:main": 2530,

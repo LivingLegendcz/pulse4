@@ -42,6 +42,7 @@ import app.pulse4.analytics.DailyTraining
 import app.pulse4.analytics.RunStyle
 import app.pulse4.android.R
 import app.pulse4.android.di.WatchWorkouts
+import app.pulse4.coros.CorosWorkouts
 import app.pulse4.domain.tr
 import app.pulse4.training.ExportLevel
 import app.pulse4.training.ExportRecord
@@ -61,13 +62,13 @@ sealed interface WatchSend {
     val date: String
     val workout: ScheduledWorkout?
 
-    /** Právě se posílá: rovnou do hodinek, nebo do účtu Garmin. */
-    data class Running(override val workout: ScheduledWorkout, val toWatch: Boolean) : WatchSend {
+    /** Právě se posílá: rovnou do hodinek, do kalendáře Coros, nebo do účtu Garmin. */
+    data class Running(override val workout: ScheduledWorkout, val toWatch: Boolean, val toCoros: Boolean = false) : WatchSend {
         override val date get() = workout.date
     }
 
-    /** Povedlo se; kam se trénink dostal, říká záznam exportu. [accountProblem] = hodinky ho mají, účet Garmin ne. */
-    data class Done(override val workout: ScheduledWorkout, val accountProblem: String?) : WatchSend {
+    /** Povedlo se; kam se trénink dostal, říká záznam exportu. [accountProblem] = hodinky ho mají, účet Garmin ne. [corosNote] = co říct o kalendáři Coros. */
+    data class Done(override val workout: ScheduledWorkout, val accountProblem: String?, val corosNote: String? = null) : WatchSend {
         override val date get() = workout.date
     }
 
@@ -83,13 +84,17 @@ sealed interface WatchSend {
         val inAccount: Boolean = false,
         val canUseAccount: Boolean = false,
         val ask: Boolean = canUseAccount,
+        /** Posílalo se jen do kalendáře Coros. */
+        val toCoros: Boolean = false,
+        val corosNote: String? = null,
     ) : WatchSend
 }
 
-/** Kudy jde trénink do hodinek poslat: přímo ([direct], telefon hodinky zná) a přes připojený účet Garmin ([account]). */
+/** Kudy jde trénink do hodinek poslat: přímo ([direct], telefon hodinky zná), přes připojený účet Garmin ([account]) a přes účet Coros ([coros]). */
 internal class WatchLink(
     val account: Boolean,
     val direct: Boolean,
+    val coros: Boolean = false,
     private val mobilityAs: WorkoutKind? = null,
     /** Uživatel u tréninku vybral aktivitu v hodinkách. */
     val onActivity: (Workout, WorkoutKind) -> Unit = { _, _ -> },
@@ -97,14 +102,24 @@ internal class WatchLink(
     /** Nový trénink jde do aktivity, kam patří; mobilita tam, kam ji uživatel poslal naposledy, protože ji všechny hodinky nemají. */
     fun usual(w: Workout): Workout = if (w.kind == WorkoutKind.MOBILITY && w.watchAs == null && mobilityAs != null) w.inWatchAs(mobilityAs) else w
 
-    val any get() = account || direct
+    val garmin get() = account || direct
+    val any get() = garmin || coros
 
     /** Přímo se vejdou jen nejbližší dny, na později je potřeba kalendář v účtu. */
-    fun reaches(day: LocalDate, today: LocalDate) = account && day >= today || direct && WatchWorkouts.fits(day, today)
+    fun reaches(day: LocalDate, today: LocalDate) =
+        account && day >= today || direct && WatchWorkouts.fits(day, today) || coros && day in today..today.plusDays(CorosWorkouts.DAYS_AHEAD)
 
     /** Co se po klepnutí na šipku stane s tréninkem na [day]; [planned] = v plánu už je. */
     @Composable
-    fun note(day: LocalDate, today: LocalDate, planned: Boolean): String = when {
+    fun note(day: LocalDate, today: LocalDate, planned: Boolean): String =
+        if (!garmin) corosNote(planned) else garminNote(day, today, planned) + if (coros) " " + tr("Přidá ho i do kalendáře Coros.", "It is added to the COROS calendar too.") else ""
+
+    private fun corosNote(planned: Boolean) =
+        (if (planned) tr("Přidá trénink do kalendáře Coros.", "Adds the workout to the COROS calendar.") else tr("Uloží trénink do plánu a přidá ho do kalendáře Coros.", "Saves the workout to the plan and adds it to the COROS calendar.")) +
+            " " + COROS_NEXT
+
+    @Composable
+    private fun garminNote(day: LocalDate, today: LocalDate, planned: Boolean): String = when {
         !direct || !WatchWorkouts.fits(day, today) -> stringResource(if (planned) R.string.daily_send_planned_note else R.string.daily_send_note)
         else -> stringResource(if (planned) R.string.daily_direct_planned_note else R.string.daily_direct_note) + " " +
             stringResource(if (account) R.string.daily_direct_account else R.string.daily_direct_no_account)
@@ -112,8 +127,10 @@ internal class WatchLink(
 
     /** Jedna věta nad naplánovanými tréninky, aby se neopakovala u každého. */
     @Composable
-    fun planNote(): String = stringResource(if (!direct) R.string.note_plan_send_account else if (account) R.string.note_plan_send else R.string.note_plan_send_direct)
+    fun planNote(): String = if (!garmin) tr("Šipka s hodinkami přidá trénink do kalendáře Coros.", "The watch arrow adds the workout to the COROS calendar.") + " " + COROS_NEXT else stringResource(if (!direct) R.string.note_plan_send_account else if (account) R.string.note_plan_send else R.string.note_plan_send_direct)
 }
+
+private val COROS_NEXT get() = tr("Do hodinek přijde, až je synchronizujete v aplikaci Coros.", "It reaches the watch when you sync it in the COROS app.")
 
 /** Odeslání jednoho tréninku do hodinek a jak dopadlo. */
 internal class WatchDelivery(
@@ -129,7 +146,12 @@ internal class WatchDelivery(
     val onActivity: (ScheduledWorkout, WorkoutKind) -> Unit,
 ) {
     val level get() = record?.level ?: ExportLevel.LOCAL_ONLY
-    val sent get() = level >= ExportLevel.SCHEDULED
+    val inCoros get() = record?.corosDate != null && record.corosDate == planned?.date
+    val sent get() = level >= ExportLevel.SCHEDULED || inCoros
+
+    /** Co k výsledku v Garminu dodat o kalendáři Coros. */
+    val aboutCoros get() = when (val s = state) { is WatchSend.Done -> s.corosNote; is WatchSend.Failed -> s.corosNote; else -> null }
+        ?: tr("Je i v kalendáři Coros.", "It is in the COROS calendar too.").takeIf { inCoros }
 
     /** Neúspěch, který se týká tohoto tréninku. */
     val failed get() = (state as? WatchSend.Failed)?.takeIf { it.workout == null || planned == null || it.workout.id == planned.id }
@@ -157,10 +179,11 @@ internal fun WatchResult(watch: WatchDelivery, brief: Boolean = false) {
     val failed = watch.failed
     val running = (watch.state as? WatchSend.Running)?.takeIf { watch.busy }
     when {
-        running != null -> ResultBox(null, DAY_CALM, stringResource(if (running.toWatch) R.string.daily_sending else R.string.daily_sending_account), brief)
+        running != null -> ResultBox(null, DAY_CALM, if (running.toCoros) tr("Posílám do kalendáře Coros…", "Sending to the COROS calendar…") else stringResource(if (running.toWatch) R.string.daily_sending else R.string.daily_sending_account), brief)
         failed != null -> ResultBox(
-            Icons.Outlined.ErrorOutline, DAY_BELOW, stringResource(if (failed.toWatch) R.string.daily_failed else R.string.daily_failed_account), brief,
-            listOfNotNull(failed.reason, stringResource(R.string.daily_failed_in_account).takeIf { failed.inAccount }),
+            Icons.Outlined.ErrorOutline, DAY_BELOW,
+            if (failed.toCoros) tr("Trénink se do kalendáře Coros nedostal", "The workout did not reach the COROS calendar") else stringResource(if (failed.toWatch) R.string.daily_failed else R.string.daily_failed_account), brief,
+            listOfNotNull(failed.reason, stringResource(R.string.daily_failed_in_account).takeIf { failed.inAccount }, watch.aboutCoros),
         ) {
             val workout = failed.workout
             if (failed.canUseAccount && workout != null) {
@@ -175,10 +198,15 @@ internal fun WatchResult(watch: WatchDelivery, brief: Boolean = false) {
                 watch.planned?.workout?.activityInWatch()?.let { tr("Najdete ho v jejich kalendáři tréninků a v aktivitě ${it.title}.", "You will find it in the workout calendar on the watch and in the ${it.title} activity.") }
                     ?: stringResource(R.string.daily_in_watch_where),
                 (watch.state as? WatchSend.Done)?.accountProblem?.let { stringResource(R.string.daily_not_in_account, it) },
+                watch.aboutCoros,
             ),
         )
+        watch.level < ExportLevel.SCHEDULED && watch.inCoros -> ResultBox(
+            Icons.Outlined.CloudDone, DAY_CALM, tr("Trénink je v kalendáři Coros", "The workout is in the COROS calendar"), brief,
+            listOfNotNull(COROS_NEXT, (watch.state as? WatchSend.Done)?.corosNote),
+        )
         watch.sent -> ResultBox(
-            Icons.Outlined.CloudDone, DAY_BELOW, stringResource(R.string.daily_sent), brief, listOf(stringResource(R.string.daily_sent_next)),
+            Icons.Outlined.CloudDone, DAY_BELOW, stringResource(R.string.daily_sent), brief, listOfNotNull(stringResource(R.string.daily_sent_next), watch.aboutCoros),
         ) { OpenGarminConnect() }
     }
 }

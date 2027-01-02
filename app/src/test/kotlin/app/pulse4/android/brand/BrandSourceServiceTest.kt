@@ -17,6 +17,7 @@ import app.pulse4.brand.BrandRead
 import app.pulse4.brand.BrandSource
 import app.pulse4.brand.BrandWatchData
 import app.pulse4.brand.SourceBrand
+import app.pulse4.coros.CorosDriver
 import app.pulse4.domain.Activity
 import app.pulse4.domain.MetricObservation
 import app.pulse4.domain.MetricType
@@ -26,6 +27,10 @@ import app.pulse4.domain.TimeRules
 import app.pulse4.domain.TrackPoint
 import app.pulse4.fit.FitImporter
 import app.pulse4.fit.FitResult
+import app.pulse4.training.DurationSpec
+import app.pulse4.training.StepType
+import app.pulse4.training.Workout
+import app.pulse4.training.WorkoutNode
 import app.pulse4.withings.HcSleep
 import com.garmin.fit.BufferEncoder
 import com.garmin.fit.DateTime
@@ -66,6 +71,17 @@ class BrandSourceServiceTest {
 
     @AfterTest
     fun tearDown() = env.close()
+
+    @Test
+    fun `Coros takes only the workouts it can hold and says why not`() = runBlocking {
+        val coros = BrandSourceService(env.sl.context, env.sl, CorosDriver({ error("síť") }, open = {}, page = { "" }), Mutex(), phone)
+        val run = Workout("w", "Běh", Sport.RUNNING, listOf(WorkoutNode.Step(StepType.WORK, DurationSpec.Time(600))), "já")
+        assertFalse(coros.signedIn)
+        val (_, strength) = coros.sendWorkout(run.copy(sport = Sport.STRENGTH), today, today)
+        val (sent, signIn) = coros.sendWorkout(run, today, today)
+        assertFalse(sent)
+        assertTrue("kolo" in strength!! && "Přihlášení" in signIn!!, "$strength / $signIn")
+    }
 
     private inner class FakeDriver(override val brand: SourceBrand = SourceBrand.POLAR) : BrandDriver {
         override val link = BrandLink.BLUETOOTH

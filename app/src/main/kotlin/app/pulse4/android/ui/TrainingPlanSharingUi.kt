@@ -40,6 +40,7 @@ import app.pulse4.android.R
 import app.pulse4.android.data.ContactRow
 import app.pulse4.android.data.ProposalRow
 import app.pulse4.domain.runCatchingCancellable
+import app.pulse4.domain.tr
 import app.pulse4.sharing.Group
 import app.pulse4.sharing.PlanRight
 import app.pulse4.sync.Wire
@@ -214,6 +215,7 @@ internal fun OwnWorkoutActions(
     today: LocalDate,
     busy: Boolean,
     inGarmin: Boolean,
+    inCoros: Boolean,
     onMove: (LocalDate) -> Unit,
     onDelete: () -> Unit,
 ) {
@@ -223,7 +225,8 @@ internal fun OwnWorkoutActions(
     val planText = stringResource(R.string.plans_workout_delete_text, sw.workout.name, fmt.date(sw.date))
     // Export do Garminu je jednosměrný: smazání v plánu kopii v Garmin Connect neodebere.
     val garminText = stringResource(R.string.plans_workout_delete_garmin)
-    val text = if (inGarmin) "$planText $garminText" else planText
+    val corosText = tr("V kalendáři Coros zůstane, smažte ho tam v aplikaci Coros.", "It stays in the COROS calendar; delete it there in the COROS app.")
+    val text = listOfNotNull(planText, garminText.takeIf { inGarmin }, corosText.takeIf { inCoros }).joinToString(" ")
     val deleteLabel = stringResource(R.string.plans_workout_delete)
     Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
         TextButton(enabled = !busy, onClick = {

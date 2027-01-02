@@ -29,6 +29,6 @@ class BrandSources internal constructor(context: Context, sl: ServiceLocator, dr
         /** Složka s pamětí ovladačů, mimo zálohy. */
         const val DIR = "brand-watch"
 
-        private fun drivers(context: Context): List<BrandDriver> = listOf(PolarDriver(SdkPolarLink(context)))
+        private fun drivers(context: Context): List<BrandDriver> = listOf(PolarDriver(SdkPolarLink(context)), corosDriver(context))
     }
 }

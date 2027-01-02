@@ -70,6 +70,7 @@ pulse4/
 ├── connector-garmin-personal/   # Garmin Connect sync engine, session management, FIT download
 ├── garmin-ble/                  # Direct BLE link to Garmin watches (GFDI, FIT transfer), simulator, capture decoder
 ├── connector-withings/          # Withings Web sync engine, body composition, segmental values, ECG
+├── connector-coros/             # COROS account: browser sign-in, data import, scheduled workouts
 ├── sync-protocol/               # Reticulum / LXMF encrypted envelope, idempotence, outbox queue, ACK
 ├── sharing-policy/              # Granular permissions engine, privacy zones, sharing projections
 ├── ui-logic/                    # Framework-independent screen logic and viewmodels (JVM testable)

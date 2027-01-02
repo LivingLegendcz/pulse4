@@ -22,6 +22,7 @@ val jvmModules = listOf(
     ":provider-router",
     ":connector-garmin-personal",
     ":connector-withings",
+    ":connector-coros",
     ":brand-watch",
     ":training",
     ":fit-import",

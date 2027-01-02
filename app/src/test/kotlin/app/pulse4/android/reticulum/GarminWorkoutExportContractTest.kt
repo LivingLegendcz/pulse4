@@ -166,6 +166,7 @@ class GarminWorkoutExportContractTest {
                             204 to ""
                         }
                     }
+                    "DELETE" -> if (workouts.remove(idInPath) != null) 204 to "" else 404 to "{}"
                     else -> 405 to "{}"
                 }
                 path == "/workout-service/schedule/sendtodevices" && method == "PUT" -> 204 to ""
@@ -290,6 +291,13 @@ class GarminWorkoutExportContractTest {
         assertEquals(id, Json.parseToJsonElement(update.body).jsonObject.getValue("workoutId").jsonPrimitive.content)
         assertEquals(1, g.seen.count { it.method == "POST" && it.path == "/workout-service/workout" }, "update must not create a second workout")
         assertEquals(shorter.signature(), g.api.getWorkout(id)?.signature)
+    }
+
+    @Test
+    fun `deleting a workout twice is fine`() = withGarminStandIn { g ->
+        val id = g.api.upsertWorkout(workout, "[p4-abc123]", null)
+        repeat(2) { g.api.deleteWorkout(id) }
+        assertNull(g.api.getWorkout(id))
     }
 
     @Test

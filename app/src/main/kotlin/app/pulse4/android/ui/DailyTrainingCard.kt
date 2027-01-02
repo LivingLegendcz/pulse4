@@ -52,6 +52,7 @@ import app.pulse4.analytics.TrainingLevel
 import app.pulse4.analytics.TrainingOption
 import app.pulse4.android.R
 import app.pulse4.domain.Sport
+import app.pulse4.domain.tr
 import app.pulse4.training.ExerciseCatalog
 import app.pulse4.training.WorkoutKind
 import app.pulse4.training.WorkoutNode
@@ -95,6 +96,9 @@ internal fun DailyTrainingCard(
     val kind = advice?.options?.let { all -> all.firstOrNull { it.choice == picked } ?: mainOption(all) }
     val styles = kind?.let { HarderRun.styles(it, thresholds) }.orEmpty()
     val option = kind?.withStyle(styles, style)
+    // Aktivita v hodinkách vybraná na rozbalené kartě platí i pro šipku na sbalené.
+    var activity by rememberSaveable(option?.choice) { mutableStateOf<WorkoutKind?>(null) }
+    val draft = if (advice == null || option == null) null else SuggestedWorkout.of(advice, option, thresholds)?.let { s -> WorkoutDraft(activity?.let(s.workout::inWatchAs) ?: watch.link.usual(s.workout)) }
     val picker: @Composable () -> Unit = {
         if (advice != null && option != null && !advice.doneToday && advice.planned == null) {
             ChoicePicker(advice.options, option.choice) { picked = it }
@@ -103,7 +107,7 @@ internal fun DailyTrainingCard(
     }
     DayCard(stringResource(R.string.daily_title), trainingAccent(result), advice?.let { DayFold(open) { open = !open } }) {
         if (advice != null && option != null && !open) return@DayCard Column {
-            AdviceBrief(advice, option, thresholds, watch, picker)
+            AdviceBrief(advice, option, draft, thresholds, watch, picker)
             if (option.choice == TrainingChoice.REST && !advice.doneToday && advice.planned == null) MarkIllness(today, onIllness)
             if (!advice.doneToday) BriefResult(watch, offered = option.choice != TrainingChoice.REST && !advice.planTooHard)
         }
@@ -125,7 +129,7 @@ internal fun DailyTrainingCard(
                 val planned = result.planned?.takeUnless { result.doneToday }
                 if (!result.doneToday && (planned == null || result.planTooHard)) Suggestion(result, shown, thresholds, zone, today)
                 planned?.let { DayDetail(plannedText(it, result.planTooHard)) }
-                DailyTrainingActions(result, shown, thresholds, watch, onPrepare)
+                DailyTrainingActions(result, draft, watch, { k -> activity = k; draft?.let { watch.link.onActivity(it.workout, k) } }, onPrepare)
                 AdviceReasons(result, zone, today, onOpenActivity)
             }
         }
@@ -202,7 +206,7 @@ internal fun choiceLook(c: TrainingChoice): WorkoutLook =
 /** Sbalená karta: návrh jedním řádkem a jen to, bez čeho by zavedl (stará data, náročnější plán). */
 @Suppress("FunctionNaming")
 @Composable
-private fun AdviceBrief(advice: Result.Advice, option: TrainingOption, thresholds: AthleteThresholds, watch: WatchDelivery, picker: @Composable () -> Unit) {
+private fun AdviceBrief(advice: Result.Advice, option: TrainingOption, draft: WorkoutDraft?, thresholds: AthleteThresholds, watch: WatchDelivery, picker: @Composable () -> Unit) {
     DayHeadline(stringResource(headline(advice)))
     picker()
     val res = LocalResources.current
@@ -210,8 +214,11 @@ private fun AdviceBrief(advice: Result.Advice, option: TrainingOption, threshold
         briefReasons(res, advice).forEach { DayDetail(it) }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Column(Modifier.weight(1f)) { DayDetail(briefSuggestion(res, advice, option, thresholds)) }
-            BriefSend(advice, option, thresholds, watch)
+            BriefSend(advice, draft, watch)
         }
+        // Jen jiná než vlastní aktivita, aby šipka neposlala trénink jinam, než člověk čeká.
+        (advice.planned?.let { watch.planned?.workout } ?: draft?.workout)?.takeIf { watch.link.any && it.watchKind != it.kind }?.activityInWatch()
+            ?.let { DayDetail(tr("V hodinkách: ${it.title}", "On the watch: ${it.title}")) }
     }
     StaleText(advice)
     advice.planned?.takeIf { advice.planTooHard && !advice.doneToday }?.let { DayDetail(plannedText(it, tooHard = true)) }

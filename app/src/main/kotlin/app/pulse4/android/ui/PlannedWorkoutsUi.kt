@@ -107,10 +107,10 @@ internal fun PlannedWorkouts(
 @Suppress("FunctionNaming", "LongParameterList", "LongMethod")
 @Composable
 private fun PlannedCard(sw: ScheduledWorkout, stored: ExportRecord?, today: LocalDate, link: WatchLink, sending: WatchSend?, busy: Boolean, vm: TrainingViewModel) {
-    // Trénink přesunutý v plánu: starý stav kalendáře neplatí, dokud se znovu nepošle (ExportRecord.movedTo).
-    val rec = stored?.movedTo(sw.date)
+    // Trénink přesunutý v plánu nebo do jiné aktivity: starý stav neplatí, dokud se znovu nepošle (ExportRecord.current).
+    val rec = stored?.current(sw)
     val look = sw.workout.look()
-    val watch = WatchDelivery(link, busy, sending, sw, rec, onSend = {}, onSendPlanned = vm::sendPlanned, onAccount = vm::sendViaAccount)
+    val watch = WatchDelivery(link, busy, sending, sw, rec, onSend = {}, onSendPlanned = vm::sendPlanned, onAccount = vm::sendViaAccount, onActivity = vm::watchActivity)
     Card(
         shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = Color(0xFF080E18)),
         border = BorderStroke(1.dp, look.accent.copy(alpha = 0.40f)), modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
@@ -135,6 +135,7 @@ private fun PlannedCard(sw: ScheduledWorkout, stored: ExportRecord?, today: Loca
                 }
                 if (sending != null) WatchResult(watch) else ExportMessage(rec)
                 GarminCalendarHintText(GarminCalendarHint.of(stored, sw.date))
+                if (link.any && rec?.blocked != true && sw.date >= today.toString()) WatchActivityRow(sw.workout, !busy, inAccount = stored?.garminWorkoutId != null) { vm.watchActivity(sw, it) }
                 ContentWithActions(Modifier.fillMaxWidth().padding(top = 6.dp), actions = {
                     // U nejasného zápisu by další odeslání mohlo trénink zdvojit, nejdřív se musí ověřit.
                     if (rec?.blocked != true && link.reaches(LocalDate.parse(sw.date), today)) SendToWatchButton(watch.sent, !busy) { vm.sendPlanned(sw) }

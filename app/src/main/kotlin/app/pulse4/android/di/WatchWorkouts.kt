@@ -79,10 +79,12 @@ class WatchWorkouts internal constructor(
         val records = exports.records(planId).associateBy { it.scheduledWorkoutId }
         val planned = plan(planId).filter { it.date in from..last && it.id != sw.id }
         val remote = fromAccount(from, last)
-        fun inAccount(w: ScheduledWorkout) = records[w.id]?.garminWorkoutId?.let { remote["${w.date} $it"] }
+        fun key(w: ScheduledWorkout) = records[w.id]?.garminWorkoutId?.let { "${w.date} $it" }
+        // Trénink, který má mít v hodinkách jinou aktivitu než v účtu, jde z telefonu; soubor z účtu by ho vrátil do té staré.
+        fun inAccount(w: ScheduledWorkout) = key(w)?.takeIf { records.getValue(w.id).fits(w.workout) }?.let { remote[it] }
         val mine = inAccount(sw) ?: own(sw)
-        val sentBefore = planned.filter { records[it.id].deliveredOn(it.date) && inAccount(it) == null }.map(::own)
-        val others = remote.values.filter { it !== mine } + sentBefore
+        val sentBefore = planned.filter { records[it.id].deliveredOn(it.date) && inAccount(it) == null }
+        val others = (remote - (sentBefore + sw).mapNotNull(::key).toSet()).values + sentBefore.map(::own)
         return listOf(mine) + others.sortedBy { it.date }.take(MAX_WORKOUTS - 1)
     }
 

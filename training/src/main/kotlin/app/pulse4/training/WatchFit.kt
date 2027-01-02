@@ -44,7 +44,7 @@ object WatchFit {
         val steps = steps(w)
         val out = FitFile(bigEndian = false, protocol = 0x20, profile = 21_208)
         out.message(0, enum(0, 5), u16(1, id.manufacturer), u16(2, id.product), u32(4, seconds(createdMs)), u32z(3, id.serial))
-        val kind = w.kind ?: WorkoutKind.OTHER
+        val kind = w.watchKind ?: WorkoutKind.OTHER
         val pool = if (kind == WorkoutKind.SWIM) arrayOf(u16(14, POOL_CM), enum(15, 0)) else emptyArray()
         out.message(26, enum(4, kind.fitSport), enum(11, kind.fitSubSport), u32z(5, 32), u16(6, steps.size), text(8, GarminWorkoutMapper.nameInGarmin(w)), *pool)
         steps.forEachIndexed { i, s -> out.message(27, u16(254, i), *s) }

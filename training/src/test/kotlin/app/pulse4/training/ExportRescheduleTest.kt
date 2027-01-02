@@ -26,6 +26,7 @@ private open class CalendarGarmin : GarminWorkoutApi {
         return id
     }
     override fun listCalendar(date: String) = calendar.filter { it.date == date }
+    override fun deleteWorkout(id: String) = error("nothing is deleted here")
     override fun schedule(workoutId: String, date: String): String {
         schedules++
         val id = "cal${++seq}"

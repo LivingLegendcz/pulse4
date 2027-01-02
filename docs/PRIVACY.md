@@ -118,6 +118,15 @@ If you connect Withings, the app contacts Withings servers directly (`account.wi
 
 Withings receives your requests, your IP address and the usual technical request data. Withings' privacy policy applies to what Withings does with it. The Withings connection by e-mail sign-in imitates Withings' web sign-in and is not an officially supported integration. Pulse4 is not affiliated with or endorsed by Withings.
 
+### 5.2a COROS
+
+If you connect a COROS account, the COROS sign-in page opens in your browser. You enter the password there, **Pulse4 never sees it**. The app then downloads steps, calories, sleep, heart rate, HRV, stress, SpO2, respiration and activities, including the original FIT files with the route, directly from your phone (servers `*.coros.com`): in the background at most about once an hour, when you open the app and when you ask for it.
+
+- The access keys are kept in the store sealed with a Keystore key and never go to the logs or to a backup. When you disconnect the account, the app deletes them and asks COROS to revoke them. Already downloaded data stays in the app.
+- COROS offers no read-only access. The app writes only one thing to the account: a workout you send to the COROS calendar yourself.
+
+COROS receives your requests, your IP address and the usual technical request data. Its own policy applies to what it does with them. The connection is the official COROS interface for other apps; Pulse4 is still not affiliated with or endorsed by COROS.
+
 ### 5.3 Health Connect
 
 The app reads from Android Health Connect only what you allow; each item has its own permission: **weight, body fat, sleep, heart rate, resting heart rate, heart-rate variability, steps and activities**, and for activities also their **distance and calories**. If you grant the separate background permission, it reads them in the background too. The app does not ask for activity routes and does not write anything to Health Connect. Data from before you granted access can be read about 30 days back.

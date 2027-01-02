@@ -118,6 +118,15 @@ Pokud připojíte Withings, aplikace kontaktuje servery Withings přímo (`accou
 
 Withings dostává vaše požadavky, IP adresu a běžné technické údaje požadavku. Co s nimi Withings dělá, upravují jeho vlastní zásady. Připojení přes přihlášení e-mailem napodobuje webové přihlášení Withings a není oficiálně podporovanou integrací. Pulse4 není s Withings spojen ani jím schválen.
 
+### 5.2a Coros
+
+Pokud připojíte účet Coros, otevře se v prohlížeči přihlašovací stránka Corosu. Heslo zadáváte tam, **Pulse4 ho nevidí**. Aplikace potom přímo z telefonu (servery `*.coros.com`) stahuje kroky, kalorie, spánek, tep, HRV, stres, SpO2, dech a aktivity včetně původních souborů FIT s trasou, nejvýš asi jednou za hodinu na pozadí, při otevření aplikace a na vaše vyžádání.
+
+- Přístupové klíče jsou v úložišti zapečetěném klíčem z Keystore, nikdy nejdou do logů ani do zálohy. Když účet odpojíte, aplikace je smaže a požádá Coros, aby je zneplatnil. Už stažená data v aplikaci zůstanou.
+- Coros nenabízí přístup jen ke čtení. Aplikace do účtu zapisuje jediné: trénink, který sami pošlete do kalendáře Coros.
+
+Coros dostává vaše požadavky, IP adresu a běžné technické údaje požadavku. Co s nimi dělá, upravují jeho vlastní zásady. Použité připojení je oficiální rozhraní Corosu pro jiné aplikace; Pulse4 přesto není s Corosem spojen ani jím schválen.
+
 ### 5.3 Health Connect
 
 Aplikace čte z Android Health Connect jen to, co povolíte; každý údaj má vlastní oprávnění: **váhu, tělesný tuk, spánek, tep, klidový tep, variabilitu tepu, kroky a aktivity**, u aktivit také jejich **vzdálenost a kalorie**. Pokud udělíte samostatné oprávnění ke čtení na pozadí, čte je i na pozadí. O trasy aktivit nežádá a do Health Connect nic nezapisuje. Data z doby před povolením lze načíst asi 30 dní zpět.

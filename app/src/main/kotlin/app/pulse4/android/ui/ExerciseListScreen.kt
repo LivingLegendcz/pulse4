@@ -85,7 +85,7 @@ internal val ExerciseCatalog.Entry.note: String get() = listOfNotNull(group.titl
 @Composable
 internal fun ExerciseListRow(onOpen: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(FIGURE_BACKGROUND).clickable(role = Role.Button, onClick = onOpen).padding(14.dp),
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(FIGURE_BACKGROUND).clickable(role = Role.Button, onClick = onOpen).cardArtwork(CardArt.Exercises).padding(14.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Icon(Icons.Outlined.Accessibility, contentDescription = null, tint = Accent)

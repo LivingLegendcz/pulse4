@@ -50,7 +50,7 @@ internal fun AdultFamilyLinksSection(
         colors = CardDefaults.cardColors(containerColor = Color(0xFF0A101B)),
         modifier = Modifier.fillMaxWidth().padding(vertical = 5.dp),
     ) {
-        Column(Modifier.padding(14.dp)) {
+        Column(Modifier.cardArtwork(CardArt.Family).padding(14.dp)) {
             Text(
                 stringResource(R.string.consent_adult_links_title),
                 style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.ExtraBold, color = Color.White,

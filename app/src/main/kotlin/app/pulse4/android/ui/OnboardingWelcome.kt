@@ -171,7 +171,7 @@ internal fun ConnectSourceBanner(onConnect: () -> Unit, onDismiss: () -> Unit) {
         Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
     ) {
-        Column(Modifier.padding(14.dp)) {
+        Column(Modifier.cardArtwork(CardArt.Watch).padding(14.dp)) {
             Text(stringResource(R.string.ui_zatim_tu_nejsou_zadna_data), fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(4.dp))
             Text(stringResource(R.string.ui_pripojte_garmin_withings_nebo_health_connect),

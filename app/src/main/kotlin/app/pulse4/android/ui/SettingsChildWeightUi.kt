@@ -93,6 +93,7 @@ internal fun ChildWeightCard(
             else -> tr("Volitelné, pokud má dítě vlastní telefon", "Optional, if the child has their own phone")
         },
         if (hasChildConfig) SettingsGood else SettingsMuted,
+        artwork = CardArt.Family,
     ) {
         Text(stringResource(R.string.ui_withings_nepovoluje_detem_do_16_let),
             style = MaterialTheme.typography.bodySmall,

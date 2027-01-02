@@ -65,7 +65,7 @@ internal fun RelayStatusSection(sl: ServiceLocator, hasContacts: Boolean, refres
             colors = CardDefaults.cardColors(containerColor = LineBackground),
         ) {
             ContentWithActions(
-                Modifier.fillMaxWidth().padding(start = 14.dp, end = 4.dp),
+                Modifier.cardArtwork(CardArt.Connection).fillMaxWidth().padding(start = 14.dp, end = 4.dp),
                 actions = {
                     TextButton(onClick = { choosing = true }) {
                         Text(stringResource(if (line == RelayLine.UNDECIDED) R.string.relay_line_set_up else R.string.relay_line_change), color = PairingTeal, fontWeight = FontWeight.Bold)
@@ -95,7 +95,7 @@ private fun WaitingDataCard(onSetUp: () -> Unit, onWait: () -> Unit) {
         border = BorderStroke(1.dp, ReminderLine),
         colors = CardDefaults.cardColors(containerColor = ReminderBackground),
     ) {
-        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Column(Modifier.cardArtwork(CardArt.Connection).padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(stringResource(R.string.relay_remind_title), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = Color.White)
             Text(stringResource(R.string.relay_remind_note), style = MaterialTheme.typography.bodySmall, color = Color(0xFFCBD5E1))
             Button(onClick = onSetUp, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.relay_line_set_up), fontWeight = FontWeight.Bold) }

@@ -63,7 +63,7 @@ internal fun EquipmentRow(settings: Settings) {
     var editing by rememberSaveable { mutableStateOf(false) }
     val own by settings.equipmentFlow.collectAsStateWithLifecycle()
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Color(0xFF090F1A)).clickable(role = Role.Button) { editing = true }.padding(14.dp),
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Color(0xFF090F1A)).clickable(role = Role.Button) { editing = true }.cardArtwork(CardArt.Strength).padding(14.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Icon(Icons.Outlined.FitnessCenter, contentDescription = null, tint = EquipmentAccent)
@@ -84,7 +84,7 @@ internal fun EquipmentRow(settings: Settings) {
 internal fun EquipmentCard(settings: Settings) {
     io(Unit) { settings.equipment } // naplní tok uloženou hodnotou
     val own by settings.equipmentFlow.collectAsStateWithLifecycle()
-    SettingsExpandableCard(tr("Moje vybavení", "My equipment"), own.state()) { EquipmentEditor(own) { settings.equipment = it } }
+    SettingsExpandableCard(tr("Moje vybavení", "My equipment"), own.state(), artwork = CardArt.Strength) { EquipmentEditor(own) { settings.equipment = it } }
 }
 
 /** Každá změna platí hned; první zadaný kus sám zapne návrhy podle vybavení. */

@@ -199,7 +199,7 @@ fun SharingOverviewScreen(
             colors = CardDefaults.cardColors(containerColor = Color(0xFF0A101B)),
             modifier = Modifier.fillMaxWidth()
         ) {
-            Column(Modifier.padding(14.dp)) {
+            Column(Modifier.cardArtwork(CardArt.Privacy).padding(14.dp)) {
                 Row(
                     Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically
@@ -462,7 +462,7 @@ private fun OutgoingGrantsTab(
                 .fillMaxWidth()
                 .padding(vertical = 5.dp)
         ) {
-            Column(Modifier.padding(14.dp)) {
+            Column(Modifier.cardArtwork(CardArt.People).padding(14.dp)) {
                 Row(
                     Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -633,7 +633,7 @@ private fun IncomingSharingTab(
                     .fillMaxWidth()
                     .padding(vertical = 5.dp)
             ) {
-                Column(Modifier.padding(14.dp)) {
+                Column(Modifier.cardArtwork(CardArt.People).padding(14.dp)) {
                     ContentWithActions(
                         Modifier.fillMaxWidth(),
                         below = Alignment.Start,
@@ -786,7 +786,7 @@ private fun PendingRequestsTab(
                 .fillMaxWidth()
                 .padding(vertical = 5.dp)
         ) {
-            Column(Modifier.padding(14.dp)) {
+            Column(Modifier.cardArtwork(CardArt.Family).padding(14.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Outlined.FamilyRestroom, contentDescription = null, tint = Color(0xFF2DD4BF), modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
@@ -879,7 +879,7 @@ private fun PendingRequestsTab(
                 .fillMaxWidth()
                 .padding(vertical = 5.dp)
         ) {
-            Column(Modifier.padding(14.dp)) {
+            Column(Modifier.cardArtwork(CardArt.People).padding(14.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Outlined.AdminPanelSettings, contentDescription = null, tint = Color(0xFFF59E0B), modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
@@ -936,7 +936,7 @@ private fun PendingRequestsTab(
                 .fillMaxWidth()
                 .padding(vertical = 5.dp)
         ) {
-            Column(Modifier.padding(14.dp)) {
+            Column(Modifier.cardArtwork(CardArt.People).padding(14.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Outlined.Security, contentDescription = null, tint = Color(0xFF38BDF8), modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
@@ -1262,7 +1262,7 @@ private fun EmptyStateCard(title: String, subtitle: String) {
         colors = CardDefaults.cardColors(containerColor = Color(0xFF0A101B)),
         modifier = Modifier.fillMaxWidth()
     ) {
-        Column(Modifier.padding(18.dp)) {
+        Column(Modifier.cardArtwork(CardArt.People).padding(18.dp)) {
             Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = Color.White)
             Spacer(Modifier.height(4.dp))
             Text(subtitle, style = MaterialTheme.typography.bodySmall, color = Color(0xFF94A3B8))

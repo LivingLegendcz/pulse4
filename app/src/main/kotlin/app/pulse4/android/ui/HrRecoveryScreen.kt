@@ -151,7 +151,7 @@ private fun PhaseVibration(phase: HrRecoveryPhase?, accepted: Boolean) {
 
 @Suppress("FunctionNaming") // Composable funkce se píší s velkým písmenem
 @Composable
-private fun RecoverySetup(canStart: Boolean, onStart: () -> Unit) = MeasurePanel {
+private fun RecoverySetup(canStart: Boolean, onStart: () -> Unit) = MeasurePanel(metricArtwork(MetricType.HR_RECOVERY)) {
     DayPoints(
         tr("Jak měřit", "How to measure"),
         listOf(
@@ -173,7 +173,7 @@ private fun RecoverySetup(canStart: Boolean, onStart: () -> Unit) = MeasurePanel
 
 @Suppress("FunctionNaming") // Composable funkce se píší s velkým písmenem
 @Composable
-private fun RecoveryLive(snap: HrRecoverySnapshot, connection: HrConnectionState, viaWatch: Boolean, onStop: () -> Unit, onCancel: () -> Unit) = MeasurePanel {
+private fun RecoveryLive(snap: HrRecoverySnapshot, connection: HrConnectionState, viaWatch: Boolean, onStop: () -> Unit, onCancel: () -> Unit) = MeasurePanel(metricArtwork(MetricType.HR_RECOVERY)) {
     val left = HrRecoverySession.FULL_MS - snap.sinceStopMs
     DayHeadline(
         when (snap.phase) {
@@ -228,7 +228,7 @@ private fun RecoveryLive(snap: HrRecoverySnapshot, connection: HrConnectionState
 @Composable
 private fun RecoveryResult(
     outcome: HrRecoveryOutcome?, history: List<HrRecovery>, status: MorningHrvResultKeeper.Status, onSave: () -> Unit, onDelete: () -> Unit, onAgain: () -> Unit,
-) = MeasurePanel {
+) = MeasurePanel(metricArtwork(MetricType.HR_RECOVERY)) {
     when (outcome) {
         is HrRecoveryOutcome.Accepted -> {
             val r = outcome.recovery
@@ -318,7 +318,7 @@ private fun sourceTab(s: RecoverySource) = when (s) {
 
 @Suppress("FunctionNaming") // Composable funkce se píší s velkým písmenem
 @Composable
-private fun RecoveryHistory(history: List<HrRecovery>, zone: ZoneId, onOpenActivity: (String) -> Unit) = MeasurePanel {
+private fun RecoveryHistory(history: List<HrRecovery>, zone: ZoneId, onOpenActivity: (String) -> Unit) = MeasurePanel(metricArtwork(MetricType.HR_RECOVERY)) {
     DayHeadline(tr("Vývoj", "Over time"))
     val sources = RecoverySource.entries.filter { s -> history.any { it.source == s } }
     if (sources.isEmpty()) {
@@ -390,7 +390,7 @@ private fun TrendText(t: HrRecoveryTrend.Trend?) {
 
 @Suppress("FunctionNaming") // Composable funkce se píší s velkým písmenem
 @Composable
-private fun RecoveryExplanation(lowAgain: Boolean) = MeasurePanel {
+private fun RecoveryExplanation(lowAgain: Boolean) = MeasurePanel(metricArtwork(MetricType.HR_RECOVERY)) {
     if (lowAgain) {
         WarningLine(
             tr(
@@ -447,5 +447,6 @@ internal fun HrRecoveryEntry(sl: ServiceLocator, today: LocalDate, revision: Any
     MeasurementEntryCard(
         icon = { Icon(PulseIcons.HeartRate, contentDescription = null, tint = Gold, modifier = Modifier.size(20.dp)) },
         title = tr("Pokles tepu po zátěži", "Heart rate recovery"), subtitle = subtitle, value = last?.let { "${it.drop} bpm" }, onClick = onClick,
+        artwork = metricArtwork(MetricType.HR_RECOVERY),
     )
 }

@@ -263,7 +263,7 @@ internal fun IdentityAwayBanner(sl: ServiceLocator, onResumed: () -> Unit = {}) 
         colors = CardDefaults.cardColors(containerColor = IdSurface),
         modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp),
     ) {
-        Column(Modifier.padding(12.dp)) {
+        Column(Modifier.cardArtwork(CardArt.Identity).padding(12.dp)) {
             Text(stringResource(R.string.identity_away_title), fontWeight = FontWeight.ExtraBold, color = IdAccent)
             Text(stringResource(R.string.identity_away_text, formatIdentityDate(since)), style = MaterialTheme.typography.bodySmall, color = IdSoft)
             ResumeIdentityButton(sl) {
@@ -511,7 +511,7 @@ internal fun IdentityPanel(accent: Color = IdBorder, content: @Composable () -> 
         colors = CardDefaults.cardColors(containerColor = IdSurface),
         modifier = Modifier.fillMaxWidth().padding(vertical = 5.dp),
     ) {
-        Column(Modifier.fillMaxWidth().padding(16.dp)) { content() }
+        Column(Modifier.cardArtwork(LocalCardArtwork.current ?: CardArt.Identity).fillMaxWidth().padding(16.dp)) { content() }
     }
 }
 

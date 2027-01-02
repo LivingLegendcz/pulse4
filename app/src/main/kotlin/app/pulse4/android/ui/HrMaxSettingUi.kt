@@ -18,6 +18,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import app.pulse4.domain.MetricType
 import app.pulse4.android.R
 import app.pulse4.android.data.Settings
 import app.pulse4.android.di.ServiceLocator
@@ -63,7 +64,7 @@ internal fun HrMaxSettingCard(sl: ServiceLocator) {
     var problem by remember { mutableStateOf<Int?>(null) }
     UnsavedDraft(text != stored?.toString().orEmpty())
 
-    SettingsCard(stringResource(R.string.misc_hrmax_title)) {
+    SettingsCard(stringResource(R.string.misc_hrmax_title), artwork = metricArtwork(MetricType.HEART_RATE)) {
         CardLead(hrMaxStatusText(reference))
         Text(stringResource(R.string.misc_hrmax_explanation), style = MaterialTheme.typography.bodySmall, color = SettingsMuted)
         OutlinedTextField(

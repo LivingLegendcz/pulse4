@@ -155,7 +155,7 @@ internal fun OfflineMapSettings(sl: ServiceLocator) {
     val all = areas + unfinished
     val total = Formatter.formatShortFileSize(ctx, all.sumOf { it.bytes })
     val summary = if (all.isEmpty()) stringResource(R.string.map_offline_none) else stringResource(R.string.map_offline_summary, all.size, total)
-    SettingsExpandableCard(stringResource(R.string.map_offline_title), summary, if (areas.isEmpty()) SettingsMuted else SettingsGood) {
+    SettingsExpandableCard(stringResource(R.string.map_offline_title), summary, if (areas.isEmpty()) SettingsMuted else SettingsGood, artwork = CardArt.Place) {
         Text(stringResource(R.string.map_offline_settings_body), style = MaterialTheme.typography.bodySmall, color = SettingsSoft)
         for (stored in all) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {

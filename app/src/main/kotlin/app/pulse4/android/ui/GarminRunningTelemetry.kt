@@ -524,7 +524,7 @@ fun GarminGroundContactBalanceMeter(
         ),
         modifier = modifier.fillMaxWidth()
     ) {
-        Column(Modifier.padding(14.dp)) {
+        Column(Modifier.cardArtwork(CardArt.Run).padding(14.dp)) {
             FlowRow(
                 Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,

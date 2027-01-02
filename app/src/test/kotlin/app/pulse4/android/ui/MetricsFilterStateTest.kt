@@ -3,6 +3,7 @@ package app.pulse4.android.ui
 import androidx.compose.runtime.saveable.SaverScope
 import androidx.compose.ui.graphics.Color
 import app.pulse4.domain.MetricType
+import app.pulse4.ui.SettingsPage
 import kotlin.math.abs
 import kotlin.math.cbrt
 import kotlin.math.max
@@ -103,6 +104,12 @@ class MetricsFilterStateTest {
         )
         val shared = (MetricType.entries - sleepStages).groupBy(::metricArtworkRes).filterValues { it.size > 1 }
         assertTrue(shared.isEmpty(), "shared artwork: $shared")
+    }
+
+    @Test
+    fun everySettingsPageHasItsOwnArtwork() {
+        val pages = SettingsPage.entries - SettingsPage.OVERVIEW
+        assertEquals(pages.size, pages.mapNotNull { it.artwork()?.res }.toSet().size)
     }
 
     @Test

@@ -99,14 +99,14 @@ internal fun planChangeText(change: PlanChanges.Change): String {
 
 @Suppress("FunctionNaming")
 @Composable
-internal fun PlanSectionCard(content: @Composable () -> Unit) {
+internal fun PlanSectionCard(artwork: Artwork = CardArt.Plan, content: @Composable () -> Unit) {
     Card(
         shape = RoundedCornerShape(18.dp),
         border = BorderStroke(1.dp, PlanCardBorder),
         colors = CardDefaults.cardColors(containerColor = PlanCardColor),
         modifier = Modifier.fillMaxWidth().padding(vertical = 5.dp),
     ) {
-        Column(Modifier.padding(14.dp)) { content() }
+        Column(Modifier.cardArtwork(artwork).padding(14.dp)) { content() }
     }
 }
 

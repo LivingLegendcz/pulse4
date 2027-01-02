@@ -58,7 +58,7 @@ private fun NoticeCard(border: Color, content: @Composable () -> Unit) {
         colors = CardDefaults.cardColors(containerColor = Color(0xFF0A101B)),
         modifier = Modifier.fillMaxWidth().padding(vertical = 5.dp),
     ) {
-        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) { content() }
+        Column(Modifier.cardArtwork(CardArt.People).padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) { content() }
     }
 }
 

@@ -65,7 +65,7 @@ internal fun DisplaySettings(sl: ServiceLocator) {
     var feedback by remember { mutableStateOf<String?>(null) }
 
     SettingsPageColumn {
-        SettingsCard(stringResource(R.string.ui_soustava_jednotek_metricke_vs_imperialni)) {
+        SettingsCard(stringResource(R.string.ui_soustava_jednotek_metricke_vs_imperialni), artwork = CardArt.Scale) {
             FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf(UnitSystem.METRIC to R.string.ui_metricke_km_kg, UnitSystem.IMPERIAL to R.string.ui_imperialni_mi_lb).forEach { (units, label) ->
                     FilterChip(
@@ -98,7 +98,7 @@ internal fun DisplaySettings(sl: ServiceLocator) {
         }
         WidgetSettingsCard(sl.settings)
         ChoiceOrderCard(sl.settings)
-        SettingsCard(stringResource(R.string.ui_kartograficky_engine_aktivit)) {
+        SettingsCard(stringResource(R.string.ui_kartograficky_engine_aktivit), artwork = CardArt.Place) {
             FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 MapProvider.entries.filter { it != MapProvider.ESRI_OWN_KEY || it == currentMapProvider || esriReady == true }.forEach { mp ->
                     FilterChip(
@@ -169,7 +169,7 @@ internal fun ProfileSettings(sl: ServiceLocator) {
     }
 
     SettingsPageColumn {
-        SettingsCard(stringResource(R.string.settings_name_title)) {
+        SettingsCard(stringResource(R.string.settings_name_title), artwork = CardArt.People) {
             OutlinedTextField(
                 value = displayName,
                 onValueChange = { displayName = it },
@@ -189,7 +189,7 @@ internal fun ProfileSettings(sl: ServiceLocator) {
                 modifier = Modifier.fillMaxWidth(),
             ) { Text(stringResource(R.string.settings_save_name)) }
         }
-        SettingsCard(stringResource(R.string.settings_zone_title)) {
+        SettingsCard(stringResource(R.string.settings_zone_title), artwork = CardArt.Day) {
             // Roleta (Dropdown) pro výběr časového pásma
             Box(Modifier.fillMaxWidth()) {
                 Card(

@@ -1,6 +1,7 @@
 package app.pulse4.physio
 
 import app.pulse4.domain.MetricObservation
+import app.pulse4.domain.MorningHrvDay
 import app.pulse4.domain.Quality
 import java.time.Instant
 import java.time.LocalDate
@@ -97,17 +98,13 @@ object MorningHrvTrend {
     }
 
     /**
-     * Jedna hodnota na den pro trend: přednost má nejlepší kvalita (OK před orientační), v ní poslední
-     * měření dne. Podezřelá měření ([Quality.SUSPECT]) se do trendu nepočítají vůbec: jinak by týden
+     * Jedna hodnota na den pro trend, jen z ranních měření ([MorningHrvDay]). Podezřelá měření ([Quality.SUSPECT]) se do trendu nepočítají vůbec: jinak by týden
      * posouvala 7denní průměr a rozšiřovala pásmo, přestože je aplikace sama označila za nespolehlivá.
      */
     fun dailyValues(observations: List<MetricObservation>, zone: ZoneId): Map<LocalDate, Double> =
         observations.filter { !it.deleted && it.quality != Quality.SUSPECT }
             .groupBy { localDay(it, zone) }
-            .mapValues { (_, list) ->
-                val best = list.minOf { it.quality.ordinal }
-                list.filter { it.quality.ordinal == best }.maxBy { it.startUtcMs }.value
-            }
+            .mapNotNull { (day, list) -> MorningHrvDay.of(list)?.let { day to it.value } }.toMap()
 
     private fun localDay(o: MetricObservation, zone: ZoneId): LocalDate {
         val stored = o.localDate?.let {

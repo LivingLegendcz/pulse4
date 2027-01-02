@@ -11,14 +11,14 @@
     "connector-garmin-personal:test": 872,
     "connector-withings:main": 2485,
     "connector-withings:test": 1765,
-    "domain:main": 1097,
+    "domain:main": 1122,
     "domain:test": 665,
     "fit-import:main": 1162,
     "fit-import:test": 644,
     "garmin-ble:main": 4955,
     "garmin-ble:test": 2717,
-    "physio:main": 1273,
-    "physio:test": 1124,
+    "physio:main": 1318,
+    "physio:test": 1161,
     "provider-router:main": 195,
     "provider-router:test": 198,
     "rns-core:main": 2980,
@@ -92,9 +92,9 @@
     "ui-logic/src/main/kotlin/app/pulse4/figure/Space.kt:unaryMinus"
   ],
   "last_raise": {
-    "reason": "dechové cvičení s živou odezvou srdce: výpočet, průběh, obrazovka a testy",
+    "reason": "HRV z hodinek: ustálení podle výpadků a pravidlo, které měření je ranní",
     "limits": [
-      "lines app:main",
+      "lines domain:main",
       "lines physio:main",
       "lines physio:test"
     ]

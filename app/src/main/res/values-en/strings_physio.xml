@@ -11,7 +11,7 @@
     <string name="physio_hrv_advice_two_days">Today and yesterday the value was well below your average. Consider an easier day.</string>
     <string name="physio_hrv_saved_estimated">It will be saved as “approximate”. It counts in the trend only when there is no better measurement that day.</string>
     <string name="physio_hrv_saved_suspect">It will be saved as “suspect” and left out of the 7-day average and the personal band.</string>
-    <string name="physio_hrv_artifacts_and_dropouts">Artifacts and dropouts</string>
+    <string name="physio_hrv_artifacts_and_dropouts">Missing or excluded</string>
     <string name="physio_bb_band_high">Garmin band 76–100: high reserve.</string>
     <string name="physio_bb_band_medium">Garmin band 51–75: medium reserve.</string>
     <string name="physio_bb_band_low">Garmin band 26–50: low reserve.</string>

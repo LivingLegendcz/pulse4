@@ -49,6 +49,7 @@ import app.pulse4.android.data.toDomain
 import app.pulse4.android.di.ServiceLocator
 import app.pulse4.domain.MetricObservation
 import app.pulse4.domain.MetricType
+import app.pulse4.domain.MorningHrvDay
 import app.pulse4.domain.Quality
 import app.pulse4.domain.runCatchingCancellable
 import app.pulse4.domain.tr
@@ -238,6 +239,7 @@ private fun LiveCard(
         WarningLine(tr("Senzor nehlásí kontakt s kůží. Navlhčete elektrody a upravte pás.", "The sensor reports no skin contact. Moisten the electrodes and adjust the strap."))
     }
     if (viaWatch) Text(stringResource(R.string.hrv_via_watch), style = MaterialTheme.typography.bodySmall, color = Muted, modifier = Modifier.padding(top = 4.dp))
+    if (snap.settlingLonger) Text(stringResource(R.string.hrv_settling_longer), style = MaterialTheme.typography.bodySmall, color = Muted, modifier = Modifier.padding(top = 4.dp))
     if (snap.silent) {
         WarningLine(
             stringResource(
@@ -291,20 +293,20 @@ private fun ResultCard(
             // Náhled trendu počítá s tímto měřením stejně, jako se bude počítat po uložení (včetně jeho kvality).
             val pending = MorningHrvRecord.observation(outcome, null, zone.id, date.toString())
             val daily = MorningHrvTrend.dailyValues(history.filter { it.id != pending.id } + pending, zone)
-            TrendLine(MorningHrvTrend.evaluate(daily, date))
+            val morning = MorningHrvDay.isMorning(pending)
+            if (morning) TrendLine(MorningHrvTrend.evaluate(daily, date)) else Text(stringResource(R.string.hrv_not_morning), style = MaterialTheme.typography.bodySmall, color = Warn)
             LabeledRow("lnRMSSD", String.format(Locale.ROOT, "%.2f", m.lnRmssd))
             LabeledRow(tr("Průměrný tep", "Average heart rate"), "${fmt0(m.meanHrBpm)} bpm")
             LabeledRow("SDNN", "${fmt0(m.sdnnMs)} ms")
             LabeledRow("pNN50", fmtPct(m.pnn50))
-            LabeledRow(tr("Platné údery", "Valid beats"), tr("${m.acceptedBeats} z ${m.totalBeats} přijatých", "${m.acceptedBeats} of ${m.totalBeats} received"))
-            // Údery, které nedorazily, v počtu přijatých nejsou; bez řádku by „119 z 119“ nesedělo k podílu výpadků.
-            if (m.missingBeats > 0) LabeledRow(tr("Nedorazilo", "Not received"), tr("asi ${m.missingBeats}", "about ${m.missingBeats}"))
-            LabeledRow(stringResource(R.string.physio_hrv_artifacts_and_dropouts), fmtPct(m.artifactRatio))
+            val expected = m.totalBeats + m.missingBeats
+            LabeledRow(tr("Platné údery", "Valid beats"), "${m.acceptedBeats} / $expected")
+            LabeledRow(stringResource(R.string.physio_hrv_artifacts_and_dropouts), "${expected - m.acceptedBeats} · ${fmtPct(m.artifactRatio)}")
             LabeledRow(tr("Délka", "Duration"), formatMmSs(outcome.endUtcMs - outcome.startUtcMs))
             outcome.warnings.forEach { WarningLine(warningText(it)) }
             when (outcome.quality) {
-                Quality.OK -> Unit
-                Quality.ESTIMATED -> WarningLine(stringResource(R.string.physio_hrv_saved_estimated))
+                Quality.OK -> if (m.acceptedBeats < expected) Text(stringResource(R.string.hrv_usable), style = MaterialTheme.typography.bodySmall, color = Good, modifier = Modifier.padding(top = 6.dp))
+                Quality.ESTIMATED -> if (morning) WarningLine(stringResource(R.string.physio_hrv_saved_estimated))
                 Quality.SUSPECT -> WarningLine(stringResource(R.string.physio_hrv_saved_suspect))
             }
             Spacer(Modifier.height(8.dp))
@@ -359,14 +361,15 @@ private fun TrendLine(trend: MorningHrvTrend.Evaluation) {
 private fun HistoryCard(history: List<MetricObservation>, zone: ZoneId, today: LocalDate) {
     if (history.isEmpty()) return
     MeasurePanel {
-        Text(tr("Poslední ranní měření", "Latest morning measurements"), fontWeight = FontWeight.Bold, color = Color.White)
+        Text(tr("Poslední měření", "Latest measurements"), fontWeight = FontWeight.Bold, color = Color.White)
         TrendLine(MorningHrvTrend.evaluate(MorningHrvTrend.dailyValues(history, zone), today))
         Spacer(Modifier.height(6.dp))
         history.sortedByDescending { it.startUtcMs }.take(14).forEach { o ->
             val d = MorningHrvRecord.parseOrigin(o.origin)
             val day = Instant.ofEpochMilli(o.startUtcMs).atZone(zone)
             val label = app.pulse4.ui.dates("d. M. HH:mm", "d MMM HH:mm").format(day) +
-                (if (o.quality != Quality.OK) " · ${qualityLabel(o.quality)}" else "")
+                (if (o.quality != Quality.OK) " · ${qualityLabel(o.quality)}" else "") +
+                (if (MorningHrvDay.isMorning(o)) "" else tr(" · mimo ráno", " · not in the morning"))
             val value = "${fmt0(o.value)} ms" + (d?.meanHrBpm?.let { " · ${fmt0(it)} bpm" } ?: "")
             LabeledRow(label, value)
         }
@@ -426,11 +429,7 @@ fun MorningHrvTodayEntry(sl: ServiceLocator, dateKey: String, revision: Any?, on
     val today by io(listOf(dateKey, revision)) {
         sl.db.observations().forTypeInRange(MetricType.HRV_MORNING.name, dateKey, dateKey)
             .map { it.toDomain() }
-            .filter { !it.deleted }
-            .let { list ->
-                val best = list.minOfOrNull { it.quality.ordinal } ?: return@let null
-                list.filter { it.quality.ordinal == best }.maxByOrNull { it.startUtcMs }
-            }
+            .let(MorningHrvDay::of)
     }
     val t = today
     Card(

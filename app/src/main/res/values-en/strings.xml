@@ -121,7 +121,7 @@
     <string name="ui_licence_a_treti_strany">Licenses and third parties</string>
     <string name="ui_maplibre_native_android_bsd_2_clause">• MapLibre Native Android — BSD 2-Clause License</string>
     <string name="ui_mapove_dlazdice_openstreetmap_contributors_cyclosm_opentopomap">• Map tiles (unless you choose no map): © OpenStreetMap contributors, OpenFreeMap © OpenMapTiles (Bright and Dark styles, Noto Sans font), CyclOSM (OpenStreetMap France), OpenTopoMap (SRTM, CC-BY-SA).</string>
-    <string name="ui_mate_vice_samostatnych_primych_opravneni_s">You have several direct shares with different recipients, data or sources. The app does not merge them, so that nobody sees more than they should by mistake. Edit them one by one in the Sharing overview.</string>
+    <string name="ui_mate_vice_samostatnych_primych_opravneni_s">You have several direct shares with different recipients, data or sources.\n\nThe app does not merge them, so that nobody sees more than they should by mistake. Edit them one by one in the Sharing overview.</string>
     <string name="ui_maximalni">MAXIMUM</string>
     <string name="ui_mechanicky_vykon_garmin_power_metrics">POWER IN WATTS · GARMIN</string>
     <string name="ui_mente_poradi_karet_pomoci_sipek_nahoru">Reorder cards with the up and down arrows. Changes apply immediately on the Today screen.</string>
@@ -155,8 +155,8 @@
     <string name="ui_nazev_kruhu_napr_bezci_rodina">Circle name (e.g. Runners, Family)</string>
     <string name="ui_nebo_rucni_vaha_ditete_kg">Or the child\'s manual weight (kg)</string>
     <string name="ui_nebo_vlozte_text_kodu_kontaktu">Or paste the contact\'s code text</string>
-    <string name="ui_nechte_pritele_naskenovat_tento_qr_kod">Let the other person scan this QR code, or send them the pairing code as text. Pairing has to work both ways: scan their code too, or confirm the pairing request that arrives from them.</string>
-    <string name="ui_nejdriv_sparujte_zarizeni_rodice_pres_qr">First pair with your parent by QR code: scan the code your parent shows in Pulse4. Your parent then gets a pairing request with a check code; once they confirm it (or scan your code too), they also receive your request.</string>
+    <string name="ui_nechte_pritele_naskenovat_tento_qr_kod">Let the other person scan this QR code, or send them the pairing code as text.\n\nPairing has to work both ways: scan their code too, or confirm the pairing request that arrives from them.</string>
+    <string name="ui_nejdriv_sparujte_zarizeni_rodice_pres_qr">First pair with your parent by QR code: scan the code your parent shows in Pulse4.\n\nYour parent then gets a pairing request with a check code; once they confirm it (or scan your code too), they also receive your request.</string>
     <string name="ui_nelze_vygenerovat_qr_kod_nejprve_nastavte">Cannot create the QR code: first enter a valid relay server address and port.</string>
     <string name="ui_nemate_propojene_zadne_dite_dospele_kontakty">You have no linked child. Adult contacts from sharing are not shown here.</string>
     <string name="ui_neni_sdileno">Not shared</string>
@@ -256,7 +256,7 @@
     <string name="ui_priradit_vahu">Assign weight</string>
     <string name="ui_pro_prime_stahovani_metrik_aktivit_a">Downloads measurements and activities and sends workouts to the watch.</string>
     <string name="ui_pro_tento_zaznam_nejsou_k_dispozici">This activity has no chart data.</string>
-    <string name="ui_pro_tuto_metriku_zatim_nejsou_v">No data for this metric yet. Either it has not been downloaded, or your devices do not measure it. You can also try the app with the Demo data button (▶) on the Today screen.</string>
+    <string name="ui_pro_tuto_metriku_zatim_nejsou_v">No data for this metric yet. Either it has not been downloaded, or your devices do not measure it.\n\nYou can also try the app with the Demo data button (▶) on the Today screen.</string>
     <string name="ui_pro_tuto_oblast_zatim_nejsou_zaznamenana">No data recorded for this area yet. Check that a data source is connected.</string>
     <string name="ui_protokol_reticulum_lxmf_kompatibilni_cista_implementace">• Reticulum / LXMF protocol: compatible pure Kotlin implementation based on the public Reticulum Network Stack specification.</string>
     <string name="ui_prum_tep">Avg. HR</string>
@@ -314,7 +314,7 @@
     <string name="ui_stahuje_kompletni_telesna_data_vahu_tuku">Downloads what your Withings devices measure, such as sleep, steps, workouts and heart rate, weight and body composition, or ECG.</string>
     <string name="ui_stahuji_historii_mereni">Downloading measurement history…</string>
     <string name="ui_start_trasy">Route start</string>
-    <string name="ui_stejne_jako_na_strave_nebo_garminu">When you share a route with a circle, the app automatically trims its start and end within e.g. 200 m around your home so nobody sees exactly where you live. The hidden area is deliberately a little larger and shifted, so that its centre cannot be worked out from several routes: it hides the surroundings, not an exact point.</string>
+    <string name="ui_stejne_jako_na_strave_nebo_garminu">When you share a route with a circle, the app trims its start and end around your home, for example within 200 m. Nobody then sees exactly where you live.\n\nThe hidden area is deliberately a little larger and shifted, so that its centre cannot be worked out from several routes. It hides the surroundings, not an exact point.</string>
     <string name="ui_svalova_hmota">Muscle mass</string>
     <string name="ui_svaly">Muscle</string>
     <string name="ui_symetrie_nohou_p_vs_l">Right and left leg compared</string>
@@ -340,7 +340,7 @@
     <string name="ui_t_5_km_rekord">5 KM RECORD</string>
     <string name="ui_t_5_spicka">+5 Peak</string>
     <string name="ui_t_5_unava">-5 Fatigue</string>
-    <string name="ui_tato_vazeni_vaha_withings_oznacila_jako">These weigh-ins are marked as ambiguous, or they fall outside your weight filter (e.g. a child stepped on the scale). The whole weigh-in – weight, body fat, muscle and the other values – stays out of your charts and out of sharing until you decide:</string>
+    <string name="ui_tato_vazeni_vaha_withings_oznacila_jako">These weigh-ins are ambiguous or fall outside your weight filter, for example when a child stepped on the scale.\n\nUntil you decide, nothing from them (weight, body fat, muscle or other values) counts in your charts or in sharing:</string>
     <string name="ui_ted_ne">Not now</string>
     <string name="ui_telesna_hmotnost_slozeni_tela">BODY WEIGHT &amp; BODY COMPOSITION</string>
     <string name="ui_telesny_tuk">Body fat</string>
@@ -360,7 +360,7 @@
     <string name="ui_ucet_withings_pripojen">Withings account connected</string>
     <string name="ui_udrzovani_anaerobni_baze_1_02_9">Maintaining speed and power (1.0–2.9)</string>
     <string name="ui_ulozen">SAVED</string>
-    <string name="ui_ulozi_vsechna_vase_namerena_zdravotni_data">Saves your measured health data (including deleted and excluded measurements), activities with tracks, training plans and selected settings such as privacy zones into one encrypted file (e.g. before moving to a new phone). Your identity, contacts, sharing, circles and account sign-ins are not included: you set them up again on the new phone.</string>
+    <string name="ui_ulozi_vsechna_vase_namerena_zdravotni_data">One encrypted file, for example before moving to a new phone.\n\n# What is saved\n• measured health data, including deleted and excluded measurements\n• activities with tracks\n• training plans\n• selected settings, such as privacy zones\n\n# What is not included\nYour identity, contacts, sharing, circles and account sign-ins. You set them up again on the new phone.</string>
     <string name="ui_uloziste_klicu_je_docasne_nedostupne">The phone\'s secure storage is temporarily unavailable</string>
     <string name="ui_ulozit">Save</string>
     <string name="ui_ulozit_do_planu">Save to plan</string>
@@ -385,7 +385,7 @@
     <string name="ui_vsechna_prima_globalni_opravneni_budou_odvolana">All direct sharing ends. Data is deleted at the recipients unless they also receive it through other sharing.</string>
     <string name="ui_vsechny_biometricke_karty_na_dnes">All cards on Today</string>
     <string name="ui_vsechny_casti_v_grafu">All parts in the chart</string>
-    <string name="ui_vsichni_pratele_je_souhrnny_pohled_na">\"All friends\" shows all paired contacts together. Edit individual sharing in the Sharing and permissions overview and the common setting in Settings → What I share.</string>
+    <string name="ui_vsichni_pratele_je_souhrnny_pohled_na">\"All friends\" shows all paired contacts together.\n\nEdit individual sharing in the Sharing and permissions overview and the common setting in Settings → What I share.</string>
     <string name="ui_vyberte_cleny_kruhu">Choose circle members:</string>
     <string name="ui_vyberte_profil_ditete_na_vaze">Choose the child\'s profile on the scale.</string>
     <string name="ui_vyberte_sparovany_kontakt">Choose a paired contact:</string>
@@ -407,7 +407,7 @@
     <string name="ui_vzdal">DIST.</string>
     <string name="ui_vzdalenost">DISTANCE</string>
     <string name="ui_vzdalenost_2">Distance</string>
-    <string name="ui_withings_nepovoluje_detem_do_16_let">Withings does not allow a separate account for children under 16. If your child has a profile in your family Withings account and is paired in Circles, Pulse4 can send their weight encrypted to their phone.</string>
+    <string name="ui_withings_nepovoluje_detem_do_16_let">Withings does not allow a separate account for children under 16.\n\nIf your child has a profile in your family Withings account and is paired in Circles, Pulse4 can send their weight encrypted to their phone.</string>
     <string name="ui_withings_vyzaduje_prihlaseni">Withings requires sign-in</string>
     <string name="ui_withings_vyzaduje_prihlaseni_obnoveni">Withings requires sign-in / renewal</string>
     <string name="ui_zadejte_kod_pokud_jej_garmin_vyzadal">Enter the code if Garmin asked for it</string>
@@ -450,14 +450,14 @@
     <string name="ui_zobrazit_vsechny_karty">Show all cards</string>
     <string name="ui_zpet">Back</string>
     <string name="ui_zpet_na_aktivity">← Back to activities</string>
-    <string name="ui_zrusi_se_aktivni_sdileni_pro_tento">Sharing with this contact and any family link end, the data they sent you is deleted and their app is asked to delete the data from you. The contact disappears completely once that is confirmed (after 14 days at the latest). You can pair again later via QR code.</string>
+    <string name="ui_zrusi_se_aktivni_sdileni_pro_tento">• Sharing with this contact and any family link end.\n• The data they sent you is deleted.\n• Their app is asked to delete the data from you.\n\nThe contact disappears completely once that is confirmed, after 14 days at the latest. You can pair again later via QR code.</string>
     <string name="ui_zrusit">Cancel</string>
     <string name="ui_zrusit_kruh">Dissolve circle</string>
     <string name="ui_zrusit_moji_vazbu">Remove my link</string>
     <string name="ui_zrusit_upravu">Cancel editing</string>
     <string name="ui_zrusit_vyrez">Clear selection ✕</string>
     <string name="ui_zrusit_zadost">Cancel request</string>
-    <string name="ui_zvolte_mapovy_podklad_pro_vykreslovani_gps">The background under an activity route. The map is downloaded directly from its provider only when you open a route, and only for the place in view. The provider sees the phone\'s IP address and that area. With no map, nothing is downloaded.</string>
+    <string name="ui_zvolte_mapovy_podklad_pro_vykreslovani_gps">The background under an activity route. The map is downloaded directly from its provider only when you open a route, and only for the place in view.\n\nThe provider sees the phone\'s IP address and that area. With no map, nothing is downloaded.</string>
     <string name="source_manual">entered by hand</string>
     <string name="source_garmin_watch">Garmin from the watch</string>
     <string name="source_withings_watch">Withings from the watch</string>

@@ -11,7 +11,7 @@
     <string name="training_thresholds_none">Tempo zatím není z čeho odhadnout. Stačí jeden běh za poslední rok, aspoň 10 minut a 1,5 km. Nebo ho zadejte sami.</string>
     <string name="training_thresholds_rough">Zatím hrubý odhad z posledních běhů. Zpřesní se, až jich přibude, nebo hodnotu zadejte sami.</string>
     <string name="training_thresholds_edit">Upravit</string>
-    <string name="training_thresholds_dialog_text">Prahové tempo udržíte zhruba hodinu naplno, FTP je totéž na kole ve wattech. Prázdné pole znamená odhad z vašich tréninků, na kole jen s měřením výkonu. Odhad může být opatrnější než skutečnost.</string>
+    <string name="training_thresholds_dialog_text">• Prahové tempo: udržíte ho zhruba hodinu naplno.\n• FTP: totéž na kole, ve wattech.\n\nPrázdné pole znamená odhad z vašich tréninků, na kole jen s měřením výkonu. Odhad může být opatrnější než skutečnost.</string>
     <string name="training_thresholds_pace_label">Prahové tempo (min:s na km)</string>
     <string name="training_thresholds_ftp_label">FTP (W)</string>
     <string name="training_thresholds_pace_error">Zadejte tempo od 2:00 do 15:00, například 4:35.</string>

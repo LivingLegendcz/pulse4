@@ -36,7 +36,7 @@
     "training:main": 1683,
     "training:test": 1764,
     "ui-logic:main": 7552,
-    "ui-logic:test": 6082
+    "ui-logic:test": 6161
   },
   "duplicated": {
     "main": 607,
@@ -98,9 +98,9 @@
     "ui-logic/src/main/kotlin/app/pulse4/figure/Space.kt:unaryMinus"
   ],
   "last_raise": {
-    "reason": "spojení hodinek Polar, Coros, Suunto a upozornění Withings pro 0.2.30",
+    "reason": "test rozdělení delších textů do bloků (TextBlocks)",
     "limits": [
-      "lines domain:main"
+      "lines ui-logic:test"
     ]
   }
 }

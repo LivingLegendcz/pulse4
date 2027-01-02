@@ -122,7 +122,7 @@
     <string name="ui_licence_a_treti_strany">Licence a třetí strany</string>
     <string name="ui_maplibre_native_android_bsd_2_clause">• MapLibre Native Android — BSD 2-Clause License</string>
     <string name="ui_mapove_dlazdice_openstreetmap_contributors_cyclosm_opentopomap">• Mapové dlaždice (když nemáte zvoleno Bez mapy): © OpenStreetMap contributors, OpenFreeMap © OpenMapTiles (styl Bright a Dark, písmo Noto Sans), CyclOSM (OpenStreetMap France), OpenTopoMap (SRTM, CC-BY-SA).</string>
-    <string name="ui_mate_vice_samostatnych_primych_opravneni_s">Máte více přímých sdílení s různými příjemci, daty nebo zdroji. Aplikace je nesloučí, aby někdo omylem neviděl víc, než má. Upravte je jednotlivě v Přehledu sdílení.</string>
+    <string name="ui_mate_vice_samostatnych_primych_opravneni_s">Máte více přímých sdílení s různými příjemci, daty nebo zdroji.\n\nAplikace je nesloučí, aby někdo omylem neviděl víc, než má. Upravte je jednotlivě v Přehledu sdílení.</string>
     <string name="ui_maximalni">MAXIMÁLNÍ</string>
     <string name="ui_mechanicky_vykon_garmin_power_metrics">VÝKON VE WATTECH · GARMIN</string>
     <string name="ui_mente_poradi_karet_pomoci_sipek_nahoru">Měňte pořadí karet pomocí šipek nahoru a dolů. Změny se okamžitě projeví na obrazovce Dnes.</string>
@@ -156,8 +156,8 @@
     <string name="ui_nazev_kruhu_napr_bezci_rodina">Název kruhu (např. Běžci, Rodina)</string>
     <string name="ui_nebo_rucni_vaha_ditete_kg">Nebo ruční váha dítěte (kg)</string>
     <string name="ui_nebo_vlozte_text_kodu_kontaktu">Nebo vložte text kódu kontaktu</string>
-    <string name="ui_nechte_pritele_naskenovat_tento_qr_kod">Ať druhá strana naskenuje tento QR kód, nebo jí pošlete párovací kód jako text. Spárovat se musíte navzájem: naskenujte i vy její kód, nebo potvrďte žádost o spárování, která vám od ní přijde.</string>
-    <string name="ui_nejdriv_sparujte_zarizeni_rodice_pres_qr">Nejdřív se s rodičem spárujte přes QR kód: naskenujte kód, který rodič ukáže v Pulse4. Rodiči pak přijde žádost o spárování s kontrolním kódem; až ji potvrdí (nebo naskenuje i váš kód), dostane i vaši žádost.</string>
+    <string name="ui_nechte_pritele_naskenovat_tento_qr_kod">Ať druhá strana naskenuje tento QR kód, nebo jí pošlete párovací kód jako text.\n\nSpárovat se musíte navzájem: naskenujte i vy její kód, nebo potvrďte žádost o spárování, která vám od ní přijde.</string>
+    <string name="ui_nejdriv_sparujte_zarizeni_rodice_pres_qr">Nejdřív se s rodičem spárujte přes QR kód: naskenujte kód, který rodič ukáže v Pulse4.\n\nRodiči pak přijde žádost o spárování s kontrolním kódem; až ji potvrdí (nebo naskenuje i váš kód), dostane i vaši žádost.</string>
     <string name="ui_nelze_vygenerovat_qr_kod_nejprve_nastavte">QR kód nejde vytvořit: nejdřív zadejte platnou adresu a port propojovacího serveru.</string>
     <string name="ui_nemate_propojene_zadne_dite_dospele_kontakty">Nemáte propojené žádné dítě. Dospělé kontakty ze sdílení se zde nezobrazují.</string>
     <string name="ui_neni_sdileno">Není sdíleno</string>
@@ -257,7 +257,7 @@
     <string name="ui_priradit_vahu">Přiřadit váhu</string>
     <string name="ui_pro_prime_stahovani_metrik_aktivit_a">Stahuje naměřená data a aktivity a posílá tréninky do hodinek.</string>
     <string name="ui_pro_tento_zaznam_nejsou_k_dispozici">Tato aktivita nemá data pro grafy.</string>
-    <string name="ui_pro_tuto_metriku_zatim_nejsou_v">Pro tuto metriku zatím nejsou žádná data. Buď ještě nejsou stažená, nebo ji vaše zařízení neměří. Aplikaci si můžete vyzkoušet i s tlačítkem Demo dat (▶) na obrazovce Dnes.</string>
+    <string name="ui_pro_tuto_metriku_zatim_nejsou_v">Pro tuto metriku zatím nejsou žádná data. Buď ještě nejsou stažená, nebo ji vaše zařízení neměří.\n\nAplikaci si můžete vyzkoušet i s tlačítkem Demo dat (▶) na obrazovce Dnes.</string>
     <string name="ui_pro_tuto_oblast_zatim_nejsou_zaznamenana">Pro tuto oblast zatím nejsou zaznamenána žádná data. Zkontrolujte, jestli je připojený zdroj dat.</string>
     <string name="ui_protokol_reticulum_lxmf_kompatibilni_cista_implementace">• Protokol Reticulum / LXMF: kompatibilní čistá implementace v Kotlinu podle veřejné specifikace Reticulum Network Stack.</string>
     <string name="ui_prum_tep">Prům. tep</string>
@@ -315,7 +315,7 @@
     <string name="ui_stahuje_kompletni_telesna_data_vahu_tuku">Stahuje to, co vaše zařízení Withings měří: třeba spánek, kroky, tréninky a tep, váhu a složení těla nebo EKG.</string>
     <string name="ui_stahuji_historii_mereni">Stahuji historii měření…</string>
     <string name="ui_start_trasy">Start trasy</string>
-    <string name="ui_stejne_jako_na_strave_nebo_garminu">Když nasdílíte trasu do kruhu, aplikace automaticky ořízne její začátek a konec v okruhu např. 200 m kolem vašeho domu, aby nikdo neviděl, kde přesně bydlíte. Skrytá oblast je záměrně o něco větší a posunutá, aby z několika tras nešlo dopočítat její střed: skrývá okolí, ne přesný bod.</string>
+    <string name="ui_stejne_jako_na_strave_nebo_garminu">Když nasdílíte trasu do kruhu, aplikace ořízne její začátek a konec kolem vašeho domu, třeba v okruhu 200 m. Nikdo pak nevidí, kde přesně bydlíte.\n\nSkrytá oblast je záměrně o něco větší a posunutá, aby z několika tras nešlo dopočítat její střed. Skrývá okolí, ne přesný bod.</string>
     <string name="ui_svalova_hmota">Svalová hmota</string>
     <string name="ui_svaly">Svaly</string>
     <string name="ui_symetrie_nohou_p_vs_l">Porovnání pravé a levé nohy</string>
@@ -341,7 +341,7 @@
     <string name="ui_t_5_km_rekord">5 KM REKORD</string>
     <string name="ui_t_5_spicka">+5 Špička</string>
     <string name="ui_t_5_unava">-5 Únava</string>
-    <string name="ui_tato_vazeni_vaha_withings_oznacila_jako">Tato vážení jsou označená jako nejednoznačná nebo vybočují z vašeho váhového filtru (např. na váhu stouplo dítě). Celé vážení – váha i tuk, svaly a další hodnoty – se nezapočítává do vašich grafů ani do sdílení, dokud o něm nerozhodnete:</string>
+    <string name="ui_tato_vazeni_vaha_withings_oznacila_jako">Tato vážení jsou nejednoznačná nebo vybočují z vašeho váhového filtru, třeba když na váhu stouplo dítě.\n\nDokud nerozhodnete, nezapočítá se nic z nich (váha, tuk, svaly ani další hodnoty) do vašich grafů ani do sdílení:</string>
     <string name="ui_ted_ne">Teď ne</string>
     <string name="ui_telesna_hmotnost_slozeni_tela">TĚLESNÁ HMOTNOST &amp; SLOŽENÍ TĚLA</string>
     <string name="ui_telesny_tuk">Tělesný tuk</string>
@@ -361,7 +361,7 @@
     <string name="ui_ucet_withings_pripojen">Účet Withings připojen</string>
     <string name="ui_udrzovani_anaerobni_baze_1_02_9">Udržování rychlosti a síly (1.0–2.9)</string>
     <string name="ui_ulozen">ULOŽEN</string>
-    <string name="ui_ulozi_vsechna_vase_namerena_zdravotni_data">Uloží vaše naměřená zdravotní data (včetně smazaných a vyloučených měření), aktivity s trasami, tréninkové plány a vybraná nastavení, například zóny soukromí, do jednoho zašifrovaného souboru (např. před přechodem na nový telefon). Identita, kontakty, sdílení, kruhy ani přihlášení k účtům se nepřenášejí: na novém telefonu je nastavíte znovu.</string>
+    <string name="ui_ulozi_vsechna_vase_namerena_zdravotni_data">Jeden zašifrovaný soubor, třeba před přechodem na nový telefon.\n\n# Co se uloží\n• naměřená zdravotní data, i smazaná a vyloučená měření\n• aktivity s trasami\n• tréninkové plány\n• vybraná nastavení, například zóny soukromí\n\n# Co se nepřenáší\nIdentita, kontakty, sdílení, kruhy ani přihlášení k účtům. Na novém telefonu je nastavíte znovu.</string>
     <string name="ui_uloziste_klicu_je_docasne_nedostupne">Zabezpečené úložiště telefonu je dočasně nedostupné</string>
     <string name="ui_ulozit">Uložit</string>
     <string name="ui_ulozit_do_planu">Uložit do plánu</string>
@@ -386,7 +386,7 @@
     <string name="ui_vsechna_prima_globalni_opravneni_budou_odvolana">Všechna přímá sdílení se zruší. Data se u příjemců smažou, pokud je nedostávají i přes jiné sdílení.</string>
     <string name="ui_vsechny_biometricke_karty_na_dnes">Všechny karty na Dnes</string>
     <string name="ui_vsechny_casti_v_grafu">Všechny části v grafu</string>
-    <string name="ui_vsichni_pratele_je_souhrnny_pohled_na">„Všichni přátelé“ ukazuje všechny spárované kontakty pohromadě. Jednotlivá sdílení upravíte v Přehledu sdílení a oprávnění, společné nastavení v Nastavení → Co sdílím.</string>
+    <string name="ui_vsichni_pratele_je_souhrnny_pohled_na">„Všichni přátelé“ ukazuje všechny spárované kontakty pohromadě.\n\nJednotlivá sdílení upravíte v Přehledu sdílení a oprávnění, společné nastavení v Nastavení → Co sdílím.</string>
     <string name="ui_vyberte_cleny_kruhu">Vyberte členy kruhu:</string>
     <string name="ui_vyberte_profil_ditete_na_vaze">Vyberte profil dítěte na váze.</string>
     <string name="ui_vyberte_sparovany_kontakt">Vyberte spárovaný kontakt:</string>
@@ -408,7 +408,7 @@
     <string name="ui_vzdal">VZDÁL.</string>
     <string name="ui_vzdalenost">VZDÁLENOST</string>
     <string name="ui_vzdalenost_2">Vzdálenost</string>
-    <string name="ui_withings_nepovoluje_detem_do_16_let">Withings nepovoluje dětem do 16 let vlastní účet. Pokud má dítě profil ve vašem rodinném účtu Withings a je spárované v Kruzích, Pulse4 může jeho váhu šifrovaně posílat do jeho telefonu.</string>
+    <string name="ui_withings_nepovoluje_detem_do_16_let">Withings nepovoluje dětem do 16 let vlastní účet.\n\nPokud má dítě profil ve vašem rodinném účtu Withings a je spárované v Kruzích, Pulse4 může jeho váhu šifrovaně posílat do jeho telefonu.</string>
     <string name="ui_withings_vyzaduje_prihlaseni">Withings vyžaduje přihlášení</string>
     <string name="ui_withings_vyzaduje_prihlaseni_obnoveni">Withings vyžaduje přihlášení / obnovení</string>
     <string name="ui_zadejte_kod_pokud_jej_garmin_vyzadal">Zadejte kód, pokud jej Garmin vyžádal</string>
@@ -451,14 +451,14 @@
     <string name="ui_zobrazit_vsechny_karty">Zobrazit všechny karty</string>
     <string name="ui_zpet">Zpět</string>
     <string name="ui_zpet_na_aktivity">← Zpět na aktivity</string>
-    <string name="ui_zrusi_se_aktivni_sdileni_pro_tento">Zruší se sdílení s tímto kontaktem i případná rodinná vazba, smažou se data, která vám poslal, a jeho aplikace dostane žádost, aby smazala data od vás. Kontakt zmizí úplně, až to potvrdí (nejpozději za 14 dní). Později ho můžete znovu spárovat přes QR kód.</string>
+    <string name="ui_zrusi_se_aktivni_sdileni_pro_tento">• Zruší se sdílení s tímto kontaktem i případná rodinná vazba.\n• Smažou se data, která vám poslal.\n• Jeho aplikace dostane žádost, aby smazala data od vás.\n\nKontakt zmizí úplně, až to potvrdí, nejpozději za 14 dní. Později ho můžete znovu spárovat přes QR kód.</string>
     <string name="ui_zrusit">Zrušit</string>
     <string name="ui_zrusit_kruh">Zrušit kruh</string>
     <string name="ui_zrusit_moji_vazbu">Zrušit moji vazbu</string>
     <string name="ui_zrusit_upravu">Zrušit úpravu</string>
     <string name="ui_zrusit_vyrez">Zrušit výběr ✕</string>
     <string name="ui_zrusit_zadost">Zrušit žádost</string>
-    <string name="ui_zvolte_mapovy_podklad_pro_vykreslovani_gps">Podklad pod trasou aktivity. Mapa se stahuje přímo od poskytovatele, až když trasu otevřete, a jen pro místo, které je vidět. Poskytovatel uvidí IP adresu telefonu a tuto oblast. S volbou Bez mapy se nestahuje nic.</string>
+    <string name="ui_zvolte_mapovy_podklad_pro_vykreslovani_gps">Podklad pod trasou aktivity. Mapa se stahuje přímo od poskytovatele, až když trasu otevřete, a jen pro místo, které je vidět.\n\nPoskytovatel uvidí IP adresu telefonu a tuto oblast. S volbou Bez mapy se nestahuje nic.</string>
     <string name="source_manual">ruční zápis</string>
     <string name="source_garmin_watch">Garmin z hodinek</string>
     <string name="source_withings_watch">Withings z hodinek</string>

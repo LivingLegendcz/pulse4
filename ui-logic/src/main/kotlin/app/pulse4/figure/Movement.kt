@@ -35,14 +35,18 @@ enum class Muscle(private val label: Tr) {
 }
 
 /** Co cvik se svalem dělá, od nejsilnějšího účinku. */
-enum class Effect(private val label: Tr) {
-    STRENGTHENS(Tr("Posiluje", "Strengthens")),
-    HELPS(Tr("Pomáhá", "Helps")),
-    STEADIES(Tr("Zpevňuje", "Steadies")),
-    STRETCHES(Tr("Protahuje", "Stretches")),
+enum class Effect(private val label: Tr, private val ofMuscle: Tr, private val explained: Tr) {
+    STRENGTHENS(Tr("Posiluje", "Strengthens"), Tr("Sval se posiluje", "The muscle gets stronger"), Tr("dělá hlavní práci", "it does the main work")),
+    HELPS(Tr("Pomáhá", "Helps"), Tr("Sval jen pomáhá", "The muscle only helps"), Tr("hlavní práci dělá jiný sval", "another muscle does the main work")),
+    STEADIES(Tr("Zpevňuje", "Steadies"), Tr("Sval jen zpevňuje tělo", "The muscle only steadies the body"), Tr("drží polohu, ale nehýbe s vámi", "it holds the position without moving you")),
+    STRETCHES(Tr("Protahuje", "Stretches"), Tr("Sval se protahuje", "The muscle is stretched"), Tr("cvik ho natahuje", "the exercise lengthens it")),
     ;
 
     val title: String get() = label()
+
+    /** Role jednoho vybraného svalu, srozumitelná i bez okolí, a co přesně znamená. */
+    val role: String get() = ofMuscle()
+    val meaning: String get() = explained()
 }
 
 /** Jak ruka drží: dlaní k tělu, od těla (nadhmat), nebo k sobě (podhmat). */

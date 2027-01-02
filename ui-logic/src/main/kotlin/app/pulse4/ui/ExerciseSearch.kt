@@ -1,13 +1,16 @@
 package app.pulse4.ui
 
 import app.pulse4.domain.runCatchingCancellable
+import app.pulse4.domain.tr
 import app.pulse4.figure.Effect
 import app.pulse4.figure.Movements
 import app.pulse4.figure.Muscle
 import app.pulse4.training.ExerciseCatalog
 import app.pulse4.training.ExerciseGroup
 import app.pulse4.training.WorkoutKind
+import java.text.Collator
 import java.text.Normalizer
+import java.util.Locale
 
 /**
  * Hledání cviků tak, jak je lidé píšou: bez diakritiky, česky i anglicky, v libovolném pořadí, částí slova, dohromady
@@ -21,7 +24,7 @@ object ExerciseSearch {
             val english = words(e.english) + words(e.name) + words(e.category)
             Indexed(
                 e, (words(e.czech) + words(e.english)).toSet(),
-                (english + english.flatMap { ExerciseCatalog.synonyms[it].orEmpty() } + GROUP_WORDS.getValue(e.group).split(' ')).toSet(),
+                (english + english.flatMap { ExerciseCatalog.synonyms[it].orEmpty() } + GROUP_WORDS.getValue(e.group).split(' ') + if (e.dynamic) DYNAMIC_WORDS else emptyList()).toSet(),
                 listOf(e.czech, e.english).map { words(it).joinToString("") },
             )
         }
@@ -31,12 +34,20 @@ object ExerciseSearch {
     /** Připraví slova katalogu mimo hlavní vlákno, aby první písmeno nečekalo. */
     fun warmUp() { runCatchingCancellable { vocabulary.size } }
 
-    /** Prázdný dotaz ukáže běžné cviky partie; když nesedí všechna slova, nabídnou se cviky, kterým sedí nejvíc z nich. Jen cviky, na které stačí vybavení [own]. */
+    /**
+     * Prázdný dotaz ukáže všechny cviky, napřed běžné a potom ostatní podle abecedy; když nesedí všechna slova, nabídnou se cviky,
+     * kterým sedí nejvíc z nich. Partie a sval výsledek jen zúží, takže „Vše“ je vždycky totéž co všechny partie dohromady.
+     * Jen cviky, na které stačí vybavení [own].
+     */
     fun find(text: String, group: ExerciseGroup?, muscle: Muscle? = null, own: Equipment = Equipment()): List<ExerciseCatalog.Entry> {
-        val pool = index.filter { (group == null || it.entry.group == group) && (muscle == null || muscle in it.entry.effects()) && own.allows(it.entry) }
+        val pool = index.filter { own.allows(it.entry) }
         val all = words(text)
         val query = all.filter { it !in STOP }.ifEmpty { all }
-        return if (query.isEmpty()) pool.map { it.entry }.filter { it.common } else ranked(pool, query, all.joinToString(""))
+        val found = if (query.isNotEmpty()) ranked(pool, query, all.joinToString("")) else {
+            val (common, other) = pool.map { it.entry }.partition { it.common }
+            common + other.sortedWith(compareBy(Collator.getInstance(Locale.forLanguageTag(tr("cs", "en")))) { it.title })
+        }
+        return found.filter { (group == null || it.group == group) && (muscle == null || muscle in it.effects()) }
     }
 
     /** Cvik, který se přesně tak jmenuje ([exact]) česky nebo anglicky, je vždy první. */
@@ -48,7 +59,7 @@ object ExerciseSearch {
         }
         // Jedno sedící slovo ze tří už je jiný cvik.
         val missing = hits.minOfOrNull { it.missing }?.takeIf { it * 2 <= query.size }
-        return hits.filter { it.missing == missing }.sortedWith(compareBy({ it.score }, { if (it.entry.common) 0 else it.entry.title.length })).map { it.entry }.take(LIMIT)
+        return hits.filter { it.missing == missing }.sortedWith(compareBy({ it.score }, { if (it.entry.common) 0 else it.entry.title.length })).map { it.entry }
     }
 
     /** Partie, kterou nabídka u druhu tréninku ukáže napřed. */
@@ -113,6 +124,7 @@ object ExerciseSearch {
 
     private val SEPARATOR = Regex("[^a-z0-9]+")
     private val STOP = setOf("s", "se", "na", "v", "ve", "o", "k", "ke", "z", "ze", "do", "pro", "a", "i", "the", "with", "on", "and", "of", "to", "for", "cvik", "cviky")
+    private val DYNAMIC_WORDS = listOf("dynamika", "dynamicke", "vybusne", "explosive")
     private val GROUP_WORDS = mapOf(
         ExerciseGroup.CHEST to "hrudnik prsa prsni chest pecs", ExerciseGroup.BACK to "zada zadove back", ExerciseGroup.SHOULDERS to "ramena deltove shoulders delts",
         ExerciseGroup.ARMS to "paze ruce arms", ExerciseGroup.LEGS to "nohy hyzde zadek stehna legs glutes", ExerciseGroup.CORE to "bricho brisni stred core abs",
@@ -132,7 +144,6 @@ object ExerciseSearch {
     private const val ENDING = 3
     private const val MIN_TYPO = 4
     private const val LONG = 7
-    private const val LIMIT = 80
 }
 
 /** Cviky podle svalu, který na figuríně člověk vybral. */

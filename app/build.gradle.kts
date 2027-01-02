@@ -238,6 +238,7 @@ dependencies {
     implementation(project(":backup"))
     implementation(project(":connector-withings"))
     implementation(project(":garmin-ble"))
+    implementation(project(":suunto-ble"))
     implementation(project(":ui-logic"))
     implementation(project(":physio"))
 

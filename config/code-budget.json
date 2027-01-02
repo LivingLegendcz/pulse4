@@ -25,6 +25,8 @@
     "rns-core:test": 1314,
     "sharing-policy:main": 3450,
     "sharing-policy:test": 4687,
+    "suunto-ble:main": 1031,
+    "suunto-ble:test": 426,
     "sync-protocol:main": 2857,
     "sync-protocol:test": 5515,
     "training:main": 1638,
@@ -56,6 +58,7 @@
     "sharing-policy/src/main/kotlin/app/pulse4/sharing/GuardianConsent.kt": 827
   },
   "unused_allowed": [
+    "app/src/main/kotlin/app/pulse4/android/ble/SuuntoWatchLink.kt:SuuntoWatchLink",
     "app/src/main/kotlin/app/pulse4/android/di/DiagnosticsService.kt:purgeExpired",
     "app/src/main/kotlin/app/pulse4/android/ui/MainActivity.kt:currentBackStackEntryAsState",
     "app/src/main/kotlin/app/pulse4/android/ui/MainActivity.kt:observedFmt",
@@ -92,9 +95,10 @@
     "ui-logic/src/main/kotlin/app/pulse4/figure/Space.kt:unaryMinus"
   ],
   "last_raise": {
-    "reason": "náčiní u cviků podle názvu (guma, míč, popruhy) a pohyb rukou obloukem, aby se paže cestou neskládala",
+    "reason": "nový modul hodinek Suunto přes Bluetooth (protokol, rozbor tréninků a spánku, napodobené hodinky)",
     "limits": [
-      "lines ui-logic:main"
+      "lines suunto-ble:main",
+      "lines suunto-ble:test"
     ]
   }
 }

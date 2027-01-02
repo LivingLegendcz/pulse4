@@ -25,6 +25,7 @@ val jvmModules = listOf(
     ":training",
     ":fit-import",
     ":garmin-ble",
+    ":suunto-ble",
     ":backup",
     ":ui-logic",
     ":physio",

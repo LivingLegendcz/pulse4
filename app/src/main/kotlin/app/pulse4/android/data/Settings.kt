@@ -7,6 +7,7 @@ import app.pulse4.domain.tr
 import app.pulse4.sharing.AgeState
 import app.pulse4.sharing.PrivacyZone
 import app.pulse4.sync.Wire
+import app.pulse4.ui.Equipment
 import app.pulse4.ui.MapSourcePolicy
 import app.pulse4.ui.StoredMapChoice
 import app.pulse4.ui.SyncProvider
@@ -227,6 +228,17 @@ class Settings(private val dbProvider: () -> AppDatabase) {
         set(v) {
             put(KEY_CHOICE_ORDER, v.orEmpty())
             _trainingChoiceOrderFlow.value = v
+        }
+
+    private val _equipmentFlow = MutableStateFlow(Equipment())
+    val equipmentFlow: StateFlow<Equipment> get() = _equipmentFlow
+
+    /** Vybavení, podle kterého se navrhují cviky a váhy. Zůstává v telefonu a v záloze, s nikým se nesdílí. */
+    var equipment: Equipment
+        get() = Equipment.parse(getRaw(KEY_EQUIPMENT)).also { _equipmentFlow.value = it }
+        set(v) {
+            put(KEY_EQUIPMENT, v.format())
+            _equipmentFlow.value = v
         }
 
     private val _illnessFlow = MutableStateFlow<Illness?>(null)
@@ -601,6 +613,7 @@ class Settings(private val dbProvider: () -> AppDatabase) {
         internal const val KEY_THRESHOLD_PACE = "training.thresholdPaceSPerKm"
         internal const val KEY_FTP = "training.ftpW"
         internal const val KEY_CHOICE_ORDER = "training.choiceOrder"
+        internal const val KEY_EQUIPMENT = "training.equipment"
         internal const val KEY_ILLNESS = "training.illness"
         internal const val KEY_RUN_GOAL = "training.runGoal"
         internal const val KEY_BREATHING_RATE = "breathing.rate"

@@ -31,9 +31,9 @@ object ExerciseSearch {
     /** Připraví slova katalogu mimo hlavní vlákno, aby první písmeno nečekalo. */
     fun warmUp() { runCatchingCancellable { vocabulary.size } }
 
-    /** Prázdný dotaz ukáže běžné cviky partie; když nesedí všechna slova, nabídnou se cviky, kterým sedí nejvíc z nich. */
-    fun find(text: String, group: ExerciseGroup?, muscle: Muscle? = null): List<ExerciseCatalog.Entry> {
-        val pool = index.filter { (group == null || it.entry.group == group) && (muscle == null || muscle in it.entry.effects()) }
+    /** Prázdný dotaz ukáže běžné cviky partie; když nesedí všechna slova, nabídnou se cviky, kterým sedí nejvíc z nich. Jen cviky, na které stačí vybavení [own]. */
+    fun find(text: String, group: ExerciseGroup?, muscle: Muscle? = null, own: Equipment = Equipment()): List<ExerciseCatalog.Entry> {
+        val pool = index.filter { (group == null || it.entry.group == group) && (muscle == null || muscle in it.entry.effects()) && own.allows(it.entry) }
         val all = words(text)
         val query = all.filter { it !in STOP }.ifEmpty { all }
         return if (query.isEmpty()) pool.map { it.entry }.filter { it.common } else ranked(pool, query, all.joinToString(""))
@@ -138,9 +138,9 @@ object ExerciseSearch {
 /** Cviky podle svalu, který na figuríně člověk vybral. */
 object MuscleSearch {
     /** Podle toho, co cvik s [muscle] dělá, od nejsilnějšího účinku. Napřed běžné cviky, a z nich ty, které míří hlavně na něj. */
-    fun find(text: String, muscle: Muscle): List<Pair<Effect, List<ExerciseCatalog.Entry>>> {
-        val found = if (text.isNotBlank()) ExerciseSearch.find(text, null, muscle)
-        else ExerciseCatalog.entries.sortedWith(compareBy({ !it.common }, { e -> e.effects().let { all -> all.values.count { it == all[muscle] } } }))
+    fun find(text: String, muscle: Muscle, own: Equipment = Equipment()): List<Pair<Effect, List<ExerciseCatalog.Entry>>> {
+        val found = if (text.isNotBlank()) ExerciseSearch.find(text, null, muscle, own)
+        else ExerciseCatalog.entries.filter(own::allows).sortedWith(compareBy({ !it.common }, { e -> e.effects().let { all -> all.values.count { it == all[muscle] } } }))
         return found.mapNotNull { e -> e.effects()[muscle]?.to(e) }.groupBy({ it.first }, { it.second }).toSortedMap().toList()
     }
 }

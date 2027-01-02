@@ -11,8 +11,11 @@ import app.pulse4.training.WorkoutKind
 import app.pulse4.training.WorkoutNode
 import kotlin.math.roundToInt
 
-/** Prahové hodnoty člověka, ze kterých se počítají cíle předvoleb. Bez hodnoty je předvolba bez cíle (podle pocitu). */
-data class AthleteThresholds(val pace: Value? = null, val ftp: Value? = null) {
+/**
+ * Co o člověku potřebují předvolby: prahové hodnoty, ze kterých se počítají cíle, a vybavení, podle kterého se vybírají
+ * cviky. Bez prahové hodnoty je předvolba bez cíle (podle pocitu).
+ */
+data class AthleteThresholds(val pace: Value? = null, val ftp: Value? = null, val equipment: Equipment = Equipment()) {
     /** [sessions] je počet záznamů u odhadu; `null` = hodnotu zadal uživatel. [rough] a [best] viz [ThresholdEstimate.Estimate]. */
     data class Value(val amount: Int, val sessions: Int?, val rough: Boolean = false, val best: Int = amount) {
         val manual: Boolean get() = sessions == null
@@ -22,11 +25,12 @@ data class AthleteThresholds(val pace: Value? = null, val ftp: Value? = null) {
         val NONE = AthleteThresholds()
 
         /** Ruční hodnota má přednost před odhadem. */
-        fun of(manualPaceSPerKm: Int?, manualFtpW: Int?, sessions: List<ThresholdEstimate.Session>, nowMs: Long) = AthleteThresholds(
+        fun of(manualPaceSPerKm: Int?, manualFtpW: Int?, sessions: List<ThresholdEstimate.Session>, nowMs: Long, equipment: Equipment = Equipment()) = AthleteThresholds(
             pace = manualPaceSPerKm?.let { Value(it, null) }
                 ?: ThresholdEstimate.thresholdPaceSPerKm(sessions, nowMs)?.let { Value(it.value.roundToInt(), it.sessions, it.rough, it.best.roundToInt()) },
             ftp = manualFtpW?.let { Value(it, null) }
                 ?: ThresholdEstimate.ftpW(sessions, nowMs)?.let { Value(it.value.roundToInt(), it.sessions) },
+            equipment = equipment,
         )
     }
 }
@@ -69,9 +73,13 @@ enum class WorkoutPreset(private val workoutNameText: Tr, val kind: WorkoutKind)
         else -> TargetSpec.None
     }
 
+    fun build(t: AthleteThresholds): WorkoutDraft = build(t, easier = false)
+
+    /** [easier] vybere ke cvikům lehčí závaží, než jaká se hodí tomu, kdo posiluje pravidelně. */
     @Suppress("CyclomaticComplexMethod") // tabulka: jedna předvolba na řádek
-    fun build(t: AthleteThresholds): WorkoutDraft {
+    internal fun build(t: AthleteThresholds, easier: Boolean): WorkoutDraft {
         val target = target(t)
+        val own = Chooser(t.equipment, easier)
         val nodes = when (this) {
             THRESHOLD_RUN -> listOf(time(StepType.WARMUP, 600), intervals(4, DurationSpec.Distance(1000), 120, target), time(StepType.COOLDOWN, 600))
             VO2MAX_RUN -> listOf(time(StepType.WARMUP, 900), intervals(6, DurationSpec.Distance(400), 90, target), time(StepType.COOLDOWN, 600))
@@ -84,11 +92,11 @@ enum class WorkoutPreset(private val workoutNameText: Tr, val kind: WorkoutKind)
                 WorkoutNode.Repeat(8, listOf(WorkoutNode.Step(StepType.WORK, DurationSpec.Distance(50)), time(StepType.REST, 20))),
                 WorkoutNode.Step(StepType.COOLDOWN, DurationSpec.Distance(200)),
             )
-            STRENGTH_FULL -> strength("SQUAT/GOBLET_SQUAT", "BENCH_PRESS/DUMBBELL_BENCH_PRESS", "ROW/DUMBBELL_ROW", "DEADLIFT/ROMANIAN_DEADLIFT", "SHOULDER_PRESS/OVERHEAD_DUMBBELL_PRESS", "PLANK/PLANK")
-            STRENGTH_UPPER -> strength("BENCH_PRESS/BARBELL_BENCH_PRESS", "PULL_UP/LAT_PULLDOWN", "SHOULDER_PRESS/OVERHEAD_DUMBBELL_PRESS", "ROW/SEATED_CABLE_ROW", "CURL/STANDING_DUMBBELL_BICEPS_CURL", "TRICEPS_EXTENSION/TRICEPS_PRESSDOWN")
-            STRENGTH_LEGS -> strength("SQUAT/BARBELL_BACK_SQUAT", "DEADLIFT/ROMANIAN_DEADLIFT", "LUNGE/DUMBBELL_LUNGE", "HIP_RAISE/BARBELL_HIP_THRUST_WITH_BENCH", "CALF_RAISE/STANDING_CALF_RAISE", "PLANK/SIDE_PLANK")
-            STRENGTH_HOME -> strength("SQUAT/SQUAT", "PUSH_UP/PUSH_UP", "LUNGE/LUNGE", "HIP_RAISE/HIP_RAISE", "HYPEREXTENSION/SUPERMAN_FROM_FLOOR", "PLANK/PLANK", restS = 60)
-            CARDIO_CIRCUIT -> circuit(4, 45, 15, 60, "CARDIO/JUMPING_JACKS", "SQUAT/SQUAT", "WARM_UP/WALKING_HIGH_KNEES", "PLANK/MOUNTAIN_CLIMBER", "CARDIO/JUMP_ROPE")
+            STRENGTH_FULL -> own.strength(SQUATS, PRESSES, ROWS, HINGES, OVERHEAD, PLANKS)
+            STRENGTH_UPPER -> own.strength("BENCH_PRESS/BARBELL_BENCH_PRESS " + PRESSES, PULLDOWNS, OVERHEAD, "ROW/SEATED_CABLE_ROW ROW/BARBELL_ROW " + ROWS, CURLS, TRICEPS)
+            STRENGTH_LEGS -> own.strength("SQUAT/BARBELL_BACK_SQUAT " + SQUATS, HINGES, LUNGES, HIPS, "CALF_RAISE/STANDING_CALF_RAISE", "PLANK/SIDE_PLANK")
+            STRENGTH_HOME -> own.strength("SQUAT/SQUAT", "PUSH_UP/PUSH_UP", "LUNGE/LUNGE", "HIP_RAISE/HIP_RAISE", "HYPEREXTENSION/SUPERMAN_FROM_FLOOR", "PLANK/PLANK", restS = 60)
+            CARDIO_CIRCUIT -> circuit(4, 45, 15, 60, "CARDIO/JUMPING_JACKS", "SQUAT/SQUAT", "WARM_UP/WALKING_HIGH_KNEES", "PLANK/MOUNTAIN_CLIMBER", own.pick("CARDIO/JUMP_ROPE CARDIO/SQUAT_JACKS").key)
             HIIT_40_20 -> circuit(3, 40, 20, 60, "TOTAL_BODY/BURPEE", "PLYO/BODY_WEIGHT_JUMP_SQUAT", "PLANK/MOUNTAIN_CLIMBER", "PLYO/ALTERNATING_JUMP_LUNGE", "CARDIO/SQUAT_JACKS")
             HIIT_TABATA -> circuit(8, 20, 0, 10, "TOTAL_BODY/BURPEE")
             YOGA_FLOW -> poses(60, "POSE/CAT", "POSE/COW", "POSE/DOWNWARD_FACING_DOG", "POSE/WARRIOR_ONE", "POSE/WARRIOR_TWO", "POSE/TRIANGLE", "POSE/BABY_COBRA", "POSE/ONE_LEGGED_PIGEON", "POSE/CHILDS") + pose("POSE/CORPSE", 180)
@@ -122,10 +130,6 @@ enum class WorkoutPreset(private val workoutNameText: Tr, val kind: WorkoutKind)
             TargetSpec.Pace((it.amount / speed.endInclusive).roundToInt(), (it.amount / speed.start).roundToInt())
         } ?: TargetSpec.None
 
-        /** Rozcvičení a tři série od každého cviku; výdrže jsou na čas. Váhu si každý doplní sám. */
-        private fun strength(vararg keys: String, restS: Int = 90): List<WorkoutNode> =
-            listOf(time(StepType.WARMUP, EASY_S)) + keys.map { ExerciseForm.new(entry(it)).copy(sets = "3", rest = "$restS").build() }
-
         /** Kola cviků na čas: [betweenS] mezi cviky, [restS] mezi koly. */
         private fun circuit(rounds: Int, workS: Int, betweenS: Int, restS: Int, vararg keys: String): List<WorkoutNode> {
             val steps = keys.flatMapIndexed { i, key ->
@@ -138,12 +142,46 @@ enum class WorkoutPreset(private val workoutNameText: Tr, val kind: WorkoutKind)
         private fun poses(seconds: Int, vararg keys: String): List<WorkoutNode> = keys.map { pose(it, seconds) }
         private fun pose(key: String, seconds: Int) = ExerciseForm.new(entry(key)).copy(timed = true, amount = "$seconds").step()
 
-        private fun entry(key: String) = ExerciseCatalog.entries.first { it.key == key }
+        private fun entry(key: String) = checkNotNull(ExerciseCatalog.find(key)) { key }
 
         private fun time(type: StepType, seconds: Int) = WorkoutNode.Step(type, DurationSpec.Time(seconds))
 
         private fun intervals(count: Int, work: DurationSpec, restS: Int, target: TargetSpec) =
             WorkoutNode.Repeat(count, listOf(WorkoutNode.Step(StepType.WORK, work, target), time(StepType.RECOVERY, restS)))
+    }
+}
+
+/**
+ * Podoby jednoho cviku v posilování od té, kterou navrhujeme v posilovně. Vybere se první, na kterou má člověk vybavení;
+ * poslední je vždy s vlastní vahou, takže má trénink pokaždé stejně cviků.
+ */
+private const val SQUATS = "SQUAT/GOBLET_SQUAT SQUAT/BARBELL_BACK_SQUAT SANDBAG/BEAR_HUG_SQUAT BANDED_EXERCISES/SQUAT SQUAT/SQUAT"
+private const val PRESSES = "BENCH_PRESS/DUMBBELL_BENCH_PRESS BENCH_PRESS/BARBELL_BENCH_PRESS BENCH_PRESS/DUMBBELL_FLOOR_PRESS BENCH_PRESS/WEIGHTED_ONE_ARM_FLOOR_PRESS SUSPENSION/CHEST_PRESS PUSH_UP/CHEST_PRESS_WITH_BAND PUSH_UP/PUSH_UP"
+private const val ROWS = "ROW/DUMBBELL_ROW ROW/KETTLEBELL_ROW ROW/BARBELL_ROW ROW/SEATED_CABLE_ROW SUSPENSION/ROW BANDED_EXERCISES/ROW SANDBAG/ROW HYPEREXTENSION/SUPERMAN_FROM_FLOOR CORE/SWIMMING"
+private const val HINGES = "DEADLIFT/ROMANIAN_DEADLIFT DEADLIFT/DUMBBELL_STRAIGHT_LEG_DEADLIFT DEADLIFT/KETTLEBELL_DEADLIFT DEADLIFT/SINGLE_LEG_ROMANIAN_DEADLIFT_WITH_DUMBBELL BANDED_EXERCISES/DEADLIFT HIP_RAISE/SINGLE_LEG_HIP_RAISE"
+private const val OVERHEAD = "SHOULDER_PRESS/OVERHEAD_DUMBBELL_PRESS SHOULDER_PRESS/OVERHEAD_BARBELL_PRESS SHOULDER_PRESS/SINGLE_ARM_DUMBBELL_SHOULDER_PRESS SHOULDER_PRESS/ONE_ARM_PUSH_PRESS SANDBAG/OVERHEAD_PRESS BANDED_EXERCISES/LATERAL_RAISE SHOULDER_PRESS/FLOOR_INVERTED_SHOULDER_PRESS"
+private const val PULLDOWNS = "PULL_UP/LAT_PULLDOWN PULL_UP/CHIN_UP SUSPENSION/ROW BANDED_EXERCISES/LATPULL " + ROWS
+private const val CURLS = "CURL/STANDING_DUMBBELL_BICEPS_CURL CURL/BARBELL_BICEPS_CURL CURL/KETTLEBELL_BICEPS_CURL CURL/ONE_ARM_CONCENTRATION_CURL CURL/CABLE_BICEPS_CURL SUSPENSION/CURL BANDED_EXERCISES/CURL PLANK/STRAIGHT_ARM_PLANK_WITH_SHOULDER_TOUCH"
+private const val TRICEPS = "TRICEPS_EXTENSION/TRICEPS_PRESSDOWN TRICEPS_EXTENSION/OVERHEAD_DUMBBELL_TRICEPS_EXTENSION SUSPENSION/TRICEP_PRESS BANDED_EXERCISES/TRICEP_EXTENSION TRICEPS_EXTENSION/BENCH_DIP PUSH_UP/DIAMOND_PUSH_UP"
+private const val LUNGES = "LUNGE/DUMBBELL_LUNGE LUNGE/WEIGHTED_LUNGE SANDBAG/LUNGE BANDED_EXERCISES/LUNGE LUNGE/LUNGE"
+private const val HIPS = "HIP_RAISE/BARBELL_HIP_THRUST_WITH_BENCH HIP_RAISE/KETTLEBELL_SWING HIP_RAISE/WEIGHTED_HIP_RAISE SUSPENSION/GLUTE_BRIDGE BANDED_EXERCISES/GLUTE_BRIDGE HIP_RAISE/HIP_RAISE"
+private const val PLANKS = "PLANK/PLANK"
+
+/** Vybírá cviky a závaží podle vybavení. */
+private class Chooser(private val own: Equipment, private val easier: Boolean) {
+    fun pick(options: String, used: Collection<ExerciseCatalog.Entry> = emptyList()): ExerciseCatalog.Entry {
+        val all = options.split(' ').map { checkNotNull(ExerciseCatalog.find(it)) { it } }
+        return all.firstOrNull { it !in used && own.allows(it) } ?: all.last()
+    }
+
+    /** Rozcvičení a tři série od každého cviku; výdrže jsou na čas. Váhu doplní jen ten, kdo má zadaná vlastní závaží. */
+    fun strength(vararg slots: String, restS: Int = 90): List<WorkoutNode> {
+        val chosen = slots.fold(emptyList<ExerciseCatalog.Entry>()) { used, options -> used + pick(options, used) }
+        return listOf(WorkoutNode.Step(StepType.WARMUP, DurationSpec.Time(WARMUP_S))) + chosen.map { ExerciseForm.new(it, own, easier).copy(sets = "3", rest = "$restS").build() }
+    }
+
+    private companion object {
+        const val WARMUP_S = 300
     }
 }
 

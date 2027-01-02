@@ -139,4 +139,14 @@ class SuggestedWorkoutTest {
         assertEquals(BodyPart.entries.toSet(), trained("SQUAT" to null, "CURL" to null))
         assertEquals(listOf(null, null, null, null), listOf(trained(), trained("UNKNOWN" to null, "SQUAT" to null), trained("DEADLIFT" to null), trained("PLANK" to "PLANK")))
     }
+
+    @Test
+    fun `a beginner starts lighter with own weights and a long pause or a child keeps body weight`() {
+        val own = AthleteThresholds(equipment = Equipment().add(Gear.KETTLEBELL, 8_000).add(Gear.KETTLEBELL, 12_000).add(Gear.KETTLEBELL, 16_000))
+        fun lift(why: TrainingOption.Why?) = of(option(TrainingLevel.HARD, TrainingChoice.STRENGTH, focus = StrengthFocus.BODYWEIGHT).copy(why = why), own)!!.workout
+        val beginner = lift(TrainingOption.Why.NewToYou)
+        assertEquals(12_000, beginner.exercises().maxOf { it.weightG ?: 0 })
+        assertTrue(beginner.nodes.filterIsInstance<WorkoutNode.Repeat>().all { it.count == 2 })
+        assertTrue(lift(null).exercises().all { it.weightG == null })
+    }
 }

@@ -88,8 +88,8 @@
     <string name="settings_identity_body">Podle čeho vás poznají telefony blízkých</string>
     <string name="settings_identity_find">Změna klíče|Nový telefon kontaktu</string>
     <string name="settings_profile_title">Profil</string>
-    <string name="settings_profile_body">Jméno, časové pásmo a maximální tep</string>
-    <string name="settings_profile_find">Moje jméno|Časové pásmo|Maximální tep a tepové zóny</string>
+    <string name="settings_profile_body">Jméno, časové pásmo, tep a vybavení na cvičení</string>
+    <string name="settings_profile_find">Moje jméno|Časové pásmo|Maximální tep a tepové zóny|Moje vybavení, kettlebelly a činky</string>
     <string name="settings_display_title">Jednotky, grafy a mapy</string>
     <string name="settings_display_body">Kilometry nebo míle, grafy, widget a mapa</string>
     <string name="settings_display_find">Kilometry nebo míle|Kilogramy nebo libry|Všechny karty na Dnes|Puntíky měření v grafech|Pořadí ikon v Dnešním tréninku|Widget na ploše telefonu|Mapa pod trasou aktivity|Satelitní mapa Esri|Mapy uložené v telefonu</string>

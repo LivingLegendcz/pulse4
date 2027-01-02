@@ -170,4 +170,64 @@ class WorkoutPresetsTest {
     }
 
     private companion object { const val TOP = 3 }
+
+    private val kettlebells = Equipment().add(Gear.KETTLEBELL, 16_000).add(Gear.KETTLEBELL, 8_000).add(Gear.KETTLEBELL, 12_000)
+
+    @Test
+    fun strengthPresetsUseOnlyWhatTheAthleteOwns() {
+        val owned = listOf(
+            Equipment(limited = true), kettlebells, kettlebells.toggle(Gear.BAR), Equipment().add(Gear.DUMBBELL, 5_000).add(Gear.DUMBBELL, 5_000),
+            Equipment().add(Gear.DUMBBELL, 2_500), Equipment().toggle(Gear.BARBELL).toggle(Gear.BENCH), Equipment().toggle(Gear.BANDS),
+        )
+        for (own in owned) for (p in listOf(WorkoutPreset.STRENGTH_FULL, WorkoutPreset.STRENGTH_UPPER, WorkoutPreset.STRENGTH_LEGS)) {
+            val draft = p.build(AthleteThresholds(equipment = own))
+            assertTrue(draft.valid, "$p $own")
+            val exercises = draft.workout.exercises()
+            assertEquals(6, exercises.size, "$p $own")
+            exercises.forEach { e ->
+                val found = assertNotNull(ExerciseCatalog.find(e))
+                assertTrue(own.allows(found), "$p $own ${found.key}")
+                e.weightG?.let { assertTrue(it in own.pieces.values.flatten(), "${found.key} $it") }
+            }
+        }
+    }
+
+    @Test
+    fun threeDifferentKettlebellsAreNeverAPair() {
+        assertEquals(listOf(8_000, 12_000, 16_000), kettlebells.weights(ExerciseNeed.of(entry("SQUAT/GOBLET_SQUAT"))))
+        assertEquals(16_000, kettlebells.startWeight(entry("SQUAT/GOBLET_SQUAT")))
+        assertEquals(12_000, kettlebells.startWeight(entry("SQUAT/GOBLET_SQUAT"), easier = true))
+        val pair = ExerciseCatalog.entries.filter { ExerciseNeed.of(it).pieces == 2 }
+        assertTrue(pair.size > 50 && pair.none(kettlebells::allows))
+        assertTrue(pair.any(kettlebells.add(Gear.KETTLEBELL, 12_000)::allows))
+        assertNull(kettlebells.copy(limited = false).startWeight(entry("SQUAT/GOBLET_SQUAT")))
+    }
+
+    @Test
+    fun neededGearIsReadFromTheExercise() {
+        fun need(key: String) = ExerciseNeed.of(entry(key))
+        assertEquals(ExerciseNeed(emptySet()), need("PUSH_UP/PUSH_UP"))
+        assertEquals(setOf(Gear.BAR), need("PULL_UP/PULL_UP").gear)
+        assertEquals(setOf(Gear.SUSPENSION), need("ROW/TRX_INVERTED_ROW").gear)
+        assertEquals(setOf(Gear.BARBELL, Gear.BENCH), need("BENCH_PRESS/BARBELL_BENCH_PRESS").gear)
+        assertEquals(ExerciseNeed(emptySet(), 1, setOf(Gear.KETTLEBELL)), need("HIP_RAISE/KETTLEBELL_SWING"))
+        assertTrue(Equipment(limited = true, other = setOf(Gear.BENCH)).allows(entry("TRICEPS_EXTENSION/BENCH_DIP")))
+    }
+
+    @Test
+    fun equipmentSurvivesSavingAndUnknownItems() {
+        val own = kettlebells.add(Gear.DUMBBELL, 2_500).toggle(Gear.BAR)
+        assertEquals(own, Equipment.parse(own.format()))
+        assertEquals(own, Equipment.parse(own.format() + ";HOVERBOARD;LASER=5"))
+        assertEquals(Equipment(), Equipment.parse(null))
+        assertEquals(listOf(12_000), kettlebells.remove(Gear.KETTLEBELL, 8_000).remove(Gear.KETTLEBELL, 16_000).pieces[Gear.KETTLEBELL])
+    }
+
+    @Test
+    fun untouchedPresetFollowsNewEquipment() {
+        val from = AthleteThresholds.NONE
+        val to = AthleteThresholds(equipment = kettlebells)
+        val draft = WorkoutPreset.STRENGTH_FULL.build(from)
+        assertEquals(WorkoutPreset.STRENGTH_FULL.build(to).workout.nodes, WorkoutPreset.retarget(draft, from, to).workout.nodes)
+    }
 }

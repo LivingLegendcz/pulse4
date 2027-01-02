@@ -102,9 +102,9 @@ class TrainingViewModel(private val sl: ServiceLocator) : ViewModel() {
 
     /** Prahové tempo a výkon pro cíle předvoleb: ruční hodnota, jinak odhad z vlastních aktivit. */
     val thresholds: StateFlow<AthleteThresholds> =
-        combine(sl.db.activities().allSummaries(), manualThresholds, runs) { rows, (pace, ftp), runs ->
+        combine(sl.db.activities().allSummaries(), manualThresholds, runs, sl.settings.equipmentFlow) { rows, (pace, ftp), runs, equipment ->
             val efforts = runs.associate { it.id to it.efforts }
-            AthleteThresholds.of(pace, ftp, rows.map { it.toThresholdSession(efforts[it.id].orEmpty()) }, System.currentTimeMillis())
+            AthleteThresholds.of(pace, ftp, rows.map { it.toThresholdSession(efforts[it.id].orEmpty()) }, System.currentTimeMillis(), equipment)
         }.flowOn(Dispatchers.Default)
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AthleteThresholds.NONE)
 
@@ -117,7 +117,10 @@ class TrainingViewModel(private val sl: ServiceLocator) : ViewModel() {
 
     init {
         viewModelScope.launch {
-            manualThresholds.value = withContext(Dispatchers.IO) { sl.settings.trainingThresholdPaceS to sl.settings.trainingFtpW }
+            manualThresholds.value = withContext(Dispatchers.IO) {
+                sl.settings.equipment // naplní tok uloženou hodnotou
+                sl.settings.trainingThresholdPaceS to sl.settings.trainingFtpW
+            }
         }
         viewModelScope.launch {
             _planId.value = withContext(Dispatchers.IO) {

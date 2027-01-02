@@ -2,7 +2,7 @@
 
 *English version: [PRIVACY.md](PRIVACY.md)*
 
-*Stav: platné znění. Poslední aktualizace: 1. ledna 2027. Popisuje aplikaci ve verzi 0.2.27.*
+*Stav: platné znění. Poslední aktualizace: 2. ledna 2027. Popisuje aplikaci ve verzi 0.2.28.*
 
 Pulse4 je Android aplikace s důrazem na soukromí, která na jednom místě sbírá vaše sportovní a zdravotní údaje z Garminu, Withings a Health Connect. **Nemá vlastní server, uživatelské účty, reklamy ani vlastní analytiku.** Tyto zásady vysvětlují prostým jazykem, co aplikace s vašimi údaji dělá, a neslibují víc, než kolik skutečně dělá kód.
 
@@ -126,7 +126,7 @@ Připojíte-li také Garmin nebo Withings, mají jejich údaje přednost a toté
 
 ### 5.3a Bluetooth snímače tepu
 
-Pro volitelný ranní test HRV, dechové cvičení a test poklesu tepu po zátěži se aplikace připojuje přímo k hrudnímu pásu nebo hodinkám přes standardní Bluetooth Heart Rate profil. Na Androidu 12 a novějším aplikace zařízení hledá sama, jen dokud je otevřený seznam zařízení, s oprávněním „Zařízení v okolí“ označeným jako nepoužívané k poloze; seznam ukáže i zařízení už připojená nebo spárovaná s telefonem. Na Androidu 11 a starším se zařízení vybírá v systémovém dialogu Androidu pro doprovodná zařízení, takže ani tam není potřeba oprávnění k poloze. Nalezená zařízení se neukládají, aplikace si pamatuje jen to, které vyberete. Intervaly mezi údery se zpracují jen v paměti telefonu; místně se uloží pouze výsledek (RMSSD, průměrný tep, počet úderů, délka a název zařízení; u dechového cvičení i tempo dechu a odezva srdce na něj). Test poklesu tepu uloží také jen místně poklesy, tep na konci zátěže a jeho průběh za dvě minuty a název zařízení. Nic se neposílá výrobci zařízení ani nikomu dalšímu.
+Pro volitelný ranní test HRV, dechové cvičení a test poklesu tepu po zátěži se aplikace připojuje přímo k hrudnímu pásu nebo hodinkám přes standardní Bluetooth Heart Rate profil. Na Androidu 12 a novějším aplikace zařízení hledá sama, jen dokud je otevřený seznam zařízení, s oprávněním „Zařízení v okolí“ označeným jako nepoužívané k poloze; seznam ukáže i zařízení už připojená nebo spárovaná s telefonem. Na Androidu 11 a starším se zařízení vybírá v systémovém dialogu Androidu pro doprovodná zařízení, takže ani tam není potřeba oprávnění k poloze. Pokud vyberete hodinky Garmin spárované s telefonem, aplikace čte intervaly mezi údery přímo z hodinek jejich vlastním Bluetooth kanálem a standardní profil použije, jen když to nejde. Nalezená zařízení se neukládají, aplikace si pamatuje jen to, které vyberete. Intervaly mezi údery se zpracují jen v paměti telefonu; místně se uloží pouze výsledek (RMSSD, průměrný tep, počet úderů, délka a název zařízení; u dechového cvičení i tempo dechu a odezva srdce na něj). Test poklesu tepu uloží také jen místně poklesy, tep na konci zátěže a jeho průběh za dvě minuty a název zařízení. Nic se neposílá výrobci zařízení ani nikomu dalšímu.
 
 ### 5.3b Předání dat mezi telefony přes Bluetooth
 

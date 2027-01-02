@@ -1409,9 +1409,9 @@ c=.10,.47 r=8 h=.42,.56,.10 p=1.5
 c=.05,.24 r=-78 n=8 f=.46,.08,.12 k=0,1,.1 h=-.53,.38,.17 e=0,.2,1
 c=-.12,.24 h=-.70,.38,.17 f=.40,.08,.12
 =T_ROTATION|Otáčení hrudníku v kleku|Quadruped thoracic rotation|-55|||;SHOULDERS,OBLIQUES;ABS;UPPER_BACK,CHEST
-*Otáčejte hrudník a ruku ke stropu, oči sledují ruku.|Turn your chest and arm towards the ceiling and follow the hand with your eyes.|Boky zůstávají v klidu.|Keep the hips still.
-c=0,.50 r=84 n=-4 h=.44,.05,.16 e=-1,0,.2 f=-.44,.07,.10 k=1,-1,0 t=-165 aR=120,40,130,40
-u=0,0,58 p=1.5
+*V kleku na čtyřech zvedněte jednu ruku ze země, otočte za ní hrudník ke stropu a sledujte ji očima. Pak se vraťte.|On all fours, lift one hand off the floor, turn your chest towards the ceiling after it and follow it with your eyes. Then return.|Boky zůstávají v klidu.|Keep the hips still.
+c=0,.50 r=84 n=-4 h=.44,.05,.16 e=-1,0,.2 f=-.44,.07,.10 k=1,-1,0 t=-165
+u=0,0,66 n=-4,65 aR=0,100,3 p=1.5
 =SHOULDER_ROLLS|Kroužení rameny|Shoulder rolls|-50||loop|TRAPS,SHOULDERS;UPPER_BACK;;TRAPS
 *Kružte rameny pomalu dozadu a potom dopředu.|Roll your shoulders slowly backwards and then forwards.|Krk a paže nechte uvolněné.|Keep the neck and arms relaxed.
 c=0,.94 f=0,.08,.10 a=2,9,5 s=0,.05 d=0.6

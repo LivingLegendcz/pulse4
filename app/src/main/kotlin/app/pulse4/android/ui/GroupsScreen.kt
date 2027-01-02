@@ -89,6 +89,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -937,7 +938,7 @@ private fun GroupTreeFolderCard(
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.ExtraBold,
                                     color = if (i == 0) Color(0xFF06101A) else Color.White,
-                                    fontSize = 10.sp
+                                    fontSize = with(LocalDensity.current) { 9.dp.toSp() }
                                 )
                             }
                         }

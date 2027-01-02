@@ -68,6 +68,7 @@ internal fun ConnectionSettings(sl: ServiceLocator) {
         val relay = state
         val active = servers?.filter { it.enabled }.orEmpty()
         val own = mailboxes?.filter { it.enabled }.orEmpty()
+        DeliveryGuideLink(sl.settings)
         if (decided == false) {
             // Dokud uživatel nerozhodl, kam data posílat, je tu jen tahle otázka; zbytek stránky by odváděl pozornost.
             RelayChoiceCard(sl) { tick++ }

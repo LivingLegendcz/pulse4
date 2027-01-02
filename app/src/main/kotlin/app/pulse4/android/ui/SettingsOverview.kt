@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.HelpOutline
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.BugReport
 import androidx.compose.material.icons.outlined.Close
@@ -89,6 +90,7 @@ internal fun SettingsPage.texts(): PageTexts? = when (this) {
     SettingsPage.HIDDEN_PLACES -> PageTexts(R.string.settings_hidden_places_title, R.string.settings_hidden_places_body, R.string.settings_hidden_places_find, Icons.Outlined.LocationOff)
     SettingsPage.BACKUP -> PageTexts(R.string.settings_backup_title, R.string.settings_backup_body, R.string.settings_backup_find, Icons.Outlined.Lock)
     SettingsPage.IDENTITY -> PageTexts(R.string.settings_identity_title, R.string.settings_identity_body, R.string.settings_identity_find, Icons.Outlined.Fingerprint)
+    SettingsPage.GUIDE -> PageTexts(R.string.settings_guide_title, R.string.settings_guide_body, R.string.settings_guide_find, Icons.AutoMirrored.Outlined.HelpOutline)
     SettingsPage.PROFILE -> PageTexts(R.string.settings_profile_title, R.string.settings_profile_body, R.string.settings_profile_find, Icons.Outlined.Person)
     SettingsPage.DISPLAY -> PageTexts(R.string.settings_display_title, R.string.settings_display_body, R.string.settings_display_find, Icons.Outlined.Straighten)
     SettingsPage.BACKGROUND -> PageTexts(R.string.settings_background_title, R.string.settings_background_body, R.string.settings_background_find, Icons.Outlined.Sync)
@@ -181,7 +183,7 @@ private fun SearchResults(query: String, onOpen: (SettingsPage) -> Unit) {
 }
 
 @Composable
-private fun RowsCard(artwork: Artwork, content: @Composable ColumnScope.() -> Unit) = Card(
+internal fun RowsCard(artwork: Artwork, content: @Composable ColumnScope.() -> Unit) = Card(
     shape = RoundedCornerShape(18.dp),
     border = BorderStroke(1.dp, Color(0xFF1E293B)),
     colors = CardDefaults.cardColors(containerColor = SettingsSurface),

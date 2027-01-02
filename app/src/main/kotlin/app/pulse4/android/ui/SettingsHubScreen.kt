@@ -77,6 +77,7 @@ fun SettingsHubScreen(
                 SettingsPage.HIDDEN_PLACES -> HiddenPlacesSettings(sl)
                 SettingsPage.BACKUP -> BackupSettings(sl)
                 SettingsPage.IDENTITY -> IdentitySettings(sl)
+                SettingsPage.GUIDE -> AppGuide(sl.settings, firstRun = false) { open(it ?: SettingsPage.OVERVIEW) }
                 SettingsPage.PROFILE -> ProfileSettings(sl)
                 SettingsPage.DISPLAY -> DisplaySettings(sl)
                 SettingsPage.BACKGROUND -> BackgroundSettings(sl, onOpen = ::open)

@@ -2,6 +2,10 @@
 
 package app.pulse4.android.ui
 
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.LaunchedEffect
 import app.pulse4.domain.shownTitle
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.IntrinsicSize
@@ -35,6 +39,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
@@ -43,7 +48,6 @@ import androidx.compose.material.icons.automirrored.outlined.DirectionsRun
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.AdminPanelSettings
 import androidx.compose.material.icons.outlined.ContentCopy
-import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.EmojiEvents
 import androidx.compose.material.icons.outlined.Equalizer
 import androidx.compose.material.icons.outlined.FamilyRestroom
@@ -66,7 +70,6 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -91,6 +94,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -130,6 +134,7 @@ import app.pulse4.ui.QrEncoder
 import androidx.compose.ui.graphics.FilterQuality
 import app.pulse4.domain.durationS
 import app.pulse4.domain.tr
+import app.pulse4.ui.dates
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -323,7 +328,7 @@ private fun GroupsTreeRootView(
         activeGrants.flatMap { it.fields }.map { it.category }.distinct().size
     }
     val scope = rememberCoroutineScope()
-    var contactToDelete by remember { mutableStateOf<ContactRow?>(null) }
+    var contactToDelete by rememberSaveable { mutableStateOf<String?>(null) }
     var contactActionMessage by remember { mutableStateOf<String?>(null) }
     var contactActionIsError by remember { mutableStateOf(false) }
 
@@ -447,6 +452,7 @@ private fun GroupsTreeRootView(
                         color = Color(0xFFCBD5E1)
                     )
 
+                    CirclesGuideLink(sl.settings)
                     Spacer(Modifier.height(14.dp))
 
                     // Glassmorphic Bento Strip s živými P2P statistikami
@@ -750,83 +756,15 @@ private fun GroupsTreeRootView(
                 }
             }
         } else {
-            // Jen sdílení, která opravdu posílají (u dítěte schválená rodičem), stejně jako je bere plánovač.
-            val sending by io(activeGrants) { sl.shareService.effectiveGrants() }
-            val groupsById = remember(decodedGroups) { decodedGroups.associateBy { it.id } }
-            val people by io(contacts) { sl.introductions.introducible(contacts) }
-            val introducible = people.orEmpty()
-            var introducing by rememberSaveable { mutableStateOf<String?>(null) }
-            introducible.firstOrNull { it.identity == introducing }?.let { IntroducePickDialog(sl, it, introducible - it) { introducing = null } }
-            contacts.forEach { c ->
-                val nodeAccent = Color(0xFF38BDF8)
-                Card(
-                    shape = RoundedCornerShape(18.dp),
-                    border = BorderStroke(1.dp, nodeAccent.copy(alpha = 0.32f)),
-                    colors = CardDefaults.cardColors(containerColor = Color(0xFF0C121E)),
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)
-                ) {
-                    ContentWithActions(
-                        Modifier.fillMaxWidth()
-                            .background(Brush.horizontalGradient(listOf(nodeAccent.copy(alpha = 0.10f), Color.Transparent)))
-                            .cardArtwork(CardArt.People).padding(14.dp),
-                        actions = {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                IconButton(
-                                    onClick = { contactToDelete = c },
-                                    modifier = Modifier.size(48.dp)
-                                ) {
-                                    Icon(
-                                        Icons.Outlined.DeleteOutline,
-                                        contentDescription = tr("Odebrat kontakt", "Remove contact"),
-                                        tint = Color(0xFF94A3B8),
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                }
-                            }
-                        },
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Box(
-                                modifier = Modifier
-                                    .size(42.dp)
-                                    .background(nodeAccent.copy(alpha = 0.18f), CircleShape),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    c.displayName.take(1).uppercase(),
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    color = nodeAccent
-                                )
-                            }
-                            Spacer(Modifier.width(12.dp))
-                            Column {
-                                Text(
-                                    c.displayName,
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    color = Color.White
-                                )
-                                Text(
-                                    tr("Kontrolní kód: ${c.fingerprint}", "Check code: ${c.fingerprint}"),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontFamily = JetBrainsMonoFamily,
-                                    color = Color(0xFF94A3B8),
-                                    fontSize = 10.sp
-                                )
-                            }
-                        }
-                    }
-                    ContactSharingLine(
-                        sent = sending?.let { app.pulse4.ui.ContactSharing.grantsTo(it, groupsById, c.identity) },
-                        sendsDaily = c.identity in dailyAuthors,
-                        activities = actsByAuthor[c.identity] ?: 0,
-                    ) { onOpenContactSharing(c.identity) }
-                    ContactServerLine(sl, c)
-                    UncheckedContactNotice(sl, c, Modifier.padding(10.dp))
-                    if (introducible.size > 1 && c in introducible) IntroduceLine { introducing = c.identity }
-                }
-            }
+            ContactList(
+                sl, contacts,
+                activeGrants = activeGrants,
+                groups = decodedGroups,
+                dailyAuthors = dailyAuthors,
+                actsByAuthor = actsByAuthor,
+                onOpenSharing = onOpenContactSharing,
+                onRemove = { contactToDelete = it.identity },
+            )
         }
         contactActionMessage?.let { msg ->
             Spacer(Modifier.height(8.dp))
@@ -836,7 +774,7 @@ private fun GroupsTreeRootView(
                 color = if (contactActionIsError) Color(0xFFEF4444) else Color(0xFF2DD4BF)
             )
         }
-        contactToDelete?.let { target ->
+        contacts.firstOrNull { it.identity == contactToDelete }?.let { target ->
             AlertDialog(
                 onDismissRequest = { contactToDelete = null },
                 containerColor = Color(0xFF0A101B),
@@ -1003,11 +941,11 @@ private fun GroupTreeFolderCard(
                                 contentAlignment = Alignment.Center
                             ) {
                                 Text(
-                                    mName.take(1).uppercase(),
+                                    initials(mName),
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.ExtraBold,
                                     color = if (i == 0) Color(0xFF06101A) else Color.White,
-                                    fontSize = 10.sp
+                                    fontSize = with(LocalDensity.current) { 9.dp.toSp() }
                                 )
                             }
                         }
@@ -1220,14 +1158,18 @@ private fun GroupDetailBranchView(
 
         Spacer(Modifier.height(8.dp))
         // Review B-13: a claim to take over the circle, or the prompt to name a co-admin.
-        if (currentGroup != null) CircleSuccessionSection(sl, currentGroup, meId, circleContacts)
-        if (currentGroup != null) CircleSharingSection(sl, currentGroup, meId, circleContacts)
-        if (currentGroup != null) CircleGoalSection(sl, currentGroup, meId, circleContacts, remember(receivedActs, receivedDaily) { ReceivedForGoal(receivedActs, receivedDaily) })
+        if (currentGroup != null) CircleSuccessionSection(sl, currentGroup, meId, circleContacts, full = activeTab == 2)
+        if (currentGroup != null) {
+            val members = activeTab == 2
+            FlowRow(Modifier.fillMaxWidth(), itemVerticalAlignment = Alignment.CenterVertically) {
+                CircleSharingSection(sl, currentGroup, meId, circleContacts, full = members)
+                CircleGoalSection(sl, currentGroup, meId, circleContacts, remember(receivedActs, receivedDaily) { ReceivedForGoal(receivedActs, receivedDaily) }, full = members)
+            }
+        }
 
         when (activeTab) {
             0 -> GroupMetricsComparisonSection(
                 sl = sl,
-                groupTitle = groupTitle,
                 participantIds = participantIds,
                 meId = meId,
                 contacts = circleContacts,
@@ -1260,13 +1202,22 @@ private fun GroupDetailBranchView(
     }
 }
 
+private fun lastDayWith(byDay: Map<String, Map<Field, Double>>?, field: Field): String? =
+    byDay.orEmpty().filterValues { field in it }.keys.maxOrNull()
+
+/** Proč od člena nejsou hodnoty metriky; stejně to čte legenda grafu i přehled pod ním. */
+private fun gapOf(byDay: Map<String, Map<Field, Double>>?, field: Field): CircleLeaderboard.Gap = when {
+    byDay.isNullOrEmpty() -> CircleLeaderboard.Gap.NOTHING_SHARED
+    lastDayWith(byDay, field) == null -> CircleLeaderboard.Gap.NOT_SHARING_FIELD
+    else -> CircleLeaderboard.Gap.NO_DATA_IN_WINDOW
+}
+
 /**
  * Sekce 0 uvnitř rozkliknuté skupiny: Sdílené metriky (Grafana Multi-Series graf + žebříček členů).
  */
 @Composable
 private fun GroupMetricsComparisonSection(
     sl: ServiceLocator,
-    groupTitle: String,
     participantIds: List<String>,
     meId: String,
     contacts: List<ContactRow>,
@@ -1376,28 +1327,29 @@ private fun GroupMetricsComparisonSection(
                 label = name,
                 color = color,
                 values = valuesForDates,
-                unit = unitSuffix
+                unit = unitSuffix,
+                missing = tr("nesdílí", "not shared").takeIf { !isMe && gapOf(dailyFieldsByAuthor[memberId], activeField) != CircleLeaderboard.Gap.NO_DATA_IN_WINDOW },
             )
         }
     }
 
     val fieldArtwork = metricArtwork(metricTypeForField)
+    val metrics = listOf(
+        Triple(Field.HRV_DAILY, "HRV", PulseIcons.Hrv),
+        Triple(Field.SLEEP_DURATION, tr("Spánek", "Sleep"), PulseIcons.Sleep),
+        Triple(Field.BB_LAST, "Body Battery", PulseIcons.BodyBattery),
+        Triple(Field.HR_DAILY, tr("Klidový tep", "Resting heart rate"), PulseIcons.HeartRate),
+        Triple(Field.STEPS_DAILY, tr("Kroky", "Steps"), Category.STEPS.unifiedIcon()),
+        Triple(Field.WEIGHT, tr("Váha", "Weight"), PulseIcons.Weight)
+    )
+    val selectedMetric = metrics.indexOfFirst { it.first == activeField }.coerceAtLeast(0)
+    val metricRow = rememberLazyListState((selectedMetric - 1).coerceAtLeast(0))
 
     Column {
-        // Výběr metriky a časového okna
-        Row(
-            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            listOf(
-                Triple(Field.HRV_DAILY, "HRV", PulseIcons.Hrv),
-                Triple(Field.SLEEP_DURATION, tr("Spánek", "Sleep"), PulseIcons.Sleep),
-                Triple(Field.BB_LAST, "Body Battery", PulseIcons.BodyBattery),
-                Triple(Field.HR_DAILY, tr("Klidový tep", "Resting heart rate"), PulseIcons.HeartRate),
-                Triple(Field.STEPS_DAILY, tr("Kroky", "Steps"), Category.STEPS.unifiedIcon()),
-                Triple(Field.WEIGHT, tr("Váha", "Weight"), PulseIcons.Weight)
-            ).forEach { (f, label, icon) ->
+        // Výběr metriky a časového okna; vybraná metrika se sama posune do záběru, i po návratu na stránku.
+        LaunchedEffect(selectedMetric) { metricRow.animateScrollToItem((selectedMetric - 1).coerceAtLeast(0)) }
+        LazyRow(Modifier.fillMaxWidth(), metricRow, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            items(metrics) { (f, label, icon) ->
                 FilterChip(
                     selected = activeField == f,
                     onClick = { activeField = f },
@@ -1430,18 +1382,19 @@ private fun GroupMetricsComparisonSection(
         // Společný Grafana MultiSeries graf členů skupiny – výchozí je společná osa (skutečné naměřené hodnoty)
         MultiSeriesLineChart(
             series = multiSeries,
-            xLabels = datesAxis.map { it.takeLast(5) },
-            title = "$groupTitle · ${pluralStringResource(R.plurals.sharing_days, windowDays, windowDays)}",
+            xLabels = remember(datesAxis) { datesAxis.map { dates("d. M.", "d MMM").format(java.time.LocalDate.parse(it)) } },
+            title = "${metrics[selectedMetric].second} · ${pluralStringResource(R.plurals.sharing_days, windowDays, windowDays)}",
             infoKey = ChartKey.GROUP_COMPARE,
             artwork = fieldArtwork,
-            defaultIndependentScale = false
+            defaultIndependentScale = false,
+            showChange = false,
         )
 
         Spacer(Modifier.height(10.dp))
         val isRanked = isRankedGroupField(activeField)
         SectionTitle(
-            if (isRanked) tr("Žebříček a statistiky členů kruhu (${participantIds.size})", "Ranking and statistics of circle members (${participantIds.size})")
-            else tr("Přehled hodnot členů kruhu (${participantIds.size})", "Overview of circle members' values (${participantIds.size})"),
+            if (isRanked) tr("Pořadí členů", "Ranking of members")
+            else tr("Hodnoty členů", "Members' values"),
             icon = if (isRanked) Icons.Outlined.EmojiEvents else Icons.Outlined.People
         )
 
@@ -1450,14 +1403,8 @@ private fun GroupMetricsComparisonSection(
         val leaderboard = remember(participantIds, multiSeries, dailyFieldsByAuthor, datesAxis, activeField, meId, isRanked) {
             val members = participantIds.map { memberId ->
                 val values = multiSeries.firstOrNull { it.id == memberId }?.values.orEmpty()
-                val byDay = if (memberId == meId) null else dailyFieldsByAuthor[memberId].orEmpty()
-                val lastWithField = byDay?.filterValues { activeField in it }?.keys?.maxOrNull()
-                val gap = when {
-                    byDay == null -> CircleLeaderboard.Gap.NONE
-                    byDay.isEmpty() -> CircleLeaderboard.Gap.NOTHING_SHARED
-                    lastWithField == null -> CircleLeaderboard.Gap.NOT_SHARING_FIELD
-                    else -> CircleLeaderboard.Gap.NO_DATA_IN_WINDOW
-                }
+                val lastWithField = if (memberId == meId) null else lastDayWith(dailyFieldsByAuthor[memberId], activeField)
+                val gap = if (memberId == meId) CircleLeaderboard.Gap.NONE else gapOf(dailyFieldsByAuthor[memberId], activeField)
                 CircleLeaderboard.Member(memberId, values, gap, lastWithField)
             }
             CircleLeaderboard.build(datesAxis, members, ranked = isRanked, lowerIsBetter = activeField == Field.HR_DAILY)
@@ -1488,7 +1435,7 @@ private fun GroupMetricsComparisonSection(
             val isMe = memberId == meId
             val contact = contacts.firstOrNull { it.identity == memberId }
             val displayShort = if (isMe) tr("Já", "Me") else contact?.displayName ?: memberId.take(8)
-            val memberName = if (isMe) tr("Já (vlastník)", "Me (owner)") else contact?.displayName ?: (memberId.take(8) + "…")
+            val memberName = if (isMe) tr("Já", "Me") else contact?.displayName ?: (memberId.take(8) + "…")
             val memberColor = palette[origIdx % palette.size]
             val latestVal = entry.shown
             val avgVal = entry.average
@@ -1514,12 +1461,36 @@ private fun GroupMetricsComparisonSection(
                             )
                         )
                     }
-                    Row(
-                        Modifier.fillMaxWidth().padding(14.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                    // S velkým písmem jdou hodnoty pod jméno, jinak by ho stlačily na jedno písmeno.
+                    ContentWithActions(Modifier.fillMaxWidth().padding(14.dp), rowSpacing = 6.dp, actions = {
+                        Column(horizontalAlignment = Alignment.End) {
+                            val formattedLatest = if (latestVal != null) {
+                                formatGroupFieldValue(activeField, latestVal)
+                            } else "—"
+                            Text(
+                                formattedLatest,
+                                style = MaterialTheme.typography.titleMedium,
+                                fontFamily = JetBrainsMonoFamily,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = if (latestVal != null) memberColor else MutedText
+                            )
+                            CircleLeaderboard.valueNote(entry, fmt)?.let { note ->
+                                Text(note, style = MaterialTheme.typography.labelSmall, color = Color(0xFF94A3B8), fontSize = 10.sp)
+                            }
+                            if (avgVal != null && entry.count >= 2) {
+                                val rangeDecimals = if (activeField == Field.WEIGHT || activeField == Field.SLEEP_DURATION) 1 else 0
+                                fun range(v: Double) = if (activeField == Field.STEPS_DAILY) fmt.grouped(v.toLong()) else fmt.number(v, rangeDecimals)
+                                Text(
+                                    "Ø ${formatGroupFieldValue(activeField, avgVal)} · ${range(entry.min ?: avgVal)}–${range(entry.max ?: avgVal)}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontFamily = JetBrainsMonoFamily,
+                                    color = Color(0xFFCBD5E1),
+                                    fontSize = 10.sp
+                                )
+                            }
+                        }
+                    }) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
                             val badgeText = when {
                                 isRanked -> entry.rank?.let { "#$it" } ?: "—"
                                 isMe -> tr("Já", "Me")
@@ -1555,33 +1526,6 @@ private fun GroupMetricsComparisonSection(
                                     CircleLeaderboard.memberStatus(entry, isMe, windowDays, fmt),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = Color(0xFF94A3B8)
-                                )
-                            }
-                        }
-
-                        Column(horizontalAlignment = Alignment.End) {
-                            val formattedLatest = if (latestVal != null) {
-                                formatGroupFieldValue(activeField, latestVal)
-                            } else "—"
-                            Text(
-                                formattedLatest,
-                                style = MaterialTheme.typography.titleMedium,
-                                fontFamily = JetBrainsMonoFamily,
-                                fontWeight = FontWeight.ExtraBold,
-                                color = if (latestVal != null) memberColor else MutedText
-                            )
-                            CircleLeaderboard.valueNote(entry, fmt)?.let { note ->
-                                Text(note, style = MaterialTheme.typography.labelSmall, color = Color(0xFF94A3B8), fontSize = 10.sp)
-                            }
-                            if (avgVal != null && entry.count >= 2) {
-                                val rangeDecimals = if (activeField == Field.WEIGHT || activeField == Field.SLEEP_DURATION) 1 else 0
-                                fun range(v: Double) = if (activeField == Field.STEPS_DAILY) fmt.grouped(v.toLong()) else fmt.number(v, rangeDecimals)
-                                Text(
-                                    "Ø ${formatGroupFieldValue(activeField, avgVal)} · ${range(entry.min ?: avgVal)}–${range(entry.max ?: avgVal)}",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontFamily = JetBrainsMonoFamily,
-                                    color = Color(0xFFCBD5E1),
-                                    fontSize = 10.sp
                                 )
                             }
                         }
@@ -1857,10 +1801,14 @@ private fun GroupBranchMembersAndSharingSection(
     fun nameOf(id: String): String =
         contacts.firstOrNull { it.identity == id }?.displayName ?: passedOn[id]?.name?.takeIf { it.isNotBlank() } ?: id.take(10)
     var notice by remember { mutableStateOf<String?>(null) }
+    var openedMember by rememberSaveable(groupId) { mutableStateOf<String?>(null) }
     var showHandoverDialog by remember { mutableStateOf(false) }
     var showDissolveConfirmDialog by remember { mutableStateOf(false) }
     val confirm = rememberConfirmAction()
     ConfirmActionHost(confirm)
+    fun change(done: String, failed: String, action: () -> Result<*>) {
+        scope.launch { notice = withContext(Dispatchers.IO) { action().fold(onSuccess = { done }, onFailure = { it.message ?: failed }) } }
+    }
 
     val isMinorAccount by sl.settings.isMinorFlow.collectAsStateWithLifecycle()
     val grantStateFlow = remember(sl) { sl.shareService.consentStateByGrant() }
@@ -2120,150 +2068,67 @@ private fun GroupBranchMembersAndSharingSection(
                 }
 
                 val effectiveAdmins = currentGroup?.effectiveAdmins ?: emptySet()
-                participantIds.forEach { memberId ->
+                participantIds.forEachIndexed { i, memberId ->
+                    if (i > 0) HorizontalDivider(color = Color(0xFF38BDF8).copy(alpha = 0.16f))
                     val isMe = memberId == meId
                     val isAdmin = memberId in effectiveAdmins
                     val contact = contacts.firstOrNull { it.identity == memberId }
                     val passedOnKey = passedOn[memberId]?.takeIf { contact == null }
-                    val name = if (isMe) tr("Já (vlastník zařízení)", "Me (owner of this device)") else nameOf(memberId)
-                    Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
-                        ContentWithActions(
-                            Modifier.fillMaxWidth(),
-                            actions = {
-                                // Review B-07: only an admin can remove a member.
-                                if (!isMe && currentGroup != null && isSelfAdmin) {
-                                    TextButton(
-                                        onClick = {
-                                            confirm.ask(
-                                                tr("Odebrat člena '$name'?", "Remove member '$name'?"),
-                                                tr(
-                                                    "$name přestane vidět data sdílená v tomto kruhu a vy jeho.",
-                                                    "$name will stop seeing data shared in this circle and you will stop seeing theirs.",
-                                                ),
-                                                tr("Odebrat", "Remove"),
-                                            ) {
-                                                scope.launch {
-                                                    notice = withContext(Dispatchers.IO) {
-                                                        sl.shareService.removeMemberFromGroup(currentGroup, memberId).fold(
-                                                            onSuccess = { tr("Člen '$name' odebrán z kruhu.", "Member '$name' was removed from the circle.") },
-                                                            onFailure = { it.message ?: tr("Člena se nepodařilo odebrat.", "The member could not be removed.") },
-                                                        )
-                                                    }
-                                                }
-                                            }
-                                        }
-                                    ) {
-                                        Text(stringResource(R.string.ui_odebrat), color = Color(0xFFF43F5E))
-                                    }
-                                }
-                            },
-                        ) {
-                            Column {
-                                FlowRow(itemVerticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Icon(
-                                            if (isMe) Icons.Outlined.Star else Icons.Outlined.Person,
-                                            contentDescription = null,
-                                            tint = if (isMe) Color(0xFFFFB300) else Color(0xFF38BDF8),
-                                            modifier = Modifier.size(16.dp)
-                                        )
-                                        Spacer(Modifier.width(6.dp))
-                                        Text(
-                                            name,
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            fontWeight = FontWeight.Bold,
-                                            color = Color.White
-                                        )
-                                    }
-                                    if (currentGroup != null) {
-                                        Box(
-                                            modifier = Modifier
-                                                .clip(RoundedCornerShape(6.dp))
-                                                .background(
-                                                    if (isAdmin) Color(0xFFF59E0B).copy(alpha = 0.2f)
-                                                    else Color(0xFF38BDF8).copy(alpha = 0.14f)
-                                                )
-                                                .padding(horizontal = 6.dp, vertical = 2.dp)
-                                        ) {
-                                            Text(
-                                                when {
-                                                    isAdmin -> tr("Správce", "Admin")
-                                                    // Review B-08: waits for its guardian; nothing is shared with it yet.
-                                                    memberId in currentGroup.invited -> stringResource(R.string.consent_member_invited)
-                                                    else -> tr("Člen", "Member")
-                                                },
-                                                style = MaterialTheme.typography.labelSmall,
-                                                fontWeight = FontWeight.Bold,
-                                                fontSize = 10.sp,
-                                                color = if (isAdmin) Color(0xFFF59E0B) else Color(0xFF94A3B8)
-                                            )
-                                        }
-                                    }
-                                }
-                                Text(
-                                    when {
-                                        isMe -> tr("Toto zařízení", "This device")
-                                        contact != null -> tr("Kontrolní kód: ${contact.fingerprint}", "Check code: ${contact.fingerprint}")
-                                        // Review H2-V01: reachable through the admin, or not reachable at all yet.
-                                        passedOnKey != null -> stringResource(
-                                            R.string.circles_member_key_from_admin, nameOf(passedOnKey.vouchedBy),
-                                            Pairing.fingerprint(passedOnKey.publicKeyB64),
-                                        )
-                                        else -> stringResource(R.string.circles_member_not_paired, name)
-                                    },
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontFamily = JetBrainsMonoFamily,
-                                    color = if (isMe || contact != null || passedOnKey != null) Color(0xFF94A3B8) else Color(0xFFF59E0B),
-                                    fontSize = 10.sp
-                                )
+                    val name = if (isMe) tr("Já", "Me") else nameOf(memberId)
+                    val manages = !isMe && currentGroup != null && isSelfAdmin
+                    CircleMemberRow(
+                        name = name,
+                        fold = DayFold(openedMember == memberId) { openedMember = memberId.takeIf { openedMember != memberId } },
+                        role = when {
+                            currentGroup == null -> null
+                            isAdmin -> tr("Správce", "Admin")
+                            // Review B-08: waits for its guardian; nothing is shared with it yet.
+                            memberId in currentGroup.invited -> stringResource(R.string.consent_member_invited)
+                            else -> tr("Člen", "Member")
+                        },
+                        isAdmin = isAdmin,
+                        warning = when {
+                            isMe || passedOnKey != null -> null
+                            contact == null -> stringResource(R.string.circles_member_not_paired, name)
+                            else -> ContactAlert.UNCHECKED.text.takeIf { contact.unchecked }
+                        },
+                        code = when {
+                            isMe -> null
+                            contact != null -> tr("Kontrolní kód: ${contact.fingerprint}", "Check code: ${contact.fingerprint}")
+                            // Review H2-V01: reachable through the admin, or not reachable at all yet.
+                            passedOnKey != null -> stringResource(
+                                R.string.circles_member_key_from_admin, nameOf(passedOnKey.vouchedBy), Pairing.fingerprint(passedOnKey.publicKeyB64),
+                            )
+                            else -> null
+                        },
+                        onPromote = {
+                            change(tr("Člen '$name' jmenován správcem kruhu.", "Member '$name' is now a circle admin."), tr("Nepodařilo se jmenovat správce.", "The admin could not be appointed.")) {
+                                sl.shareService.promoteCircleAdmin(groupId, memberId)
                             }
-                        }
-                        if (!isMe && currentGroup != null && isSelfAdmin) {
-                            Row(
-                                Modifier.fillMaxWidth().padding(start = 22.dp, top = 2.dp),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        }.takeIf { manages && !isAdmin },
+                        onDemote = {
+                            change(tr("Členu '$name' bylo odebráno správcovství.", "Admin rights were removed from '$name'."), tr("Nepodařilo se odebrat správcovství.", "The admin rights could not be removed.")) {
+                                sl.shareService.demoteCircleAdmin(groupId, memberId)
+                            }
+                        }.takeIf { manages && isAdmin && effectiveAdmins.size > 1 },
+                        // Review B-07: only an admin can remove a member.
+                        onRemove = {
+                            confirm.ask(
+                                tr("Odebrat člena '$name'?", "Remove member '$name'?"),
+                                tr(
+                                    "$name přestane vidět data sdílená v tomto kruhu a vy jeho.",
+                                    "$name will stop seeing data shared in this circle and you will stop seeing theirs.",
+                                ),
+                                tr("Odebrat", "Remove"),
                             ) {
-                                if (!isAdmin) {
-                                    OutlinedButton(
-                                        onClick = {
-                                            scope.launch {
-                                                notice = withContext(Dispatchers.IO) {
-                                                    sl.shareService.promoteCircleAdmin(currentGroup.id, memberId).fold(
-                                                        onSuccess = { tr("Člen '$name' jmenován správcem kruhu.", "Member '$name' is now a circle admin.") },
-                                                        onFailure = { it.message ?: tr("Nepodařilo se jmenovat správce.", "The admin could not be appointed.") }
-                                                    )
-                                                }
-                                            }
-                                        },
-                                        shape = RoundedCornerShape(10.dp),
-                                        border = BorderStroke(1.dp, Color(0xFFF59E0B).copy(alpha = 0.5f))
-                                    ) {
-                                        Text(stringResource(R.string.ui_jmenovat_spravcem), style = MaterialTheme.typography.labelSmall, color = Color(0xFFF59E0B))
-                                    }
-                                } else if (effectiveAdmins.size > 1) {
-                                    OutlinedButton(
-                                        onClick = {
-                                            scope.launch {
-                                                notice = withContext(Dispatchers.IO) {
-                                                    sl.shareService.demoteCircleAdmin(currentGroup.id, memberId).fold(
-                                                        onSuccess = { tr("Členu '$name' bylo odebráno správcovství.", "Admin rights were removed from '$name'.") },
-                                                        onFailure = { it.message ?: tr("Nepodařilo se odebrat správcovství.", "The admin rights could not be removed.") }
-                                                    )
-                                                }
-                                            }
-                                        },
-                                        shape = RoundedCornerShape(10.dp),
-                                        border = BorderStroke(1.dp, Color(0xFF94A3B8).copy(alpha = 0.4f))
-                                    ) {
-                                        Text(stringResource(R.string.ui_odebrat_spravcovstvi), style = MaterialTheme.typography.labelSmall, color = Color(0xFFCBD5E1))
-                                    }
+                                change(tr("Člen '$name' odebrán z kruhu.", "Member '$name' was removed from the circle."), tr("Člena se nepodařilo odebrat.", "The member could not be removed.")) {
+                                    sl.shareService.removeMemberFromGroup(currentGroup!!, memberId)
                                 }
                             }
-                        }
-                    }
+                        }.takeIf { manages },
+                    )
                 }
 
-                if (isSelfAdmin && participantIds.size > 1) ButtonNote(stringResource(R.string.note_circle_roles))
                 // Pokud jde o uživatelský kruh a máme kontakty, které ještě nejsou v kruhu, nabídneme jejich přidání
                 if (currentGroup != null && isSelfAdmin) {
                     val nonMembers = contacts.filter { it.identity !in currentGroup.members }

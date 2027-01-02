@@ -10,6 +10,7 @@
     <string name="circle_share_new_members">Waiting for you: %1$s does not get everything you send to the circle yet.</string>
     <string name="circle_share_open">Choose what to share</string>
     <string name="circle_share_answer">Choose and confirm</string>
+    <string name="circle_share_link">What I share (%1$d)</string>
     <string name="circle_share_change">Change what I share</string>
     <string name="circle_share_request_title">%1$s: choose what to share</string>
     <string name="circle_share_all_note">The buttons only switch the options below. Nothing is sent until you confirm.</string>

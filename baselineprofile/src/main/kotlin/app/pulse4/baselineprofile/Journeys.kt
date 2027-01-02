@@ -24,7 +24,7 @@ internal fun MacrobenchmarkScope.passFirstRunIfShown() {
         device.waitForIdle()
     }
     // Uvítání s výběrem zdroje dat a vysvětlení oprávnění (oznámení, místní síť).
-    for (label in listOf("Později", "Přeskočit", "Teď ne", "Teď ne")) {
+    for (label in listOf("Přeskočit", "Teď ne", "Teď ne")) {
         device.wait(Until.findObject(By.text(label)), UI_TIMEOUT_MS / 2)?.let {
             it.click()
             device.waitForIdle()

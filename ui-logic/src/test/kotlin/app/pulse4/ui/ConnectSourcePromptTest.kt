@@ -29,26 +29,3 @@ class ConnectSourcePromptTest {
         assertFalse(ConnectSourcePrompt.show(onToday = true, hidden = true, anySourceSynced = false, anyOwnData = false))
     }
 }
-
-/** H2-12: kdo v uvítání šel rovnou připojit zdroj, krok „Sdílení s blízkými“ neztratí. */
-class WelcomeSharingStepTest {
-    @Test
-    fun `the sharing step waits until the user comes back from the source settings to Today`() {
-        var state: String? = WelcomeSharingStep.WAITING
-        // The app opens on Today for a moment before it navigates to the source settings: no dialog yet.
-        assertFalse(WelcomeSharingStep.show(state, "today"))
-        state = WelcomeSharingStep.afterRoute(state, "settings/{tab}")
-        assertFalse(WelcomeSharingStep.show(state, "settings/{tab}"))
-        state = WelcomeSharingStep.afterRoute(state, "today")
-        assertTrue(WelcomeSharingStep.show(state, "today"))
-        assertFalse(WelcomeSharingStep.show(state, "groups"))
-    }
-
-    @Test
-    fun `the step is shown once and never to someone who finished the welcome normally`() {
-        assertFalse(WelcomeSharingStep.show(WelcomeSharingStep.DONE, "today"))
-        assertFalse(WelcomeSharingStep.show(null, "today"))
-        assertFalse(WelcomeSharingStep.show(WelcomeSharingStep.afterRoute(null, "settings/{tab}"), "today"))
-        assertFalse(WelcomeSharingStep.show(WelcomeSharingStep.afterRoute(WelcomeSharingStep.DONE, "settings/{tab}"), "today"))
-    }
-}

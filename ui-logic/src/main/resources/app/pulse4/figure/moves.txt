@@ -889,16 +889,16 @@ c=0,1.03 f=.02,.21,.06 t=-42 d=.19
 c=0,.965 f=0,.13,.06 t=-30 d=.19
 =ROPE_DOUBLE<ROPE_JUMP|Dvojšvih|Double under|||loop turns=2,.5,.9|
 *Vyskočte výš než obvykle a během jednoho skoku protočte švihadlo pod nohama dvakrát.|Jump higher than usual and pass the rope under your feet twice in one jump.|Rychlost dělají zápěstí, paže držte u těla.|The speed comes from the wrists, keep your arms close.
-c=0,.85 f=0,.08,.06 k=1,0,.2 a=-4,20,70,35 d=.18
-c=0,.985 f=0,.14,.06 t=-36 d=.38
-c=0,1.28 f=.04,.52,.06 t=-40 d=.38
-c=0,.985 f=0,.14,.06 t=-36 d=.18
+c=0,.85 f=0,.08,.06 k=1,0,.2 a=-4,20,70,35 d=.24
+c=0,.985 f=0,.14,.06 t=-36 d=.62
+c=0,1.28 f=.04,.52,.06 t=-40 d=.62
+c=0,.985 f=0,.14,.06 t=-36 d=.24
 =ROPE_TRIPLE<ROPE_JUMP|Trojšvih|Triple under|||loop turns=3,.5,1.9|
 *Odrazte se co nejvýš a během jednoho skoku protočte švihadlo pod nohama třikrát.|Jump as high as you can and pass the rope under your feet three times in one jump.|Nejdřív zvládněte plynulé dvojšvihy.|Get smooth double unders first.
-c=0,.80 f=0,.08,.06 k=1,0,.2 a=-4,20,70,35 d=.2
-c=0,.985 f=0,.14,.06 t=-36 d=.46
-c=0,1.38 f=.05,.64,.06 t=-38 d=.46
-c=0,.985 f=0,.14,.06 t=-36 d=.2
+c=0,.80 f=0,.08,.06 k=1,0,.2 a=-4,20,70,35 d=.26
+c=0,.985 f=0,.14,.06 t=-36 d=.85
+c=0,1.38 f=.05,.64,.06 t=-38 d=.85
+c=0,.985 f=0,.14,.06 t=-36 d=.26
 =ROPE_CROSS<ROPE_JUMP|Švihadlo s křížením rukou|Crossover jump rope|||loop turns=2,.25,0|
 *Jeden skok udělejte s rukama od sebe, před dalším je zkřižte před tělem.|Make one jump with the arms apart, then cross them in front of you for the next.|Zkřížené ruce držte nízko u boků, ať je smyčka dost široká.|Keep the crossed hands low by your hips so the loop stays wide.
 c=0,.90 f=0,.08,.06 a=-4,20,70,35 d=.2

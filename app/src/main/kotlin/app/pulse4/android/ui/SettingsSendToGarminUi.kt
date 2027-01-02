@@ -122,7 +122,7 @@ private fun watchSending(s: WatchToGarmin.State, resources: Resources): Pair<Str
         s.lastSentMs?.let { resources.getString(R.string.garmin_weight_last, activeFmt.time(it)) },
         s.waiting.size.takeIf { it > 0 }?.let { resources.getString(R.string.garmin_watch_waiting, it) },
         s.refused.takeIf { it > 0 }?.let { resources.getString(R.string.garmin_watch_refused, it) },
-    ).joinToString(" ").ifEmpty { resources.getString(R.string.garmin_weight_none) } to if (s.lastSentMs != null) SettingsGood else SettingsMuted
+    ).joinToString("\n").ifEmpty { resources.getString(R.string.garmin_weight_none) } to if (s.lastSentMs != null) SettingsGood else SettingsMuted
     WatchToGarmin.NO_DEVICE -> resources.getString(R.string.garmin_watch_no_device) to SettingsWarn
     WatchToGarmin.NO_CONSENT -> resources.getString(R.string.garmin_watch_no_consent) to SettingsWarn
     else -> resources.getString(R.string.garmin_weight_failed, Labels.syncError(error)) to SettingsWarn

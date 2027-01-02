@@ -82,8 +82,8 @@ object FitHeadKey {
         }
         val serial = fields?.get(FIELD_SERIAL) ?: 0L
         val created = fields?.get(FIELD_TIME_CREATED) ?: INVALID_U32
-        val type = fields?.get(FIELD_TYPE) ?: return null
-        return WatchFileId(type.toInt(), serial, created).takeIf { serial != 0L && serial != INVALID_U32 && created in MIN_REAL_TIME until INVALID_U32 }
+        return fields?.get(FIELD_TYPE)?.let { WatchFileId(it.toInt(), serial, created) }
+            ?.takeIf { serial != 0L && serial != INVALID_U32 && created in MIN_REAL_TIME until INVALID_U32 }
     }
 
     /** Pole `file_id` (číslo pole → hodnota) z prvních dvou záznamů, nebo `null`, když to `file_id` není. */

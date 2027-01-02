@@ -137,7 +137,7 @@
     <string name="garmin_watch_body">Aktivity, kroky, spánek, tep a HRV, které Pulse4 z hodinek stáhne, budou i v účtu Garmin Connect.</string>
     <string name="garmin_watch_note">Zapněte, když hodinky čte jen Pulse4. Odešle se i to, co má Pulse4 z hodinek uložené z posledních dní.</string>
     <string name="garmin_watch_sign_in">Nejdřív se na této stránce přihlaste ke Garmin Connect. Osobní klíč umí data jen číst.</string>
-    <string name="garmin_watch_details">Hodinky musí být ve vašem účtu Garmin přidané, stačí je tam nechat.\n\nTrénink se odešle hned po stažení. Kroky, spánek a tep až ve chvíli, kdy je hodinky uzavřou, většinou do hodiny, nejpozději do dne.\n\nPosílají se původní soubory z hodinek. Garmin je pozná, takže nevadí, když je pošle i Garmin Connect. Trénink, který jste v Pulse4 smazali, se neodešle.\n\nSe skutečným účtem to zatím nikdo nezkoušel.</string>
+    <string name="garmin_watch_details">Hodinky musí být ve vašem účtu Garmin přidané, stačí je tam nechat.\n\nTrénink se odešle hned po stažení. Kroky, spánek a tep až ve chvíli, kdy je hodinky uzavřou, nejpozději do dne.\n\nPosílají se původní soubory z hodinek. Garmin je pozná, takže nevadí, když je pošle i Garmin Connect. Trénink, který jste v Pulse4 smazali, se neodešle.\n\nSe skutečným účtem to zatím nikdo nezkoušel.</string>
     <string name="garmin_watch_waiting">Čeká na odeslání: %1$d.</string>
     <string name="garmin_watch_refused">Garmin nepřijal: %1$d.</string>
     <string name="garmin_watch_no_device">Garmin data odmítl, protože tyto hodinky nejsou ve vašem účtu. Přidejte je v aplikaci Garmin Connect, Pulse4 to pak zkusí znovu.</string>

@@ -58,7 +58,7 @@ private fun withingsValue(obs: MetricObservation): String {
         MetricType.BODY_WATER -> "${activeFmt.number(v, 1)} %"
         MetricType.VISCERAL_FAT -> "${activeFmt.number(v, 1)} idx"
         MetricType.VASCULAR_AGE,
-        MetricType.METABOLIC_AGE -> "${activeFmt.number(v, 0)} let"
+        MetricType.METABOLIC_AGE -> "${activeFmt.number(v, 0)} ${tr("let", "years")}"
         MetricType.PULSE_WAVE_VELOCITY -> "${activeFmt.number(v, 2)} m/s"
         MetricType.BMR -> "${activeFmt.number(v, 0)} kcal"
         MetricType.ECG -> "${activeFmt.number(v, 0)} ${if (v >= 200.0) "ms" else "bpm"}"

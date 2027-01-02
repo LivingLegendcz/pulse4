@@ -1,7 +1,7 @@
 {
   "lines": {
-    "analytics:main": 1649,
-    "analytics:test": 1155,
+    "analytics:main": 1807,
+    "analytics:test": 1226,
     "app:main": 87804,
     "app:test": 43760,
     "backup:main": 577,
@@ -92,11 +92,10 @@
     "ui-logic/src/main/kotlin/app/pulse4/figure/Space.kt:unaryMinus"
   ],
   "last_raise": {
-    "reason": "HRV z hodinek: ustálení podle výpadků a pravidlo, které měření je ranní",
+    "reason": "dopočet vzdálenosti u aktivit bez GPS (kola, kroky, tep, rychlost) v úpravě aktivity",
     "limits": [
-      "lines domain:main",
-      "lines physio:main",
-      "lines physio:test"
+      "lines analytics:main",
+      "lines analytics:test"
     ]
   }
 }

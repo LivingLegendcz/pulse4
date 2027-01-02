@@ -6319,6 +6319,7 @@ data class UnifiedActivityItem(
     /** Pásmo, ve kterém aktivita proběhla; čas v seznamu se ukazuje v něm (H1-V09). */
     val zoneId: String? = null,
     val garminType: String? = null,
+    val distanceEstimated: Boolean = false,
 )
 
 enum class ActivityDateFilter(private val labelText: Tr) {
@@ -6463,6 +6464,7 @@ fun ActivitiesScreen(
                     avgCadence = row.avgCadence,
                     zoneId = row.zoneId,
                     garminType = row.garminType,
+                    distanceEstimated = row.distanceEstimated,
                 )
             }
             val shared = filterTopLevelReceivedActivities(sharedRows).mapNotNull { r ->
@@ -6482,7 +6484,8 @@ fun ActivitiesScreen(
                     durationS = p.durationS,
                     ascentM = p.ascentM,
                     avgHeartRate = p.avgHeartRate,
-                    maxHeartRate = null
+                    maxHeartRate = null,
+                    distanceEstimated = p.distanceEstimated == true,
                 )
             }
             val viewerZone = runCatchingCancellable { ZoneId.of(sl.settings.zoneId) }.getOrDefault(defaultZone)
@@ -7531,7 +7534,7 @@ internal fun ActivityCardItem(
                             Sport.CYCLING -> {
                                 Column {
                                     Text(
-                                        fmt.km(a.distanceM),
+                                        fmt.km(a.distanceM, a.distanceEstimated),
                                         style = MaterialTheme.typography.titleMedium,
                                         fontWeight = FontWeight.ExtraBold,
                                         color = Color.White
@@ -7569,7 +7572,7 @@ internal fun ActivityCardItem(
                             else -> {
                                 Column {
                                     Text(
-                                        fmt.km(a.distanceM),
+                                        fmt.km(a.distanceM, a.distanceEstimated),
                                         style = MaterialTheme.typography.titleMedium,
                                         fontWeight = FontWeight.ExtraBold,
                                         color = Color.White
@@ -7717,7 +7720,10 @@ data class LoadedActivityDetail(
     val gapFromDevice: Boolean = false,
     /** Zóny ze zařízení, nebo odhad z osobního maxima tepu (F-06); u sdílené aktivity `null`. */
     val hrZones: ResolvedHrZones? = null,
-)
+) {
+    /** Vzdálenost nikdo nezměřil, je dopočítaná. */
+    val distanceEstimated: Boolean get() = domainActivity?.distanceFrom != null || sharedProjection?.distanceEstimated == true
+}
 
 fun loadUnifiedActivity(sl: ServiceLocator, key: String): LoadedActivityDetail? {
     PLog.i("Pulse4") { "loadUnifiedActivity called for key=$key" }
@@ -8133,7 +8139,7 @@ fun ActivityDetailScreen(sl: ServiceLocator, id: String, onBack: () -> Unit = {}
                                         if (act.sport == Sport.STRENGTH && (dist == null || dist <= 0.0)) {
                                             dom?.steps?.let { "$it" } ?: "—"
                                         } else {
-                                            fmt.km(dist)
+                                            fmt.km(dist, act.distanceEstimated && range == null)
                                         },
                                         style = MaterialTheme.typography.titleLarge,
                                         fontWeight = FontWeight.Black,
@@ -10228,7 +10234,7 @@ fun ActivityCompareScreen(
                     }
                 }
 
-                CompareRow(tr("Vzdálenost", "Distance"), items.map { fmt.km(it.distanceM) })
+                CompareRow(tr("Vzdálenost", "Distance"), items.map { fmt.km(it.distanceM, it.distanceEstimated) })
                 CompareRow(stringResource(R.string.ui_delka), items.map { fmt.duration(it.durationS) })
                 CompareRow(tr("Prům. tempo", "Avg. pace"), items.map { a ->
                     val d = a.distanceM

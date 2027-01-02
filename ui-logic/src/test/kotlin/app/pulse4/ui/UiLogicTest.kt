@@ -36,6 +36,13 @@ private fun obs(t: MetricType, v: Double, ts: Long, date: String = TODAY.toStrin
     MetricObservation("$t$ts$date", Provider.GARMIN_PERSONAL, "a", "$t$ts$date", t, ts, end, v, "Europe/Prague", date)
 
 class FormatLabelsTest {
+    @Test fun `an estimated distance is marked and rounded`() {
+        val cs = Fmt(locale = java.util.Locale.forLanguageTag("cs"))
+        assertEquals("≈ 6,2 km", cs.km(6_240.0, estimated = true))
+        assertEquals("6,24 km", cs.km(6_240.0, estimated = false))
+        assertEquals("—", cs.km(null, estimated = true))
+    }
+
     @Test fun `czech formatting, safe fallbacks`() {
         assertEquals("5,23 km", F.km(5230.0)); assertEquals("—", F.km(null)); assertEquals("—", F.km(Double.NaN))
         assertEquals("1:02:05", F.duration(3725.0)); assertEquals("7 h 30 min", F.sleep(27_000.0))

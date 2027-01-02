@@ -53,7 +53,7 @@ internal fun progressFacts(res: Resources, progress: DayProgress): List<Pair<Str
 private fun activityText(s: RatedSession): String = listOfNotNull(
     stringResource(sportName(s.sport)),
     "${s.minutes.toInt()} min",
-    s.distanceM?.takeIf { it > 0.0 }?.let { "${fmt.number(fmt.convertDistanceKm(it), 1)} ${fmt.distanceUnit()}" },
+    s.distanceM?.takeIf { it > 0.0 }?.let { "${if (s.distanceEstimated) "≈ " else ""}${fmt.number(fmt.convertDistanceKm(it), 1)} ${fmt.distanceUnit()}" },
 ).joinToString(" · ")
 
 internal fun nightText(res: Resources, night: NightDeviation.Result<MetricType>, readinessLowered: Boolean): String = when (night) {

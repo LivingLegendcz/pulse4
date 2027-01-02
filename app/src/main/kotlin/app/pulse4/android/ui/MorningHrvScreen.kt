@@ -25,6 +25,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -355,6 +357,9 @@ private fun HistoryCard(history: List<MetricObservation>, zone: ZoneId, today: L
     MeasurePanel(metricArtwork(MetricType.HRV_MORNING)) {
         Text(tr("Poslední měření", "Latest measurements"), fontWeight = FontWeight.Bold, color = Color.White)
         TrendLine(MorningHrvTrend.evaluate(MorningHrvTrend.dailyValues(history, zone), today))
+        var selected by rememberSaveable { mutableStateOf<Long?>(null) }
+        HrvChart(history, history, selected, zone, today, onSelect = { selected = it })
+        history.find { it.startUtcMs == selected }?.let { MorningHrvReadings(it, zone) }
         Spacer(Modifier.height(6.dp))
         history.sortedByDescending { it.startUtcMs }.take(14).forEach { o ->
             val d = MorningHrvRecord.parseOrigin(o.origin)

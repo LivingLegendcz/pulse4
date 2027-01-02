@@ -15,6 +15,12 @@ enum class Provider {
     BLE_HEART_RATE,
     /** Hodinky Withings čtené přímo přes Bluetooth, bez čekání na účet Withings. */
     WITHINGS_DIRECT,
+    /** Hodinky Polar čtené přímo přes Bluetooth. */
+    POLAR_DIRECT,
+    /** Účet Coros. */
+    COROS,
+    /** Hodinky Suunto čtené přímo přes Bluetooth. */
+    SUUNTO_DIRECT,
 }
 
 /** Vnitřní jednotky jsou jednotné; převody se dělají při importu a zobrazení. */

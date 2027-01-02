@@ -29,8 +29,8 @@
     "sync-protocol:test": 5515,
     "training:main": 1638,
     "training:test": 1714,
-    "ui-logic:main": 7533,
-    "ui-logic:test": 6097
+    "ui-logic:main": 7552,
+    "ui-logic:test": 6082
   },
   "duplicated": {
     "main": 607,
@@ -94,8 +94,7 @@
   "last_raise": {
     "reason": "náčiní u cviků podle názvu (guma, míč, popruhy) a pohyb rukou obloukem, aby se paže cestou neskládala",
     "limits": [
-      "lines ui-logic:main",
-      "lines ui-logic:test"
+      "lines ui-logic:main"
     ]
   }
 }

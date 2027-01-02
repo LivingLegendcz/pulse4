@@ -1,5 +1,8 @@
 package app.pulse4.android.ui
 
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.unit.Velocity
 import app.pulse4.android.data.TemplateRow
 import app.pulse4.domain.Sport
 import app.pulse4.sync.Wire
@@ -9,6 +12,7 @@ import app.pulse4.training.Workout
 import app.pulse4.training.WorkoutNode
 import app.pulse4.ui.AthleteThresholds
 import app.pulse4.ui.WorkoutPreset
+import kotlinx.coroutines.runBlocking
 import java.time.LocalDate
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -59,5 +63,15 @@ class TrainingViewModelTest {
         assertEquals(listOf(false, true, true, false), days(WatchLink(account = false, direct = true)))
         assertEquals(listOf(false, true, true, true), days(WatchLink(account = true, direct = false)))
         assertEquals(List(4) { false }, days(WatchLink(account = false, direct = false)))
+    }
+
+    /** Zbylá setrvačnost seznamu panel nerozkmitá, tah prstem dolů ho dál zavře. */
+    @Test
+    fun `the sheet gets leftover speed only when a finger pulls it down`() = runBlocking {
+        val guard = SheetFlingGuard()
+        suspend fun left(speed: Float) = Velocity(0f, speed) - guard.onPostFling(Velocity.Zero, Velocity(0f, speed))
+        assertEquals(listOf(Velocity.Zero, Velocity.Zero), listOf(left(-9000f), left(9000f)))
+        guard.onPostScroll(Offset.Zero, Offset(0f, 30f), NestedScrollSource.UserInput)
+        assertEquals(listOf(Velocity(0f, 9000f), Velocity.Zero), listOf(left(9000f), left(9000f)))
     }
 }

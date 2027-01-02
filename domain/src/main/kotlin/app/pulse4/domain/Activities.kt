@@ -40,6 +40,10 @@ data class TrackPoint(
     val hasPosition: Boolean get() = lat != null && lon != null
 }
 
+/** Z čeho je vzdálenost dopočítaná, když ji nezměřil přístroj. */
+@Serializable
+enum class DistanceFrom { LAPS, STEPS, PULSE, SPEED }
+
 /** Ponechaná část oříznuté aktivity (UTC, včetně krajů). */
 @Serializable
 data class TrimWindow(val fromMs: Long, val toMs: Long)
@@ -173,6 +177,8 @@ data class Activity(
     val avgSwolf: Int? = null,
     val poolLengthM: Double? = null,
     val swimStroke: String? = null,
+    /** Vyplněné jen u vzdálenosti, kterou si člověk nechal dopočítat; taková je vždy jen odhad. */
+    val distanceFrom: DistanceFrom? = null,
 )
 
 /** Délka aktivity: čas stopek, tedy bez pauz, ale i se stáním a odpočinkem mezi sériemi. Totéž ukazují hodinky a Garmin Connect. */

@@ -58,7 +58,9 @@ import app.pulse4.training.ExerciseGroup
 import app.pulse4.training.StepType
 import app.pulse4.training.WorkoutKind
 import app.pulse4.training.WorkoutNode
+import app.pulse4.ui.Equipment
 import app.pulse4.ui.ExerciseForm
+import app.pulse4.ui.ExerciseNeed
 import app.pulse4.ui.ExerciseSearch
 import app.pulse4.ui.PaceInput
 import app.pulse4.ui.StepForm
@@ -225,12 +227,12 @@ private fun Goal.title() = when (this) {
  */
 @Suppress("FunctionNaming")
 @Composable
-internal fun ExerciseSheet(initial: ExerciseForm?, kind: WorkoutKind?, inBlock: Boolean, recent: List<WorkoutNode.Step>, onDismiss: () -> Unit, onOk: (WorkoutNode, more: Boolean) -> Unit) {
+internal fun ExerciseSheet(initial: ExerciseForm?, kind: WorkoutKind?, inBlock: Boolean, recent: List<WorkoutNode.Step>, own: Equipment, onDismiss: () -> Unit, onOk: (WorkoutNode, more: Boolean) -> Unit) {
     var form by remember { mutableStateOf(initial) }
     var picking by remember { mutableStateOf(initial == null) }
     val current = form
     if (picking || current == null) {
-        ExercisePicker(ExerciseSearch.groupFor(kind), recent, onDismiss) { picked ->
+        ExercisePicker(ExerciseSearch.groupFor(kind), recent, own, onDismiss) { picked ->
             // Při výměně cviku zůstanou série a pauza, které už člověk nastavil.
             form = current?.let { picked.copy(sets = it.sets, rest = it.rest, inBlock = it.inBlock) } ?: picked.copy(inBlock = inBlock)
             picking = false
@@ -257,6 +259,8 @@ internal fun ExerciseSheet(initial: ExerciseForm?, kind: WorkoutKind?, inBlock: 
             if (current.timed) Stepper(tr("Délka (s)", "Length (s)"), current.amount, current.amountOk, 5.0) { form = current.copy(amount = it) }
             else Stepper(tr("Opakování", "Reps"), current.amount, current.amountOk, 1.0) { form = current.copy(amount = it) }
             Stepper(tr("Váha (kg), nepovinná", "Weight (kg), optional"), current.weight, current.weightOk, 2.5) { form = current.copy(weight = it) }
+            val weights = remember(entry, own) { entry?.let { own.copy(limited = true).weights(ExerciseNeed.of(it)) }.orEmpty() }
+            if (weights.isNotEmpty()) QuickPicks(weights, { tr("mám ${ExerciseForm.kilograms(it)} kg", "own ${ExerciseForm.kilograms(it)} kg") }) { form = current.copy(weight = ExerciseForm.kilograms(it)) }
             if (!current.single) {
                 Stepper(tr("Pauza po sérii (s)", "Rest after a set (s)"), current.rest, current.restOk, 15.0) { form = current.copy(rest = it) }
                 QuickPicks(listOf(30, 60, 90, 120, 180), ::clock) { form = current.copy(rest = "$it") }
@@ -280,12 +284,14 @@ private fun Stepper(label: String, value: String, ok: Boolean, step: Double, onC
 /** Hledání cviku. Bez dotazu nabídne naposledy použité i s jejich hodnotami a běžné cviky. */
 @Suppress("FunctionNaming")
 @Composable
-private fun ExercisePicker(start: ExerciseGroup?, recent: List<WorkoutNode.Step>, onDismiss: () -> Unit, onPick: (ExerciseForm) -> Unit) {
+private fun ExercisePicker(start: ExerciseGroup?, recent: List<WorkoutNode.Step>, equipment: Equipment, onDismiss: () -> Unit, onPick: (ExerciseForm) -> Unit) {
     var text by remember { mutableStateOf("") }
     var group by remember { mutableStateOf(start) }
     var shown by remember { mutableStateOf<ExerciseCatalog.Entry?>(null) }
+    var onlyOwn by remember { mutableStateOf(equipment.limited) }
+    val own = equipment.copy(limited = onlyOwn)
     LaunchedEffect(Unit) { withContext(Dispatchers.Default) { ExerciseSearch.warmUp() } }
-    val found by produceState<List<ExerciseCatalog.Entry>?>(null, text, group) { value = withContext(Dispatchers.Default) { ExerciseSearch.find(text, group) } }
+    val found by produceState<List<ExerciseCatalog.Entry>?>(null, text, group, own) { value = withContext(Dispatchers.Default) { ExerciseSearch.find(text, group, own = own) } }
     EditorSheet(tr("Vyberte cvik", "Pick an exercise"), onDismiss, tall = true) {
         OutlinedTextField(
             text, { text = it }, Modifier.fillMaxWidth(), label = { Text(tr("Hledat cvik nebo partii", "Search an exercise or a muscle")) }, singleLine = true,
@@ -294,6 +300,7 @@ private fun ExercisePicker(start: ExerciseGroup?, recent: List<WorkoutNode.Step>
         Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             (listOf(null) + ExerciseGroup.entries).forEach { g -> FilterChip(group == g, { group = g }, { Text(g?.title ?: tr("Vše", "All")) }) }
         }
+        OwnEquipmentChip(equipment, onlyOwn) { onlyOwn = it }
         LazyColumn(Modifier.weight(1f)) {
             if (text.isBlank() && group == start && recent.isNotEmpty()) {
                 item { Section(tr("Naposledy použité", "Recently used")) }
@@ -302,12 +309,18 @@ private fun ExercisePicker(start: ExerciseGroup?, recent: List<WorkoutNode.Step>
             }
             if (found?.isEmpty() == true) item { Text(tr("Žádný cvik neodpovídá. Zkuste jiné slovo nebo jinou partii.", "No exercise matches. Try another word or another muscle group."), Modifier.padding(vertical = 12.dp)) }
             items(found.orEmpty(), key = { it.key }) { e ->
-                ExerciseRow(e.title, e.note, onInfo = { shown = e }) { onPick(ExerciseForm.new(e)) }
+                ExerciseRow(e.title, e.note, onInfo = { shown = e }) { onPick(ExerciseForm.new(e, own)) }
             }
         }
     }
-    shown?.let { e -> ExerciseDetailSheet(e, { shown = null }) { onPick(ExerciseForm.new(e)) } }
+    shown?.let { e -> ExerciseDetailSheet(e, { shown = null }) { onPick(ExerciseForm.new(e, own)) } }
 }
+
+/** Ikona, která ukáže, jak se cvik dělá. */
+@Suppress("FunctionNaming")
+@Composable
+internal fun ExerciseInfoIcon(title: String, onClick: () -> Unit) =
+    IconButton(onClick) { Icon(Icons.Outlined.Info, tr("Svaly a provedení: $title", "Muscles and technique: $title"), tint = SheetGood) }
 
 @Suppress("FunctionNaming")
 @Composable
@@ -317,7 +330,7 @@ internal fun ExerciseRow(title: String, note: String, onInfo: (() -> Unit)? = nu
             Text(title, style = MaterialTheme.typography.bodyLarge, color = Color.White, textAlign = TextAlign.Start)
             Text(note, style = MaterialTheme.typography.labelSmall, color = SheetMuted)
         }
-        onInfo?.let { IconButton(it) { Icon(Icons.Outlined.Info, tr("Svaly a provedení: $title", "Muscles and technique: $title"), tint = SheetGood) } }
+        onInfo?.let { ExerciseInfoIcon(title, it) }
     }
     HorizontalDivider(color = Color.White.copy(alpha = 0.06f))
 }

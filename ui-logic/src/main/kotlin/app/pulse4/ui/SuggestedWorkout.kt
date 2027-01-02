@@ -82,16 +82,20 @@ object SuggestedWorkout {
         WorkoutDraft.empty(WorkoutKind.RUN).rename(name()).add(WorkoutNode.Step(StepType.WORK, DurationSpec.Distance(run.meters ?: return null), easyTarget(o)))
     }
 
-    /** V náročnější den tři série od cviku, jindy dvě. */
+    /**
+     * V náročnější den tři série od cviku, jindy dvě. Dospělý, který dlouho neposiloval, začne s vlastní vahou, nebo
+     * s lehčími ze svých závaží; po delší pauze a u dětí zůstává jen vlastní váha.
+     */
     private fun strength(o: TrainingOption, t: AthleteThresholds): WorkoutDraft? {
-        val preset = when (o.focus) {
+        val starting = o.why == TrainingOption.Why.NewToYou && t.equipment.run { limited && !empty }
+        val preset = if (starting) WorkoutPreset.STRENGTH_FULL else when (o.focus) {
             StrengthFocus.FULL -> WorkoutPreset.STRENGTH_FULL
             StrengthFocus.BODYWEIGHT -> WorkoutPreset.STRENGTH_HOME
             StrengthFocus.UPPER -> WorkoutPreset.STRENGTH_UPPER
             StrengthFocus.LEGS -> WorkoutPreset.STRENGTH_LEGS
             null -> return null
         }
-        return preset.build(t).let { if (o.level == TrainingLevel.HARD) it else it.repeated(REGULAR_SETS) }
+        return preset.build(t, easier = starting).let { if (o.level == TrainingLevel.HARD && !starting) it else it.repeated(REGULAR_SETS) }
     }
 
     private fun WorkoutDraft.repeated(count: Int) =

@@ -2,7 +2,6 @@ package app.pulse4.android.ui
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import app.pulse4.analytics.RunEffort
 import app.pulse4.analytics.RunGoal
 import app.pulse4.analytics.RunRecords
 import app.pulse4.analytics.ThresholdEstimate
@@ -102,9 +101,9 @@ class TrainingViewModel(private val sl: ServiceLocator) : ViewModel() {
 
     /** Prahové tempo a výkon pro cíle předvoleb: ruční hodnota, jinak odhad z vlastních aktivit. */
     val thresholds: StateFlow<AthleteThresholds> =
-        combine(sl.db.activities().allSummaries(), manualThresholds, runs) { rows, (pace, ftp), runs ->
-            val efforts = runs.associate { it.id to it.efforts }
-            AthleteThresholds.of(pace, ftp, rows.map { it.toThresholdSession(efforts[it.id].orEmpty()) }, System.currentTimeMillis())
+        combine(sl.db.activities().allSummaries(), manualThresholds, runs, sl.settings.equipmentFlow) { rows, (pace, ftp), runs, equipment ->
+            val measured = runs.associate { it.id to it.measured }
+            AthleteThresholds.of(pace, ftp, rows.map { it.toThresholdSession(measured[it.id]) }, System.currentTimeMillis(), equipment)
         }.flowOn(Dispatchers.Default)
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AthleteThresholds.NONE)
 
@@ -117,7 +116,10 @@ class TrainingViewModel(private val sl: ServiceLocator) : ViewModel() {
 
     init {
         viewModelScope.launch {
-            manualThresholds.value = withContext(Dispatchers.IO) { sl.settings.trainingThresholdPaceS to sl.settings.trainingFtpW }
+            manualThresholds.value = withContext(Dispatchers.IO) {
+                sl.settings.equipment // naplní tok uloženou hodnotou
+                sl.settings.trainingThresholdPaceS to sl.settings.trainingFtpW
+            }
         }
         viewModelScope.launch {
             _planId.value = withContext(Dispatchers.IO) {
@@ -313,12 +315,12 @@ class TrainingViewModel(private val sl: ServiceLocator) : ViewModel() {
     }
 }
 
-/** [efforts] jsou nejlepší úseky uvnitř běhu z [RunRecordsLoader]; bez nich by prahové tempo jinde v aplikaci vyšlo jinak. */
-internal fun ActivitySummaryRow.toThresholdSession(efforts: List<RunEffort>) = ThresholdEstimate.Session(
+/** [run] jsou nejlepší úseky uvnitř běhu z [RunRecordsLoader] a zda platí jeho vzdálenost; bez nich by prahové tempo jinde v aplikaci vyšlo jinak. */
+internal fun ActivitySummaryRow.toThresholdSession(run: RunRecords.Measured?) = ThresholdEstimate.Session(
     sport = Sport.entries.firstOrNull { it.name == sport } ?: Sport.OTHER,
     startUtcMs = startUtcMs,
-    distanceM = distanceM.takeUnless { distanceEstimated },
+    distanceM = distanceM.takeUnless { distanceEstimated || run?.distanceWrong == true },
     movingTimeS = movingTimeS?.takeIf { it > 0.0 } ?: effectiveDurationS(),
     avgPowerW = avgPowerW,
-    efforts = efforts,
+    efforts = run?.efforts.orEmpty(),
 )

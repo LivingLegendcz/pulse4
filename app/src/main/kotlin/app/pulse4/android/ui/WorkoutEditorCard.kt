@@ -49,6 +49,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import app.pulse4.domain.tr
+import app.pulse4.training.Exercise
 import app.pulse4.training.StepType
 import app.pulse4.training.Workout
 import app.pulse4.training.WorkoutKind
@@ -127,7 +128,7 @@ internal fun WorkoutEditor(draft: WorkoutDraft, thresholds: AthleteThresholds, r
             onChange(if (p.at != null) draft.set(p.at, s) else if (p.block != null) draft.addTo(p.block, s) else draft.add(s))
             panel = null
         }
-        is Panel.Exercise -> ExerciseSheet(p.at?.let(draft::at)?.let { ExerciseForm.of(it, p.at.child != null) }, kind, p.block != null || p.at?.child != null, recent, { panel = null }) { n, more ->
+        is Panel.Exercise -> ExerciseSheet(p.at?.let(draft::at)?.let { ExerciseForm.of(it, p.at.child != null) }, kind, p.block != null || p.at?.child != null, recent, thresholds.equipment, { panel = null }) { n, more ->
             onChange(if (p.at != null) draft.set(p.at, n) else if (p.block != null && n is WorkoutNode.Step) draft.addTo(p.block, n) else draft.add(n))
             if (!more) panel = null
         }
@@ -188,7 +189,7 @@ private fun NodeCard(draft: WorkoutDraft, i: Int, node: WorkoutNode, easyS: Int?
     Surface(shape = RoundedCornerShape(15.dp), color = EditorRow, border = BorderStroke(1.dp, accent.copy(alpha = 0.38f)), modifier = Modifier.fillMaxWidth()) {
         if (block == null) {
             val step = if (node is WorkoutNode.Repeat) node.steps.first() else node as WorkoutNode.Step
-            NodeRow(accent, WorkoutText.title(step), if (node is WorkoutNode.Repeat) WorkoutText.sets(node) else detail(step), menu(path, draft.workout.nodes.size), askPace = WorkoutText.lacksPace(kind, step)) { onOpen(path) }
+            NodeRow(accent, WorkoutText.title(step), if (node is WorkoutNode.Repeat) WorkoutText.sets(node) else detail(step), menu(path, draft.workout.nodes.size), askPace = WorkoutText.lacksPace(kind, step), exercise = step.exercise) { onOpen(path) }
         } else Column(Modifier.padding(bottom = 4.dp)) {
             Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 2.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(WorkoutText.repeats(block), Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.ExtraBold, color = accent)
@@ -196,7 +197,7 @@ private fun NodeCard(draft: WorkoutDraft, i: Int, node: WorkoutNode, easyS: Int?
                 IconButton({ onChange(draft.repeats(i, block.count + 1)) }, enabled = block.count < WorkoutDraft.REPEATS.last) { Icon(Icons.Outlined.Add, tr("Více opakování", "More repeats"), tint = accent) }
                 NodeMenu(menu(path, draft.workout.nodes.size))
             }
-            block.steps.forEachIndexed { j, s -> NodeRow(s.stepType.accent(), WorkoutText.title(s), detail(s), menu(NodePath(i, j), block.steps.size), inset = true, askPace = WorkoutText.lacksPace(kind, s)) { onOpen(NodePath(i, j)) } }
+            block.steps.forEachIndexed { j, s -> NodeRow(s.stepType.accent(), WorkoutText.title(s), detail(s), menu(NodePath(i, j), block.steps.size), inset = true, askPace = WorkoutText.lacksPace(kind, s), exercise = s.exercise) { onOpen(NodePath(i, j)) } }
             FlowRow(Modifier.padding(start = 14.dp)) {
                 if (exercises) TextButton({ onAdd(true) }) { Text(tr("+ Cvik", "+ Exercise"), color = accent) }
                 TextButton({ onAdd(false) }) { Text(tr("+ Krok", "+ Step"), color = accent) }
@@ -207,7 +208,7 @@ private fun NodeCard(draft: WorkoutDraft, i: Int, node: WorkoutNode, easyS: Int?
 
 @Suppress("FunctionNaming")
 @Composable
-private fun NodeRow(accent: Color, title: String, detail: String, menu: List<Pair<String, () -> Unit>>, inset: Boolean = false, askPace: Boolean = false, onClick: () -> Unit) {
+private fun NodeRow(accent: Color, title: String, detail: String, menu: List<Pair<String, () -> Unit>>, inset: Boolean = false, askPace: Boolean = false, exercise: Exercise? = null, onClick: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().clickable(onClickLabel = tr("Upravit", "Edit"), onClick = onClick).padding(start = if (inset) 24.dp else 12.dp, top = 4.dp, bottom = 4.dp, end = 2.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -219,7 +220,10 @@ private fun NodeRow(accent: Color, title: String, detail: String, menu: List<Pai
             // Klepnutí kamkoli na řádek otevře krok, kde se tempo zadává.
             if (askPace) Text(tr("Zadat tempo", "Set the pace"), Modifier.padding(top = 2.dp), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = accent)
         }
-        NodeMenu(menu)
+        Row {
+            exercise?.let { ExerciseInfo(it) { open -> ExerciseInfoIcon(title, open) } }
+            NodeMenu(menu)
+        }
     }
 }
 

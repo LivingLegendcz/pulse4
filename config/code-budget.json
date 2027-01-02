@@ -1,7 +1,7 @@
 {
   "lines": {
-    "analytics:main": 1807,
-    "analytics:test": 1226,
+    "analytics:main": 1858,
+    "analytics:test": 1260,
     "app:main": 89132,
     "app:test": 43760,
     "backup:main": 577,
@@ -29,8 +29,8 @@
     "sync-protocol:test": 5515,
     "training:main": 1638,
     "training:test": 1714,
-    "ui-logic:main": 7154,
-    "ui-logic:test": 5989
+    "ui-logic:main": 7343,
+    "ui-logic:test": 6005
   },
   "duplicated": {
     "main": 607,
@@ -94,8 +94,7 @@
   "last_raise": {
     "reason": "figurína: plynulé přehrávání, točící se švihadlo, nic neprochází zemí, testy pohybů",
     "limits": [
-      "lines ui-logic:main",
-      "lines ui-logic:test"
+      "lines ui-logic:main"
     ]
   }
 }

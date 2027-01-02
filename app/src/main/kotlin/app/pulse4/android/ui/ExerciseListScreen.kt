@@ -56,7 +56,10 @@ import app.pulse4.figure.Demo
 import app.pulse4.figure.Effect
 import app.pulse4.figure.Movements
 import app.pulse4.figure.Muscle
+import app.pulse4.training.Exercise
 import app.pulse4.training.ExerciseCatalog
+import app.pulse4.ui.Equipment
+import app.pulse4.ui.ExerciseNeed
 import app.pulse4.ui.ExerciseSearch
 import app.pulse4.ui.MuscleSearch
 import kotlinx.coroutines.Dispatchers
@@ -97,13 +100,15 @@ internal fun ExerciseListRow(onOpen: () -> Unit) {
 /** Seznam cviků: hledá se názvem, nebo klepnutím na sval na figuríně. Cvik otevře ukázku provedení. */
 @Suppress("FunctionNaming")
 @Composable
-internal fun ExerciseListScreen(onBack: () -> Unit) {
+internal fun ExerciseListScreen(equipment: Equipment, onBack: () -> Unit) {
     var text by rememberSaveable { mutableStateOf("") }
     var muscle by rememberSaveable { mutableStateOf<Muscle?>(null) }
     var shown by remember { mutableStateOf<ExerciseCatalog.Entry?>(null) }
+    var onlyOwn by rememberSaveable { mutableStateOf(false) }
+    val own = equipment.copy(limited = onlyOwn)
     LaunchedEffect(Unit) { withContext(Dispatchers.Default) { ExerciseSearch.warmUp() } }
-    val found by produceState<List<Pair<Effect?, List<ExerciseCatalog.Entry>>>?>(null, text, muscle) {
-        value = withContext(Dispatchers.Default) { muscle?.let { MuscleSearch.find(text, it) } ?: ExerciseSearch.find(text, null).takeIf { it.isNotEmpty() }?.let { listOf(null to it) }.orEmpty() }
+    val found by produceState<List<Pair<Effect?, List<ExerciseCatalog.Entry>>>?>(null, text, muscle, own) {
+        value = withContext(Dispatchers.Default) { muscle?.let { MuscleSearch.find(text, it, own) } ?: ExerciseSearch.find(text, null, own = own).takeIf { it.isNotEmpty() }?.let { listOf(null to it) }.orEmpty() }
     }
     BackHandler(onBack = onBack)
     shown?.let { ExerciseDetailSheet(it, { shown = null }) }
@@ -125,6 +130,7 @@ internal fun ExerciseListScreen(onBack: () -> Unit) {
                     (listOf(null) + Muscle.entries.sortedBy { it != muscle }).forEach { m -> FilterChip(muscle == m, { muscle = m }, { Text(m?.title ?: tr("Celé tělo", "Whole body")) }) }
                 }
             }
+            item(key = "own") { OwnEquipmentChip(equipment, onlyOwn) { onlyOwn = it } }
             if (found?.isEmpty() == true) item { Text(tr("Žádný cvik neodpovídá. Zkuste jiné slovo nebo jiný sval.", "No exercise matches. Try another word or another muscle."), Modifier.padding(vertical = 12.dp), color = Quiet) }
             found.orEmpty().forEach { (effect, entries) ->
                 item { if (effect != null) EffectTitle(effect, "${entries.size}") else if (text.isBlank()) DaySection(tr("Běžné cviky", "Common exercises")) }
@@ -164,9 +170,20 @@ internal fun ExerciseDetailSheet(entry: ExerciseCatalog.Entry, onDismiss: () -> 
     EditorSheet(entry.title, onDismiss, tall = true, actions = pick.takeIf { onPick != null }) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
             DayNote(entry.note)
+            DayNote(tr("Potřebujete: ", "You need: ") + ExerciseNeed.of(entry).text())
             demo?.let { ExerciseDetail(entry, it) }
         }
     }
+}
+
+/** Obsah, ze kterého jde otevřít ukázka cviku [exercise]; u cviku mimo katalog se neukáže nic. */
+@Suppress("FunctionNaming")
+@Composable
+internal fun ExerciseInfo(exercise: Exercise, content: @Composable (open: () -> Unit) -> Unit) {
+    val entry = remember(exercise.category, exercise.name) { ExerciseCatalog.find(exercise) } ?: return
+    var shown by remember(entry) { mutableStateOf(false) }
+    content { shown = true }
+    if (shown) ExerciseDetailSheet(entry, { shown = false })
 }
 
 @Suppress("FunctionNaming")

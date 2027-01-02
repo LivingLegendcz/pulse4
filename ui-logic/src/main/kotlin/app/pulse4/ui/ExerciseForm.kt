@@ -61,15 +61,22 @@ data class ExerciseForm(
         private const val DEFAULT_TIME = "40"
         private const val DEFAULT_REPS = "10"
 
-        /** Nový cvik; výdrže a protažení jsou na čas a u jógy a mobility stačí jednou. */
-        fun new(entry: ExerciseCatalog.Entry): ExerciseForm {
+        /** Shyb zvládne deset opakování jen málokdo. */
+        private const val PULL_UP_REPS = "5"
+
+        /**
+         * Nový cvik; výdrže a protažení jsou na čas a u jógy a mobility stačí jednou. Kdo má zadaná vlastní závaží
+         * ([own]), dostane rovnou jedno z nich.
+         */
+        fun new(entry: ExerciseCatalog.Entry, own: Equipment = Equipment(), easier: Boolean = false): ExerciseForm {
             val timed = entry.group in listOf(ExerciseGroup.MOBILITY, ExerciseGroup.PILATES, ExerciseGroup.CARDIO) || "PLANK" in entry.name || "HOLD" in entry.name || "WALL_SQUAT" in entry.name
             val once = entry.group == ExerciseGroup.MOBILITY
-            return ExerciseForm(entry.category, entry.name, timed, if (timed) DEFAULT_TIME else DEFAULT_REPS, sets = if (once) "1" else "3")
+            val reps = if (own.limited && Gear.BAR in ExerciseNeed.of(entry).gear) PULL_UP_REPS else DEFAULT_REPS
+            return ExerciseForm(entry.category, entry.name, timed, if (timed) DEFAULT_TIME else reps, own.startWeight(entry, easier)?.let(::kilograms).orEmpty(), sets = if (once) "1" else "3")
         }
 
         /** Cvik z dřívějšího tréninku s opakováními a váhou, které člověk naposledy zadal. */
-        fun reused(s: WorkoutNode.Step): ExerciseForm? = of(s)?.let { it.copy(sets = ExerciseCatalog.find(s.exercise!!)?.let(::new)?.sets ?: "3") }
+        fun reused(s: WorkoutNode.Step): ExerciseForm? = of(s)?.let { it.copy(sets = ExerciseCatalog.find(s.exercise!!)?.let { e -> new(e) }?.sets ?: "3") }
 
         /** Číslo z pole posunuté o [delta]; pod nulu nejde a prázdné pole začíná od nuly. */
         fun stepped(text: String, delta: Double): String =
@@ -113,7 +120,7 @@ fun recentExercises(newestFirst: List<Workout>): List<WorkoutNode.Step> =
 
 internal fun Workout.steps(): List<WorkoutNode.Step> = nodes.flatMap { if (it is WorkoutNode.Repeat) it.steps else listOf(it as WorkoutNode.Step) }
 
-/** Názvy cviků v pořadí tréninku, každý jednou. */
-fun Workout.exerciseTitles(): List<String> = steps().mapNotNull { it.exercise }.map(ExerciseCatalog::title).distinct()
+/** Cviky v pořadí tréninku, každý jednou. */
+fun Workout.exercises(): List<Exercise> = steps().mapNotNull { it.exercise }.distinctBy { it.category to it.name }
 
 private const val RECENT = 8

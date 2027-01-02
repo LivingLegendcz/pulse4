@@ -34,11 +34,9 @@ class MainScreensSmokeTest {
         rule.waitUntil(20_000) { shows("Kruhy") || shows("Dospělý (18+)") }
         if (shows("Dospělý (18+)")) {
             rule.onNodeWithText("Dospělý (18+)").performClick()
-            rule.waitUntil(20_000) { shows("Kruhy") || shows("Později") }
+            rule.waitUntil(20_000) { shows("Kruhy") || shows("Přeskočit") }
         }
-        if (shows("Později")) {
-            rule.onNodeWithText("Později").performClick()
-            rule.waitUntil(10_000) { shows("Přeskočit") }
+        if (shows("Přeskočit")) {
             rule.onNodeWithText("Přeskočit").performClick()
         }
         rule.waitUntil(20_000) { shows("Kruhy") }

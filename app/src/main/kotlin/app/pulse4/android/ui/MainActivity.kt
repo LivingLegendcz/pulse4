@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CalendarToday
@@ -315,7 +316,17 @@ fun Pulse4Theme(content: @Composable () -> Unit) {
     }
 }
 
-private data class Dest(val route: String, val label: String, val icon: androidx.compose.ui.graphics.vector.ImageVector)
+internal data class Dest(val route: String, val label: String, val icon: androidx.compose.ui.graphics.vector.ImageVector)
+
+/** Záložky spodní lišty; průvodce je ukazuje se stejným jménem a ikonou. */
+internal fun mainTabs(): List<Dest> = listOf(
+    Dest("today", tr("Dnes", "Today"), Icons.Outlined.CalendarToday),
+    Dest("metrics", tr("Metriky", "Metrics"), Icons.Outlined.QueryStats),
+    Dest("activities", tr("Aktivity", "Activities"), PulseIcons.Steps),
+    Dest("training", tr("Tréninky", "Workouts"), Icons.Outlined.Timer),
+    Dest("groups", tr("Kruhy", "Circles"), Icons.Outlined.Group),
+    Dest("settings", tr("Nastavení", "Settings"), Icons.Outlined.Settings)
+)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -367,15 +378,15 @@ private fun Root(sl: app.pulse4.android.di.ServiceLocator) {
         app.pulse4.android.di.OnboardingState.ADULT, app.pulse4.android.di.OnboardingState.MINOR_READY -> Unit
     }
 
-    // Uvítání po první volbě věku: připojit zdroj dat a sdílení, obojí přeskočitelné (bod 35).
+    // Průvodce po první volbě věku; přeskočit jde kdykoli a znovu se otevře z Nastavení.
     var welcomePending by remember { mutableStateOf(sl.settings.isWelcomePending()) }
     if (welcomePending) {
         androidx.compose.runtime.SideEffect { opened = true }
-        WelcomeSetupScreen(sl.settings, onFinish = { route ->
+        AppGuide(sl.settings, firstRun = true, Modifier.systemBarsPadding()) { page ->
             sl.settings.markWelcomePending(false)
             welcomePending = false
-            if (route != null) navRequestFlow.value = route
-        })
+            if (page != null) navRequestFlow.value = page.route
+        }
         return
     }
 
@@ -396,14 +407,7 @@ private fun MainScreens(sl: app.pulse4.android.di.ServiceLocator) {
     val nav = rememberNavController()
     val drafts = remember { UnsavedDrafts() }
     ConfirmActionHost(drafts.confirm)
-    val main = listOf(
-        Dest("today", tr("Dnes", "Today"), Icons.Outlined.CalendarToday),
-        Dest("metrics", tr("Metriky", "Metrics"), Icons.Outlined.QueryStats),
-        Dest("activities", tr("Aktivity", "Activities"), PulseIcons.Steps),
-        Dest("training", tr("Tréninky", "Workouts"), Icons.Outlined.Timer),
-        Dest("groups", tr("Kruhy", "Circles"), Icons.Outlined.Group),
-        Dest("settings", tr("Nastavení", "Settings"), Icons.Outlined.Settings)
-    )
+    val main = mainTabs()
     val entry by nav.currentBackStackEntryAsState()
     val units by sl.settings.unitSystemFlow.collectAsStateWithLifecycle()
     val mapProv by sl.settings.mapProviderFlow.collectAsStateWithLifecycle()
@@ -575,8 +579,6 @@ private fun MainScreens(sl: app.pulse4.android.di.ServiceLocator) {
                     },
                 )
             }
-            // H2-12: kdo v uvítání šel rovnou připojit zdroj, uvidí krok „Sdílení s blízkými“ po návratu na Dnes.
-            WelcomeSharingReminder(sl.settings, entry?.destination?.route) { nav.navigate("groups") { launchSingleTop = true } }
             // The default NavHost transition is a 700 ms cross-fade during which both destinations are composed;
             // tab switches should feel instant, so every transition is disabled.
             val openContactSharing: (String) -> Unit = { id -> nav.navigate("sharing_contact/${Uri.encode(id)}") }

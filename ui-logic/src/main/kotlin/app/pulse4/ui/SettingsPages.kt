@@ -27,6 +27,7 @@ enum class SettingsPage(val group: SettingsGroup?, private val legacyTab: Int? =
     HIDDEN_PLACES(SettingsGroup.PRIVACY),
     BACKUP(SettingsGroup.PRIVACY, legacyTab = 4),
     IDENTITY(SettingsGroup.PRIVACY),
+    GUIDE(SettingsGroup.APP),
     PROFILE(SettingsGroup.APP),
     DISPLAY(SettingsGroup.APP, legacyTab = 0),
     BACKGROUND(SettingsGroup.APP),

@@ -28,11 +28,9 @@ class Pulse4EmulatorUiTest {
         rule.waitUntil(20_000) { hasText("Kruhy") || hasText("Dospělý (18+)") }
         if (hasText("Dospělý (18+)")) {
             rule.onNodeWithText("Dospělý (18+)").performClick()
-            rule.waitUntil(20_000) { hasText("Kruhy") || hasText("Později") }
+            rule.waitUntil(20_000) { hasText("Kruhy") || hasText("Přeskočit") }
         }
-        if (hasText("Později")) {
-            rule.onNodeWithText("Později").performClick()
-            rule.waitUntil(10_000) { hasText("Přeskočit") }
+        if (hasText("Přeskočit")) {
             rule.onNodeWithText("Přeskočit").performClick()
         }
         rule.waitUntil(20_000) { hasText("Kruhy") }

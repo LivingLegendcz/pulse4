@@ -96,6 +96,7 @@ internal fun SettingsPage.artwork(): Artwork? = when (this) {
     SettingsPage.HIDDEN_PLACES -> CardArt.Place
     SettingsPage.BACKUP -> CardArt.Storage
     SettingsPage.IDENTITY -> CardArt.Identity
+    SettingsPage.GUIDE -> CardArt.Day
     SettingsPage.PROFILE -> metricArtwork(MetricType.BMR)
     SettingsPage.DISPLAY -> CardArt.Comparison
     SettingsPage.BACKGROUND -> CardArt.Phone

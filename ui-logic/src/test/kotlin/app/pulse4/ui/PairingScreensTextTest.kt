@@ -69,8 +69,8 @@ class PairingScreensTextTest {
         }
 
         assertEquals(emptyList(), different, "placeholders differ between Czech and English")
-        // The steps of the welcome screen and the dialogs that used to be written in Kotlin.
-        listOf("welcome_sharing_title", "welcome_sources_title", "family_request_sent", "group_create_and_open", "pairing_save_failed")
+        // The dialogs that used to be written in Kotlin.
+        listOf("family_request_sent", "group_create_and_open", "pairing_save_failed")
             .forEach { assertTrue(it in czech, "text '$it' is missing") }
     }
 }

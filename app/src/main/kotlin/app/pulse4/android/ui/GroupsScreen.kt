@@ -447,6 +447,7 @@ private fun GroupsTreeRootView(
                         color = Color(0xFFCBD5E1)
                     )
 
+                    CirclesGuideLink(sl.settings)
                     Spacer(Modifier.height(14.dp))
 
                     // Glassmorphic Bento Strip s živými P2P statistikami

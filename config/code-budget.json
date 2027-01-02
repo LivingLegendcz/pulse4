@@ -30,7 +30,7 @@
     "training:main": 1638,
     "training:test": 1714,
     "ui-logic:main": 7343,
-    "ui-logic:test": 6005
+    "ui-logic:test": 6082
   },
   "duplicated": {
     "main": 607,
@@ -92,9 +92,9 @@
     "ui-logic/src/main/kotlin/app/pulse4/figure/Space.kt:unaryMinus"
   ],
   "last_raise": {
-    "reason": "figurína: plynulé přehrávání, točící se švihadlo, nic neprochází zemí, testy pohybů",
+    "reason": "seznam cviků: testy, že „Vše“ je totéž co partie, značky dynamiky a klidný panel po rychlém rolování",
     "limits": [
-      "lines ui-logic:main"
+      "lines ui-logic:test"
     ]
   }
 }

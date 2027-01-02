@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -62,6 +61,7 @@ import app.pulse4.ui.Equipment
 import app.pulse4.ui.ExerciseNeed
 import app.pulse4.ui.ExerciseSearch
 import app.pulse4.ui.MuscleSearch
+import app.pulse4.ui.dynamic
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -132,11 +132,12 @@ internal fun ExerciseListScreen(equipment: Equipment, onBack: () -> Unit) {
             }
             item(key = "own") { OwnEquipmentChip(equipment, onlyOwn) { onlyOwn = it } }
             if (found?.isEmpty() == true) item { Text(tr("Žádný cvik neodpovídá. Zkuste jiné slovo nebo jiný sval.", "No exercise matches. Try another word or another muscle."), Modifier.padding(vertical = 12.dp), color = Quiet) }
+            found.orEmpty().mapNotNull { it.first }.takeIf { it.isNotEmpty() }?.let { item(key = "legend") { EffectLegend(it) } }
             found.orEmpty().forEach { (effect, entries) ->
-                item { if (effect != null) EffectTitle(effect, "${entries.size}") else if (text.isBlank()) DaySection(tr("Běžné cviky", "Common exercises")) }
-                items(entries, key = { it.key }) { e -> ExerciseRow(e.title, e.note) { shown = e } }
+                // Nadpis drží nahoře, takže role svalu je vidět i uprostřed dlouhého seznamu.
+                if (effect != null) stickyHeader(key = effect) { EffectTitle(effect, effect.role, exerciseCount(entries.size), Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background)) }
+                exercises(entries, titled = effect == null && text.isBlank()) { e -> ExerciseRow(e.title, e.note, e.dynamic, effect?.color) { shown = e } }
             }
-            if (text.isBlank() && muscle == null) item { DayNote(tr("Další cviky najdete hledáním nebo výběrem svalu. Je jich tu celkem ${ExerciseCatalog.entries.size}.", "Search or pick a muscle to find more. There are ${ExerciseCatalog.entries.size} exercises in total.")) }
         }
     }
 }
@@ -152,12 +153,20 @@ private fun MusclePicker(muscle: Muscle?, onPick: (Muscle?) -> Unit) {
     }
 }
 
-/** Účinek s barvou z figuríny; [detail] je počet cviků nebo výčet svalů. */
+/** Co znamená barva proužku u cviku, když je vybraný sval. */
 @Suppress("FunctionNaming")
 @Composable
-private fun EffectTitle(effect: Effect, detail: String) = Row(Modifier.padding(top = 10.dp, bottom = 2.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+private fun EffectLegend(effects: List<Effect>) = Column(Modifier.padding(vertical = 8.dp).fillMaxWidth().background(FIGURE_BACKGROUND, RoundedCornerShape(16.dp)).padding(12.dp)) {
+    Text(tr("Co znamenají barvy u cviků", "What the colours mean"), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = Color.White)
+    effects.forEach { EffectTitle(it, it.title, it.meaning) }
+}
+
+/** Účinek s barvou z figuríny; [detail] je počet cviků, výčet svalů nebo vysvětlení. */
+@Suppress("FunctionNaming")
+@Composable
+private fun EffectTitle(effect: Effect, title: String, detail: String, modifier: Modifier = Modifier) = Row(modifier.padding(top = 10.dp, bottom = 2.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
     Box(Modifier.padding(top = 4.dp).size(12.dp).background(effect.color, CircleShape))
-    Text(effect.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = effect.color)
+    Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = effect.color)
     Text(detail, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = Color(0xFFCBD5E1))
 }
 
@@ -192,7 +201,7 @@ private fun ExerciseDetail(entry: ExerciseCatalog.Entry, demo: Demo) {
     val movement = demo.movement
     ExerciseFigure(demo, demo.muscles, tr("Figurína předvádí cvik ${entry.title}", "The figure demonstrates ${entry.title}"), Modifier.fillMaxWidth().padding(top = 6.dp).height(DETAIL_HEIGHT))
     if (movement.title != entry.title) DayNote(tr("Figurína ukazuje základní pohyb: ${movement.title}.", "The figure shows the basic movement: ${movement.title}."))
-    demo.byEffect.forEach { (effect, muscles) -> EffectTitle(effect, muscles.joinToString(", ") { it.title }) }
+    demo.byEffect.forEach { (effect, muscles) -> EffectTitle(effect, effect.title, muscles.joinToString(", ") { it.title }) }
     DaySection(tr("Jak na to", "How to do it"))
     DayDetail(movement.howTo)
     DaySection(tr("Na co pozor", "Watch out for"))

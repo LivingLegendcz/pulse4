@@ -183,7 +183,7 @@ class SharingAndCircleViewsTest {
         assertEquals("2026-03-20", bEntry.latestDay)
         assertEquals("14. 3.", CircleLeaderboard.valueNote(bEntry, fmt))
         assertEquals("Sdíleno 3/7 dní · poslední 20. 3.", CircleLeaderboard.memberStatus(bEntry, isMe = false, windowDays = 7, fmt = fmt))
-        assertEquals("Pořadí podle hodnot ze dne 14. 3., kdy mají data všichni.", CircleLeaderboard.basisNote(board, fmt))
+        assertEquals("Pořadí podle hodnot ze dne 14. 3., kdy mají data všichni, kdo je sdílí.", CircleLeaderboard.basisNote(board, fmt))
     }
 
     @Test

@@ -55,7 +55,7 @@ private const val SHORT_ID_CHARS = 8
  */
 @Suppress("FunctionNaming") // Composable funkce se píší s velkým písmenem
 @Composable
-internal fun CircleSuccessionSection(sl: ServiceLocator, group: Group, meId: String, contacts: List<ContactRow>) {
+internal fun CircleSuccessionSection(sl: ServiceLocator, group: Group, meId: String, contacts: List<ContactRow>, full: Boolean) {
     var reload by remember { mutableIntStateOf(0) }
     val view by io(Triple(group, meId, reload)) { sl.shareService.succession.view(group, meId, System.currentTimeMillis()) }
     var message by remember { mutableStateOf<String?>(null) }
@@ -93,7 +93,8 @@ internal fun CircleSuccessionSection(sl: ServiceLocator, group: Group, meId: Str
         is SuccessionView.Claimed -> ClaimCard(v, nameOf(v.claim.claimantId)) {
             run({ sl.shareService.succession.keep(group.id, meId, System.currentTimeMillis()) }, doneKeep)
         }
-        SuccessionView.NameCoAdmin -> SuccessionCard(
+        // Jen doporučení, odkazuje na seznam členů: mimo jejich záložku ([full]) by odsouvalo obsah.
+        SuccessionView.NameCoAdmin -> if (full) SuccessionCard(
             title = stringResource(R.string.circles_coadmin_prompt_title),
             text = stringResource(R.string.circles_coadmin_prompt_text),
             action = stringResource(R.string.circles_coadmin_prompt_dismiss),

@@ -29,7 +29,7 @@ class RotationStateTest {
             "weightInputError",
         ),
         "GroupsScreen.kt" to listOf(
-            "activeTab", "activeField", "windowDays", "filterMode", "selectedActsForCompare",
+            "activeTab", "activeField", "windowDays", "filterMode", "selectedActsForCompare", "openedMember",
         ),
         "ContactListUi.kt" to listOf("opened", "introducing"),
         // Circle sharing editor: the open choice and its confirmation survive.

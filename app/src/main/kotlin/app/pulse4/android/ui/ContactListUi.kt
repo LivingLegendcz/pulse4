@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -41,6 +42,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.pulse4.android.data.ContactRow
 import app.pulse4.android.di.ContactServerService
@@ -237,13 +239,23 @@ internal fun PersonIcon(name: String, light: Light) = Box(
     )
 }
 
-/** Člověk na jednom řádku: jméno a [light], [details] až po klepnutí. */
+/**
+ * Člověk na jednom řádku; jméno a [light], [details] až po klepnutí. Bez [fold] není co
+ * rozbalit. [label] je štítek za jménem, [inset] odsazení od kraje karty.
+ */
 @Composable
-internal fun PersonRow(name: String, light: Light, fold: DayFold, details: @Composable () -> Unit) {
+internal fun PersonRow(
+    name: String,
+    light: Light,
+    fold: DayFold?,
+    label: @Composable () -> Unit = {},
+    inset: Dp = 14.dp,
+    details: @Composable () -> Unit,
+) {
     val place = remember { BringIntoViewRequester() }
     var height by remember { mutableIntStateOf(0) }
     var tapped by remember { mutableStateOf(false) }
-    val tap = DayFold(fold.open) { tapped = !fold.open; fold.onToggle() }
+    val tap = fold?.let { DayFold(it.open) { tapped = !it.open; it.onToggle() } }
     // Podrobnosti posledního kontaktu by se jinak rozbalily pod okrajem obrazovky; část se dočítá, proto po každé změně výšky.
     LaunchedEffect(tapped) {
         if (tapped) withTimeoutOrNull(REVEAL_MS) { snapshotFlow { height }.collectLatest { place.bringIntoView() } }
@@ -251,14 +263,17 @@ internal fun PersonRow(name: String, light: Light, fold: DayFold, details: @Comp
     }
     Column(Modifier.fillMaxWidth().bringIntoViewRequester(place).onSizeChanged { height = it.height }) {
         Row(
-            Modifier.fillMaxWidth().foldTap(tap, fold.open).semantics { stateDescription = light.label }.heightIn(min = 52.dp).padding(horizontal = 14.dp, vertical = 8.dp),
+            Modifier.fillMaxWidth().then(if (tap == null) Modifier else Modifier.foldTap(tap, tap.open)).semantics { stateDescription = light.label }.heightIn(min = 52.dp).padding(horizontal = inset, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             PersonIcon(name, light)
-            Text(name, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.ExtraBold, color = Color.White)
-            Icon(if (fold.open) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore, contentDescription = null, Modifier.size(20.dp), tint = Muted)
+            FlowRow(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
+                Text(name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.ExtraBold, color = Color.White)
+                label()
+            }
+            if (fold != null) Icon(if (fold.open) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore, contentDescription = null, Modifier.size(20.dp), tint = Muted)
         }
-        if (fold.open) details()
+        if (fold?.open == true) details()
     }
 }

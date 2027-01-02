@@ -17,16 +17,20 @@ class CorosReader(private val client: CorosClient, private val now: () -> Long =
     private val trace = ArrayList<String>()
     private var partial = false
     private var outage: IOException? = null
+    private var limited = false
 
-    /** [known] jsou čísla aktivit, které už aplikace má nebo je uživatel smazal. */
-    suspend fun read(progress: CorosProgress, known: Set<String>, zone: ZoneId): CorosReading {
+    suspend fun read(progress: CorosProgress, zone: ZoneId, sink: CorosSink): CorosReading {
         trace.clear()
         partial = false
         outage = null
+        limited = false
         val today = Instant.ofEpochMilli(now()).atZone(zone).toLocalDate()
         val last = progress.lastDay?.let(LocalDate::parse)?.coerceAtMost(today)
         // Den zpět navíc: poslední uložený den nebyl úplný a pásmo účtu se může lišit od telefonu.
-        val from = (last?.minusDays(1) ?: today.minusDays(FIRST_DAYS)).coerceAtLeast(today.minusDays(FIRST_DAYS))
+        // Když hodinky dlouho nic neposlaly, stačí se na celé období zeptat jednou za půl dne.
+        val deep = last == null || now() - progress.deepReadMs !in 0 until DEEP_READ_MS
+        val oldest = today.minusDays(FIRST_DAYS)
+        val from = if (last == null) oldest else last.minusDays(1).coerceIn(if (deep) oldest else today.minusDays(1), today)
         val seriesFrom = from.coerceAtLeast(today.minusDays(FIRST_SERIES_DAYS))
 
         val device = progress.device ?: part(CorosTool.DEVICES, null) { ask(it)?.let(CorosText::device) }
@@ -51,14 +55,18 @@ class CorosReader(private val client: CorosClient, private val now: () -> Long =
         )
         val listedFrom = if (last == null) today.minusDays(FIRST_ACTIVITY_DAYS) else from.coerceAtMost(today.minusDays(WEEK))
         val listed = part(CorosTool.ACTIVITIES, emptyList()) { records(it, listedFrom, today) }
-        val settled = progress.done + known
-        val waiting = (progress.waiting + listed).distinctBy { it.label }.filter { it.label !in settled }.sortedByDescending { it.startMs }
-        val (activities, after) = files(progress.copy(waiting = waiting, device = device))
-        val read = data.copy(activities = activities)
-        outage?.let { if (read.copy(device = null) == CorosData()) throw it }
+        val empty = data.copy(device = null) == CorosData()
+        if (!empty) sink.store(data)
         // Po výpadku se dny příště čtou znovu od stejného místa.
         val newest = data.days.filter { it.steps != null && outage == null }.maxOfOrNull { it.date }
-        return CorosReading(read, after.copy(lastDay = listOfNotNull(newest, last).maxOrNull()?.toString()), trace.toList(), partial)
+        val waiting = (progress.waiting + listed).distinctBy { it.label }.filter { it.label !in progress.done && !sink.known(it.label) }.sortedByDescending { it.startMs }
+        val after = progress.copy(
+            waiting = waiting, device = device, lastDay = listOfNotNull(newest, last).maxOrNull()?.toString(),
+            deepReadMs = if (deep && outage == null) now() else progress.deepReadMs,
+        )
+        sink.save(after)
+        files(after, sink)
+        return CorosReading(trace.toList(), partial, outage, empty && listed.isEmpty())
     }
 
     private fun withResting(days: List<CorosDay>, more: List<CorosDay>): List<CorosDay> {
@@ -139,40 +147,49 @@ class CorosReader(private val client: CorosClient, private val now: () -> Long =
         return checked(tool, text, CorosText.records(text))
     }
 
-    private suspend fun files(start: CorosProgress): Pair<List<CorosActivity>, CorosProgress> {
-        val recent = start.downloadsMs.filter { now() - it in 0 until QUOTA_WINDOW_MS }.toMutableList()
-        val out = ArrayList<CorosActivity>()
-        val later = ArrayList<CorosRecord>()
-        var stopped = outage != null
+    private suspend fun files(start: CorosProgress, sink: CorosSink) {
+        var state = start.copy(downloadsMs = start.downloadsMs.filter { now() - it in 0 until QUOTA_WINDOW_MS })
+        val total = minOf(FILES_PER_READ, FILES_PER_DAY - state.downloadsMs.size, state.waiting.size).coerceAtLeast(0)
+        var stored = 0
+        fun goesOn() = outage == null && !limited && stored < total && state.downloadsMs.size < FILES_PER_DAY
         for (record in start.waiting) {
             coroutineContext.ensureActive()
-            if (stopped || out.size >= FILES_PER_READ || recent.size >= FILES_PER_DAY) {
-                later += record
-                continue
+            if (!goesOn()) break
+            sink.files(stored, total)
+            state = state.copy(downloadsMs = state.downloadsMs + now())
+            val rest = state.waiting - record
+            val (activity, later) = attempt(record)
+            if (activity != null) {
+                sink.store(activity)
+                stored++
+                state = state.copy(waiting = rest, done = (state.done + record.label).toList().takeLast(KEPT_LABELS).toSet())
+            } else {
+                state = state.copy(waiting = rest + listOfNotNull(later))
             }
-            try {
-                recent += now()
-                out += file(record)
-            } catch (e: CorosRefusedException) {
-                trace += "file ${CorosTool.ACTIVITY_FILES.id} refused"
-                stopped = LIMIT.containsMatchIn(e.message.orEmpty())
-                retry(record, counted = !stopped)?.let(later::add) ?: out.add(CorosActivity(record, null))
-            } catch (e: CorosFormatException) {
-                trace += "file ${e.javaClass.simpleName}"
-                retry(record, counted = true)?.let(later::add) ?: out.add(CorosActivity(record, null))
-            } catch (e: CorosSignedOutException) {
-                throw e
-            } catch (e: IOException) {
-                trace += "file ${e.javaClass.simpleName}"
-                outage = e
-                stopped = true
-                later += record
+            sink.save(state)
+        }
+        trace += "files=$stored,waiting=${state.waiting.size}"
+    }
+
+    /** Stažená aktivita, nebo záznam k dalšímu pokusu. Po [MAX_ATTEMPTS] se uloží aspoň souhrn. */
+    private fun attempt(record: CorosRecord): Pair<CorosActivity?, CorosRecord?> {
+        var counted = true
+        try {
+            return file(record) to null
+        } catch (e: CorosSignedOutException) {
+            throw e
+        } catch (e: IOException) {
+            trace += "file ${e.javaClass.simpleName}"
+            // Vyčerpaný denní počet ani výpadek se za pokus nepočítá.
+            val limit = e is CorosRefusedException && LIMIT.containsMatchIn(e.message.orEmpty())
+            if (limit || e is CorosBusyException || e !is CorosException) {
+                counted = false
+                partial = true
+                if (limit) limited = true else outage = e
             }
         }
-        if (stopped) partial = true
-        trace += "files=${out.size},waiting=${later.size}"
-        val done = (start.done + out.map { it.record.label }).toList().takeLast(KEPT_LABELS).toSet()
-        return out to start.copy(waiting = later, done = done, downloadsMs = recent)
+        val next = if (counted) record.copy(attempts = record.attempts + 1) else record
+        return if (next.attempts >= MAX_ATTEMPTS) CorosActivity(record, null) to null else null to next
     }
 
     private fun file(record: CorosRecord): CorosActivity {
@@ -181,10 +198,6 @@ class CorosReader(private val client: CorosClient, private val now: () -> Long =
         if (url == null && NO_FILE.containsMatchIn(text)) return CorosActivity(record, null)
         return CorosActivity(record, client.download(url ?: throw CorosFormatException("no file address")))
     }
-
-    /** `null` = soubor už se nezkouší a aktivita se uloží ze souhrnu. Vyčerpaný denní počet se za pokus nepočítá. */
-    private fun retry(record: CorosRecord, counted: Boolean): CorosRecord? =
-        if (counted) record.copy(attempts = record.attempts + 1).takeIf { it.attempts < MAX_ATTEMPTS } else record
 
     companion object {
         /** Nejkratší odstup čtení, o který Coros žádá. */
@@ -195,6 +208,7 @@ class CorosReader(private val client: CorosClient, private val now: () -> Long =
         private const val FIRST_ACTIVITY_DAYS = 89L
         private const val LIST_LIMIT = 50
         private const val MAX_PAGES = 40
+        private const val DEEP_READ_MS = 12 * 3_600_000L
         private const val QUOTA_WINDOW_MS = 24 * 3_600_000L
 
         /** Coros dovolí 50 souborů za den; pár jich zůstane pro ostatní propojené aplikace. */

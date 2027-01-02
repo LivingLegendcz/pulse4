@@ -6,6 +6,8 @@ import app.pulse4.analytics.RunGoal
 import app.pulse4.analytics.RunRecords
 import app.pulse4.analytics.ThresholdEstimate
 import app.pulse4.android.R
+import app.pulse4.android.brand.sendWorkout
+import app.pulse4.android.brand.signedIn
 import app.pulse4.android.data.ActivitySummaryRow
 import app.pulse4.android.data.ProposalRow
 import app.pulse4.android.data.RoomPlanStore
@@ -17,6 +19,7 @@ import app.pulse4.android.di.ServiceLocator
 import app.pulse4.android.di.ServiceMigrations
 import app.pulse4.android.di.WatchWorkouts
 import app.pulse4.android.work.BleSessions
+import app.pulse4.brand.SourceBrand
 import app.pulse4.domain.Sport
 import app.pulse4.domain.runCatchingCancellable
 import app.pulse4.provider.ProviderError
@@ -265,11 +268,25 @@ class TrainingViewModel(private val sl: ServiceLocator) : ViewModel() {
     /** Odpověď „teď ne“: neúspěch na kartě zůstane i s nabídkou, jen se už neptá. */
     fun declineAccount() = _sending.update { (it as? WatchSend.Failed)?.copy(ask = false) ?: it }
 
+    /** Kam trénink jde: do Garminu, do Corosu, nebo když je připojené obojí, do obou. */
+    private suspend fun deliver(planId: String, sw: ScheduledWorkout): WatchSend {
+        val coros = sl.brandSources.of(SourceBrand.COROS)?.takeIf { it.signedIn } ?: return toGarmin(planId, sw)
+        _sending.value = WatchSend.Running(sw, toWatch = false, toCoros = true)
+        val (arrived, note) = coros.sendWorkout(sw.workout, LocalDate.parse(sw.date), LocalDate.now(ZoneId.of(sl.settings.zoneId)))
+        if (arrived) sl.exportService.markInCoros(planId, sw)
+        if (sl.garminDirect.canUpload || sl.garminExt.connected) return when (val garmin = toGarmin(planId, sw)) {
+            is WatchSend.Done -> garmin.copy(corosNote = note)
+            is WatchSend.Failed -> garmin.copy(corosNote = note)
+            is WatchSend.Running -> garmin
+        }
+        return if (arrived) WatchSend.Done(sw, null, note) else WatchSend.Failed(sw.date, sw, note.orEmpty(), toWatch = false, toCoros = true)
+    }
+
     /**
      * Pošle trénink rovnou do hodinek, když je telefon zná a den už se do nich vejde; jinak do účtu Garmin. Do účtu se zapíše i při přímém odeslání,
      * ale až po spojení s hodinkami: tak v nich zůstane i po synchronizaci Garmin Connect a při neúspěchu se jde zeptat.
      */
-    private suspend fun deliver(planId: String, sw: ScheduledWorkout): WatchSend {
+    private suspend fun toGarmin(planId: String, sw: ScheduledWorkout): WatchSend {
         if (!sl.garminDirect.canUpload || !WatchWorkouts.fits(LocalDate.parse(sw.date), LocalDate.now(ZoneId.of(sl.settings.zoneId)))) return viaAccount(planId, sw)
         _sending.value = WatchSend.Running(sw, toWatch = true)
         val connected = sl.garminExt.connected

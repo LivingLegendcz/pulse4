@@ -70,7 +70,7 @@ class BrandSourceService internal constructor(
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val store by lazy { BrandStore(sl.db, brand) }
     private val key = "brand.${brand.name.lowercase()}"
-    private val memory = SealedMemory(File(context.noBackupFilesDir, "${BrandSources.DIR}/${brand.name.lowercase()}"), { sl.sealedFiles.seal(it) }, { sl.sealedFiles.open(it) })
+    internal val memory = SealedMemory(File(context.noBackupFilesDir, "${BrandSources.DIR}/${brand.name.lowercase()}"), { sl.sealedFiles.seal(it) }, { sl.sealedFiles.open(it) })
     private val chosen = AtomicReference<CompletableDeferred<BrandSource?>?>()
     private val running = AtomicReference<Job?>()
     private val _now = MutableStateFlow(BrandActivityNow())

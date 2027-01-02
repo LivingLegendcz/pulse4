@@ -239,6 +239,7 @@ dependencies {
     implementation(project(":connector-withings"))
     implementation(project(":brand-watch"))
     implementation(project(":garmin-ble"))
+    implementation(project(":connector-coros"))
     implementation(project(":ui-logic"))
     implementation(project(":physio"))
 

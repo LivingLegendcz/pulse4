@@ -27,7 +27,6 @@ class BrandSources internal constructor(context: Context, sl: ServiceLocator, dr
         /** Složka s pamětí ovladačů, mimo zálohy. */
         const val DIR = "brand-watch"
 
-        @Suppress("UnusedParameter") // dokud tu není první ovladač
-        private fun drivers(context: Context): List<BrandDriver> = emptyList()
+        private fun drivers(context: Context): List<BrandDriver> = listOf(corosDriver(context))
     }
 }

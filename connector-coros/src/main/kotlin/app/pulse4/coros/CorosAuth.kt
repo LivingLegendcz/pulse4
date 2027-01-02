@@ -23,6 +23,8 @@ data class CorosSession(
     val accessToken: String,
     val refreshToken: String,
     val expiresAtMs: Long,
+    /** Otisk čísla účtu: pozná, že se přihlásil někdo jiný. */
+    val account: String? = null,
 ) {
     override fun toString(): String = "CorosSession"
 }
@@ -68,6 +70,7 @@ class CorosAuth(private val http: CorosHttp, private val now: () -> Long = Syste
     fun finish(login: CorosLogin, callback: String): CorosSession {
         val query = query(callback)
         if (query["state"] != login.state) throw CorosRefusedException("the answer belongs to another sign-in")
+        if (query["error"] == "access_denied") throw CorosDeniedException()
         val code = query["code"] ?: throw CorosRefusedException("sign-in not finished: ${query["error"]?.filter { it.isLetter() || it == '_' }}")
         val answer = tokens(
             login.tokenUrl,
@@ -75,7 +78,7 @@ class CorosAuth(private val http: CorosHttp, private val now: () -> Long = Syste
         )
         return CorosSession(
             login.mcpUrl, login.tokenUrl, login.revokeUrl, login.clientId, answer.access,
-            answer.refresh ?: throw CorosFormatException("no refresh token"), answer.expiresAtMs,
+            answer.refresh ?: throw CorosFormatException("no refresh token"), answer.expiresAtMs, answer.account,
         )
     }
 
@@ -92,7 +95,7 @@ class CorosAuth(private val http: CorosHttp, private val now: () -> Long = Syste
         if (response.code >= BAD_REQUEST) throw CorosBusyException("revocation HTTP ${response.code}")
     }
 
-    private class Tokens(val access: String, val refresh: String?, val expiresAtMs: Long)
+    private class Tokens(val access: String, val refresh: String?, val expiresAtMs: Long, val account: String?)
 
     private fun tokens(url: String, form: Map<String, String>): Tokens {
         val response = post(url, form)
@@ -100,7 +103,16 @@ class CorosAuth(private val http: CorosHttp, private val now: () -> Long = Syste
         if (response.code == BAD_REQUEST || response.code == UNAUTHORIZED) throw CorosSignedOutException("token HTTP ${response.code}")
         val answer = CorosWire.okObject(response, "token")
         val seconds = answer.string("expires_in")?.toLongOrNull() ?: DEFAULT_LIFE_S
-        return Tokens(answer.string("access_token") ?: throw CorosFormatException("no access token"), answer.string("refresh_token"), now() + seconds * MS_PER_S)
+        return Tokens(answer.string("access_token") ?: throw CorosFormatException("no access token"), answer.string("refresh_token"), now() + seconds * MS_PER_S, account(answer.string("id_token")))
+    }
+
+    private fun account(idToken: String?): String? = try {
+        idToken?.split('.')?.getOrNull(1)?.let { CorosWire.parse(Base64.getUrlDecoder().decode(it).decodeToString(), "id") }?.string("sub")
+            ?.let { sub -> MessageDigest.getInstance("SHA-256").digest(sub.toByteArray()).take(ACCOUNT_BYTES).joinToString("") { "%02x".format(it) } }
+    } catch (_: IllegalArgumentException) {
+        null
+    } catch (_: CorosFormatException) {
+        null
     }
 
     private fun post(url: String, form: Map<String, String>) =
@@ -129,6 +141,7 @@ class CorosAuth(private val http: CorosHttp, private val now: () -> Long = Syste
         private const val SCOPE = "openid offline_access mcp.tools"
         private const val BAD_REQUEST = 400
         private const val UNAUTHORIZED = 401
+        private const val ACCOUNT_BYTES = 8
         private const val TOKEN_BYTES = 32
         private const val MS_PER_S = 1000L
         private const val DEFAULT_LIFE_S = 3600L

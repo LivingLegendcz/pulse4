@@ -5,6 +5,7 @@ package app.pulse4.coros
 import app.pulse4.coros.CorosWire.string
 import java.io.IOException
 import java.security.SecureRandom
+import java.util.Base64
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonArray
@@ -20,6 +21,7 @@ class FakeCoros : CorosHttp, CorosSessionStore {
     val answers = HashMap<String, (JsonObject) -> String>()
     var files: (String) -> ByteArray = { byteArrayOf(1) }
     var events = false
+    var account = "1"
     var region = "https://mcpeu.coros.com"
     private var issued = 0
     private var challenge: String? = null
@@ -77,7 +79,7 @@ class FakeCoros : CorosHttp, CorosSessionStore {
         issued++
         validAccess = "pristup$issued"
         validRefresh = "obnova$issued"
-        return json { """{"access_token":"$validAccess","refresh_token":"$validRefresh","expires_in":2592000,"token_type":"Bearer"}""" }
+        return json { """{"access_token":"$validAccess","refresh_token":"$validRefresh","id_token":"a.${Base64.getUrlEncoder().encodeToString("{\"sub\":\"$account\"}".toByteArray())}.c","expires_in":2592000,"token_type":"Bearer"}""" }
     }
 
     private fun mcp(request: CorosRequest): CorosResponse {

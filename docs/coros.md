@@ -31,7 +31,9 @@ službu Bluetooth funguje nezávisle na účtu, pokud ho hodinky vysílají.
 - Odpovědi jsou texty a jejich tvar se smí změnit. Nerozpoznaná odpověď se neuloží; diagnostika nese jen názvy položek.
 - První čtení: 30 dnů souhrnů, 14 dnů průběhů, 90 dnů aktivit. Další jen nové dny, nejdřív po hodině. Souborů FIT je nejvýš
   40 za den (Coros dovolí 50) a 20 v jednom čtení, od nejnovějších. Aktivita bez souboru přijde jako souhrn.
-- Neúplné čtení nic nemaže a příště pokračuje.
+- Neúplné čtení nic nemaže a příště pokračuje. Ukládá společná část pro další značky (`:brand-watch`, `BrandSourceService`).
+- Coros při registraci přijme jen návrat na `127.0.0.1` nebo `https`, vlastní adresu aplikace (`app.pulse4://`) odmítl. Když telefon
+  Pulse4 na pozadí uspí, stránka v prohlížeči počká a dokončí se po návratu do aplikace; na telefonu to **není vyzkoušené**.
 
 ## Tréninky
 

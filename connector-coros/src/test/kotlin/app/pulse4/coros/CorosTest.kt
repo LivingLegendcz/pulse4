@@ -2,6 +2,13 @@
 
 package app.pulse4.coros
 
+import app.pulse4.brand.BrandConnect
+import app.pulse4.brand.BrandException
+import app.pulse4.brand.BrandMemory
+import app.pulse4.brand.BrandProblem
+import app.pulse4.brand.BrandRead
+import app.pulse4.brand.BrandSource
+import app.pulse4.brand.BrandWatchData
 import app.pulse4.domain.Sport
 import app.pulse4.training.DurationSpec
 import app.pulse4.training.StepType
@@ -173,8 +180,24 @@ class CorosTest {
         return coros
     }
 
-    private fun FakeCoros.read(progress: CorosProgress = CorosProgress(), known: Set<String> = emptySet()) =
-        runBlocking { CorosReader(client) { nowMs }.read(progress, known, zone) }
+    private class Read(val data: CorosData, val activities: List<CorosActivity>, val progress: CorosProgress, val trace: List<String>, val partial: Boolean, val outage: Exception?)
+
+    private fun FakeCoros.read(start: CorosProgress = CorosProgress(), known: Set<String> = emptySet()): Read {
+        var data = CorosData()
+        var progress = start
+        val activities = ArrayList<CorosActivity>()
+        val sink = object : CorosSink {
+            override fun known(label: String) = label in known
+            override suspend fun store(data: CorosData) = Unit.also { _ -> set(data) }
+            fun set(read: CorosData) { data = read }
+            override suspend fun store(activity: CorosActivity) { activities += activity }
+            override fun save(progress: CorosProgress) { keep(progress) }
+            fun keep(next: CorosProgress) { progress = next }
+            override fun files(done: Int, total: Int) = assertTrue(done < total)
+        }
+        val reading = runBlocking { CorosReader(client) { nowMs }.read(start, zone, sink) }
+        return Read(data, activities, progress, reading.trace, reading.partial, reading.outage)
+    }
 
     @Test fun `prvni cteni vezme mesic a dalsi jen nove dny`() {
         val coros = withDays(FakeCoros().signIn())
@@ -195,13 +218,13 @@ class CorosTest {
         val coros = withDays(FakeCoros().signIn(), records = 70)
         val stored = setOf("0")
         val first = coros.read(known = stored)
-        assertEquals((1..20).map { "$it" }, first.data.activities.map { it.record.label }, "nejnovější první, uložené se neberou")
+        assertEquals((1..20).map { "$it" }, first.activities.map { it.record.label }, "nejnovější první, uložené se neberou")
         val second = coros.read(first.progress, stored)
-        assertEquals(20, second.data.activities.size)
-        assertEquals(0, coros.read(second.progress, stored).data.activities.size, "denní počet je vyčerpaný")
+        assertEquals(20, second.activities.size)
+        assertEquals(0, coros.read(second.progress, stored).activities.size, "denní počet je vyčerpaný")
         coros.nowMs += 24 * 3_600_000L
         val later = coros.read(second.progress, stored)
-        assertEquals((41..60).map { "$it" }, later.data.activities.map { it.record.label })
+        assertEquals((41..60).map { "$it" }, later.activities.map { it.record.label })
         assertTrue(coros.requests.filter { "/fit/" in it.url }.all { it.headers.isEmpty() }, "k souboru se přístupový klíč neposílá")
     }
 
@@ -209,12 +232,12 @@ class CorosTest {
         val coros = withDays(FakeCoros().signIn(), records = 2)
         coros.answers["queryActivityFitFileDownloadUrls"] = { if (it.text("labelId") == "0") "The server did not return a FIT file URL" else throw FakeCoros.Refusal("file not ready") }
         var reading = coros.read()
-        assertEquals(listOf("0"), reading.data.activities.map { it.record.label })
-        assertNull(reading.data.activities.single().file)
+        assertEquals(listOf("0"), reading.activities.map { it.record.label })
+        assertNull(reading.activities.single().file)
         reading = coros.read(reading.progress)
-        assertEquals(1, reading.progress.waiting.single().attempts + reading.data.activities.size - 1)
+        assertEquals(1, reading.progress.waiting.single().attempts + reading.activities.size - 1)
         reading = coros.read(reading.progress)
-        assertEquals(listOf("1"), reading.data.activities.map { it.record.label }, "po třech pokusech aspoň souhrn")
+        assertEquals(listOf("1"), reading.activities.map { it.record.label }, "po třech pokusech aspoň souhrn")
 
         coros.answers["queryActivityFitFileDownloadUrls"] = { throw FakeCoros.Refusal("Daily download limit reached") }
         val limited = coros.read()
@@ -231,7 +254,7 @@ class CorosTest {
         assertTrue(reading.partial && reading.data.heartRate.isEmpty())
         assertNull(reading.progress.lastDay)
         coros.answers["queryDevices"] = { throw FakeCoros.Offline() }
-        assertFailsWith<FakeCoros.Offline> { coros.read() }
+        assertTrue(coros.read().let { it.outage is FakeCoros.Offline && it.data == CorosData() })
     }
 
     @Test fun `neznamy tvar odpovedi se neulozi a diagnostika nenese hodnoty`() {
@@ -242,6 +265,57 @@ class CorosTest {
         val line = reading.trace.first { "unread" in it }
         assertEquals("querySleepOverview unread(Quality index)", line)
         assertEquals("2027-01-02", reading.progress.lastDay, "jeden nesrozumitelný nástroj nezdrží ostatní")
+    }
+
+    // ---------- ovladač ----------
+
+    private class Memory : BrandMemory {
+        val saved = HashMap<String, ByteArray>()
+        override fun get(name: String) = saved[name]
+        override fun put(name: String, value: ByteArray?) { if (value == null) saved.remove(name) else saved[name] = value }
+    }
+
+    /** Prohlížeč, ve kterém uživatel přístup povolí, nebo odmítne. */
+    private fun driver(coros: FakeCoros, allow: () -> Boolean = { true }) = CorosDriver(coros, open = { url ->
+        val back = coros.browse(url).let { if (allow()) it else it.replace("code=kod", "error=access_denied") }
+        kotlin.concurrent.thread { (URI(back).toURL().openConnection(java.net.Proxy.NO_PROXY) as HttpURLConnection).responseCode }
+    }, page = { "ok" }, now = { coros.nowMs })
+
+    private suspend fun CorosDriver.read(source: BrandSource, memory: Memory): List<BrandWatchData> = ArrayList<BrandWatchData>().also { out ->
+        val today = day("2027-01-02")
+        read(source, BrandRead(false, zone.id, today, today, memory, { false }, {}, { out += it }))
+    }
+
+    @Test fun `ucet se pripoji, cte a po odpojeni uz necte`() = runBlocking {
+        val coros = withDays(FakeCoros(), records = 2)
+        coros.answers["queryDevices"] = { "1. Moje\n Model name: PACE 3" }
+        coros.answers["querySleepHrv"] = { "2027-01-01:\n HRV Avg: 46 ms" }
+        var allow = false
+        val driver = driver(coros) { allow }
+        val memory = Memory()
+        assertNull(driver.connect(BrandConnect(memory) { null }), "odmítnutí na stránce Corosu není chyba")
+        allow = true
+        val source = driver.connect(BrandConnect(memory) { null })!!
+        assertEquals("Coros PACE 3", source.name)
+
+        val parts = driver.read(source, memory)
+        val night = parts.first().nights.first { it.hrvMs != null }
+        assertEquals(listOf(50.0, 46.0), listOf(night.restingHeartRate, night.hrvMs))
+        assertEquals(listOf("0", "1"), parts.drop(1).map { it.activities.single().activity.externalId }, "každá aktivita se uloží hned")
+        assertEquals(Sport.RUNNING to 600.0, parts[1].activities.single().activity.let { it.sport to it.totalTimeS })
+        assertTrue(driver.read(source, memory).flatMap { it.activities }.isEmpty())
+
+        assertEquals(source.id, driver.connect(BrandConnect(memory) { null })!!.id)
+        assertTrue("progress" in memory.saved, "tentýž účet pokračuje")
+        coros.account = "2"
+        assertNotEquals(source.id, driver.connect(BrandConnect(memory) { null })!!.id)
+        assertTrue("progress" !in memory.saved, "jiný účet začíná od začátku")
+
+        driver.disconnect(source, memory)
+        assertEquals(BrandProblem.SIGN_IN, assertFailsWith<BrandException> { driver.read(source, memory) }.problem)
+        coros.answers["queryDevices"] = { throw FakeCoros.Offline() }
+        driver.connect(BrandConnect(memory) { null })
+        assertEquals(BrandProblem.FAILED, assertFailsWith<BrandException> { driver.read(source, memory) }.problem)
     }
 
     // ---------- tréninky ----------

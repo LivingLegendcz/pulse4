@@ -32,7 +32,10 @@ class CorosSignedOutException(message: String) : CorosException(message)
 class CorosBusyException(message: String) : CorosException(message)
 
 /** Coros dotaz přijal a odmítl. */
-class CorosRefusedException(message: String) : CorosException(message)
+open class CorosRefusedException(message: String) : CorosException(message)
+
+/** Uživatel na stránce Corosu přístup nepovolil. */
+class CorosDeniedException : CorosRefusedException("access denied")
 
 /** Odpověď nemá tvar, který známe. */
 class CorosFormatException(message: String) : CorosException(message)

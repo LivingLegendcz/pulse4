@@ -1,5 +1,6 @@
 package app.pulse4.coros
 
+import java.io.IOException
 import java.time.LocalDate
 import kotlinx.serialization.Serializable
 
@@ -45,7 +46,6 @@ data class CorosData(
     val stress: List<CorosSample> = emptyList(),
     val spo2: List<CorosSample> = emptyList(),
     val respiration: List<CorosSample> = emptyList(),
-    val activities: List<CorosActivity> = emptyList(),
 )
 
 /** Kam až čtení došlo. Ukládá se až po uložení dat, aby se po pádu nic nepřeskočilo. */
@@ -59,14 +59,30 @@ data class CorosProgress(
     /** Časy stažení souborů za posledních 24 hodin: Coros jich dovolí 50, a to všem propojeným aplikacím dohromady. */
     val downloadsMs: List<Long> = emptyList(),
     val device: String? = null,
+    /** Kdy se naposledy hledaly i starší dny od [lastDay], protože Coros je od té doby neměl. */
+    val deepReadMs: Long = 0,
 )
+
+/** Kam čtení průběžně odevzdává hotové části. */
+interface CorosSink {
+    /** Aktivitu už aplikace má nebo ji mít nemá. */
+    fun known(label: String): Boolean
+    suspend fun store(data: CorosData)
+    suspend fun store(activity: CorosActivity)
+
+    /** Uložit až po datech, aby se po pádu nic nepřeskočilo. */
+    fun save(progress: CorosProgress)
+    fun files(done: Int, total: Int)
+}
 
 /** Výsledek čtení; může být neúplný a nikdy neznamená, že se má něco smazat. */
 class CorosReading(
-    val data: CorosData,
-    val progress: CorosProgress,
     /** Stručný záznam pro diagnostiky: nástroj a počet nebo důvod, bez naměřených hodnot a míst. */
     val trace: List<String>,
     /** Některá část se nepřečetla. */
     val partial: Boolean,
+    /** Výpadek, který čtení ukončil předčasně; co bylo do té doby, je uložené. */
+    val outage: IOException? = null,
+    /** Nepřišlo vůbec nic čitelného. */
+    val empty: Boolean = false,
 )

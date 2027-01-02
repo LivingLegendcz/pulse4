@@ -2,7 +2,7 @@
 
 *English version: [PRIVACY.md](PRIVACY.md)*
 
-*Stav: platné znění. Poslední aktualizace: 2. ledna 2027. Popisuje aplikaci ve verzi 0.2.29.*
+*Stav: platné znění. Poslední aktualizace: 2. ledna 2027. Popisuje aplikaci ve verzi 0.2.30.*
 
 Pulse4 je Android aplikace s důrazem na soukromí, která na jednom místě sbírá vaše sportovní a zdravotní údaje z Garminu, Withings a Health Connect. **Nemá vlastní server, uživatelské účty, reklamy ani vlastní analytiku.** Tyto zásady vysvětlují prostým jazykem, co aplikace s vašimi údaji dělá, a neslibují víc, než kolik skutečně dělá kód.
 
@@ -114,9 +114,18 @@ Pokud připojíte Withings, aplikace kontaktuje servery Withings přímo (`accou
 - Volba „Pamatovat heslo pro automatické obnovení“ je **ve výchozím stavu vypnutá**. Když ji v přihlašovacím dialogu zapnete, heslo se rovněž drží v úložišti zapečetěném klíčem z Keystore jen v telefonu a slouží výhradně k obnovení relace, když vyprší. Děje se to i na pozadí, bez otevřené aplikace, nejvýše přibližně jednou za 6 hodin. Heslo se smaže při odpojení, při vypnutí této volby nebo když ho Withings odmítne.
 - Účet Withings může obsahovat rodinné profily. U dětského profilu může rodič připojit druhou relaci a, pokud to zapne, aplikace přepošle váhu dítěte do jeho vlastní aplikace Pulse4 šifrovaným P2P kanálem (oddíl 6).
 
-**Čtení hodinek přes Bluetooth (experimentální, ve výchozím stavu vypnuté).** Když si v aplikaci přidáte své hodinky Withings, aplikace nejdřív stáhne jejich klíč z vašeho účtu Withings (nebo ho opíšete) a potom čte kroky, spánek, tep, SpO2, HRV, dech a teplotu kůže **přímo z hodinek**, asi každých 15 minut, při otevření aplikace a na vaše vyžádání. Takto načtená data aplikace neposílá na internet ani do Withings a z hodinek nic nemaže. Když si zapnete „Nerušit podle telefonu“, aplikace na hodinkách podle režimu telefonu vypíná a zase zapíná zobrazování upozornění z telefonu; nic jiného v nich nemění. Když hodinky hledáte, aplikace měří sílu jejich signálu Bluetooth a může je nechat zavibrovat; naměřené hodnoty se neukládají. Klíč je v úložišti zapečetěném klíčem z Keystore a nikdy není součástí zálohy ani diagnostiky. Surové záznamy posledních dnů jsou v telefonu uložené šifrovaně. Aby aplikace hodinky našla, krátce hledá zařízení Withings v okolí; ostatní nalezená zařízení se neukládají. Hodinky můžete kdykoli odebrat, tím se klíč i surové záznamy smažou.
+**Čtení hodinek přes Bluetooth (experimentální, ve výchozím stavu vypnuté).** Když si v aplikaci přidáte své hodinky Withings, aplikace nejdřív stáhne jejich klíč z vašeho účtu Withings (nebo ho opíšete) a potom čte kroky, spánek, tep, SpO2, HRV, dech a teplotu kůže **přímo z hodinek**, asi každých 15 minut, při otevření aplikace a na vaše vyžádání. Takto načtená data aplikace neposílá na internet ani do Withings a z hodinek nic nemaže. Když si zapnete „Nerušit podle telefonu“, aplikace na hodinkách podle režimu telefonu vypíná a zase zapíná zobrazování upozornění z telefonu; nic jiného v nich nemění. Můžete si také zapnout **upozornění z telefonu na hodinkách Withings** (ve výchozím stavu vypnuté); platí pro ně totéž co u hodinek Garmin v části 5.1: přístup povolujete a aplikace vybíráte sami, text je jen v paměti telefonu a jde přes šifrované Bluetooth do spárovaných hodinek. Telefon s nimi pak zůstane spojený, dokud volbu nevypnete. Když hodinky hledáte, aplikace měří sílu jejich signálu Bluetooth a může je nechat zavibrovat; naměřené hodnoty se neukládají. Klíč je v úložišti zapečetěném klíčem z Keystore a nikdy není součástí zálohy ani diagnostiky. Surové záznamy posledních dnů jsou v telefonu uložené šifrovaně. Aby aplikace hodinky našla, krátce hledá zařízení Withings v okolí; ostatní nalezená zařízení se neukládají. Hodinky můžete kdykoli odebrat, tím se klíč i surové záznamy smažou.
 
 Withings dostává vaše požadavky, IP adresu a běžné technické údaje požadavku. Co s nimi Withings dělá, upravují jeho vlastní zásady. Připojení přes přihlášení e-mailem napodobuje webové přihlášení Withings a není oficiálně podporovanou integrací. Pulse4 není s Withings spojen ani jím schválen.
+
+### 5.2a Coros
+
+Pokud připojíte účet Coros, otevře se v prohlížeči přihlašovací stránka Corosu. Heslo zadáváte tam, **Pulse4 ho nevidí**. Aplikace potom přímo z telefonu (servery `*.coros.com`) stahuje kroky, kalorie, spánek, tep, HRV, stres, SpO2, dech a aktivity včetně původních souborů FIT s trasou, nejvýš asi jednou za hodinu na pozadí, při otevření aplikace a na vaše vyžádání.
+
+- Přístupové klíče jsou v úložišti zapečetěném klíčem z Keystore, nikdy nejdou do logů ani do zálohy. Když účet odpojíte, aplikace je smaže a požádá Coros, aby je zneplatnil. Už stažená data v aplikaci zůstanou.
+- Coros nenabízí přístup jen ke čtení. Aplikace do účtu zapisuje jediné: trénink, který sami pošlete do kalendáře Coros.
+
+Coros dostává vaše požadavky, IP adresu a běžné technické údaje požadavku. Co s nimi dělá, upravují jeho vlastní zásady. Použité připojení je oficiální rozhraní Corosu pro jiné aplikace; Pulse4 přesto není s Corosem spojen ani jím schválen.
 
 ### 5.3 Health Connect
 
@@ -136,6 +145,10 @@ Když vy a váš kontakt otevřete „Předat přes Bluetooth“, telefony se na
 - **Co vidí ostatní v okolí.** Po dobu otevřené obrazovky telefon vysílá, že nabízí předání v Pulse4, a náhodné číslo, které se při každém předání mění. Jméno, trvalou adresu ani zdravotní údaje nevysílá. Telefon, se kterým nejste spárovaní, nedostane žádná data ani se nedozví, kdo jste.
 - **Kdy.** Jen na váš pokyn a jen při otevřené obrazovce. Na pozadí aplikace takto nic nevysílá ani nehledá.
 - **Poloha.** Z nalezených zařízení aplikace polohu neodvozuje a seznam zařízení neukládá.
+
+### 5.3c Hodinky dalších značek
+
+Když si v aplikaci přidáte hodinky Polar, čte je Pulse4 přímo přes Bluetooth: kroky, kalorie, spánek, tep, noční zotavení, teplotu kůže, SpO2 a aktivity s trasou. Nepotřebuje k tomu účet u výrobce a nic neposílá do internetu. V hodinkách Polar nic nemaže ani nemění. Hodinky Suunto čte stejně, také bez účtu a bez internetu: kroky, aktivní kalorie, tep, zásobu energie, spánek, noční HRV a aktivity s trasou. Aby hodinky vydaly spánek, zapíšou si na požádání dočasný soubor, který Pulse4 po přečtení smaže. Data jsou uložená v šifrované databázi v telefonu a sdílejí se stejně jako ostatní údaje v tabulce v oddílu 3. Po odebrání hodinek už stažená data v aplikaci zůstanou.
 
 ### 5.4 Poskytovatelé mapových dlaždic
 
@@ -333,7 +346,7 @@ Napíšete-li na kontakt z oddílu 2, poskytovatel vám sdělí, co může a nem
 | Stav Wi-Fi, multicast, místní síť | Hledání dalších telefonů s Pulse4 ve stejné Wi-Fi a spojení s nimi |
 | Čtení Health Connect: váha, tělesný tuk, spánek, tep, klidový tep, variabilita tepu, kroky, cvičení, vzdálenost, celkové kalorie, čtení na pozadí | Volitelný import těchto údajů z jiných aplikací v telefonu; vzdálenost a kalorie jen v čase aktivity |
 | Zařízení v okolí (připojení, vyhledání a ohlášení přes Bluetooth; na Androidu 11 a starším klasické oprávnění Bluetooth) | Volitelný ranní test HRV, dechové cvičení a test poklesu tepu s Bluetooth hrudním pásem nebo hodinkami, volitelná experimentální přímá BLE synchronizace Garmin, volitelné experimentální čtení hodinek Withings a předání dat mezi telefony přes Bluetooth. Vyhledání se používá jen při otevřené obrazovce předání nebo seznamu snímačů tepu, a pokud jste si přidali hodinky Withings, krátce i na pozadí k jejich nalezení; ohlášení jen na obrazovce předání, nikdy ke zjišťování polohy |
-| Přístup k upozorněním (povoluje se v nastavení telefonu) | Jen když chcete upozornění vybraných aplikací na hodinkách bez Garmin Connect. Obsah jde jen do hodinek a nikam se neukládá |
+| Přístup k upozorněním (povoluje se v nastavení telefonu) | Jen když chcete upozornění vybraných aplikací na hodinkách (Garmin bez Garmin Connect, nebo Withings). Obsah jde jen do hodinek a nikam se neukládá |
 | Fotoaparát | Jen když je otevřená čtečka QR kódů (párování kontaktu, přidání uzlu Reticulum); aplikace o něj požádá při prvním klepnutí na čtečku. Obraz se přečte v telefonu a hned zahodí; nic se neukládá ani neodesílá. Bez oprávnění můžete kód vložit jako text |
 | Oznámení | Upozornění na žádosti, které čekají na vaše rozhodnutí (spárování, rodinné propojení, žádost dítěte o souhlas, pozvánka do kruhu nebo nový člen kruhu, předání nebo převzetí správy kruhu, návrh změny tréninkového plánu, nabídka jiného propojovacího serveru od kontaktu, seznámení s jiným kontaktem, žádost kruhu o sdílení dat, náhrada zástupce a plnoletost ohlášená telefonem dítěte), na zprávy, které máte vidět (noví členové v kruhu dítěte, konec dohledu, odmítnutá náhrada zástupce, námitka zástupce proti konci dohledu, kontakt, který přešel na nový klíč, pochvala za vaši aktivitu), a oznámení běžící služby (relace Bluetooth, jednorázová optimalizace dat po aktualizaci). Upozornění jmenuje osobu nebo kruh, nikdy ale neobsahuje zdravotní údaje; na zamčené obrazovce, která skrývá citlivý obsah, říká jen, že čeká nová žádost nebo zpráva. Aby se stejná žádost neohlásila dvakrát, pamatuje si telefon označení ohlášených žádostí (nejvýš 528; jen v tomto telefonu, mimo zálohu). Každá skupina upozornění má vlastní kanál, který lze vypnout v nastavení Androidu |
 | Služba v popředí (připojené zařízení) | Jen po dobu relace Bluetooth, kterou jste spustili: ruční synchronizace hodinek, odeslání tréninku do hodinek, ranní test HRV, dechové cvičení nebo test poklesu tepu po zátěži; a po dobu, kdy máte zapnuté stálé spojení s hodinkami |
@@ -353,7 +366,7 @@ Když se aplikace změní způsobem, který se týká vašich údajů, zásady s
 
 ## 16. Názvy třetích stran
 
-Garmin, Withings, Google, OpenStreetMap, OpenTopoMap, CyclOSM a Reticulum jsou majetkem svých vlastníků. Pulse4 je nezávislý projekt a není s nimi spojen ani jimi schválen.
+Garmin, Withings, Polar, Coros, Suunto, Google, OpenStreetMap, OpenTopoMap, CyclOSM a Reticulum jsou majetkem svých vlastníků. Pulse4 je nezávislý projekt a není s nimi spojen ani jimi schválen.
 
 ---
 

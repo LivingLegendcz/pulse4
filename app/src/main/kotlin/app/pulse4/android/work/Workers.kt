@@ -1,11 +1,10 @@
 package app.pulse4.android.work
 
-import app.pulse4.domain.runCatchingCancellable
 import android.content.Context
 import android.os.Build
 import androidx.work.BackoffPolicy
-import androidx.work.CoroutineWorker
 import androidx.work.Constraints
+import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
@@ -16,8 +15,12 @@ import androidx.work.PeriodicWorkRequest
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
+import androidx.work.workDataOf
 import app.pulse4.android.Pulse4App
 import app.pulse4.android.data.NetworkMode
+import app.pulse4.brand.BrandDriver
+import app.pulse4.brand.BrandLink
+import app.pulse4.domain.runCatchingCancellable
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -259,6 +262,32 @@ class WithingsWatchSyncWorker(ctx: Context, params: WorkerParameters) : Coroutin
                 PeriodicWorkRequestBuilder<WithingsWatchSyncWorker>(INTERVAL_MIN, TimeUnit.MINUTES)
                     .setConstraints(Constraints.Builder().setRequiresBatteryNotLow(true).build()).build(),
             ) else wm.cancelUniqueWork(NAME)
+        }
+    }
+}
+
+/** Čtení hodinek nebo účtu další značky; každá má vlastní úlohu, protože potřebuje buď Bluetooth, nebo internet. */
+class BrandSyncWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, params) {
+    override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
+        val sl = applicationContext.services
+        if (!sl.awaitStartupReady()) return@withContext Result.retry()
+        sl.brandSources.all.firstOrNull { it.brand.name == inputData.getString(BRAND) }?.syncScheduled()
+        Result.success()
+    }
+
+    companion object {
+        private const val BRAND = "brand"
+
+        internal fun schedule(ctx: Context, driver: BrandDriver, enabled: Boolean) {
+            val wm = WorkManager.getInstance(ctx)
+            val name = "brand-sync-${driver.brand.name}"
+            val network = if (driver.link == BrandLink.ACCOUNT) NetworkType.CONNECTED else NetworkType.NOT_REQUIRED
+            if (enabled) wm.enqueueUniquePeriodicWork(
+                name, ExistingPeriodicWorkPolicy.UPDATE,
+                PeriodicWorkRequestBuilder<BrandSyncWorker>(driver.spacingMs, TimeUnit.MILLISECONDS)
+                    .setInputData(workDataOf(BRAND to driver.brand.name))
+                    .setConstraints(Constraints.Builder().setRequiresBatteryNotLow(true).setRequiredNetworkType(network).build()).build(),
+            ) else wm.cancelUniqueWork(name)
         }
     }
 }

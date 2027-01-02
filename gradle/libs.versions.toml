@@ -31,6 +31,8 @@ garmin-fit = "21.221.0"
 commons-compress = "1.27.1"
 coil = "3.6.3"
 baselineprofile = "1.5.0"
+polar-ble-sdk = "9.1.0-java17"
+protobuf-javalite = "3.25.5"
 profileinstaller = "1.4.1"
 uiautomator = "2.4.1"
 benchmark-macro = "1.5.0"
@@ -77,6 +79,8 @@ androidx-test-runner = { module = "androidx.test:runner", version.ref = "android
 garmin-fit = { module = "com.garmin:fit", version.ref = "garmin-fit" }
 coil-compose = { module = "io.coil-kt.coil3:coil-compose", version.ref = "coil" }
 commons-compress = { module = "org.apache.commons:commons-compress", version.ref = "commons-compress" }
+polar-ble-sdk = { module = "com.github.polarofficial:polar-ble-sdk", version.ref = "polar-ble-sdk" }
+protobuf-javalite = { module = "com.google.protobuf:protobuf-javalite", version.ref = "protobuf-javalite" }
 profileinstaller = { module = "androidx.profileinstaller:profileinstaller", version.ref = "profileinstaller" }
 androidx-test-uiautomator = { module = "androidx.test.uiautomator:uiautomator", version.ref = "uiautomator" }
 androidx-benchmark-macro-junit4 = { module = "androidx.benchmark:benchmark-macro-junit4", version.ref = "benchmark-macro" }

@@ -217,7 +217,7 @@ private fun AdviceBrief(advice: Result.Advice, option: TrainingOption, draft: Wo
             BriefSend(advice, draft, watch)
         }
         // Jen jiná než vlastní aktivita, aby šipka neposlala trénink jinam, než člověk čeká.
-        (advice.planned?.let { watch.planned?.workout } ?: draft?.workout)?.takeIf { watch.link.any && it.watchKind != it.kind }?.activityInWatch()
+        (advice.planned?.let { watch.planned?.workout } ?: draft?.workout)?.takeIf { watch.link.garmin && it.watchKind != it.kind }?.activityInWatch()
             ?.let { DayDetail(tr("V hodinkách: ${it.title}", "On the watch: ${it.title}")) }
     }
     StaleText(advice)

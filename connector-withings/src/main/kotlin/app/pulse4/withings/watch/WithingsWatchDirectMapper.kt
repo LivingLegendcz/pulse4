@@ -1,16 +1,15 @@
 package app.pulse4.withings.watch
 
-import app.pulse4.domain.ImportKey
 import app.pulse4.domain.MetricObservation
 import app.pulse4.domain.MetricType
 import app.pulse4.domain.Provider
 import app.pulse4.domain.TimeRules
-import app.pulse4.domain.WatchWindows
 import app.pulse4.withings.HcHeartWindows
 import app.pulse4.withings.HcSleep
 import app.pulse4.withings.HcSleepStage
 import app.pulse4.withings.HcStage
 import app.pulse4.withings.HealthConnectDaily
+import app.pulse4.withings.ofSource
 import java.time.LocalDate
 import java.time.ZoneId
 
@@ -34,15 +33,7 @@ object WithingsWatchDirectMapper {
             windows(samples, WatchSeries.SPO2, HcHeartWindows(MetricType.SPO2, "spo2", SPO2), zone) +
             windows(samples, WatchSeries.TEMPERATURE, HcHeartWindows(MetricType.TEMPERATURE, "temperature", TEMPERATURE), zone)
         val first = firstDay(samples, zone).toString()
-        return rows.filter { it.localDate!! >= first }.map { it.ofWatch(accountId, watchName) }
-    }
-
-    private fun MetricObservation.ofWatch(account: String, name: String): MetricObservation {
-        val external = "${type.name}:${externalId.orEmpty().removeSuffix(":$WATCH")}"
-        return copy(
-            id = ImportKey.of(Provider.WITHINGS_DIRECT, account, external, emptyList()), provider = Provider.WITHINGS_DIRECT, accountId = account,
-            externalId = external, origin = WatchWindows.source(name) + origin.orEmpty().removePrefix(WATCH),
-        )
+        return rows.filter { it.localDate!! >= first }.map { it.ofSource(Provider.WITHINGS_DIRECT, accountId, watchName, WATCH) }
     }
 
     private fun totals(motion: List<WatchSample>, zone: String): List<MetricObservation> =

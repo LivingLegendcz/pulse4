@@ -177,13 +177,14 @@ class Pulse4App : Application() {
      * launch is covered by the delayed startup keepalive, and the coordinator applies its own cooldowns.
      */
     fun onAppForeground() {
-        appScope.launch { if (BleSessions.listenMarker.isSet(this@Pulse4App)) BleSessions.startListening(this@Pulse4App) }
+        appScope.launch { BleSessions.resume(this@Pulse4App) }
         catchUpInForeground()
         syncHealthConnectInForeground()
         appScope.launch {
             if (!services.awaitStartupReady()) return@launch
             runCatchingCancellable { services.garminDirect.syncOnOpen() }.onFailure { PLog.w("Pulse4App", it) { "watch sync on open failed" } }
             runCatchingCancellable { services.withingsWatch.syncOnOpen() }.onFailure { PLog.w("Pulse4App", it) { "Withings watch sync on open failed" } }
+            services.brandSources.syncOnOpen()
         }
         val now = android.os.SystemClock.elapsedRealtime()
         if (now - startedElapsedMs < KEEPALIVE_DELAY_MS) return

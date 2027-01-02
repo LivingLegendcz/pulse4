@@ -10,10 +10,13 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import app.pulse4.android.Pulse4App
 import app.pulse4.android.di.WatchCompanion
+import app.pulse4.android.di.WithingsWatchCompanion
 import app.pulse4.domain.PLog
 import app.pulse4.domain.runCatchingCancellable
 import app.pulse4.garmin.ble.WatchCategory
 import app.pulse4.garmin.ble.WatchNotification
+import app.pulse4.withings.watch.WithingsNotice
+import app.pulse4.withings.watch.WithingsNoticeKind
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -22,7 +25,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 
 /**
- * Předává upozornění vybraných aplikací na hodinky přes [WatchCompanion]. Android službu spustí, až když uživatel
+ * Předává upozornění vybraných aplikací na hodinky přes [WatchCompanion] (Garmin) a [WithingsWatchCompanion]. Android službu spustí, až když uživatel
  * přístup sám povolí v nastavení telefonu. Obsah se nikam neukládá, nezapisuje do logu ani neposílá jinam než do hodinek.
  */
 class PhoneNotificationService : NotificationListenerService() {
@@ -48,18 +51,23 @@ class PhoneNotificationService : NotificationListenerService() {
         val ranking = Ranking()
         // Co telefon sám přijal potichu nebo skryl režim Nerušit, nemá rušit ani na ruce.
         val alerts = rankingMap.getRanking(sbn.key, ranking) && ranking.matchesInterruptionFilter() && ranking.importance >= NotificationManager.IMPORTANCE_DEFAULT
-        if (alerts) forward(sbn) { PhoneNotifications.toWatch(PhoneNotifications.read(sbn, appName(sbn.packageName)))?.let(it::notify) }
+        val notice by lazy { PhoneNotifications.read(sbn, appName(sbn.packageName)) }
+        if (alerts) forward(sbn, { PhoneNotifications.toWatch(notice)?.let(it::notify) }) { watch ->
+            PhoneNotifications.toWithings(notice)?.let { watch.notify(it, sbn.notification.smallIcon) } ?: watch.notices.remove(sbn.key)
+        }
     }
 
-    override fun onNotificationRemoved(sbn: StatusBarNotification) = forward(sbn) { it.services.remove(PhoneNotifications.id(sbn.key)) }
+    override fun onNotificationRemoved(sbn: StatusBarNotification) = forward(sbn, { it.services.remove(PhoneNotifications.id(sbn.key)) }) { it.notices.remove(sbn.key) }
 
-    private fun forward(sbn: StatusBarNotification, action: (WatchCompanion) -> Unit) {
+    private fun forward(sbn: StatusBarNotification, garmin: (WatchCompanion) -> Unit, withings: (WithingsWatchCompanion) -> Unit) {
         if (sbn.packageName == packageName) return
         scope.launch {
             val sl = (application as Pulse4App).services
             if (!sl.awaitStartupReady()) return@launch
             val companion = sl.garminDirect.companion
-            if (companion.linkWanted && sbn.packageName in companion.notifiedApps) action(companion)
+            if (companion.linkWanted && sbn.packageName in companion.notifiedApps) garmin(companion)
+            val other = sl.withingsWatch.companion
+            if (other.enabled && sbn.packageName in other.notifiedApps) withings(other)
         }
     }
 
@@ -97,6 +105,8 @@ internal data class PhoneNotice(
     val progress: Boolean = false,
     /** Souhrn skupiny (jednotlivá upozornění chodí zvlášť) nebo jen pro telefon. */
     val phoneOnly: Boolean = false,
+    /** Hovor právě zvoní; přijatý nebo odchozí má stejnou kategorii. */
+    val ringing: Boolean = false,
 )
 
 /** Převod upozornění telefonu na upozornění hodinek. */
@@ -129,6 +139,20 @@ internal object PhoneNotifications {
         return WatchNotification(id(n.key), n.pkg, n.title.ifBlank { n.app }, text, n.timeMs, n.app, CATEGORIES[n.category] ?: WatchCategory.OTHER)
     }
 
+    /** Totéž pro hodinky Withings. Ty u hovoru vyzvánějí, dokud upozornění trvá, proto jen než ho někdo přijme. */
+    fun toWithings(n: PhoneNotice): WithingsNotice? {
+        val call = n.category == NotificationCompat.CATEGORY_CALL
+        val same = toWatch(n)?.takeIf { !call || n.ringing } ?: return null
+        val kind = when (same.category) {
+            WatchCategory.MISSED_CALL -> WithingsNoticeKind.MISSED_CALL
+            WatchCategory.SOCIAL, WatchCategory.MESSAGE -> WithingsNoticeKind.MESSAGE
+            WatchCategory.SCHEDULE -> WithingsNoticeKind.SCHEDULE
+            WatchCategory.EMAIL -> WithingsNoticeKind.EMAIL
+            WatchCategory.OTHER -> if (call) WithingsNoticeKind.RINGING else WithingsNoticeKind.OTHER
+        }
+        return WithingsNotice(n.key, WithingsWatchCompanion.appId(n.pkg), n.app, same.title, same.text, n.timeMs, kind)
+    }
+
     fun read(sbn: StatusBarNotification, app: String): PhoneNotice {
         val n = sbn.notification
         val extras = n.extras ?: Bundle.EMPTY
@@ -146,6 +170,9 @@ internal object PhoneNotifications {
             ongoing = sbn.isOngoing,
             progress = extras.getInt(Notification.EXTRA_PROGRESS_MAX) > 0,
             phoneOnly = n.flags and (Notification.FLAG_GROUP_SUMMARY or Notification.FLAG_LOCAL_ONLY) != 0,
+            // Starší telefony druh hovoru neuvádějí, příchozí ale zobrazují přes celý displej.
+            ringing = extras.getInt(NotificationCompat.EXTRA_CALL_TYPE, if (n.fullScreenIntent != null) NotificationCompat.CallStyle.CALL_TYPE_INCOMING else 0) ==
+                NotificationCompat.CallStyle.CALL_TYPE_INCOMING,
         )
     }
 

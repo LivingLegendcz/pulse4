@@ -42,7 +42,7 @@
     <string name="withings_sync_not_started">The sync was not started.</string>
     <string name="withings_watch_title">Watch over Bluetooth (experimental)</string>
     <string name="withings_watch_lead">Pulse4 can read a Withings watch directly, without waiting for it to send its data to the Withings account.</string>
-    <string name="withings_watch_details">For now this works with ScanWatch models. It reads steps, sleep, heart rate, blood oxygen, HRV, breathing and temperature. ECG, workouts and the sleep score still come from the Withings account. Keep the Withings app, the watch does not have to be removed from it or reset. Pulse4 deletes nothing from the watch and only changes whether it shows notifications, if you turn on Do Not Disturb follows the phone. Should notifications stay off, turn them on in the Withings app. The watch recognises you by a key that Pulse4 reads from your account and stores encrypted on this phone only.</string>
+    <string name="withings_watch_details">For now this works with ScanWatch models. It reads steps, sleep, heart rate, blood oxygen, HRV, breathing and temperature. ECG, workouts and the sleep score still come from the Withings account. Keep the Withings app for the data in your account, the watch does not have to be removed from it or reset. Pulse4 deletes nothing from the watch and only changes whether it shows notifications, if you turn on phone notifications or Do Not Disturb follows the phone. Should notifications stay off, turn them on in the Withings app. The watch recognises you by a key that Pulse4 reads from your account and stores encrypted on this phone only.</string>
     <string name="withings_watch_find">Add the watch</string>
     <string name="withings_watch_find_note">Only add a watch that you wear yourself. Keep it near the phone, the first reading can take several minutes.</string>
     <string name="withings_watch_running">Finding and reading the watch…</string>
@@ -74,4 +74,15 @@
     <string name="withings_watch_held_note">Force it to stop there, closing it is not enough. Then come back and try again. The Withings app starts again once you open it.</string>
     <string name="withings_watch_wrong_key">The watch refused the key. It was probably added to the Withings app again, so add it here again too.</string>
     <string name="withings_watch_failed">Reading was interrupted. Keep the watch near the phone and try again.</string>
+    <string name="withings_watch_notices">Phone notifications</string>
+    <string name="withings_watch_notices_note">Messages and notifications from the apps you pick reach the watch straight from Pulse4, so the phone stays connected to it. If the Withings app sends them too, they may arrive twice.</string>
+    <string name="withings_watch_notices_on">Connected, the watch accepts notifications.</string>
+    <string name="withings_watch_notices_quiet">The watch is connected but does not take notifications from Pulse4 yet. It may be taking them from the Withings app.</string>
+    <string name="withings_watch_notices_waiting">The watch will connect by itself once it is near the phone.</string>
+    <string name="withings_watch_notices_radio">Bluetooth is off on the phone.</string>
+    <string name="withings_watch_notices_unpaired">The watch is not paired with the phone. Without pairing it does not accept notifications.</string>
+    <string name="withings_watch_notices_refused">This watch refused notifications from Pulse4.</string>
+    <string name="withings_watch_notices_sample">Test notification from your phone.</string>
+    <string name="withings_watch_pair">Pair the watch</string>
+    <string name="withings_watch_pair_note">Keep the watch with you. It will show a code to type into the phone.</string>
 </resources>

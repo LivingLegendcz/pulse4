@@ -63,6 +63,8 @@ class TrainingViewModelTest {
         assertEquals(listOf(false, true, true, false), days(WatchLink(account = false, direct = true)))
         assertEquals(listOf(false, true, true, true), days(WatchLink(account = true, direct = false)))
         assertEquals(List(4) { false }, days(WatchLink(account = false, direct = false)))
+        assertEquals(listOf(false, true, true, true), days(WatchLink(account = false, direct = false, coros = true)))
+        assertFalse(WatchLink(account = false, direct = false, coros = true).reaches(today.plusDays(91), today))
     }
 
     /** Zbylá setrvačnost seznamu panel nerozkmitá, tah prstem dolů ho dál zavře. */

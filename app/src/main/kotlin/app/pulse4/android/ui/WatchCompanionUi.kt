@@ -105,21 +105,31 @@ internal fun WatchCompanionSection(sl: ServiceLocator, enabled: Boolean, canTurn
 @Composable
 private fun PhoneNotificationsSection(sl: ServiceLocator, connected: Boolean) {
     val ctx = LocalContext.current
-    val scope = rememberCoroutineScope()
     val companion = sl.garminDirect.companion
     val wanted by companion.services.wanted.collectAsStateWithLifecycle()
-    var refresh by remember { mutableIntStateOf(0) }
-    var picking by remember { mutableStateOf(false) }
-    val apps by io(refresh) { companion.notifiedApps }
-    val granted = remember(refresh) { PhoneNotificationService.granted(ctx) }
-    LifecycleResumeEffect(Unit) {
-        refresh++ // návrat z nastavení telefonu
-        onPauseOrDispose {}
-    }
     Text(tr("Upozornění z telefonu", "Phone notifications"), style = MaterialTheme.typography.bodySmall, color = Color.White)
     if (connected && !wanted) {
         Note(WatchCompanionTexts.NOT_WANTED)
         ReleaseFromConnect()
+    }
+    NotifiedApps({ companion.notifiedApps }, { companion.notifiedApps = it }, if (connected && wanted) ({ companion.notify(sample(ctx)) }) else null)
+}
+
+/**
+ * Přístup k upozorněním telefonu a výběr aplikací, společné pro všechny hodinky.
+ * [onSample] pošle zkušební upozornění; `null`, dokud ho hodinky nemohou dostat.
+ */
+@Composable
+internal fun NotifiedApps(read: () -> Set<String>, write: (Set<String>) -> Unit, onSample: (() -> Unit)?) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var refresh by remember { mutableIntStateOf(0) }
+    var picking by remember { mutableStateOf(false) }
+    val apps by io(refresh) { read() }
+    val granted = remember(refresh) { PhoneNotificationService.granted(ctx) }
+    LifecycleResumeEffect(Unit) {
+        refresh++ // návrat z nastavení telefonu
+        onPauseOrDispose {}
     }
     if (granted) Note(WatchCompanionTexts.apps(apps.orEmpty().size)) else Note(WatchCompanionTexts.ACCESS + " " + WatchCompanionTexts.RESTRICTED)
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -127,13 +137,13 @@ private fun PhoneNotificationsSection(sl: ServiceLocator, connected: Boolean) {
             if (granted) picking = true else openNotificationAccess(ctx)
         }) { Text(if (granted) tr("Vybrat aplikace", "Choose apps") else tr("Povolit přístup k upozorněním", "Allow access to notifications")) }
         if (!granted) TextButton(onClick = { ctx.startActivity(appSettingsIntent(ctx)) }) { Text(stringResource(R.string.nearby_open_settings)) }
-        if (connected && wanted) TextButton(onClick = { companion.notify(sample(ctx)) }) { Text(tr("Poslat zkušební upozornění", "Send a test notification")) }
+        if (granted && onSample != null) TextButton(onClick = onSample) { Text(tr("Poslat zkušební upozornění", "Send a test notification")) }
     }
     if (!picking) return
     AppPicker(apps.orEmpty(), onDismiss = { picking = false }) { chosen ->
         picking = false
         scope.launch {
-            withContext(Dispatchers.IO) { companion.notifiedApps = chosen }
+            withContext(Dispatchers.IO) { write(chosen) }
             refresh++
         }
     }

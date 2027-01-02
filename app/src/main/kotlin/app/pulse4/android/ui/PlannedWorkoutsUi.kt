@@ -119,7 +119,7 @@ private fun PlannedCard(sw: ScheduledWorkout, stored: ExportRecord?, today: Loca
             ArtworkImage(res = look.art, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.matchParentSize(), alpha = 0.42f)
             Canvas(Modifier.matchParentSize()) { drawRect(Brush.horizontalGradient(listOf(Color(0xE6060B14), Color(0xB3070D17), Color(0x88070D17)))) }
             Column(Modifier.padding(15.dp)) {
-                ContentWithActions(Modifier.fillMaxWidth(), below = Alignment.Start, rowSpacing = 6.dp, actions = { LevelLabel(rec?.level ?: ExportLevel.LOCAL_ONLY, look.accent) }) {
+                ContentWithActions(Modifier.fillMaxWidth(), below = Alignment.Start, rowSpacing = 6.dp, actions = { LevelLabel(rec?.level ?: ExportLevel.LOCAL_ONLY, watch.inCoros, look.accent) }) {
                     Column {
                         FlowRow(itemVerticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             Icon(look.icon, contentDescription = null, tint = look.accent, modifier = Modifier.size(14.dp))
@@ -134,13 +134,16 @@ private fun PlannedCard(sw: ScheduledWorkout, stored: ExportRecord?, today: Loca
                     Text(stringResource(R.string.ui_vysledek_nejasny_nutno_overit_v_garmin), Modifier.padding(top = 4.dp), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                 }
                 if (sending != null) WatchResult(watch) else ExportMessage(rec)
+                stored?.corosDate?.takeIf { it != sw.date }?.let {
+                    PlanHint(tr("V kalendáři Coros zůstal na ${planDay(it, today)}. Smažte ho tam v aplikaci Coros.", "It is still in the COROS calendar on ${planDay(it, today)}. Delete it there in the COROS app."))
+                }
                 GarminCalendarHintText(GarminCalendarHint.of(stored, sw.date))
-                if (link.any && rec?.blocked != true && sw.date >= today.toString()) WatchActivityRow(sw.workout, !busy, inAccount = stored?.garminWorkoutId != null) { vm.watchActivity(sw, it) }
+                if (link.garmin && rec?.blocked != true && sw.date >= today.toString()) WatchActivityRow(sw.workout, !busy, inAccount = stored?.garminWorkoutId != null) { vm.watchActivity(sw, it) }
                 ContentWithActions(Modifier.fillMaxWidth().padding(top = 6.dp), actions = {
                     // U nejasného zápisu by další odeslání mohlo trénink zdvojit, nejdřív se musí ověřit.
                     if (rec?.blocked != true && link.reaches(LocalDate.parse(sw.date), today)) SendToWatchButton(watch.sent, !busy) { vm.sendPlanned(sw) }
                 }) {
-                    OwnWorkoutActions(sw, today, busy, inGarmin = stored?.garminWorkoutId != null, onMove = { vm.moveWorkout(sw, it) }, onDelete = { vm.deleteWorkout(sw) })
+                    OwnWorkoutActions(sw, today, busy, inGarmin = stored?.garminWorkoutId != null, inCoros = stored?.corosDate != null, onMove = { vm.moveWorkout(sw, it) }, onDelete = { vm.deleteWorkout(sw) })
                 }
                 if (rec?.blocked == true) WithNote(stringResource(R.string.note_export_recheck)) {
                     OutlinedButton(enabled = !busy, onClick = { vm.recheck(sw) }) { Text(stringResource(R.string.garmin_export_recheck), color = look.accent, fontWeight = FontWeight.Bold) }
@@ -152,10 +155,10 @@ private fun PlannedCard(sw: ScheduledWorkout, stored: ExportRecord?, today: Loca
 
 @Suppress("FunctionNaming")
 @Composable
-private fun LevelLabel(level: ExportLevel, accent: Color) {
+private fun LevelLabel(level: ExportLevel, inCoros: Boolean, accent: Color) {
     val shape = RoundedCornerShape(8.dp)
     Text(
-        Labels.export(level),
+        if (inCoros && level < ExportLevel.SCHEDULED) tr("V kalendáři Coros", "In the COROS calendar") else Labels.export(level),
         Modifier.clip(shape).background(Color(0xCC0D1826)).border(BorderStroke(1.dp, accent.copy(alpha = 0.35f)), shape).padding(horizontal = 8.dp, vertical = 4.dp),
         style = MaterialTheme.typography.labelSmall.copy(fontFamily = JetBrainsMonoFamily), color = accent, fontWeight = FontWeight.Bold, fontSize = 10.sp,
     )

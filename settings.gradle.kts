@@ -37,6 +37,11 @@ dependencyResolutionManagement {
 
         if (hasAndroidSdk) {
             google()
+            // Jen knihovna Polaru, jinde ji nevydává; otisk hlídá verification-metadata.xml.
+            exclusiveContent {
+                forRepository { maven("https://jitpack.io") }
+                filter { includeModule("com.github.polarofficial", "polar-ble-sdk") }
+            }
         }
     }
 }
@@ -54,9 +59,12 @@ include(
     ":provider-router",
     ":connector-garmin-personal",
     ":connector-withings",
+    ":connector-coros",
+    ":brand-watch",
     ":training",
     ":fit-import",
     ":garmin-ble",
+    ":suunto-ble",
     ":backup",
     ":ui-logic",
     ":physio",

@@ -1,11 +1,8 @@
 package app.pulse4.android.di
 
-import app.pulse4.domain.shownTitle
-import app.pulse4.domain.ActivityKinds
-import app.pulse4.domain.runCatchingCancellable
 import android.content.Context
+import app.pulse4.android.brand.BrandSources
 import app.pulse4.android.data.*
-import app.pulse4.ui.SyncProvider
 import app.pulse4.android.map.OfflineMaps
 import app.pulse4.android.net.MapHttp
 import app.pulse4.android.net.OkHttpGateway
@@ -20,9 +17,9 @@ import app.pulse4.android.notify.withPlanProposals
 import app.pulse4.android.notify.withPraises
 import app.pulse4.android.reticulum.BridgeInfo
 import app.pulse4.android.reticulum.BridgeNetworkUsage
-import app.pulse4.android.reticulum.MailboxCheck
 import app.pulse4.android.reticulum.ExtendedGarminApi
 import app.pulse4.android.reticulum.GatewayHealth
+import app.pulse4.android.reticulum.MailboxCheck
 import app.pulse4.android.reticulum.ReticulumBridge
 import app.pulse4.android.reticulum.ReticulumTransport
 import app.pulse4.android.security.CorruptedSecretException
@@ -35,6 +32,7 @@ import app.pulse4.android.security.SecretStore
 import app.pulse4.android.security.TransientKeystoreException
 import app.pulse4.domain.Activity
 import app.pulse4.domain.ActivityDuration
+import app.pulse4.domain.ActivityKinds
 import app.pulse4.domain.MetricType
 import app.pulse4.domain.PLog
 import app.pulse4.domain.Provider
@@ -42,6 +40,8 @@ import app.pulse4.domain.Sport
 import app.pulse4.domain.TrackPoint
 import app.pulse4.domain.czechName
 import app.pulse4.domain.durationS
+import app.pulse4.domain.runCatchingCancellable
+import app.pulse4.domain.shownTitle
 import app.pulse4.domain.tr
 import app.pulse4.fit.FitImporter
 import app.pulse4.fit.FitResult
@@ -58,36 +58,37 @@ import app.pulse4.sharing.AgeProfile
 import app.pulse4.sharing.AgeProfileRecord
 import app.pulse4.sharing.AgeSource
 import app.pulse4.sharing.AgeState
-import app.pulse4.sharing.ConsentStatus
-import app.pulse4.sharing.GuardianConsentPolicy
-import app.pulse4.sharing.MembershipAction
-import app.pulse4.sharing.RevocationReason
-import app.pulse4.sharing.terms
 import app.pulse4.sharing.CircleAdminPolicy
+import app.pulse4.sharing.ConsentStatus
 import app.pulse4.sharing.FamilyLink
 import app.pulse4.sharing.FamilyLinkPolicy
 import app.pulse4.sharing.FamilyLinkStatus
+import app.pulse4.sharing.Group
 import app.pulse4.sharing.GuardianAgeRelease
+import app.pulse4.sharing.GuardianConsentPolicy
 import app.pulse4.sharing.GuardianConsentRequest
 import app.pulse4.sharing.GuardianDecision
 import app.pulse4.sharing.GuardianRevocation
-import app.pulse4.sharing.Group
 import app.pulse4.sharing.LapIn
+import app.pulse4.sharing.MembershipAction
 import app.pulse4.sharing.Revocation
 import app.pulse4.sharing.RevocationPlan
+import app.pulse4.sharing.RevocationReason
 import app.pulse4.sharing.ShareGrant
+import app.pulse4.sharing.terms
 import app.pulse4.sync.EnqueueResult
 import app.pulse4.sync.HandlerResult
 import app.pulse4.sync.KindHandler
 import app.pulse4.sync.Kinds
-import app.pulse4.sync.Pairing
 import app.pulse4.sync.MessageBuilder
 import app.pulse4.sync.OutboxItem
 import app.pulse4.sync.OutboxManager
+import app.pulse4.sync.Pairing
 import app.pulse4.sync.RejectReason
 import app.pulse4.sync.Wire
 import app.pulse4.training.PlanService
 import app.pulse4.training.PlanSyncHandlers
+import app.pulse4.ui.SyncProvider
 import java.io.File
 import java.security.MessageDigest
 import java.time.LocalDate
@@ -96,14 +97,14 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Mutex
@@ -701,6 +702,7 @@ class ServiceLocator internal constructor(
     val withings by lazy { WithingsService(context, this) }
     /** Přímé čtení hodinek Withings přes Bluetooth. */
     val withingsWatch by lazy { WithingsWatchService(context, this) }
+    val brandSources by lazy { BrandSources(context, this) }
     val weightToGarmin by lazy { WeightToGarmin.of(this) }
     /** Vlastníkův pohled na váhu a složení těla – jediný zdroj pro obrazovky i sdílení. */
     val bodyComposition by lazy {

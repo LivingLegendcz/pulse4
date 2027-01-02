@@ -69,7 +69,9 @@ pulse4/
 ├── analytics/                   # Běžecká dynamika, stamina, pohybový čas, výškové profily, P25/P75 pásma
 ├── connector-garmin-personal/   # Garmin Connect sync engine, správa relací, stahování FIT
 ├── garmin-ble/                  # Přímé BLE spojení s Garmin hodinkami (GFDI, přenos FIT), simulátor, rozbor záznamu
+├── suunto-ble/                  # Přímé BLE spojení s hodinkami Suunto (tréninky, spánek, denní data), simulátor v testech
 ├── connector-withings/          # Withings Web sync engine, měření váhy, segmentální složení, ECG
+├── connector-coros/             # Účet Coros: přihlášení v prohlížeči, čtení dat, trénink do kalendáře
 ├── sync-protocol/               # Reticulum / LXMF šifrovaná obálka, idempotence, outbox fronta, ACK
 ├── sharing-policy/              # Granulární bezpečnostní pravidla, zóny soukromí, projekce sdílení
 ├── ui-logic/                    # Prezentační logika nezávislá na frameworku (testovatelná na JVM)

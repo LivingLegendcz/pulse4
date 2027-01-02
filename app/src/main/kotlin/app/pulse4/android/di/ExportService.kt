@@ -46,6 +46,12 @@ class ExportService internal constructor(
         store(rec.movedTo(sw.date).copy(deliveredAs = sw.workout.watchKind, deviceVerifiedEvidence = "${ExportRecord.BLUETOOTH}$atMs", message = null))
     }
 
+    /** Trénink je v kalendáři Coros; na stavu v Garminu to nic nemění. */
+    fun markInCoros(planId: String, sw: ScheduledWorkout): Unit = synchronized(lock) {
+        val rec = records(planId).firstOrNull { it.scheduledWorkoutId == sw.id } ?: ExportRecord(UUID.randomUUID().toString(), planId, 0, sw.id, sw.date)
+        store(rec.copy(corosDate = sw.date))
+    }
+
     fun run(
         planId: String,
         revision: Long,

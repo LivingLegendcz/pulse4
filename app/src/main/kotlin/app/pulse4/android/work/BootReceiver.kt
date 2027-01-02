@@ -20,7 +20,7 @@ class BootReceiver : BroadcastReceiver() {
         if (action == null || action !in HANDLED_ACTIONS) return
         val appCtx = context.applicationContext
         runCatchingCancellable { Scheduler.schedulePeriodic(appCtx) }
-        if (BleSessions.listenMarker.isSet(appCtx)) BleSessions.startListening(appCtx)
+        BleSessions.resume(appCtx)
     }
 
     companion object {

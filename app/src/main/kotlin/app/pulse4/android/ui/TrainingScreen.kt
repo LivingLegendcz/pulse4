@@ -60,9 +60,11 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.pulse4.analytics.DailyTraining
 import app.pulse4.android.R
+import app.pulse4.android.brand.signedIn
 import app.pulse4.android.di.ServiceLocator
 import app.pulse4.android.ui.theme.JetBrainsMonoFamily
 import app.pulse4.android.ui.theme.MutedText
+import app.pulse4.brand.SourceBrand
 import app.pulse4.domain.tr
 import app.pulse4.training.TargetSpec
 import app.pulse4.training.WorkoutKind
@@ -158,8 +160,9 @@ fun TrainingScreen(sl: ServiceLocator, onOpenActivity: (String) -> Unit) {
     val sending by vm.sending.collectAsStateWithLifecycle()
     val garminConnected by produceState(false, trainingDay) { value = withContext(Dispatchers.IO) { sl.garminExt.connected } }
     val watchNearby by produceState(false, trainingDay) { value = withContext(Dispatchers.IO) { sl.garminDirect.canUpload } }
+    val corosReady by produceState(false, trainingDay) { value = withContext(Dispatchers.IO) { sl.brandSources.of(SourceBrand.COROS)?.signedIn == true } }
     val mobilityOnWatch by vm.mobilityOnWatch.collectAsStateWithLifecycle()
-    val link = WatchLink(account = garminConnected && planId != null, direct = watchNearby && planId != null, mobilityOnWatch, vm::rememberActivity)
+    val link = WatchLink(account = garminConnected && planId != null, direct = watchNearby && planId != null, corosReady && planId != null, mobilityOnWatch, vm::rememberActivity)
     val plannedPosition = remember { BringIntoViewRequester() }
     var showPlanned by remember { mutableStateOf(false) }
     val scroll = rememberScrollState()

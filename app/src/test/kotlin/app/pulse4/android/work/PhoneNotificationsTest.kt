@@ -1,6 +1,7 @@
 package app.pulse4.android.work
 
 import app.pulse4.garmin.ble.WatchCategory
+import app.pulse4.withings.watch.WithingsNoticeKind
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotEquals
@@ -27,6 +28,17 @@ class PhoneNotificationsTest {
         )
         for (n in stay) assertNull(PhoneNotifications.toWatch(n), "$n")
         assertEquals("Jana", PhoneNotifications.toWatch(mail.copy(category = "call", ongoing = true))!!.title)
+    }
+
+    @Test fun `a Withings watch rings only until somebody answers the call`() {
+        val n = PhoneNotifications.toWithings(mail.copy(category = "msg"))!!
+        assertEquals(listOf("Jana", "Ahoj", "Pošta", "org.example.mail-pulse4"), listOf(n.title, n.text, n.app, n.appId))
+        assertEquals(WithingsNoticeKind.MESSAGE, n.kind)
+        val call = mail.copy(category = "call", ongoing = true, ringing = true)
+        assertEquals(WithingsNoticeKind.RINGING, PhoneNotifications.toWithings(call)!!.kind)
+        assertNull(PhoneNotifications.toWithings(call.copy(ringing = false)))
+        assertEquals(WithingsNoticeKind.MISSED_CALL, PhoneNotifications.toWithings(mail.copy(category = "missed_call"))!!.kind)
+        assertNull(PhoneNotifications.toWithings(mail.copy(progress = true)))
     }
 
     @Test fun `the number the watch knows is stable and never negative`() {

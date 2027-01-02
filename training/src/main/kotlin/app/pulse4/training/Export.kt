@@ -70,6 +70,8 @@ data class ExportRecord(
     val sentAs: WorkoutKind? = null,
     /** Totéž pro trénink předaný přes Bluetooth. */
     val deliveredAs: WorkoutKind? = null,
+    /** Den, na který je trénink v kalendáři Coros. Po přesunu v plánu tam zůstává, smazat ho umí jen aplikace Coros. */
+    val corosDate: String? = null,
 ) {
     /** Je v účtu pod stejným druhem, jaký má [w] mít v hodinkách teď? */
     fun fits(w: Workout): Boolean = (sentAs ?: w.kind) == w.watchKind

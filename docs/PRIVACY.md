@@ -2,7 +2,7 @@
 
 *Czech version: [PRIVACY.cs.md](PRIVACY.cs.md)*
 
-*Status: in effect. Last updated: 2 January 2027. Describes the app as of version 0.2.29.*
+*Status: in effect. Last updated: 2 January 2027. Describes the app as of version 0.2.30.*
 
 Pulse4 is a privacy-first Android app that gathers your fitness and health data from Garmin, Withings and Health Connect in one place. It has **no server of its own, no user accounts, no advertising and no analytics of its own**. This policy explains what the app does with your data, in plain terms and without promising more than the code does.
 
@@ -114,9 +114,18 @@ If you connect Withings, the app contacts Withings servers directly (`account.wi
 - "Remember password for automatic renewal" is **off by default**. If you turn it on in the login dialog, the password is also kept in the Keystore-sealed store on the phone and used only to re-establish the session when it expires. This also happens in the background, without the app being open, at most about once per 6 hours. The password is deleted when you disconnect, when you turn the option off, or when Withings rejects it.
 - A Withings account can hold family profiles. For a child profile, a parent can connect a second session and, if the parent turns it on, the app forwards that child's weight to the child's own Pulse4 over the encrypted peer-to-peer channel (section 6).
 
-**Reading the watch over Bluetooth (experimental, off by default).** If you add your Withings watch in the app, the app first downloads the watch's key from your Withings account (or you type it in) and then reads steps, sleep, heart rate, SpO2, HRV, respiration and skin temperature **directly from the watch**, about every 15 minutes, when you open the app and when you ask for it. The watch data read this way is not sent to the internet or to Withings by the app, and nothing on the watch is deleted. If you turn on "Do Not Disturb follows the phone", the app turns the watch's display of phone notifications off and on again with your phone's mode; it changes nothing else on the watch. If you look for the watch, the app measures the strength of its Bluetooth signal and can make it vibrate; the measurements are not stored. The key is kept in the Keystore-sealed store and is never part of a backup or diagnostics. The last days of raw readings are kept encrypted on the phone. To find the watch, the app searches for nearby Withings devices for a short time; other devices found are not stored. You can remove the watch at any time, which deletes the key and the raw readings.
+**Reading the watch over Bluetooth (experimental, off by default).** If you add your Withings watch in the app, the app first downloads the watch's key from your Withings account (or you type it in) and then reads steps, sleep, heart rate, SpO2, HRV, respiration and skin temperature **directly from the watch**, about every 15 minutes, when you open the app and when you ask for it. The watch data read this way is not sent to the internet or to Withings by the app, and nothing on the watch is deleted. If you turn on "Do Not Disturb follows the phone", the app turns the watch's display of phone notifications off and on again with your phone's mode; it changes nothing else on the watch. You can also turn on **phone notifications on the Withings watch** (off by default); the same rules apply as for a Garmin watch in section 5.1: you grant the access and pick the apps, and the text is held only in the phone's memory and goes to the paired watch over encrypted Bluetooth. The phone then stays connected to the watch until you turn it off. If you look for the watch, the app measures the strength of its Bluetooth signal and can make it vibrate; the measurements are not stored. The key is kept in the Keystore-sealed store and is never part of a backup or diagnostics. The last days of raw readings are kept encrypted on the phone. To find the watch, the app searches for nearby Withings devices for a short time; other devices found are not stored. You can remove the watch at any time, which deletes the key and the raw readings.
 
 Withings receives your requests, your IP address and the usual technical request data. Withings' privacy policy applies to what Withings does with it. The Withings connection by e-mail sign-in imitates Withings' web sign-in and is not an officially supported integration. Pulse4 is not affiliated with or endorsed by Withings.
+
+### 5.2a COROS
+
+If you connect a COROS account, the COROS sign-in page opens in your browser. You enter the password there, **Pulse4 never sees it**. The app then downloads steps, calories, sleep, heart rate, HRV, stress, SpO2, respiration and activities, including the original FIT files with the route, directly from your phone (servers `*.coros.com`): in the background at most about once an hour, when you open the app and when you ask for it.
+
+- The access keys are kept in the store sealed with a Keystore key and never go to the logs or to a backup. When you disconnect the account, the app deletes them and asks COROS to revoke them. Already downloaded data stays in the app.
+- COROS offers no read-only access. The app writes only one thing to the account: a workout you send to the COROS calendar yourself.
+
+COROS receives your requests, your IP address and the usual technical request data. Its own policy applies to what it does with them. The connection is the official COROS interface for other apps; Pulse4 is still not affiliated with or endorsed by COROS.
 
 ### 5.3 Health Connect
 
@@ -136,6 +145,10 @@ When you and your contact both open "Hand over via Bluetooth", the phones find e
 - **What others nearby can see.** While the screen is open, the phone broadcasts that it offers a Pulse4 handover, plus a random number that changes with every handover. It does not broadcast your name, a permanent address or any health data. A phone you are not paired with receives no data and does not learn who you are.
 - **When.** Only when you start it and only while the screen is open. The app never broadcasts or searches this way in the background.
 - **Location.** The app does not derive your location from the devices it finds and does not store a list of them.
+
+### 5.3c Watches of other brands
+
+If you add a Polar watch in the app, Pulse4 reads it directly over Bluetooth: steps, calories, sleep, heart rate, nightly recovery, skin temperature, SpO2 and activities with their routes. It needs no account with the maker and sends nothing to the internet. It deletes and changes nothing on the Polar watch. A Suunto watch is read the same way, also without an account or the internet: steps, active calories, heart rate, energy reserve, sleep, night HRV and activities with their routes. To hand over sleep, the watch writes a temporary file on request, which Pulse4 deletes after reading. The data is stored in the encrypted database on your phone and is shared the same way as the other data in the table in section 3. After you remove the watch, data already read stays in the app.
 
 ### 5.4 Map tile providers
 
@@ -334,7 +347,7 @@ If you write to the contact in section 2, the provider will tell you what it can
 | Health Connect read: weight, body fat, sleep, heart rate, resting heart rate, heart-rate variability, steps, exercise, distance, total calories, background read | Optional import of these data from other apps on the phone; distance and calories only for the time of an activity |
 | Nearby devices (Bluetooth connect, scan and advertise; on Android 11 and older the legacy Bluetooth permission) | Optional morning HRV test, breathing exercise and heart rate recovery test with a Bluetooth chest strap or watch, optional experimental direct Garmin BLE sync, optional experimental reading of a Withings watch, and handing data over between phones via Bluetooth. Scanning is used only while the handover screen or the heart-rate device list is open and, if you added a Withings watch, briefly also in the background to find it; advertising only on the handover screen, never to determine location |
 | Camera | Only while the QR scanner is open (pairing a contact, adding a Reticulum node); it is requested the first time you tap the scanner. The image is decoded on the phone and discarded at once; nothing is stored or sent. Without it you can paste the code as text |
-| Notification access (granted in the phone settings) | Only if you want notifications of the apps you pick on your watch without Garmin Connect. The content goes only to the watch and is not stored |
+| Notification access (granted in the phone settings) | Only if you want notifications of the apps you pick on your watch (Garmin without Garmin Connect, or Withings). The content goes only to the watch and is not stored |
 | Notifications | Notices about requests that wait for your decision (pairing, family link, a child's approval request, a circle invitation or a new circle member, a circle admin handover or takeover, a proposed change to your training plan, a contact's offer of another relay server, an introduction to another contact, a circle's request to share data, the replacement of a guardian and a coming of age reported by a child's phone), about messages you should see (new members in a child's circle, the end of a supervision, a refused guardian replacement, a guardian's objection to the end of a supervision, a contact that moved to a new key, praise for your activity) and the notification of a running service (a Bluetooth session, a one-time data optimisation after an update). A notice names the person or circle but never contains health data; on a lock screen that hides sensitive content it says only that a new request or message is waiting. So that the same request is not announced twice, the phone remembers the labels of the requests it announced (at most 528; on this phone only, not in the backup). Each group of notices has its own channel that you can turn off in Android settings |
 | Foreground service (connected device) | Only while a Bluetooth session you started is running: a manual watch sync, sending a workout to the watch, the morning HRV test, a breathing exercise or the heart rate recovery test; and while the permanent watch connection is turned on |
 | Run at boot | Re-plan the scheduled background jobs after a restart |
@@ -353,7 +366,7 @@ When the app changes in a way that affects your data, this policy will be update
 
 ## 16. Third-party names
 
-Garmin, Withings, Google, OpenStreetMap, OpenTopoMap, CyclOSM and Reticulum are the property of their respective owners. Pulse4 is an independent project and is not affiliated with or endorsed by them.
+Garmin, Withings, Polar, COROS, Suunto, Google, OpenStreetMap, OpenTopoMap, CyclOSM and Reticulum are the property of their respective owners. Pulse4 is an independent project and is not affiliated with or endorsed by them.
 
 ---
 

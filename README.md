@@ -69,7 +69,9 @@ pulse4/
 ├── analytics/                   # Running dynamics, stamina algorithms, elevation hysteresis, P25/P75 bands
 ├── connector-garmin-personal/   # Garmin Connect sync engine, session management, FIT download
 ├── garmin-ble/                  # Direct BLE link to Garmin watches (GFDI, FIT transfer), simulator, capture decoder
+├── suunto-ble/                  # Direct BLE link to Suunto watches (workouts, sleep, daily data), simulator in tests
 ├── connector-withings/          # Withings Web sync engine, body composition, segmental values, ECG
+├── connector-coros/             # COROS account: browser sign-in, data import, scheduled workouts
 ├── sync-protocol/               # Reticulum / LXMF encrypted envelope, idempotence, outbox queue, ACK
 ├── sharing-policy/              # Granular permissions engine, privacy zones, sharing projections
 ├── ui-logic/                    # Framework-independent screen logic and viewmodels (JVM testable)
@@ -138,4 +140,4 @@ See the full [Privacy Policy](docs/PRIVACY.md) ([Czech](docs/PRIVACY.cs.md)) and
 
 Pulse4's own source code is licensed under the [Apache 2.0 License](LICENSE).
 
-Third-party dependencies remain under their respective licenses (including Apache 2.0, MIT, BSD, and the proprietary **Garmin FIT SDK License** for `com.garmin:fit`). A full in-app attribution list is available under **Settings → Soukromí & Záloha → Open-source licence**.
+Third-party dependencies remain under their respective licenses (including Apache 2.0, MIT, BSD, and the proprietary **Garmin FIT SDK License** for `com.garmin:fit` and the **Polar SDK Limited License** for `polar-ble-sdk`, full text in `app/src/main/assets/licenses/`). A full in-app attribution list is available under **Settings → Soukromí & Záloha → Open-source licence**.

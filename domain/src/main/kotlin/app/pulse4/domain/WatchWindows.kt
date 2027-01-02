@@ -19,8 +19,10 @@ object WatchWindows {
 
     fun isWindow(obs: MetricObservation): Boolean = (obs.provider == Provider.GARMIN_DIRECT && obs.type in TYPES) ||
         (obs.provider == Provider.HEALTH_CONNECT && obs.type == MetricType.HEART_RATE) ||
-        // Dech je u Withings průměr za noc, ne okno.
-        (obs.provider == Provider.WITHINGS_DIRECT && obs.type in TYPES && obs.type != MetricType.RESPIRATION)
+        // Dech je u těchto hodinek průměr za noc, ne okno.
+        (obs.provider in NIGHTLY_BREATH && obs.type in TYPES && obs.type != MetricType.RESPIRATION)
+
+    private val NIGHTLY_BREATH = setOf(Provider.WITHINGS_DIRECT, Provider.COROS, Provider.POLAR_DIRECT, Provider.SUUNTO_DIRECT)
 
     /** Původ řádku bez přidaného posledního vzorku. */
     fun source(origin: String?): String = origin.orEmpty().substringBefore(TAG)

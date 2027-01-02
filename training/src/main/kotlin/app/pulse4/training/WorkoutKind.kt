@@ -42,16 +42,17 @@ enum class WorkoutKind(
 
     /**
      * Aktivity v hodinkách, ve kterých jde trénink spustit; první je jeho vlastní. Hodinky trénink nabídnou jen u aktivity
-     * stejného druhu. Mobilitu mají jen novější modely (fenix 7 ne), kardio všechny.
+     * stejného druhu. Mobilitu mají jen novější modely, jógu i starší.
      */
     val watchKinds: List<WorkoutKind> get() = when (this) {
         STRENGTH, CARDIO, HIIT -> listOf(this) + (listOf(STRENGTH, CARDIO, HIIT) - this)
-        YOGA, PILATES, MOBILITY -> listOf(this, CARDIO)
+        YOGA, PILATES -> listOf(this, CARDIO)
+        MOBILITY -> listOf(this, YOGA, CARDIO)
         else -> listOf(this)
     }
 
     /** Kam jde nový trénink, dokud si uživatel nevybere; `null` je jeho vlastní aktivita. */
-    val usualWatch: WorkoutKind? get() = CARDIO.takeIf { this == MOBILITY }
+    val usualWatch: WorkoutKind? get() = YOGA.takeIf { this == MOBILITY }
 
     companion object {
         /** `null` pro sport, který jako trénink Garmin nemá (chůze, turistika). */

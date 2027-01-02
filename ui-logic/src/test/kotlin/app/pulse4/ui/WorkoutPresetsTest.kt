@@ -167,6 +167,7 @@ class WorkoutPresetsTest {
         val run = WorkoutPreset.THRESHOLD_RUN.build(known)
         assertSame(run, run.kind(WorkoutKind.RUN))
         for (k in WorkoutKind.entries - WorkoutKind.RUN) run.kind(k).workout.let { assertTrue(it.nodes.isEmpty() && it.kind == k && k.title in it.name, "$k") }
+        assertEquals(listOf(WorkoutKind.YOGA, WorkoutKind.PILATES, WorkoutKind.YOGA), listOf(WorkoutPreset.YOGA_FLOW, WorkoutPreset.PILATES_CORE, WorkoutPreset.MOBILITY_SHORT).map { it.build(known).workout.watchKind })
     }
 
     private companion object { const val TOP = 3 }

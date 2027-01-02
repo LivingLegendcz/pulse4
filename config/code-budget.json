@@ -30,7 +30,7 @@
     "training:main": 1683,
     "training:test": 1764,
     "ui-logic:main": 7343,
-    "ui-logic:test": 6005
+    "ui-logic:test": 6066
   },
   "duplicated": {
     "main": 607,
@@ -92,10 +92,9 @@
     "ui-logic/src/main/kotlin/app/pulse4/figure/Space.kt:unaryMinus"
   ],
   "last_raise": {
-    "reason": "výběr aktivity v hodinkách pro trénink",
+    "reason": "aktivita v hodinkách: kontrola výchozí volby jógy, pilates a mobility",
     "limits": [
-      "lines training:main",
-      "lines training:test"
+      "lines ui-logic:test"
     ]
   }
 }

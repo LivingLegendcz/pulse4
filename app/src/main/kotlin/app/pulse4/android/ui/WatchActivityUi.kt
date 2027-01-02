@@ -30,9 +30,9 @@ internal fun Workout.activityInWatch(): WorkoutKind? = watchKind?.takeIf { (kind
 /** Co výběr změní: hodinky se při síle ptají na opakování a váhu, jinde ne, a podle aktivity se cvičení i uloží. */
 private fun activityNote(own: WorkoutKind?, chosen: WorkoutKind): String = when {
     chosen == WorkoutKind.STRENGTH -> tr("Po každé sérii můžete v hodinkách upravit opakování a váhu.", "After each set you can correct the reps and weight on the watch.")
-    chosen == WorkoutKind.MOBILITY -> tr("Mobilitu mají jen novější hodinky. Když ji v těch svých nenajdete, vyberte Kardio.", "Only newer watches have Mobility. If yours does not, choose Cardio.")
+    chosen == WorkoutKind.MOBILITY -> tr("Mobilitu mají jen novější hodinky. Když ji v těch svých nenajdete, vyberte Jógu.", "Only newer watches have Mobility. If yours does not, choose Yoga.")
     own == WorkoutKind.STRENGTH -> tr("Cviky uvidíte, ale na opakování a váhu se hodinky po sérii nezeptají. Uloží se jako ${chosen.title}, ne jako posilování.", "You will see the exercises, but the watch will not ask about reps and weight after a set. It is saved as ${chosen.title}, not as strength training.")
-    own == WorkoutKind.MOBILITY -> tr("Kardio mají všechny hodinky, Mobilitu jen novější. Cvičení se uloží jako Kardio.", "Every watch has Cardio, only newer ones have Mobility. The session is saved as Cardio.")
+    own == WorkoutKind.MOBILITY -> tr("Mobilitu mají jen novější hodinky. Takhle se cvičení uloží jako ${chosen.title}.", "Only newer watches have Mobility. This way the session is saved as ${chosen.title}.")
     own == chosen -> tr("Obvyklá volba pro tenhle trénink.", "The usual choice for this workout.")
     else -> tr("Cvičení se uloží jako ${chosen.title}.", "The session is saved as ${chosen.title}.")
 }

@@ -2,6 +2,7 @@ package app.pulse4.ui
 
 import app.pulse4.domain.runCatchingCancellable
 import app.pulse4.domain.tr
+import app.pulse4.figure.BodyMap
 import app.pulse4.figure.Effect
 import app.pulse4.figure.Movements
 import app.pulse4.figure.Muscle
@@ -20,6 +21,9 @@ object ExerciseSearch {
     private class Indexed(val entry: ExerciseCatalog.Entry, val names: Set<String>, val hints: Set<String>, val joined: List<String>)
 
     private val index: List<Indexed> by lazy {
+        // Řádky seznamu ukazují i svaly; pohyby a obrys těla se načtou tady, ne až při kreslení.
+        Movements.all
+        BodyMap.standing
         ExerciseCatalog.entries.map { e ->
             val english = words(e.english) + words(e.name) + words(e.category)
             Indexed(

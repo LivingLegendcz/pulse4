@@ -71,7 +71,7 @@ data class SessionGuide(
         /** Běhy za poslední čtvrtrok; kdo jich má málo, tomu poslouží i starší. */
         private fun runs(input: DailyTraining.Input, sessions: List<RatedSession>): List<RatedSession> {
             val all = (sessions + input.older)
-                .filter { it.sport == Sport.RUNNING && it.minutes >= MIN_RUN_MIN && (it.distanceM ?: 0.0) >= MIN_RUN_M && speed(it) in RUN_SPEED }
+                .filter { it.sport == Sport.RUNNING && !it.distanceEstimated && it.minutes >= MIN_RUN_MIN && (it.distanceM ?: 0.0) >= MIN_RUN_M && speed(it) in RUN_SPEED }
                 .sortedByDescending { it.startMs }
             val recent = all.filter { it.startMs >= input.nowMs - RECENT_DAYS * DAY_MS }
             return if (recent.size >= MIN_RUNS) recent else all.take(MIN_RUNS)

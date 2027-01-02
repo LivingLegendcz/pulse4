@@ -317,7 +317,7 @@ class TrainingViewModel(private val sl: ServiceLocator) : ViewModel() {
 internal fun ActivitySummaryRow.toThresholdSession(efforts: List<RunEffort>) = ThresholdEstimate.Session(
     sport = Sport.entries.firstOrNull { it.name == sport } ?: Sport.OTHER,
     startUtcMs = startUtcMs,
-    distanceM = distanceM,
+    distanceM = distanceM.takeUnless { distanceEstimated },
     movingTimeS = movingTimeS?.takeIf { it > 0.0 } ?: effectiveDurationS(),
     avgPowerW = avgPowerW,
     efforts = efforts,

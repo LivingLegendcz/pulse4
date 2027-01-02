@@ -213,6 +213,16 @@ class DeletedActivitiesTest {
         assertEquals(listOf("garmin-1"), ids())
     }
 
+    @Test
+    fun `the list knows which distance was only counted`() {
+        file()
+        fun marked() = db.activities().allSummariesNow().single().distanceEstimated
+        ActivityEditing.save(store, "fit-0a1b", ActivityChange(title = "Hokej"))
+        assertFalse(marked())
+        ActivityEditing.save(store, "fit-0a1b", ActivityChange(distance = DistanceChange(6_000.0, app.pulse4.domain.DistanceFrom.STEPS)))
+        assertTrue(marked())
+    }
+
     private companion object {
         const val HOUR = 3_600_000L
         const val DAY = 24 * HOUR

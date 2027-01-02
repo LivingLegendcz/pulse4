@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="edit_open">Upravit aktivitu</string>
-    <string name="edit_open_note">Název, typ, poznámka a hodnocení.</string>
+    <string name="edit_open_note">Název, typ, vzdálenost, poznámka a hodnocení.</string>
     <string name="edit_trim_open">Oříznout</string>
     <string name="edit_trim_note">Odebere začátek nebo konec, třeba cestu autem po doběhnutí. Dá se to vrátit.</string>
     <string name="edit_title">Úprava aktivity</string>
@@ -18,6 +18,41 @@
     <string name="edit_feel_75">Silně</string>
     <string name="edit_feel_100">Velmi silně</string>
     <string name="edit_length">Délka</string>
+    <string name="edit_distance">Vzdálenost</string>
+    <string name="distance_open">Spočítat vzdálenost</string>
+    <string name="distance_open_note">Odhad z kroků, tepu, kol nebo rychlosti, když ji hodinky nezměřily.</string>
+    <string name="distance_again">Spočítat znovu</string>
+    <string name="distance_remove">Odebrat vzdálenost</string>
+    <string name="distance_title">Spočítat vzdálenost</string>
+    <string name="distance_counting">Počítám…</string>
+    <string name="distance_use">Použít</string>
+    <string name="distance_way">Z čeho počítat</string>
+    <string name="distance_from_laps">podle kol</string>
+    <string name="distance_from_steps">podle kroků</string>
+    <string name="distance_from_pulse">podle tepu</string>
+    <string name="distance_from_speed">podle rychlosti</string>
+    <string name="distance_average">Průměr %1$s.</string>
+    <string name="distance_range">Nejspíš %1$s až %2$s.</string>
+    <string name="distance_learn">Zatím počítáme s obvyklými hodnotami. Jedna vaše aktivita stejného druhu změřená GPS nebo spočítaná podle kol další odhady zpřesní.</string>
+    <string name="distance_why_steps">Hodinky napočítaly %1$s kroků, jeden krok bereme jako %2$s.</string>
+    <string name="distance_why_pulse">Z tepu odhadneme námahu a z ní rychlost. Úseky s nízkým tepem nepřidají skoro nic.</string>
+    <plurals name="distance_own">
+        <item quantity="one">Upřesněno podle %1$d vaší změřené aktivity stejného druhu.</item>
+        <item quantity="few">Upřesněno podle %1$d vašich změřených aktivit stejného druhu.</item>
+        <item quantity="many">Upřesněno podle %1$d vašich změřených aktivit stejného druhu.</item>
+        <item quantity="other">Upřesněno podle %1$d vašich změřených aktivit stejného druhu.</item>
+    </plurals>
+    <string name="distance_laps">Počet kol</string>
+    <string name="distance_laps_watch">Kola zapsaná hodinkami: %1$d.</string>
+    <string name="distance_circuit">Délka okruhu v metrech</string>
+    <string name="distance_usual">Obvyklé okruhy</string>
+    <string name="distance_rink">Kluziště asi %1$d m</string>
+    <string name="distance_oval">Rychlobruslařský %1$d m</string>
+    <string name="distance_hall">Hala %1$d m</string>
+    <string name="distance_stadium">Stadion %1$d m</string>
+    <string name="distance_track">Dráha %1$d m</string>
+    <string name="distance_pool">Bazén %1$d m</string>
+    <string name="distance_speed">Průměrná rychlost i se stáním</string>
     <string name="edit_save">Uložit</string>
     <string name="edit_cancel">Zrušit</string>
     <string name="edit_failed">Změnu se nepodařilo uložit. Zkuste to znovu.</string>

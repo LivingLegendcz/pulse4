@@ -70,6 +70,13 @@ class SharedActivityInsightsTest {
     }
 
     @Test
+    fun `a counted distance travels with its mark and a measured one without it`() {
+        fun marked(a: Activity) = assertNotNull(ActivityProjector.project(grant(Field.ACT_SUMMARY), a, emptyList(), emptyList(), emptyList())).distanceEstimated
+        assertNull(marked(activity()))
+        assertEquals(true, marked(activity().copy(distanceFrom = app.pulse4.domain.DistanceFrom.PULSE)))
+    }
+
+    @Test
     fun `best efforts and grade adjusted pace travel only with the summary and only for foot sports`() {
         val track = evenRun()
         val routeOnly = assertNotNull(ActivityProjector.project(grant(Field.ACT_ROUTE), activity(), track, emptyList(), emptyList()))

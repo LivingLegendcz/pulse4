@@ -113,6 +113,9 @@ class Fmt(
     /** Tempo v celých sekundách na jednotku vzdálenosti uživatele; z téhož čísla se píše tempo i rozdíl temp. */
     private fun paceSeconds(secPerKm: Double): Int = kotlin.math.round(if (isImperial) secPerKm * MI_KM else secPerKm).toInt()
 
+    /** [estimated] = vzdálenost nikdo nezměřil, je dopočítaná: „≈ 6,2 km“, dvě místa by slibovala přesnost, kterou nemá. */
+    fun km(m: Double?, estimated: Boolean): String = if (estimated && m != null) "≈ ${number(convertDistanceKm(m), 1)} ${distanceUnit()}" else km(m)
+
     fun km(m: Double?): String = m?.takeIf { it.isFinite() && it >= 0 }?.let {
         if (isImperial) String.format(locale, "%.2f mi", it / 1609.344)
         else String.format(locale, "%.2f km", it / 1000)

@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="edit_open">Edit activity</string>
-    <string name="edit_open_note">Name, type, note and rating.</string>
+    <string name="edit_open_note">Name, type, distance, note and rating.</string>
     <string name="edit_trim_open">Trim</string>
     <string name="edit_trim_note">Removes the start or the end, such as a drive home with the watch still running. You can undo it.</string>
     <string name="edit_title">Edit activity</string>
@@ -18,6 +18,39 @@
     <string name="edit_feel_75">Strong</string>
     <string name="edit_feel_100">Very strong</string>
     <string name="edit_length">Length</string>
+    <string name="edit_distance">Distance</string>
+    <string name="distance_open">Work out the distance</string>
+    <string name="distance_open_note">An estimate from steps, heart rate, laps or speed when the watch did not measure it.</string>
+    <string name="distance_again">Work it out again</string>
+    <string name="distance_remove">Remove the distance</string>
+    <string name="distance_title">Work out the distance</string>
+    <string name="distance_counting">Working it out…</string>
+    <string name="distance_use">Use</string>
+    <string name="distance_way">Based on</string>
+    <string name="distance_from_laps">from laps</string>
+    <string name="distance_from_steps">from steps</string>
+    <string name="distance_from_pulse">from heart rate</string>
+    <string name="distance_from_speed">from speed</string>
+    <string name="distance_average">Average %1$s.</string>
+    <string name="distance_range">Most likely %1$s to %2$s.</string>
+    <string name="distance_learn">For now we use typical values. One activity of yours of the same kind, measured by GPS or counted from laps, makes later estimates more accurate.</string>
+    <string name="distance_why_steps">The watch counted %1$s steps, we take one step as %2$s.</string>
+    <string name="distance_why_pulse">Heart rate tells us the effort, and the effort the speed. Parts with a low heart rate add almost nothing.</string>
+    <plurals name="distance_own">
+        <item quantity="one">Refined by %1$d measured activity of yours of the same kind.</item>
+        <item quantity="other">Refined by %1$d measured activities of yours of the same kind.</item>
+    </plurals>
+    <string name="distance_laps">Number of laps</string>
+    <string name="distance_laps_watch">Laps recorded by the watch: %1$d.</string>
+    <string name="distance_circuit">Lap length in metres</string>
+    <string name="distance_usual">Common lap lengths</string>
+    <string name="distance_rink">Rink, about %1$d m</string>
+    <string name="distance_oval">Speed skating %1$d m</string>
+    <string name="distance_hall">Indoor track %1$d m</string>
+    <string name="distance_stadium">Stadium %1$d m</string>
+    <string name="distance_track">Track %1$d m</string>
+    <string name="distance_pool">Pool %1$d m</string>
+    <string name="distance_speed">Average speed including standing</string>
     <string name="edit_save">Save</string>
     <string name="edit_cancel">Cancel</string>
     <string name="edit_failed">The change could not be saved. Try again.</string>

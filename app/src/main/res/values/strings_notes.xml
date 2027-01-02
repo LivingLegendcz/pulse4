@@ -35,6 +35,9 @@
     <string name="hrv_via_watch">Údery čtu přímo z hodinek, vysílání tepu zapínat nemusíte. Je to zkušební způsob; když nevyjde, aplikace zkusí vysílání tepu.</string>
     <string name="hrv_watch_no_beat_yet">Hodinky zatím neposlaly žádný úder. Mějte je pevně na ruce a nehýbejte s ní.</string>
     <string name="hrv_watch_beat_stopped">Údery z hodinek přestaly chodit. Zkontrolujte, že hodinky pevně sedí, a nehýbejte rukou.</string>
+    <string name="hrv_settling_longer">Zařízení ještě vynechává údery, proto se ustálení prodloužilo. Mějte ho pevně nasazené a nehýbejte se. Měření začne samo, jakmile údery půjdou plynule, nejdéle za minutu.</string>
+    <string name="hrv_not_morning">Měřeno mimo ráno (3 až 12 hodin). Uloží se, ale do 7denního průměru ani osobního pásma se nepočítá, HRV se během dne mění.</string>
+    <string name="hrv_usable">Měření je použitelné. HRV se počítá jen z úderů, které jdou hned za sebou, přes vynechaná místa ne.</string>
     <string name="hrv_watch_result">Změřeno přímo z hodinek. Je to zkušební způsob, přesnější je hrudní pás.</string>
     <string name="hrv_watch_failed">Přímé čtení z hodinek nevyšlo: %1$s</string>
     <string name="note_hrv_delete">Smazat odebere jen toto měření, ostatní zůstanou.</string>

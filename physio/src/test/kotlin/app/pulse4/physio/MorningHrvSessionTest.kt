@@ -72,6 +72,41 @@ class MorningHrvSessionTest {
         assertTrue(s.measuredRrMs.size in 115..122)
     }
 
+    /** Hodinky: jeden úder za sekundu; [lostAt] = sekunda → kolik úderů před ní hodinky vynechaly (a mlčely). */
+    private fun watchRun(lostAt: Map<Int, Int>, untilS: Int): MorningHrvSession {
+        val s = MorningHrvSession(cfg).also { it.start(0) }
+        val silent = lostAt.flatMap { (at, lost) -> (at - lost until at).toList() }.toSet()
+        for (t in 1..untilS) {
+            val now = t * 1_000L
+            if (t in silent) s.tick(now) else s.onMeasurement(HeartRateMeasurement(60, SensorContact.NOT_SUPPORTED, null, listOf(1_000.0 + t % 2 * 40), now, lostAt[t] ?: 0), now)
+        }
+        return s
+    }
+
+    @Test fun `measuring starts only once the watch stops leaving out beats`() {
+        // Jako fenix 7 2027-01-01: výpadek přes konec plánovaného ustálení, další ve 39. a 51. sekundě.
+        val lost = mapOf(10 to 2, 32 to 13, 39 to 2, 51 to 1)
+        val settling = watchRun(lost, 60)
+        assertEquals(MorningHrvPhase.SETTLING, settling.currentPhase)
+        assertTrue(settling.snapshot(60_000).settlingLonger)
+        val out = assertIs<MorningHrvOutcome.Accepted>(watchRun(lost, 190).result)
+        assertEquals(66_000, out.startUtcMs)
+        assertEquals(186_000, out.endUtcMs, "měří se plná délka")
+        assertEquals(0, out.metrics.missingBeats)
+        assertEquals(Quality.OK, out.quality)
+    }
+
+    @Test fun `dropouts that never stop or come later stay in the result`() {
+        val late = assertIs<MorningHrvOutcome.Accepted>(watchRun(mapOf(90 to 3), 160).result)
+        assertEquals(31_000, late.startUtcMs)
+        assertEquals(3, late.metrics.missingBeats)
+        // Čekání má strop: 30 s ustálení a nejvýš minuta navíc.
+        val constant = assertIs<MorningHrvOutcome.Accepted>(watchRun((10..220 step 10).associateWith { 1 }, 215).result)
+        assertEquals(91_000, constant.startUtcMs)
+        assertTrue(constant.metrics.missingBeats >= 11)
+        assertEquals(Quality.ESTIMATED, constant.quality)
+    }
+
     @Test fun `no rr intervals is rejected with a dedicated reason and warns early`() {
         val s = MorningHrvSession(cfg)
         s.start(0)
@@ -335,7 +370,7 @@ class MorningHrvSessionTest {
             val last = FakeStrap(it, 0).apply { runFor(ms) }.nowMs
             assertTrue(it.snapshot(last + 10_000).silent)
             it.tick(last + 29_999)
-            assertEquals(MorningHrvPhase.MEASURING, it.currentPhase)
+            assertNull(it.result)
             it.tick(last + 30_000)
         }
         assertEquals(MorningHrvRejectReason.SIGNAL_LOST, assertIs<MorningHrvOutcome.Rejected>(silentAfter(20_000).result).reason)

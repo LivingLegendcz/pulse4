@@ -35,6 +35,9 @@
     <string name="hrv_via_watch">Reading beats directly from the watch, you do not need to turn on broadcasting. This way is experimental; if it fails, the app tries heart rate broadcasting.</string>
     <string name="hrv_watch_no_beat_yet">The watch has not sent any beat yet. Keep it firmly on your wrist and hold your arm still.</string>
     <string name="hrv_watch_beat_stopped">Beats from the watch stopped arriving. Check that the watch fits firmly and hold your arm still.</string>
+    <string name="hrv_settling_longer">The device still skips some beats, so settling takes longer. Keep it snug and stay still. The measurement starts by itself once the beats arrive steadily, in a minute at most.</string>
+    <string name="hrv_not_morning">Measured outside the morning (3 a.m. to noon). It is saved but left out of the 7-day average and the personal band, because HRV changes during the day.</string>
+    <string name="hrv_usable">The measurement is usable. HRV is calculated only from beats that follow each other, not across the gaps.</string>
     <string name="hrv_watch_result">Measured directly from the watch. This way is experimental, a chest strap is more accurate.</string>
     <string name="hrv_watch_failed">Reading directly from the watch did not work: %1$s</string>
     <string name="note_hrv_delete">Delete removes only this measurement, the others stay.</string>

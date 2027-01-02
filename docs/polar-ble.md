@@ -24,6 +24,9 @@ a v `app/.../android/brand`.
 - Údaj, který hodinky třikrát po sobě nevydají, se dál nepočítá za chybu. Trénink se potom už nezkouší.
 - Hrudní pásy se v nabídce neukazují (`hasSAGRFCFileSystem`), nemají co číst.
 
+- SDK si ukládá seznam modelů do sdílené složky Dokumenty/PolarConfig. Pulse4 svou kopii po čtení zase smaže.
+- SDK používá Gson a reflexi; pravidla v `app/proguard-rules.pro` nemazat, chyba by byla vidět jen ve vydané verzi.
+
 ## Výklad dat, který nemusí sedět
 
 - Čísla sportů: výrobce dokládá jen 1 (běh), 2 (kolo) a 16 (jiný venku). Ostatní se uloží jako jiná aktivita

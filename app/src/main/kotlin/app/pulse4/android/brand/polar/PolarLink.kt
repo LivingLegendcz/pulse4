@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.bluetooth.BluetoothDevice
 import android.bluetooth.BluetoothManager
 import android.content.Context
+import android.os.Environment
 import app.pulse4.brand.BrandException
 import app.pulse4.brand.BrandProblem
 import app.pulse4.brand.BrandSource
@@ -27,6 +28,7 @@ import com.polar.sdk.api.model.sleep.PolarNightlyRechargeData
 import com.polar.sdk.api.model.sleep.PolarSleepFetchResult
 import com.polar.sdk.api.model.trainingsession.PolarTrainingSession
 import com.polar.sdk.api.model.trainingsession.PolarTrainingSessionReference
+import java.io.File
 import java.time.LocalDate
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -113,7 +115,15 @@ internal class SdkPolarLink(private val context: Context) : PolarLink {
             withContext(Dispatchers.IO) { block(api) }
         } finally {
             api.shutDown()
+            withContext(NonCancellable + Dispatchers.IO) { runCatchingCancellable { removeCapabilityCopy() } }
         }
+    }
+
+    /** Knihovna si do sdílených Dokumentů ukládá seznam modelů. Smazat jde jen vlastní kopie, cizí Android nevydá. */
+    private fun removeCapabilityCopy() {
+        val folder = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOCUMENTS), "PolarConfig")
+        File(folder, "polar_device_capabilities.json").delete()
+        if (folder.list()?.isEmpty() == true) folder.delete()
     }
 
     /** Hodinky v názvu nesou své číslo, adresa se může měnit. */

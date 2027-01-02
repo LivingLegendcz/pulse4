@@ -42,14 +42,22 @@
     <string name="withings_sync_not_started">The sync was not started.</string>
     <string name="withings_watch_title">Watch over Bluetooth (experimental)</string>
     <string name="withings_watch_lead">Pulse4 can read a Withings watch directly, without waiting for it to send its data to the Withings account.</string>
-    <string name="withings_watch_details">For now this works with ScanWatch models. It reads steps, sleep, heart rate, blood oxygen, HRV, breathing and temperature. ECG, workouts and the sleep score still come from the Withings account. Keep the Withings app, the watch does not have to be removed from it or reset. Pulse4 does not change or delete anything on the watch. The watch recognises you by a key that Pulse4 reads from your account and stores encrypted on this phone only.</string>
-    <string name="withings_watch_find">Find the watch</string>
+    <string name="withings_watch_details">For now this works with ScanWatch models. It reads steps, sleep, heart rate, blood oxygen, HRV, breathing and temperature. ECG, workouts and the sleep score still come from the Withings account. Keep the Withings app, the watch does not have to be removed from it or reset. Pulse4 deletes nothing from the watch and only changes whether it shows notifications, if you turn on Do Not Disturb follows the phone. Should notifications stay off, turn them on in the Withings app. The watch recognises you by a key that Pulse4 reads from your account and stores encrypted on this phone only.</string>
+    <string name="withings_watch_find">Add the watch</string>
     <string name="withings_watch_find_note">Only add a watch that you wear yourself. Keep it near the phone, the first reading can take several minutes.</string>
     <string name="withings_watch_running">Finding and reading the watch…</string>
     <string name="withings_watch_read">Read now</string>
     <string name="withings_watch_read_note">Pulse4 also reads the watch by itself, about every 15 minutes and when opened, if the watch is near the phone.</string>
     <string name="withings_watch_last">Last read %1$s</string>
     <string name="withings_watch_default_name">Withings watch</string>
+    <string name="withings_watch_mode">Do Not Disturb follows the phone</string>
+    <string name="withings_watch_mode_note">When the phone enters Sleep, Do Not Disturb or another quiet mode, the watch stops showing its notifications. They turn on again when the mode ends. The switch can take 15 minutes or longer.</string>
+    <string name="withings_watch_mode_ready">Ready.</string>
+    <string name="withings_watch_mode_waiting">Will be checked once the watch is near the phone.</string>
+    <string name="withings_watch_mode_quiet">The phone has turned off notifications on the watch.</string>
+    <string name="withings_watch_mode_restoring">Notifications on the watch will turn on once it is near the phone.</string>
+    <string name="withings_watch_mode_unable">This watch does not allow switching notifications from the phone.</string>
+    <string name="withings_watch_mode_refused">The watch did not accept the last switch. It will be tried again.</string>
     <string name="withings_watch_forget">Remove the watch</string>
     <string name="withings_watch_forget_note">Pulse4 stops reading it. Data already read stays and new data still comes from the Withings account.</string>
     <string name="withings_watch_key_open">Enter the key by hand</string>
@@ -61,6 +69,6 @@
     <string name="withings_watch_account">The Withings account could not be reached. Sync it and try again.</string>
     <string name="withings_watch_other">Another Withings device is nearby, but not your watch. Move it closer to the phone and try again.</string>
     <string name="withings_watch_not_found">The watch did not respond. Move it closer to the phone, close the Withings app and try again.</string>
-    <string name="withings_watch_wrong_key">The watch refused the key. It was probably added to the Withings app again, so find it here again too.</string>
+    <string name="withings_watch_wrong_key">The watch refused the key. It was probably added to the Withings app again, so add it here again too.</string>
     <string name="withings_watch_failed">Reading was interrupted. Keep the watch near the phone and try again.</string>
 </resources>

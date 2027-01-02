@@ -52,9 +52,8 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
-import app.pulse4.android.di.GarminDirectStatus
-import app.pulse4.android.di.ServiceLocator
 import app.pulse4.android.di.WatchFindState
+import app.pulse4.android.di.WatchFinder
 import app.pulse4.domain.tr
 import app.pulse4.ui.SignalReading
 import app.pulse4.ui.SignalTrend
@@ -93,8 +92,7 @@ internal object WatchFinderTexts {
 
 /** Hledání hodinek přes celou obrazovku. Měří a zvoní, jen dokud je vidět. */
 @Composable
-internal fun WatchFinderDialog(sl: ServiceLocator, watch: GarminDirectStatus, onDismiss: () -> Unit) {
-    val finder = sl.garminDirect.finder
+internal fun WatchFinderDialog(finder: WatchFinder, lastHeardMs: Long?, below: @Composable () -> Unit = {}, onDismiss: () -> Unit) {
     val state by finder.state.collectAsStateWithLifecycle()
     val owner = LocalLifecycleOwner.current
     val haptic = LocalHapticFeedback.current
@@ -106,19 +104,9 @@ internal fun WatchFinderDialog(sl: ServiceLocator, watch: GarminDirectStatus, on
         if (felt?.let { zone < it } == true) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
         felt = zone
     }
-    val lastHeard = remember(watch) { listOfNotNull(watch.listen.lastHeardMs, watch.lastSyncMs).maxOrNull()?.let(activeFmt::time) }
+    val lastHeard = remember(lastHeardMs) { lastHeardMs?.let(activeFmt::time) }
     FullScreenDialog(tr("Najít hodinky", "Find the watch"), nested = false, onBack = onDismiss) {
-        val ctx = LocalContext.current
-        var canRing by remember { mutableStateOf(true) }
-        LifecycleResumeEffect(Unit) {
-            canRing = NotificationManagerCompat.from(ctx).areNotificationsEnabled()
-            onPauseOrDispose {}
-        }
-        WatchFinderContent(state, lastHeard, finder::ring) {
-            if (watch.listen.enabled) FindPhoneNote(watch.coexistenceMode, canRing) {
-                ctx.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, ctx.packageName))
-            }
-        }
+        WatchFinderContent(state, lastHeard, finder::ring, below)
     }
 }
 
@@ -152,6 +140,19 @@ internal fun WatchFinderContent(state: WatchFindState, lastHeard: String?, onRin
 }
 
 /** Opačný směr: hledání telefonu se spouští na hodinkách, tady je jen vysvětlené a případně povolené. */
+@Composable
+internal fun FindPhoneNote(besideConnect: Boolean) {
+    val ctx = LocalContext.current
+    var canRing by remember { mutableStateOf(true) }
+    LifecycleResumeEffect(Unit) {
+        canRing = NotificationManagerCompat.from(ctx).areNotificationsEnabled()
+        onPauseOrDispose {}
+    }
+    FindPhoneNote(besideConnect, canRing) {
+        ctx.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, ctx.packageName))
+    }
+}
+
 @Composable
 internal fun FindPhoneNote(besideConnect: Boolean, canRing: Boolean, onAllow: () -> Unit) = SettingsCard(tr("Najít telefon z hodinek", "Find the phone from the watch")) {
     CardLead(if (besideConnect) WatchFinderTexts.PHONE_BESIDE else WatchFinderTexts.PHONE_ALONE)

@@ -20,7 +20,10 @@ internal object WppCmd {
     const val SYNC_REQUEST = 321
     const val MOTION_GET = 1286
     const val HEART_GET = 2344
+    const val NOTIFICATIONS_SET = 2345
+    const val NOTIFICATIONS_GET = 2353
     const val SERIES_GET = 2424
+    const val VIBRATE = 2490
 }
 
 /** Druhy řad pro [WppCmd.SERIES_GET]. */
@@ -47,9 +50,11 @@ internal object WppObj {
     const val SLEEP = 1543
     const val APP_FEATURES = 2344
     const val HEART_RATE = 2345
+    const val NOTIFICATIONS = 2346
     const val VERSION = 2401
     const val SPO2 = 2453
     const val TEMPERATURE = 2502
+    const val VIBRATION = 2511
     const val HRV = 2520
     const val RESPIRATION = 2521
     const val ACTIVITY_TYPE = 2522

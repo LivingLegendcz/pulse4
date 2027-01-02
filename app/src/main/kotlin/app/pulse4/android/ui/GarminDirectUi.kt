@@ -283,7 +283,9 @@ internal fun GarminDirectCard(sl: ServiceLocator) {
     }
     var finding by remember { mutableStateOf(false) }
     var settingUp by remember { mutableStateOf(false) }
-    if (finding) WatchFinderDialog(sl, s) { finding = false; refresh++ }
+    if (finding) WatchFinderDialog(
+        sl.garminDirect.finder, listOfNotNull(s.listen.lastHeardMs, s.lastSyncMs).maxOrNull(), below = { if (on) FindPhoneNote(s.coexistenceMode) },
+    ) { finding = false; refresh++ }
     if (settingUp) WatchSettingsDialog(sl) { settingUp = false; refresh++ }
     WatchStatusCard(s, WatchState.of(s, phase, link), onFix = fix, onFind = { gate.ready { finding = true } }, onSettings = { gate.ready { settingUp = true } }) {
         Column {

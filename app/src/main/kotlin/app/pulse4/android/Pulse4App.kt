@@ -92,8 +92,8 @@ class Pulse4App : Application() {
      */
     internal fun onStorageReady() {
         HomeWidget.start(this)
-        if (phoneModeStarted.compareAndSet(false, true)) appScope.launch {
-            runCatchingCancellable { services.garminDirect.phoneMode.run() }.onFailure { PLog.w("Pulse4App", it) { "phone mode watching ended" } }
+        if (phoneModeStarted.compareAndSet(false, true)) listOf(services.garminDirect.phoneMode, services.withingsWatch.phoneMode).forEach { mode ->
+            appScope.launch { runCatchingCancellable { mode.run() }.onFailure { PLog.w("Pulse4App", it) { "phone mode watching ended" } } }
         }
         appScope.launch {
             runCatchingCancellable { RetiredLiveDelivery.cleanUpOnce(this@Pulse4App, services) }

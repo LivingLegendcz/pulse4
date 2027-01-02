@@ -1,5 +1,7 @@
 package app.pulse4.android.ui
 
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
@@ -13,7 +15,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.pulse4.android.R
@@ -21,6 +25,8 @@ import app.pulse4.android.ble.HeartRateScanner
 import app.pulse4.android.di.ServiceLocator
 import app.pulse4.android.di.WithingsWatchProblem
 import app.pulse4.android.di.WithingsWatchState
+import app.pulse4.garmin.ble.PhoneModeProblem
+import app.pulse4.garmin.ble.PhoneModeState
 import app.pulse4.withings.watch.WithingsWatchKey
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -42,23 +48,34 @@ internal fun WithingsWatchCard(sl: ServiceLocator, connected: Boolean) {
         notice = null
         gate.ready(HeartRateScanner.permissions, action)
     }
+    val mode by sl.withingsWatch.phoneMode.state.collectAsStateWithLifecycle()
+    var finding by remember { mutableStateOf(false) }
+    if (finding) WatchFinderDialog(sl.withingsWatch.finder, state.lastReadMs) { finding = false }
     WithingsWatchContent(
-        state, running, notice,
+        state, running, notice, mode,
+        onSeek = { start { finding = true } },
+        onMode = { on -> start { sl.withingsWatch.followPhoneMode(on) } },
         onFind = { typed -> start { sl.withingsWatch.add(typed) } },
         onRead = { start { sl.withingsWatch.readNow() } },
-        onForget = { scope.launch { withContext(Dispatchers.IO) { sl.withingsWatch.forget() }; tick++ } },
+        onForget = { scope.launch { withContext(Dispatchers.IO) { sl.withingsWatch.remove() }; tick++ } },
     )
 }
 
 @Composable
 internal fun WithingsWatchContent(
-    state: WithingsWatchState, running: Boolean, notice: String?, onFind: (WithingsWatchKey?) -> Unit, onRead: () -> Unit, onForget: () -> Unit,
+    state: WithingsWatchState, running: Boolean, notice: String?, mode: PhoneModeState?, onSeek: () -> Unit, onMode: (Boolean) -> Unit,
+    onFind: (WithingsWatchKey?) -> Unit, onRead: () -> Unit, onForget: () -> Unit,
 ) = SettingsCard(stringResource(R.string.withings_watch_title)) {
     val added = state.key != null
     val problem = state.problem.takeUnless { running }
     if (added) {
-        StateHeading(state.name.ifBlank { stringResource(R.string.withings_watch_default_name) }, if (problem == null) SettingsGood else SettingsWarn)
-        state.lastReadMs?.let { CardLead(stringResource(R.string.withings_watch_last, activeFmt.time(it))) }
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                StateHeading(state.name.ifBlank { stringResource(R.string.withings_watch_default_name) }, if (problem == null) SettingsGood else SettingsWarn)
+                state.lastReadMs?.let { CardLead(stringResource(R.string.withings_watch_last, activeFmt.time(it))) }
+            }
+            FindButton(onSeek)
+        }
     } else {
         CardLead(stringResource(R.string.withings_watch_lead))
     }
@@ -70,10 +87,25 @@ internal fun WithingsWatchContent(
         }
     }
     if (find && problem in KEY_PROBLEMS) TypedKey(onFind)
+    if (added && mode != null) {
+        SettingsSwitch(stringResource(R.string.withings_watch_mode), stringResource(R.string.withings_watch_mode_note), mode.enabled, onChange = onMode)
+        modeLine(mode)?.let { (text, color) -> Text(stringResource(text), style = MaterialTheme.typography.bodySmall, color = color) }
+    }
     if (added) WithNote(stringResource(R.string.withings_watch_forget_note)) {
         OutlinedButton(onClick = onForget, enabled = !running, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.withings_watch_forget)) }
     }
     MoreInfo(stringResource(R.string.withings_watch_details))
+}
+
+/** Co se s volbou právě děje, a barva; `null` = je vypnutá. */
+internal fun modeLine(s: PhoneModeState): Pair<Int, Color>? = when {
+    s.byPhone && !s.enabled -> R.string.withings_watch_mode_restoring to SettingsWarn
+    !s.enabled -> null
+    s.problem == PhoneModeProblem.NOT_OFFERED -> R.string.withings_watch_mode_unable to SettingsWarn
+    s.problem == PhoneModeProblem.REFUSED -> R.string.withings_watch_mode_refused to SettingsWarn
+    s.byPhone -> R.string.withings_watch_mode_quiet to SettingsGood
+    s.ready -> R.string.withings_watch_mode_ready to SettingsGood
+    else -> R.string.withings_watch_mode_waiting to SettingsMuted
 }
 
 /** Náhradní cesta, když účet klíč nevydal. */

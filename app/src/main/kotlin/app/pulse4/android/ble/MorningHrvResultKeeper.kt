@@ -18,10 +18,12 @@ import kotlinx.coroutines.withContext
  * odchod z obrazovky (zpět, záložka, zavření aplikace) ho tak nezahodí. Uživatel ho může „Smazat“ a pak případně
  * „Uložit znovu“. Stav drží ViewModel obrazovky, takže přežije i otočení displeje.
  *
+ * Stejně se ukládají i další měření z úderů srdce; [T] je jejich přijatý výsledek.
+ *
  * Nezávisí na Androidu: ukládání a mazání dostane jako funkce, takže je celý průběh testovatelný v JVM.
  */
-class MorningHrvResultKeeper(
-    private val record: (MorningHrvOutcome.Accepted) -> MetricObservation,
+class MorningHrvResultKeeper<T : Any>(
+    private val record: (T) -> MetricObservation,
     private val save: suspend (MetricObservation) -> Unit,
     private val delete: suspend (String) -> Unit,
 ) {
@@ -34,11 +36,10 @@ class MorningHrvResultKeeper(
     val state: StateFlow<State> = _state.asStateFlow()
 
     /** Výsledek, ke kterému patří [state]; stejný výsledek se podruhé neukládá. */
-    private var current: MorningHrvOutcome.Accepted? = null
+    private var current: T? = null
 
-    /** Volá se s každým snímkem měření. Nový běh, zrušení nebo nevyhodnotitelné měření stav vynuluje. */
-    suspend fun onSnapshot(snap: MorningHrvSnapshot?) = lock.withLock {
-        val accepted = (snap?.outcome as? MorningHrvOutcome.Accepted)?.takeIf { snap.phase == MorningHrvPhase.FINISHED }
+    /** Volá se s každým snímkem měření; `null` (nový běh, zrušení nebo nevyhodnotitelné měření) stav vynuluje. */
+    suspend fun onResult(accepted: T?) = lock.withLock {
         when {
             accepted == null -> {
                 current = null
@@ -67,10 +68,13 @@ class MorningHrvResultKeeper(
      * Zápis se nedá zrušit: kdo odejde z obrazovky ve chvíli, kdy měření právě skončilo, zruší obor ViewModelu
      * dřív, než zápis doběhne (nebo než vůbec začne), a tři minuty měření by byly pryč.
      */
-    private suspend fun persist(accepted: MorningHrvOutcome.Accepted) {
+    private suspend fun persist(accepted: T) {
         _state.value = State(Status.SAVING)
         val obs = record(accepted)
         val saved = withContext(NonCancellable) { runCatchingCancellable { save(obs) }.isSuccess }
         _state.value = if (saved) State(Status.SAVED, obs.id) else State(Status.FAILED)
     }
 }
+
+suspend fun MorningHrvResultKeeper<MorningHrvOutcome.Accepted>.onSnapshot(snap: MorningHrvSnapshot?) =
+    onResult((snap?.outcome as? MorningHrvOutcome.Accepted)?.takeIf { snap.phase == MorningHrvPhase.FINISHED })

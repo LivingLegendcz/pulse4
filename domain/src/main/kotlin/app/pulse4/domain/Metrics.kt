@@ -39,6 +39,11 @@ enum class MetricType(val unit: String) {
      * ostatní čísla nese `origin`, viz [HealthSnapshots].
      */
     HEALTH_SNAPSHOT("bpm"),
+    /**
+     * Dechové cvičení s odezvou srdce. Hodnotou řádku je rozkmit tepu s dechem, tempo a HRV nese `origin`. Do ranního
+     * ani nočního HRV se nepočítá: při pomalém dechu je HRV vždy vyšší.
+     */
+    BREATHING_HRV("bpm"),
     STRESS("score"),
     STEPS("count"),
     /** Celkový výdej od půlnoci (klidový i aktivní), jak ho počítají hodinky. */

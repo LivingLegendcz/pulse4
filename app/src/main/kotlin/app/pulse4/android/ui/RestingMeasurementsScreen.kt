@@ -45,6 +45,8 @@ import app.pulse4.domain.MetricType
 import app.pulse4.domain.Quality
 import app.pulse4.domain.SnapshotReading
 import app.pulse4.domain.tr
+import app.pulse4.physio.BreathingDetails
+import app.pulse4.physio.BreathingRecord
 import app.pulse4.physio.MorningHrvRecord
 import app.pulse4.ui.dates
 import java.time.Instant
@@ -75,13 +77,16 @@ private sealed interface RestingMeasurement {
     data class MorningHrv(val data: MetricObservation) : RestingMeasurement {
         override val startMs get() = data.startUtcMs
     }
+
+    data class Breathing(val data: BreathingDetails, override val startMs: Long) : RestingMeasurement
 }
 
-/** Snímky i ranní HRV od nejnovějšího. */
+/** Všechna měření od nejnovějšího. */
 private fun load(sl: ServiceLocator, rows: Int = MAX_ROWS): List<RestingMeasurement> {
     fun latest(type: MetricType) = sl.db.observations().latestRows(type.name, rows).map { it.toDomain() }
     val snapshots = HealthSnapshots.read(latest(MetricType.HEALTH_SNAPSHOT)).map(RestingMeasurement::Snapshot)
-    return (snapshots + latest(MetricType.HRV_MORNING).map(RestingMeasurement::MorningHrv)).sortedByDescending { it.startMs }
+    val breathing = latest(MetricType.BREATHING_HRV).mapNotNull { row -> BreathingRecord.parse(row)?.let { RestingMeasurement.Breathing(it, row.startUtcMs) } }
+    return (snapshots + breathing + latest(MetricType.HRV_MORNING).map(RestingMeasurement::MorningHrv)).sortedByDescending { it.startMs }
 }
 
 private fun whenText(ms: Long, zone: ZoneId): String = dates("d. M. yyyy H:mm", "MMM d, yyyy, HH:mm").format(Instant.ofEpochMilli(ms).atZone(zone))
@@ -94,12 +99,12 @@ private fun range(r: SnapshotReading, digits: Int, unit: String): String {
 }
 
 /**
- * Krátká měření v klidu, která uživatel spouští sám: ranní HRV přes Bluetooth a zdravotní snímky z hodinek. Mezi
+ * Krátká měření v klidu, která uživatel spouští sám: ranní HRV přes Bluetooth, dechové cvičení a zdravotní snímky z hodinek. Mezi
  * aktivity nepatří a do tréninkové zátěže se nepočítají.
  */
 @Suppress("FunctionNaming") // Composable funkce se píší s velkým písmenem
 @Composable
-fun RestingMeasurementsScreen(sl: ServiceLocator, onBack: () -> Unit, onOpenMorningHrv: () -> Unit) {
+fun RestingMeasurementsScreen(sl: ServiceLocator, onBack: () -> Unit, onOpenMorningHrv: () -> Unit, onOpenBreathing: () -> Unit) {
     val zone = rememberSettingsZone(sl)
     val today by rememberToday(sl)
     val revision by remember(sl) { sl.db.observations().observeRevisionSince("") }.collectAsStateWithLifecycle(initialValue = null)
@@ -111,6 +116,7 @@ fun RestingMeasurementsScreen(sl: ServiceLocator, onBack: () -> Unit, onOpenMorn
     ) {
         item(key = "header") { Header(onBack) }
         item(key = "morning_hrv") { MorningHrvTodayEntry(sl, dateKey = today.toString(), revision = revision, onClick = onOpenMorningHrv) }
+        item(key = "breathing") { BreathingEntry(onOpenBreathing) }
         val measurements = loaded ?: return@LazyColumn
         if (measurements.none { it is RestingMeasurement.Snapshot }) item(key = "how_to") { SnapshotHowTo() }
         items(measurements, key = { "${it::class.simpleName}-${it.startMs}" }) { m ->
@@ -118,6 +124,10 @@ fun RestingMeasurementsScreen(sl: ServiceLocator, onBack: () -> Unit, onOpenMorn
                 when (m) {
                     is RestingMeasurement.Snapshot -> SnapshotReadings(m.data, zone)
                     is RestingMeasurement.MorningHrv -> MorningHrvReadings(m.data, zone)
+                    is RestingMeasurement.Breathing -> {
+                        MeasurementTitle(breathingTitle(m.data), m.startMs, zone)
+                        BreathingReadings(m.data)
+                    }
                 }
             }
         }
@@ -135,8 +145,8 @@ private fun Header(onBack: () -> Unit) = Column {
     Text(tr("Měření v klidu", "Measurements at rest"), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold, color = Color.White)
     Text(
         tr(
-            "Ranní HRV a zdravotní snímky z hodinek. Nejsou mezi aktivitami a nepočítají se do tréninkové zátěže.",
-            "Morning HRV and Health Snapshots from the watch. They are not listed as activities and do not count towards training load.",
+            "Ranní HRV, dýchání a zdravotní snímky z hodinek. Nejsou mezi aktivitami a nepočítají se do tréninkové zátěže.",
+            "Morning HRV, breathing and Health Snapshots from the watch. They are not listed as activities and do not count towards training load.",
         ),
         style = MaterialTheme.typography.bodySmall,
         color = Muted,
@@ -204,6 +214,7 @@ internal fun RestingMeasurementsEntry(sl: ServiceLocator, revision: Any?, onClic
     val (name, value) = when (val m = last) {
         is RestingMeasurement.Snapshot -> tr("Zdravotní snímek", "Health Snapshot") to "${fmt.number(m.data.heartRate.average, 0)} bpm"
         is RestingMeasurement.MorningHrv -> tr("Ranní HRV", "Morning HRV") to "${fmt.number(m.data.value, 0)} ms"
+        is RestingMeasurement.Breathing -> tr("Dýchání", "Breathing") to "${fmt.number(m.data.swingBpm, 0)} bpm"
         null -> null to null
     }
     MeasurementCard(Modifier.clickable(onClick = onClick)) {

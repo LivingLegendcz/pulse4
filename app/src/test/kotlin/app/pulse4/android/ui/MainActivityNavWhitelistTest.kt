@@ -87,6 +87,7 @@ class MainActivityNavWhitelistTest {
         assertTrue(isAllowedNavigationRoute("settings_sources"))
         assertTrue(isAllowedNavigationRoute("morning_hrv"))
         assertTrue(isAllowedNavigationRoute("resting_measurements"))
+        assertTrue(isAllowedNavigationRoute("breathing"))
         assertTrue(isAllowedNavigationRoute("today_metric/HRV"))
         assertTrue(isAllowedNavigationRoute("metrics/SLEEP_DURATION"))
     }

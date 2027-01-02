@@ -36,7 +36,7 @@
     "training:main": 1683,
     "training:test": 1764,
     "ui-logic:main": 7552,
-    "ui-logic:test": 6082
+    "ui-logic:test": 6163
   },
   "duplicated": {
     "main": 607,
@@ -98,9 +98,9 @@
     "ui-logic/src/main/kotlin/app/pulse4/figure/Space.kt:unaryMinus"
   ],
   "last_raise": {
-    "reason": "Hledání hodinek i u značek Polar, Suunto a Coros, graf signálu na radaru",
+    "reason": "grafy krátkých měření místo seznamu karet",
     "limits": [
-      "lines app:main"
+      "lines ui-logic:test"
     ]
   }
 }

@@ -8,7 +8,7 @@ zapíná se v Nastavení, Withings. Potřebuje Android 12 a novější.
 | Věc | Stav |
 |---|---|
 | Rámce, přihlášení klíčem, čtení, mapování, přednosti zdrojů | testy s napodobenými hodinkami |
-| Protokol na ScanWatch 2 | **potvrzeno** čtení; jestli hodnoty sedí s aplikací Withings, se teprve porovná |
+| Protokol na ScanWatch 2 | **potvrzeno** čtení; hodnoty podle nositele zhruba sedí s aplikací Withings a ta se dál synchronizuje |
 | ScanWatch Nova (stejné označení HWA10) | **nevyzkoušeno** |
 | Klíč hodinek z webové relace účtu (`association?action=getbyaccountid`, `kl`) | **potvrzeno** (2. 1. 2027, model 94): účet ho vydal a hodinky ho přijaly |
 | Hodinky spojené s aplikací Withings se neohlašují a hledání v okolí je nenajde, ani když se aplikace zavře | **potvrzeno** na telefonu se ScanWatch 2 (2. 1. 2027); mezi připojenými je Pulse4 vidí |

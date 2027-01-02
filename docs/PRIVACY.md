@@ -137,6 +137,10 @@ When you and your contact both open "Hand over via Bluetooth", the phones find e
 - **When.** Only when you start it and only while the screen is open. The app never broadcasts or searches this way in the background.
 - **Location.** The app does not derive your location from the devices it finds and does not store a list of them.
 
+### 5.3c Watches of other brands
+
+If you add a Polar watch in the app, Pulse4 reads it directly over Bluetooth: steps, calories, sleep, heart rate, nightly recovery, skin temperature, SpO2 and activities with their routes. It needs no account with the maker and sends nothing to the internet. It deletes and changes nothing on the watch. The data is stored in the encrypted database on your phone and is shared the same way as the other data in the table in section 3. After you remove the watch, data already read stays in the app.
+
 ### 5.4 Map tile providers
 
 **For adults the map is on by default and comes from OpenStreetMap.** The first time, the app explains under the map what the map server learns and offers to turn the map off. You can pick another source or no map at any time above the route or in settings. On a phone set up for a child, and until the date of birth is entered, routes are drawn on a plain canvas, no map server is contacted and no such offer is shown; a map source can only be chosen deliberately in settings.
@@ -353,7 +357,7 @@ When the app changes in a way that affects your data, this policy will be update
 
 ## 16. Third-party names
 
-Garmin, Withings, Google, OpenStreetMap, OpenTopoMap, CyclOSM and Reticulum are the property of their respective owners. Pulse4 is an independent project and is not affiliated with or endorsed by them.
+Garmin, Withings, Polar, Google, OpenStreetMap, OpenTopoMap, CyclOSM and Reticulum are the property of their respective owners. Pulse4 is an independent project and is not affiliated with or endorsed by them.
 
 ---
 

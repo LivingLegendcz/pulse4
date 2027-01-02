@@ -184,6 +184,7 @@ class Pulse4App : Application() {
             if (!services.awaitStartupReady()) return@launch
             runCatchingCancellable { services.garminDirect.syncOnOpen() }.onFailure { PLog.w("Pulse4App", it) { "watch sync on open failed" } }
             runCatchingCancellable { services.withingsWatch.syncOnOpen() }.onFailure { PLog.w("Pulse4App", it) { "Withings watch sync on open failed" } }
+            services.brandSources.syncOnOpen()
         }
         val now = android.os.SystemClock.elapsedRealtime()
         if (now - startedElapsedMs < KEEPALIVE_DELAY_MS) return

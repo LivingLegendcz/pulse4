@@ -1,6 +1,8 @@
 package app.pulse4.withings
 
 import app.pulse4.domain.Activity
+import app.pulse4.domain.ActivityCopies
+import app.pulse4.domain.ImportKey
 import app.pulse4.domain.MetricObservation
 import app.pulse4.domain.MetricType
 import app.pulse4.domain.Provider
@@ -64,7 +66,7 @@ data class HcExercise(
 )
 
 /** Tep (nebo jiná průběžná hodnota) po čtvrthodinách: vzorků bývají tisíce denně, proto se průměrují už při čtení. */
-class HcHeartWindows internal constructor(private val type: MetricType, private val key: String, private val valid: ClosedFloatingPointRange<Double>) {
+class HcHeartWindows(private val type: MetricType, private val key: String, private val valid: ClosedFloatingPointRange<Double>) {
     constructor() : this(MetricType.HEART_RATE, "hr", BPM)
 
     private class Window(var sum: Double = 0.0, var count: Int = 0, var firstMs: Long = Long.MAX_VALUE, var lastMs: Long = Long.MIN_VALUE, var last: Double = 0.0)
@@ -132,13 +134,22 @@ private object HcNights {
     }
 }
 
+/** Týž řádek jako měření zdroje [provider]. [raw] = zástupný původ, se kterým řádek vznikl; nahradí ho název [name]. */
+fun MetricObservation.ofSource(provider: Provider, account: String, name: String, raw: String): MetricObservation {
+    val external = "${type.name}:${externalId.orEmpty().removeSuffix(":$raw")}"
+    return copy(
+        id = ImportKey.of(provider, account, external, emptyList()), provider = provider, accountId = account,
+        externalId = external, origin = WatchWindows.source(name) + origin.orEmpty().removePrefix(raw),
+    )
+}
+
 /** Převod denních údajů z Health Connect na řádky aplikace. Každá aplikace má vlastní řádky; mezi nimi vybírá [HealthConnectOverlap]. */
 object HealthConnectDaily {
     private const val LONGEST_SLEEP_MS = 24 * 3_600_000L
     private const val MS_PER_S = 1000.0
     private val HRV_MS = 1.0..300.0
 
-    internal fun row(
+    fun row(
         origin: String, key: String, type: MetricType, value: Double, startMs: Long, endMs: Long, date: LocalDate, zone: String,
     ): MetricObservation {
         val externalId = "$key:$origin"
@@ -291,7 +302,7 @@ private object HcExerciseTypes {
 
 /** Který z překrývajících se záznamů téhož tréninku zůstane. */
 object HealthConnectActivities {
-    const val ID_PREFIX = "hc-"
+    const val ID_PREFIX = ActivityCopies.HEALTH_CONNECT
     private const val MS_PER_S = 1000
 
     /** Týž trénink z jiného zařízení začíná a končí o minuty jinak; stačí, že se kratší záznam z poloviny kryje s delším. */

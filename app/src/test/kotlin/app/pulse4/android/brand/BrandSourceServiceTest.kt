@@ -264,6 +264,18 @@ class BrandSourceServiceTest {
     }
 
     @Test
+    fun `a lost watch is told from others and nothing is searched without one`() = runBlocking {
+        assertTrue(SourceBrand.POLAR.isWatch(BrandSource("A1B2C3D4", "Polar Vantage V3"), "any", "Polar Vantage V3 a1b2c3d4"))
+        assertFalse(SourceBrand.POLAR.isWatch(BrandSource("A1B2C3D4", "Polar Vantage V3"), "any", "Polar Vantage V3 A1B2C3D5"))
+        assertTrue(SourceBrand.SUUNTO.isWatch(BrandSource("aa:bb", "Suunto Race"), "AA:BB", null))
+        assertFalse(SourceBrand.SUUNTO.isWatch(BrandSource("aa:bb", "Suunto Race"), "AA:CC", "Suunto Race"))
+        assertTrue(SourceBrand.COROS.isWatch(BrandSource("coros-1", "Coros"), "any", "COROS PACE 3 7A8F48"))
+        assertFalse(SourceBrand.COROS.isWatch(BrandSource("coros-1", "Coros"), "any", null))
+        service.finder.run()
+        assertEquals(listOf(false, true, true), service.finder.state.value.let { listOf(it.searching, it.quiet, it.problem != null) })
+    }
+
+    @Test
     fun `driver memory survives and can be dropped`() {
         val dir = java.io.File(env.sl.context.noBackupFilesDir, "m")
         val memory = SealedMemory(dir, { it.reversedArray() }, { it.reversedArray() })

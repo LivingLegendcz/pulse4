@@ -40,7 +40,7 @@ class RotationStateTest {
         ),
         "Common.kt" to listOf("hiddenIds", "absoluteZeroScale"),
         "SharingOverviewScreen.kt" to listOf("selectedTab"),
-        "HrDevicePanel.kt" to listOf("anyDevice", "message", "showPicker", "showTips"),
+        "HrDevicePanel.kt" to listOf("anyDevice", "message", "showPicker", "showTips", "changing"),
         "MeasurementParts.kt" to listOf("confirmLeave"),
         "BackupCard.kt" to listOf("pass", "passRepeat"),
     )

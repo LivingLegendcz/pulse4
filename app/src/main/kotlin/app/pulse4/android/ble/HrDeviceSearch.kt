@@ -54,6 +54,9 @@ object HrDeviceSearch {
             .filter { it.source != HrCandidateSource.OTHER_NEARBY || !it.name.isNullOrBlank() }
             .sortedWith(compareBy<HrCandidate> { it.source.ordinal }.thenByDescending { it.rssi ?: Int.MIN_VALUE }.thenBy { it.name ?: it.address })
 
+    /** Volba, která v seznamu ukáže i zařízení neohlašující tep. */
+    fun allDevicesLabel(): String = tr("Hledat všechna Bluetooth zařízení", "Search all Bluetooth devices")
+
     fun sourceLabel(source: HrCandidateSource): String = when (source) {
         HrCandidateSource.ADVERTISES_HR -> tr("Vysílá tep", "Broadcasting heart rate")
         HrCandidateSource.CONNECTED -> tr(
@@ -87,8 +90,8 @@ object HrDeviceSearch {
             "The device may broadcast to only one app or watch at a time. Close other sports apps that may be holding it.",
         ))
         if (!s.anyDevice) add(tr(
-            "Zapněte „Hledat všechna BLE zařízení“, některé hodinky službu tepu v okolí neohlašují.",
-            "Turn on “Search all BLE devices”, some watches do not announce the heart rate service nearby.",
+            "Zapněte „${allDevicesLabel()}“, některé hodinky službu tepu v okolí neohlašují.",
+            "Turn on “${allDevicesLabel()}”, some watches do not announce the heart rate service nearby.",
         ))
         if (s.sdkInt < ANDROID_12) add(tr(
             "Na Androidu 11 a starším musí být pro hledání Bluetooth zapnutá poloha v rychlém nastavení.",

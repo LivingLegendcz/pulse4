@@ -52,7 +52,7 @@ private val CARD_SHAPE = RoundedCornerShape(20.dp)
 internal class DayFold(val open: Boolean, val onToggle: () -> Unit)
 
 /** Klepnutí platí jen tam, kde má karta [open] takto. Čtečka obrazovky díky akcím ohlásí „sbaleno“ nebo „rozbaleno“. */
-private fun Modifier.foldTap(fold: DayFold?, open: Boolean): Modifier = if (fold?.open != open) this else
+internal fun Modifier.foldTap(fold: DayFold?, open: Boolean): Modifier = if (fold?.open != open) this else
     clickable(role = Role.Button, onClick = fold.onToggle).semantics {
         if (open) collapse { fold.onToggle(); true } else expand { fold.onToggle(); true }
     }

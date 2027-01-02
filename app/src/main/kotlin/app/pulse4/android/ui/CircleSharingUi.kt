@@ -3,19 +3,29 @@
 package app.pulse4.android.ui
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
+import androidx.compose.material.icons.outlined.Upload
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.TextButton
@@ -26,10 +36,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -77,32 +90,72 @@ private fun <T> rememberSharing(sl: ServiceLocator, key: Any?, read: () -> T): T
     return value
 }
 
-/** V detailu kruhu na všech záložkách: co do něj uživatel posílá, co na něj čeká a u správce i o co kruh žádá. */
+/**
+ * V detailu kruhu: u členů ([full]) karta s tím, co uživatel posílá a u správce i o co kruh žádá. Nad grafy a aktivitami
+ * jen odkaz na výběr, aby neodsouval obsah; co na uživatele čeká, je vidět na všech záložkách.
+ */
 @Composable
-internal fun CircleSharingSection(sl: ServiceLocator, group: Group, meId: String, contacts: List<ContactRow>) {
+internal fun CircleSharingSection(sl: ServiceLocator, group: Group, meId: String, contacts: List<ContactRow>, full: Boolean) {
     val view = rememberSharing(sl, group to meId) { sl.circleSharing.view(meId, group) } ?: return
     var editing by rememberSaveable(group.id) { mutableStateOf(false) }
     var asking by rememberSaveable(group.id) { mutableStateOf(false) }
     var notice by remember(group.id) { mutableStateOf<String?>(null) }
-    SharingCard(if (view.waits) Amber else Teal) {
-        Text(stringResource(R.string.circle_share_title), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.ExtraBold, color = Color.White)
-        DirectionLine(true, if (view.sent.isEmpty) stringResource(R.string.contact_sends_nothing) else stringResource(R.string.contact_sends, names(view.sent.categories)))
-        if (!view.asking.isEmpty) Line(stringResource(R.string.child_waits_for_parent, names(view.asking.categories)), Sky)
-        if (!view.prepared.isEmpty) Line(stringResource(R.string.circle_share_prepared, names(view.prepared.categories)))
-        if (view.targets.isEmpty()) Line(stringResource(R.string.circle_share_alone), Muted)
-        if (view.asked.isNotEmpty() && !view.canAsk) Line(stringResource(R.string.circle_share_asks, names(view.asked)))
-        WaitingLine(view, contacts)
-        OpenButton(view) { editing = true }
-        notice?.let { Line(it, Teal) }
-        if (view.canAsk) {
-            Line(if (view.asked.isEmpty()) stringResource(R.string.circle_ask_none) else stringResource(R.string.circle_ask_yours, names(view.asked)))
-            OutlinedButton({ asking = true }, Modifier.fillMaxWidth()) { Text(stringResource(R.string.circle_ask_open)) }
-            ButtonNote(stringResource(R.string.circle_ask_note))
+    val sends = if (view.sent.isEmpty) stringResource(R.string.contact_sends_nothing) else stringResource(R.string.contact_sends, names(view.sent.categories))
+    if (full || view.waits) {
+        SharingCard(if (view.waits) Amber else Teal) {
+            if (view.waits) {
+                Text(stringResource(R.string.circle_share_title), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.ExtraBold, color = Color.White)
+                DirectionLine(true, sends)
+                WaitingLine(view, contacts)
+                OpenButton(view) { editing = true }
+            } else {
+                ChoiceRow(stringResource(R.string.circle_share_title), sends) { editing = true }
+            }
+            if (full) SharingDetails(view)
+            notice?.let { Line(it, Teal) }
+            if (full && view.canAsk) {
+                val asks = if (view.asked.isEmpty()) stringResource(R.string.circle_ask_none) else stringResource(R.string.circle_ask_yours, names(view.asked))
+                ChoiceRow(stringResource(R.string.circle_ask_open), asks) { asking = true }
+            }
         }
+    } else {
+        val count = view.sent.categories.size
+        CircleLink(Icons.Outlined.Upload, if (count == 0) stringResource(R.string.circle_share_open) else stringResource(R.string.circle_share_link, count), Teal) { editing = true }
+        notice?.let { Line(it, Teal) }
     }
     if (editing) SharingEditorDialog(sl, view, meId, contacts, onSaved = { notice = it }) { editing = false }
     if (asking) AskDialog(sl, view) { asking = false }
 }
+
+@Composable
+private fun SharingDetails(view: CircleSharingView) {
+    if (!view.asking.isEmpty) Line(stringResource(R.string.child_waits_for_parent, names(view.asking.categories)), Sky)
+    if (!view.prepared.isEmpty) Line(stringResource(R.string.circle_share_prepared, names(view.prepared.categories)))
+    if (view.targets.isEmpty()) Line(stringResource(R.string.circle_share_alone), Muted)
+    if (view.asked.isNotEmpty() && !view.canAsk) Line(stringResource(R.string.circle_share_asks, names(view.asked)))
+}
+
+/** Volba s tím, jak je teď nastavená; klepnutím se mění. */
+@Composable
+private fun ChoiceRow(title: String, value: String, onClick: () -> Unit) = Row(
+    Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick).padding(vertical = 6.dp),
+    verticalAlignment = Alignment.CenterVertically,
+) {
+    Column(Modifier.weight(1f)) {
+        Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = Color.White)
+        Line(value)
+    }
+    Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, contentDescription = null, tint = Muted)
+}
+
+/** Odkaz bez rámečku nad obsahem kruhu, aby se nepletl s výběrem metriky a období pod ním. */
+@Composable
+internal fun CircleLink(icon: ImageVector, text: String, color: Color, onClick: () -> Unit) =
+    TextButton(onClick, contentPadding = PaddingValues(horizontal = 8.dp)) {
+        Icon(icon, contentDescription = null, Modifier.size(16.dp), tint = color)
+        Spacer(Modifier.width(6.dp))
+        Text(text, style = MaterialTheme.typography.labelMedium, color = color)
+    }
 
 /** V seznamu kruhů: kruhy, které čekají, až uživatel vybere, co do nich posílat. */
 @Composable

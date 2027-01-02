@@ -68,7 +68,17 @@ class BodyMesh private constructor(
             // Blízko paprsku rozhoduje hloubka, aby se skrz tělo nevybral sval na zádech.
             if (aside < TOUCH && along + aside < nearest) { nearest = along + aside; best = i }
         }
-        return best?.let { i -> Muscle.entries[muscles[i].toInt()].takeIf { muscles[count + i] > 0 } }
+        return best?.let(::muscle)
+    }
+
+    /** Sval, do kterého vrchol [i] patří. */
+    fun muscle(i: Int): Muscle? = Muscle.entries[muscles[i].toInt()].takeIf { muscles[count + i] > 0 }
+
+    /** Všechny vrcholy v poloze [pose] (z [Rig.write]). */
+    fun posed(pose: FloatArray): List<V3> = List(count) { Skin.move(position(it), pose, bones, count, it) }
+
+    inline fun triangles(each: (Int, Int, Int) -> Unit) {
+        for (t in indices.indices step 3) each(indices[t].toInt() and 0xFFFF, indices[t + 1].toInt() and 0xFFFF, indices[t + 2].toInt() and 0xFFFF)
     }
 
     companion object {

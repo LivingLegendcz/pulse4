@@ -186,6 +186,23 @@ class FigureTest {
     }
 
     @Test
+    fun smallBodyShowsEveryMuscleFromItsSide() {
+        val map = BodyMap.standing
+        fun lit(muscle: Muscle): Pair<Int, Int> {
+            val colors = map.paint(1) { if (it == muscle) 2 else null }
+            val (front, back) = colors.indices.filter { colors[it] == 2 }.partition { it % map.width < map.width / 2 }
+            return front.size to back.size
+        }
+        Muscle.entries.forEach { muscle ->
+            val (front, back) = lit(muscle)
+            assertTrue(front + back > 40, "$muscle je na ikoně vidět: $front + $back")
+        }
+        assertEquals(0, lit(Muscle.CHEST).second, "prsní svaly zezadu")
+        assertTrue(lit(Muscle.GLUTES).let { (front, back) -> front * 5 < back }, "hýždě jsou hlavně zezadu")
+        assertEquals(0, map.paint(1) { null }.first(), "okolí postavy je průhledné")
+    }
+
+    @Test
     fun searchByMuscleStartsWithWhatStrengthensIt() {
         val glutes = MuscleSearch.find("", Muscle.GLUTES)
         assertEquals(Effect.entries.toList(), glutes.map { it.first })

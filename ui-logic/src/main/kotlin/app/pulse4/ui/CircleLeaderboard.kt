@@ -137,8 +137,8 @@ object CircleLeaderboard {
     /** Vysvětlení pořadí pod nadpisem žebříčku. */
     fun basisNote(board: Board, fmt: Fmt): String? = when (board.basis) {
         Basis.COMMON_DAY -> tr(
-            "Pořadí podle hodnot ze dne ${fmt.date(board.commonDay)}, kdy mají data všichni.",
-            "Ranking by the values of ${fmt.date(board.commonDay)}, when everyone has data.",
+            "Pořadí podle hodnot ze dne ${fmt.date(board.commonDay)}, kdy mají data všichni, kdo je sdílí.",
+            "Ranking by the values of ${fmt.date(board.commonDay)}, when everyone who shares them has data.",
         )
         Basis.WINDOW_AVERAGE -> tr(
             "Členové nemají společný den s daty, pořadí je podle průměru za období.",

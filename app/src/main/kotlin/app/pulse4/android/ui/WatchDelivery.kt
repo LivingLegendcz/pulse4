@@ -40,16 +40,16 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import app.pulse4.analytics.DailyTraining
 import app.pulse4.analytics.RunStyle
-import app.pulse4.analytics.TrainingOption
 import app.pulse4.android.R
 import app.pulse4.android.di.WatchWorkouts
+import app.pulse4.domain.tr
 import app.pulse4.training.ExportLevel
 import app.pulse4.training.ExportRecord
 import app.pulse4.training.ScheduledWorkout
 import app.pulse4.training.TargetSpec
 import app.pulse4.training.Workout
+import app.pulse4.training.WorkoutKind
 import app.pulse4.ui.AthleteThresholds
-import app.pulse4.ui.SuggestedWorkout
 import app.pulse4.ui.TextFit
 import app.pulse4.ui.WorkoutDraft
 import app.pulse4.ui.WorkoutPreset
@@ -117,6 +117,7 @@ internal class WatchDelivery(
     val onSend: (Workout) -> Unit,
     val onSendPlanned: (ScheduledWorkout) -> Unit,
     val onAccount: (ScheduledWorkout) -> Unit,
+    val onActivity: (ScheduledWorkout, WorkoutKind) -> Unit,
 ) {
     val level get() = record?.level ?: ExportLevel.LOCAL_ONLY
     val sent get() = level >= ExportLevel.SCHEDULED
@@ -162,7 +163,8 @@ internal fun WatchResult(watch: WatchDelivery, brief: Boolean = false) {
             Icons.Outlined.CheckCircle, DAY_CALM, stringResource(R.string.daily_in_watch), brief,
             listOfNotNull(
                 watch.record?.deliveredAtMs?.let { stringResource(R.string.daily_in_watch_at, fmt.hourMinute(it)) },
-                stringResource(R.string.daily_in_watch_where),
+                watch.planned?.workout?.activityInWatch()?.let { tr("Najdete ho v jejich kalendáři tréninků a v aktivitě ${it.title}.", "You will find it in the workout calendar on the watch and in the ${it.title} activity.") }
+                    ?: stringResource(R.string.daily_in_watch_where),
                 (watch.state as? WatchSend.Done)?.accountProblem?.let { stringResource(R.string.daily_not_in_account, it) },
             ),
         )
@@ -242,8 +244,8 @@ internal fun SendToWatchRow(note: String, sent: Boolean, enabled: Boolean, onSen
 /** Odeslání na sbalené kartě. Plán náročnější než dnešní návrh se odsud neposílá, nejdřív má být vidět proč. */
 @Suppress("FunctionNaming")
 @Composable
-internal fun BriefSend(advice: DailyTraining.Result.Advice, option: TrainingOption, thresholds: AthleteThresholds, watch: WatchDelivery) {
-    val send = sendAction(advice, SuggestedWorkout.of(advice, option, thresholds), watch)?.takeUnless { advice.planTooHard } ?: return
+internal fun BriefSend(advice: DailyTraining.Result.Advice, draft: WorkoutDraft?, watch: WatchDelivery) {
+    val send = sendAction(advice, draft, watch)?.takeUnless { advice.planTooHard } ?: return
     SendToWatchButton(watch.sent, !watch.busy, send)
 }
 
@@ -258,10 +260,13 @@ internal fun BriefResult(watch: WatchDelivery, offered: Boolean) {
 /** Co jde s návrhem udělat: poslat do hodinek, nebo si ho nejdřív otevřít a upravit. */
 @Suppress("FunctionNaming")
 @Composable
-internal fun DailyTrainingActions(advice: DailyTraining.Result.Advice, option: TrainingOption, thresholds: AthleteThresholds, watch: WatchDelivery, onPrepare: (WorkoutDraft) -> Unit) {
-    val draft = SuggestedWorkout.of(advice, option, thresholds)
+internal fun DailyTrainingActions(advice: DailyTraining.Result.Advice, draft: WorkoutDraft?, watch: WatchDelivery, onActivity: (WorkoutKind) -> Unit, onPrepare: (WorkoutDraft) -> Unit) {
     sendAction(advice, draft, watch)?.let { send ->
         WatchResult(watch)
+        val planned = watch.planned?.takeUnless { advice.doneToday }
+        (planned?.workout ?: draft?.workout)?.let { w ->
+            WatchActivityRow(w, !watch.busy, inAccount = planned != null && watch.record?.garminWorkoutId != null) { k -> if (planned != null) watch.onActivity(planned, k) else onActivity(k) }
+        }
         SendToWatchRow(LocalDate.now().let { watch.link.note(it, it, watch.planned != null) }, watch.sent, !watch.busy, send)
     }
     if (draft != null) {

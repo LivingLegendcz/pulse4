@@ -111,6 +111,9 @@ data class ExerciseForm(
 /** Název druhu tréninku; trénink sportu, který Garmin nemá, je „Jiný“. */
 fun Workout.kindTitle(): String = (kind ?: WorkoutKind.OTHER).title
 
+/** Druh tréninku, a když se má v hodinkách spustit jako jiná aktivita, tak i ta. */
+fun Workout.sentKindTitle(): String = watchKind?.takeIf { it != kind }?.let { tr("${kindTitle()} (v hodinkách ${it.title})", "${kindTitle()} (on the watch: ${it.title})") } ?: kindTitle()
+
 /** Výchozí název prázdného tréninku daného druhu. */
 fun WorkoutKind.newWorkoutName(): String = tr("$title: nový trénink", "$title: new workout")
 

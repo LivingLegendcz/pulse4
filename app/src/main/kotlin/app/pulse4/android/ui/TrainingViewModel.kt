@@ -28,6 +28,7 @@ import app.pulse4.training.PlanRevision
 import app.pulse4.training.ScheduledWorkout
 import app.pulse4.training.SubmitResult
 import app.pulse4.training.Workout
+import app.pulse4.training.WorkoutKind
 import app.pulse4.ui.AthleteThresholds
 import app.pulse4.ui.Labels
 import app.pulse4.ui.PlanChanges
@@ -169,6 +170,12 @@ class TrainingViewModel(private val sl: ServiceLocator) : ViewModel() {
     fun moveWorkout(sw: ScheduledWorkout, date: LocalDate) {
         val op = PlanChanges.reschedule(sw, date) ?: return
         editPlan({ r -> PlanMessages.changed(r, R.string.plans_workout_moved) }) { listOf(op) }
+    }
+
+    /** Změní, ve které aktivitě se má trénink z plánu v hodinkách spustit; platí až po dalším odeslání. */
+    fun watchActivity(sw: ScheduledWorkout, kind: WorkoutKind) {
+        val op = PlanChanges.inWatchAs(sw, kind) ?: return
+        editPlan({ r -> PlanMessages.changed(r, R.string.plans_workout_watch_activity) }) { listOf(op) }
     }
 
     /** Smaže trénink z vlastního plánu; diváci plánu dostanou novou verzi. */

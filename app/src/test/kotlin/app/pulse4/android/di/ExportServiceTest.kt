@@ -5,6 +5,7 @@ import app.pulse4.android.withJdbcRoomDb
 import app.pulse4.domain.Sport
 import app.pulse4.garmin.ble.GarminProtocolException
 import app.pulse4.garmin.ble.WatchUpload
+import app.pulse4.provider.ProviderError
 import app.pulse4.training.DurationSpec
 import app.pulse4.training.ExportLevel
 import app.pulse4.training.ExportOutcome
@@ -18,6 +19,7 @@ import app.pulse4.training.StepState
 import app.pulse4.training.StepType
 import app.pulse4.training.WatchFit
 import app.pulse4.training.Workout
+import app.pulse4.training.WorkoutKind
 import app.pulse4.training.WorkoutNode
 import java.time.LocalDate
 import java.util.concurrent.CountDownLatch
@@ -76,6 +78,12 @@ class ExportServiceTest {
         override fun schedule(workoutId: String, date: String): String {
             calendar += RemoteScheduled("cal${calendar.size + 1}", workoutId, date)
             return calendar.last().calendarId
+        }
+        var deleteFails = false
+        override fun deleteWorkout(id: String) {
+            if (deleteFails) throw ProviderError.Network("down")
+            stored -= id
+            calendar.removeAll { it.workoutId == id }
         }
         override fun requestDeviceSync(): Unit = throw UnsupportedOperationException("not supported")
     }
@@ -247,6 +255,26 @@ class ExportServiceTest {
         refuse = true
         assertFailsWith<GarminProtocolException> { runBlocking { watch.send("plan", today) { exports.export() } } }
         assertEquals(ExportLevel.SCHEDULED, level(), "když to přímo nevyjde, platí, že je trénink v účtu")
+    }
+
+    @Test
+    fun `the watch gets the chosen activity even when the account still has the old one`() = withJdbcRoomDb { db ->
+        val garmin = FakeGarmin()
+        val exports = service(db, garmin)
+        val strength = workout.copy(sport = Sport.STRENGTH)
+        val cardio = ScheduledWorkout("sw1", strength.inWatchAs(WorkoutKind.CARDIO), "me", "2026-12-20")
+        val sent = ArrayList<List<WatchUpload>>()
+        val watch = WatchWorkouts({ listOf(cardio) }, exports, { garmin }, { sent += it() }, { java.time.ZoneOffset.UTC }, { NOON_DEC_20 })
+        fun send() = runBlocking { watch.send("plan", cardio) { exports.run("plan", 4, "sw1", "2026-12-20", cardio.workout) } }
+        exports.run("plan", 3, "sw1", "2026-12-20", strength)
+        garmin.deleteFails = true
+        send()
+        assertContentEquals(WatchFit.workout(cardio.workout, "sw1", "2026-12-20").fit, sent.last().drop(1).single().bytes)
+        assertEquals(ExportLevel.DEVICE_VERIFIED, exports.records("plan").single().current(cardio).level)
+        garmin.deleteFails = false
+        send()
+        assertEquals(listOf(WorkoutKind.CARDIO), garmin.stored.values.map { it.watchKind })
+        assertContentEquals(garmin.downloadWorkoutFit("gw2"), sent.last().drop(1).single().bytes)
     }
 
     private companion object {

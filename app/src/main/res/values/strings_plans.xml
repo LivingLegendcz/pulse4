@@ -39,6 +39,7 @@
     <string name="plans_workout_delete_title">Smazat trénink z plánu?</string>
     <string name="plans_workout_delete_text">%1$s (%2$s) zmizí z vašeho plánu i z kopií u lidí, se kterými plán sdílíte.</string>
     <string name="plans_workout_moved">Trénink je přesunutý.</string>
+    <string name="plans_workout_watch_activity">Aktivita v hodinkách je změněná. Platí od dalšího odeslání.</string>
     <string name="plans_workout_deleted">Trénink je smazaný z plánu.</string>
     <string name="plans_workout_delete_garmin">Kopie v Garmin Connect zůstane; pokud ji nechcete, smažte ji tam ručně.</string>
     <string name="plans_garmin_moved">V kalendáři Garmin Connect je trénink pořád na %1$s. Pošlete ho znovu, aby se přesunul i tam.</string>

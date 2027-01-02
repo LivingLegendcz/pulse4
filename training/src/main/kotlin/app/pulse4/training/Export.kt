@@ -21,6 +21,9 @@ interface GarminWorkoutApi {
     fun listCalendar(date: String): List<RemoteScheduled>
     fun schedule(workoutId: String, date: String): String
 
+    /** Smaže trénink z knihovny i z kalendáře; když už tam není, nic se neděje. */
+    fun deleteWorkout(id: String)
+
     /**
      * Odebere položku kalendáře (trénink se v plánu přesunul na jiný den). Konektor, který to neumí, vyhodí
      * [UnsupportedOperationException]: starou položku pak uživatel smaže v Garmin Connect sám a export mu řekne kterou.
@@ -63,7 +66,23 @@ data class ExportRecord(
      * věděl, co smazat ručně. Záznam ze starší verze pole nemá (prázdný seznam).
      */
     val staleDates: List<String> = emptyList(),
+    /** Druh, pod kterým je trénink v účtu; `null` u záznamů ze starších verzí, ty posílaly vždy jeho vlastní. */
+    val sentAs: WorkoutKind? = null,
+    /** Totéž pro trénink předaný přes Bluetooth. */
+    val deliveredAs: WorkoutKind? = null,
 ) {
+    /** Je v účtu pod stejným druhem, jaký má [w] mít v hodinkách teď? */
+    fun fits(w: Workout): Boolean = (sentAs ?: w.kind) == w.watchKind
+
+    /** Stav pro trénink, jak je v plánu teď: pro jiný den nebo jinou aktivitu v hodinkách to, co už se poslalo, neplatí. */
+    fun current(sw: ScheduledWorkout): ExportRecord = movedTo(sw.date).let { r ->
+        val w = sw.workout
+        r.copy(
+            steps = if (r.fits(w) || r.blocked) r.steps else ExportStep.entries.associateWith { StepState.PENDING },
+            deviceVerifiedEvidence = r.deviceVerifiedEvidence.takeIf { (r.deliveredAs ?: w.kind) == w.watchKind },
+        )
+    }
+
     val blocked: Boolean get() = steps.values.any { it == StepState.UNCERTAIN }
     val level: ExportLevel get() = when {
         deviceVerifiedEvidence != null -> ExportLevel.DEVICE_VERIFIED
@@ -186,8 +205,28 @@ class ExportRunner(
         if (p.r.steps[ExportStep.UPSERT] == StepState.DONE && p.r.exportedSignature == w.signature()) {
             null
         } else {
-            externalChange(p, forceOverwriteExternal) ?: adoptByMarker(p, w) ?: write(p, w)
+            externalChange(p, forceOverwriteExternal) ?: adoptByMarker(p, w) ?: dropOtherKind(p, w) ?: write(p, w)
         }
+
+    /** Druh hotového tréninku Garmin změnit neumí: pro jinou aktivitu v hodinkách se starý smaže a založí se nový. */
+    private fun dropOtherKind(p: Progress, w: Workout): ExportOutcome? {
+        val id = p.r.garminWorkoutId?.takeUnless { p.r.fits(w) } ?: return null
+        return try {
+            api.deleteWorkout(id)
+            p.set(
+                p.r.copy(garminWorkoutId = null, garminCalendarId = null, exportedSignature = null, createAttempted = false, staleDates = emptyList())
+                    .with(ExportStep.UPSERT, StepState.PENDING).with(ExportStep.VERIFY_STORED, StepState.PENDING).with(ExportStep.SCHEDULE, StepState.PENDING),
+            )
+            null
+        } catch (e: ProviderError) {
+            ExportOutcome.Failed(
+                p.r.with(ExportStep.UPSERT, StepState.FAILED, tr(
+                    "Dřívější podobu tréninku se nepodařilo z Garmin Connect smazat: ${e.message}",
+                    "The earlier version of the workout could not be deleted from Garmin Connect: ${e.message}",
+                )),
+            )
+        }
+    }
 
     private fun externalChange(p: Progress, forceOverwriteExternal: Boolean): ExportOutcome? {
         val knownId = p.r.garminWorkoutId?.takeUnless { forceOverwriteExternal }
@@ -238,7 +277,7 @@ class ExportRunner(
     }
 
     private fun write(p: Progress, w: Workout): ExportOutcome? {
-        if (p.r.garminWorkoutId == null) p.set(p.r.copy(createAttempted = true))
+        if (p.r.garminWorkoutId == null) p.set(p.r.copy(createAttempted = true, sentAs = w.watchKind))
         return try {
             val id = api.upsertWorkout(w, p.r.marker, p.r.garminWorkoutId)
             p.set(p.r.copy(garminWorkoutId = id, exportedSignature = w.signature()).with(ExportStep.UPSERT, StepState.DONE, null))

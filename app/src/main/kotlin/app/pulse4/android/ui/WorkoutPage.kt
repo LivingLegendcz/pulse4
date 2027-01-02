@@ -126,7 +126,10 @@ internal fun WorkoutPage(
         }
         Spacer(Modifier.height(10.dp))
         when {
-            link.reaches(day, today) -> SendToWatchRow(link.note(day, today, planned = false), sent = false, enabled = draft.valid && ready) { onSend(draft.workout, day) }
+            link.reaches(day, today) -> {
+                WatchActivityChoice(draft.workout) { onChange(opened.copy(workout = draft.workout.inWatchAs(it))) }
+                SendToWatchRow(link.note(day, today, planned = false), sent = false, enabled = draft.valid && ready) { onSend(draft.workout, day) }
+            }
             link.any && day >= today -> ButtonNote(tr("Do hodinek ho půjde poslat nejdřív 6 dní předem. Zatím ho uložte do plánu.", "You can send it to the watch at most 6 days ahead. Save it to the plan for now."))
             !link.any -> ConnectWatchHint()
         }

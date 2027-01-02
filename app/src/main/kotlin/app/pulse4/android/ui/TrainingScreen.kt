@@ -333,8 +333,8 @@ fun TrainingScreen(sl: ServiceLocator, onOpenActivity: (String) -> Unit) {
             val training = day.training
             val planned = scheduledList.firstOrNull { it.id == (training as? DailyTraining.Result.Advice)?.planned?.id }
             val watch = WatchDelivery(
-                link, busy, sending?.takeIf { it.date == today.toString() }, planned, planned?.let { exportRecords[it.id]?.movedTo(it.date) },
-                onSend = { vm.send(it, today) }, onSendPlanned = vm::sendPlanned, onAccount = vm::sendViaAccount,
+                link, busy, sending?.takeIf { it.date == today.toString() }, planned, planned?.let { exportRecords[it.id]?.current(it) },
+                onSend = { vm.send(it, today) }, onSendPlanned = vm::sendPlanned, onAccount = vm::sendViaAccount, onActivity = vm::watchActivity,
             )
             DailyTrainingCard(training, java.time.ZoneId.of(sl.settings.zoneId), today, thresholds, watch, onOpenActivity, { change -> sl.settings.illness = change(sl.settings.illness) }) { open(it, today) }
             Spacer(Modifier.height(14.dp))

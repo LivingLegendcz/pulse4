@@ -32,13 +32,13 @@
     <string name="recovery_db_unreadable_text">The database could not be opened (%1$s). The cause may be full storage, a damaged file or a fault after an app update. No data was deleted.</string>
     <string name="recovery_wait_hint">Close the app and open it again, or restart the phone. If the error persists after that, the app will offer more options.</string>
     <string name="recovery_db_options_hint">The error persists after restarting the app. The database can be replaced by a new one and filled from a .p4bk backup. Your identity and pairings stay.</string>
-    <string name="recovery_identity_options_hint">The error persists after restarting the app. A .p4bk backup does not contain the identity, so it cannot be restored from one. A new identity cancels pairings with contacts and sharing; the data on the phone stays.</string>
+    <string name="recovery_identity_options_hint">The error persists after restarting the app.\n\nA .p4bk backup does not contain the identity, so it cannot be restored from one. A new identity cancels pairings with contacts and sharing; the data on the phone stays.</string>
     <string name="recovery_restore_into_new_db">New database and restore from backup</string>
     <string name="recovery_restore_confirm_title">Replace the database and restore from backup?</string>
-    <string name="recovery_restore_confirm_text">The backup is fully verified first. Then the unreadable database on the phone is deleted, a new one is created and filled from the backup. Your identity and pairings stay.</string>
+    <string name="recovery_restore_confirm_text">The backup is fully verified first. Then the unreadable database on the phone is deleted, a new one is created and filled from the backup.\n\nYour identity and pairings stay.</string>
     <string name="recovery_choose_backup">Choose backup file</string>
     <string name="recovery_new_db_confirm_title">Create a new database?</string>
-    <string name="recovery_new_db_confirm_text">The unreadable database is deleted and a new, empty one is created. The network identity and other undamaged secrets stay. If the trouble started after an app update, consider waiting for the next update first.</string>
+    <string name="recovery_new_db_confirm_text">The unreadable database is deleted and a new, empty one is created. The network identity and other undamaged secrets stay.\n\nIf the trouble started after an app update, consider waiting for the next update first.</string>
     <string name="recovery_new_db_confirm">Create new database</string>
     <string name="recovery_new_identity_confirm_title">Create a new identity?</string>
     <string name="recovery_new_identity_confirm_text">Creating a new identity cancels existing pairings with contacts and sharing; the device will have to be paired again.</string>

@@ -183,4 +183,13 @@ class MorningHrvTrendTest {
         assertEquals(mapOf(d2 to 42.0), MorningHrvTrend.dailyValues(listOf(obs("x", start, 42.0, null)), zone))
         assertEquals(mapOf(d2 to 42.0), MorningHrvTrend.dailyValues(listOf(obs("y", start, 42.0, "not-a-date")), zone))
     }
+
+    @Test
+    fun `prubezny prumer je stejny jako v hodnoceni a dny s malo merenimi vynecha`() {
+        val first = LocalDate.of(2026, 12, 1)
+        val daily = (listOf(0L, 1L, 2L, 3L, 9L, 20L)).associate { first.plusDays(it) to 30.0 + it }
+        val rolling = MorningHrvTrend.rollingAverages(daily)
+        assertEquals(listOf(2L, 3L).map(first::plusDays), rolling.keys.toList())
+        rolling.forEach { (day, average) -> assertEquals(MorningHrvTrend.evaluate(daily, day).baseline7Ms!!, average, 1e-9) }
+    }
 }

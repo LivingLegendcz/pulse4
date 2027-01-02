@@ -520,6 +520,7 @@ class GarminDirectService(private val context: Context, private val sl: ServiceL
     private fun remember(result: GarminDirectResult, nowMs: Long) {
         sl.settings.put(K_FIRST_PAIRING, "0")
         sl.settings.put(K_LAST_SYNC, nowMs.toString())
+        sl.watchToGarmin.onWatchRead(nowMs)
         if (deviceName == null) deviceName = result.device.deviceName.ifBlank { result.device.deviceModel }
         with(result.device) {
             sl.settings.put(K_DEVICE_INFO, "$deviceName / $deviceModel, produkt $productNumber, FW $softwareVersionLabel, protokol $protocolVersion, max. paket $maxPacketSize")
@@ -535,9 +536,11 @@ class GarminDirectService(private val context: Context, private val sl: ServiceL
         return text
     }
 
-    internal fun sink(maxAgeMs: Long = GarminDirectStore.MAX_AGE_MS, nowMs: () -> Long) = object : GarminDataSink {
+    /** @param own soubor stáhlo Pulse4 samo; soubor zachycený vedle Garmin Connect do účtu dopraví Garmin Connect. */
+    internal fun sink(maxAgeMs: Long = GarminDirectStore.MAX_AGE_MS, own: Boolean = true, nowMs: () -> Long) = object : GarminDataSink {
         override suspend fun rawFile(entry: DirectoryEntry, bytes: ByteArray) {
             saveRawFit(bytes)
+            if (own) sl.watchToGarmin.offer(bytes, nowMs())
         }
 
         override suspend fun activityFit(entry: DirectoryEntry, bytes: ByteArray) {
@@ -610,9 +613,11 @@ class GarminDirectService(private val context: Context, private val sl: ServiceL
 
     private fun pruneFits(fitDir: File) {
         val sorted = fitDir.listFiles().orEmpty().filter { it.name.endsWith(".fit.enc") }.sortedByDescending { it.lastModified() }
+        val unsent = sl.watchToGarmin.unsentFiles()
         var totalBytes = 0L
         sorted.forEachIndexed { idx, file ->
             totalBytes += file.length()
+            if (file.name.removeSuffix(".fit.enc") in unsent) return@forEachIndexed
             if (idx >= MAX_STORED_FITS || totalBytes > MAX_STORED_FIT_BYTES) file.delete()
         }
     }

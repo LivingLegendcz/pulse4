@@ -1830,8 +1830,8 @@ private fun GroupBranchMembersAndSharingSection(
                 Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
                         tr(
-                            "Jste poslední správce kruhu '${currentGroup.name}'. Před odchodem vyberte nástupce, kterému předáte správu. Zůstáváte správcem, dokud nástupce převzetí nepotvrdí.",
-                            "You are the last admin of the circle '${currentGroup.name}'. Before leaving, choose a successor to hand the management to. You stay admin until the successor confirms.",
+                            "Jste poslední správce kruhu '${currentGroup.name}'. Před odchodem vyberte nástupce, kterému předáte správu.\n\nZůstáváte správcem, dokud nástupce převzetí nepotvrdí.",
+                            "You are the last admin of the circle '${currentGroup.name}'. Before leaving, choose a successor to hand the management to.\n\nYou stay admin until the successor confirms.",
                         ),
                         style = MaterialTheme.typography.bodySmall
                     )

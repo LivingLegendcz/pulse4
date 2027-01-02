@@ -89,8 +89,8 @@ object ConsentDiff {
             ownCircleAdmins == null && claimed.isEmpty() -> return describeCircle(r, nameOf)
             ownCircleAdmins == null ->
                 tr(
-                    "Tento kruh jste sami zatím neschvalovali. Podle telefonu dítěte ho dosud spravovali: ${names(claimed, nameOf)}. ",
-                    "You have not approved this circle yourself yet. According to the child's phone it has been managed by: ${names(claimed, nameOf)}. ",
+                    "Tento kruh jste sami zatím neschvalovali. Podle telefonu dítěte ho dosud spravovali: ${names(claimed, nameOf)}.\n\n",
+                    "You have not approved this circle yourself yet. According to the child's phone it has been managed by: ${names(claimed, nameOf)}.\n\n",
                 ) +
                     tr("Ověřit to nelze, proto jsou všichni správci uvedeni jako noví.", "This cannot be verified, so all admins are listed as new.")
             claimed != ownCircleAdmins ->
@@ -190,12 +190,12 @@ object ConsentDiff {
                         )
                     } else {
                         tr(
-                            "Do vašeho rozhodnutí je dítě v kruhu vedeno jen jako pozvané a nikdo s ním přes kruh nesdílí. ",
-                            "Until you decide, the child is listed in the circle only as invited and nobody shares with them through the circle. ",
+                            "Do vašeho rozhodnutí je dítě v kruhu vedeno jen jako pozvané a nikdo s ním přes kruh nesdílí.\n\n",
+                            "Until you decide, the child is listed in the circle only as invited and nobody shares with them through the circle.\n\n",
                         ) +
                             tr(
-                                "Po schválení ho členové uvidí mezi členy; správce může později přidat další členy. ",
-                                "After approval the members will see them among the members; the admin can add more members later. ",
+                                "Po schválení ho členové uvidí mezi členy; správce může později přidat další členy.\n\n",
+                                "After approval the members will see them among the members; the admin can add more members later.\n\n",
                             ) +
                             tr("Metriky se do kruhu nesdílejí, dokud je zvlášť neschválíte.", "Metrics are not shared with the circle until you approve them separately.")
                     },
@@ -229,12 +229,12 @@ object ConsentDiff {
                 Line(
                     Kind.INFO, tr("Důsledek", "Consequence"),
                     tr(
-                        "Dítě už v kruhu je a zůstává v něm. Do vašeho rozhodnutí pro něj platí dosavadní podoba kruhu: ",
-                        "The child is already in the circle and stays in it. Until you decide, the previous form of the circle applies to them: ",
+                        "Dítě už v kruhu je a zůstává v něm.\n\nDo vašeho rozhodnutí pro něj platí dosavadní podoba kruhu: ",
+                        "The child is already in the circle and stays in it.\n\nUntil you decide, the previous form of the circle applies to them: ",
                     ) +
                         tr(
-                            "odebraní členové od něj nic nedostávají a změny nových správců se u něj neprojeví. ",
-                            "removed members receive nothing from them and changes made by new admins do not take effect for them. ",
+                            "odebraní členové od něj nic nedostávají a změny nových správců se u něj neprojeví.\n\n",
+                            "removed members receive nothing from them and changes made by new admins do not take effect for them.\n\n",
                         ) +
                         tr("Správce kruhu může přidávat a odebírat členy.", "The circle admin can add and remove members."),
                 ),

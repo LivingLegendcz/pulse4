@@ -587,6 +587,9 @@ class Settings(private val dbProvider: () -> AppDatabase) {
     /** Kam došlo čtení spánku, tepu, HRV, kroků a aktivit z Health Connect (JSON). */
     var healthConnectDailyState: String? get() = getRaw("hcDaily")?.takeIf { it.isNotBlank() }; set(v) = put("hcDaily", v ?: "")
 
+    /** Posílání souborů z hodinek do účtu Garmin: volba a fronta (JSON, čte [app.pulse4.android.di.WatchToGarmin]). */
+    var watchToGarmin: String? get() = getRaw("watchToGarmin"); set(v) = put("watchToGarmin", v ?: "")
+
     /** Posílání vážení z Withings do účtu Garmin: volba a co už bylo odesláno (JSON, čte [app.pulse4.android.di.WeightToGarmin]). */
     var weightToGarmin: String? get() = getRaw("weightToGarmin"); set(v) = put("weightToGarmin", v ?: "")
 

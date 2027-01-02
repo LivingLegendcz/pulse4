@@ -28,8 +28,8 @@
     <string name="pairing_request_accepted">Contact %1$s is saved and pairing now works both ways. Whatever this contact sent you arrives at the next connection.</string>
     <string name="pairing_request_declined">The request is declined. Further requests from this phone will not be shown; you can still pair by QR code.</string>
     <string name="pairing_request_gone">The request is no longer valid.</string>
-    <string name="pairing_request_uninvited">This request did not come through your current pairing code. Anyone who knows your phone\'s address from the network can send one. Accept it only if you know the sender and the check code matches.</string>
-    <string name="pairing_request_declined_code_changed">The request was declined. Further requests from that phone will not be shown; you can still pair by QR code. Your pairing code has changed: a request sent with the old code will no longer arrive with a notification.</string>
+    <string name="pairing_request_uninvited">This request did not come through your current pairing code. Anyone who knows your phone\'s address from the network can send one.\n\nAccept it only if you know the sender and the check code matches.</string>
+    <string name="pairing_request_declined_code_changed">The request was declined. Further requests from that phone will not be shown; you can still pair by QR code.\n\nYour pairing code has changed: a request sent with the old code will no longer arrive with a notification.</string>
     <string name="pairing_code_too_long">This is not a Pulse4 pairing code: the text is too long.</string>
     <string name="pairing_code_unreadable">The code could not be read. Paste the whole pairing code text from the other phone.</string>
     <string name="pairing_code_unsupported_version">This pairing code comes from a newer version of Pulse4. Update the app on this phone.</string>
@@ -40,7 +40,7 @@
     <string name="pairing_request_action_failed">The action could not be completed. Please try again.</string>
     <string name="pairing_qr_code_description">My pairing QR code</string>
     <string name="pairing_trace_title">An unpaired phone tried to reach you</string>
-    <string name="pairing_trace_body">It sent you: %1$s. Messages from phones you are not paired with are discarded. If you know whose phone it is, scan their QR code (Contact pairing, Add contact); the message is then sent again.</string>
+    <string name="pairing_trace_body">It sent you: %1$s. Messages from phones you are not paired with are discarded.\n\nIf you know whose phone it is, scan their QR code (Contact pairing, Add contact); the message is then sent again.</string>
     <string name="pairing_trace_dismiss">Hide</string>
     <string name="pairing_trace_dismissed">Hidden. Further messages from this phone will not show up here any more; you can still pair with it using a QR code.</string>
     <string name="pairing_kind_family_link">a family-link request</string>
@@ -53,8 +53,8 @@
     <string name="pairing_kind_hello">an unverified pairing request</string>
     <string name="pairing_kind_other">a message</string>
     <string name="pairing_step_two_title">Step 2 of 2: now the other phone</string>
-    <string name="pairing_step_two_body">Contact %1$s is saved. On the other phone, now scan this code, or confirm there the pairing request Pulse4 has just sent it (after comparing the check code). Until then the other phone will not accept your messages.</string>
-    <string name="pairing_step_two_body_local">Contact %1$s is saved. On the other phone, now scan this code. Pulse4 is set to local Wi-Fi only, and there your phone can reach the other phone only after the other phone has scanned you; until then your messages do not arrive.</string>
+    <string name="pairing_step_two_body">Contact %1$s is saved. On the other phone, now scan this code, or confirm there the pairing request Pulse4 has just sent it (after comparing the check code).\n\nUntil then the other phone will not accept your messages.</string>
+    <string name="pairing_step_two_body_local">Contact %1$s is saved. On the other phone, now scan this code.\n\nPulse4 is set to local Wi-Fi only. There your phone reaches the other phone only after the other phone has scanned you. Until then your messages do not arrive.</string>
     <string name="pairing_step_scan_other">Scan the other side\'s code</string>
     <string name="pairing_own_code">This is this phone\'s own code. Scan the code on the other phone.</string>
     <string name="pairing_address_mismatch">The address in the code does not match the key. The code is damaged or forged.</string>
@@ -106,13 +106,13 @@
     <string name="group_create_and_ask_parent">Create and ask a parent</string>
     <string name="group_create_failed">The circle could not be created. Please try again.</string>
     <string name="garmin_logout_title">Sign out of Garmin Connect?</string>
-    <string name="garmin_logout_text">Pulse4 stops downloading data from the Garmin Connect account. Data already downloaded stays. To download again you will have to sign in with your Garmin email and password.</string>
+    <string name="garmin_logout_text">Pulse4 stops downloading data from the Garmin Connect account. Data already downloaded stays.\n\nTo download again you will have to sign in with your Garmin email and password.</string>
     <string name="welcome_sources_title">Where does your data come from?</string>
     <string name="welcome_sources_body">Pulse4 shows sleep, heart rate, steps, weight and activities from your devices. Connect Garmin, Withings or Health Connect so that data appears on the Today screen.</string>
     <string name="welcome_sources_connect">Connect a data source</string>
     <string name="welcome_sources_later">Later</string>
     <string name="welcome_sharing_title">Sharing with family and friends</string>
-    <string name="welcome_sharing_body">You can share selected data with your family or a coach in circles. Data travels encrypted straight between your devices, with no central server. Nothing is shared until you allow it yourself. On a shared Wi-Fi it works right away. How to send data at a distance is something you choose while pairing.</string>
+    <string name="welcome_sharing_body">You can share selected data with your family or a coach in circles.\n\n• Data travels encrypted straight between your devices, with no central server.\n• Nothing is shared until you allow it yourself.\n• On a shared Wi-Fi it works right away. How to send data at a distance is something you choose while pairing.</string>
     <string name="welcome_sharing_set_up">Set up sharing</string>
     <string name="welcome_sharing_skip">Skip</string>
 </resources>

@@ -78,7 +78,7 @@ fun HrDevicePickerDialog(
         text = {
             Column(Modifier.heightIn(max = 440.dp).verticalScroll(rememberScrollState())) {
                 if (!finished) LinearProgressIndicator(Modifier.fillMaxWidth().padding(bottom = 8.dp))
-                FilterChip(selected = anyDevice, onClick = { onAnyDeviceChange(!anyDevice) }, label = { Text(tr("Hledat všechna BLE zařízení", "Search all BLE devices")) })
+                FilterChip(selected = anyDevice, onClick = { onAnyDeviceChange(!anyDevice) }, label = { Text(HrDeviceSearch.allDevicesLabel()) })
                 ButtonNote(stringResource(R.string.note_hrv_all_devices))
                 candidates.forEach { c -> CandidateRow(c) { onPicked(PickedHrDevice(c.address, c.name, scanner.deviceFor(c.address), null)) } }
                 if (candidates.isEmpty() && !finished) Text(tr("Hledám…", "Searching…"), color = Color(0xFF94A3B8), modifier = Modifier.padding(top = 8.dp))

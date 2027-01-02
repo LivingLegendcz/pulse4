@@ -148,12 +148,15 @@ class GarminUsbMtpService(private val context: Context, private val sl: ServiceL
             val reader = MtpFileReader(mtp, discovered.associate { (ref, handle) -> ref.ledgerKey to handle })
             sl.garminDirect.relabelOldImportsOnce()
             sl.garminDirect.rebuildDayCountersOnce()
-            val sink = buildSink(nowMs)
+            val sink = sl.garminDirect.sink { nowMs }
             val watchZone = java.time.ZoneId.systemDefault().id
             val report = GarminWatchFiles.importSelected(selection.toImport, reader, ledger, nowMs) { ref, bytes ->
                 GarminWatchFiles.ingestFit(ref, bytes, sl.settings.accountId, sl.settings.zoneId, origin, sink, watchZoneId = watchZone)
             }
-            if (countsAsSync(report.imported + report.sameContent, report.failed)) sl.settings.put(K_LAST_SYNC, nowMs.toString())
+            if (countsAsSync(report.imported + report.sameContent, report.failed)) {
+                sl.settings.put(K_LAST_SYNC, nowMs.toString())
+                sl.watchToGarmin.onWatchRead(nowMs)
+            }
             return buildString {
                 append("$model (USB): ")
                 if (report.imported == 0 && report.failed == 0) {
@@ -207,18 +210,6 @@ class GarminUsbMtpService(private val context: Context, private val sl: ServiceL
             }
         }
         return out
-    }
-
-    private fun buildSink(nowMs: Long) = object : GarminDataSink {
-        override suspend fun rawFile(entry: DirectoryEntry, bytes: ByteArray) {
-            sl.garminDirect.saveRawFit(bytes)
-        }
-
-        override suspend fun activityFit(entry: DirectoryEntry, bytes: ByteArray) {
-            sl.importService.importFit(bytes, nowMs, sourceProvider = app.pulse4.domain.Provider.GARMIN_DIRECT)
-        }
-
-        override suspend fun observations(items: List<MetricObservation>) = GarminDirectStore.store(sl.db, items)
     }
 
     /** Čtení souborů přes MTP. */

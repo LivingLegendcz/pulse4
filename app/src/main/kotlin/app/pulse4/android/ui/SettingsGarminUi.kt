@@ -537,7 +537,11 @@ internal fun garminHealth(connected: Boolean, states: List<AreaStateRow>): Sourc
 private fun GarminDeviceCards(sl: ServiceLocator, deviceFirst: Boolean) {
     val experimental by sl.settings.experimentalToolsEnabledFlow.collectAsStateWithLifecycle()
     val paired by io(Unit) { sl.garminDirect.address != null }
+    val syncs by sl.garminDirect.companion.syncs.collectAsStateWithLifecycle()
+    val cable by sl.garminUsb.running.collectAsStateWithLifecycle()
+    val readHere by io(listOf(paired, syncs, cable)) { sl.garminDirect.address != null || sl.garminUsb.status().lastSyncMs != null }
     SettingsSection(stringResource(R.string.settings_garmin_device))
     if (BuildConfig.DEBUG || experimental || paired == true) GarminDirectCard(sl) else SettingsCard { ExperimentalToolsSwitch(sl) }
+    if (readHere == true) WatchToGarminCard(sl, syncs to cable)
     GarminUsbMtpCard(sl, deviceFirst)
 }

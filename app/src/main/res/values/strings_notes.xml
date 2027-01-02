@@ -28,14 +28,14 @@
     <string name="note_hrv_all_devices">Zapněte, jen když se vaše zařízení v seznamu neukáže. Seznam pak vypíše i ta, která tep neměří.</string>
     <string name="note_hrv_length">Delší měření dá spolehlivější výsledek. Držte se jedné délky, ať se dny dají srovnat.</string>
     <string name="note_hrv_finish">Ukončit a vyhodnotit použije, co je změřené dosud. Zrušit měření zahodí.</string>
-    <string name="hrv_no_beat_yet">Zařízení je připojené, ale tep zatím neposílá. Na hodinkách zapněte vysílání tepu (na Garminu „Vysílat tep“) a nechte ho běžet. Hrudní pás navlhčete a nasaďte.</string>
+    <string name="hrv_no_beat_yet">Zařízení je připojené, ale tep zatím neposílá.\n\nNa hodinkách zapněte vysílání tepu (na Garminu „Vysílat tep“) a nechte ho běžet. Hrudní pás navlhčete a nasaďte.</string>
     <string name="hrv_beat_stopped">Tep přestal chodit. Zkontrolujte, že zařízení dobře sedí a na hodinkách pořád běží vysílání tepu.</string>
     <string name="hrv_reconnect">Připojit znovu</string>
-    <string name="note_hrv_reconnect">Měření začne samo, jakmile přijde první tep. Připojit znovu zkuste, když vysílání běží a tep pořád nechodí. Bez tepu se čekání po chvíli samo ukončí.</string>
+    <string name="note_hrv_reconnect">Měření začne samo, jakmile přijde první tep.\n\nPřipojit znovu zkuste, když vysílání běží a tep pořád nechodí. Bez tepu se čekání po chvíli samo ukončí.</string>
     <string name="hrv_via_watch">Údery čtu přímo z hodinek, vysílání tepu zapínat nemusíte. Je to zkušební způsob; když nevyjde, aplikace zkusí vysílání tepu.</string>
     <string name="hrv_watch_no_beat_yet">Hodinky zatím neposlaly žádný úder. Mějte je pevně na ruce a nehýbejte s ní.</string>
     <string name="hrv_watch_beat_stopped">Údery z hodinek přestaly chodit. Zkontrolujte, že hodinky pevně sedí, a nehýbejte rukou.</string>
-    <string name="hrv_settling_longer">Zařízení ještě vynechává údery, proto se ustálení prodloužilo. Mějte ho pevně nasazené a nehýbejte se. Měření začne samo, jakmile údery půjdou plynule, nejdéle za minutu.</string>
+    <string name="hrv_settling_longer">Zařízení ještě vynechává údery, proto se ustálení prodloužilo. Mějte ho pevně nasazené a nehýbejte se.\n\nMěření začne samo, jakmile údery půjdou plynule, nejdéle za minutu.</string>
     <string name="hrv_not_morning">Měřeno mimo ráno (3 až 12 hodin). Uloží se, ale do 7denního průměru ani osobního pásma se nepočítá, HRV se během dne mění.</string>
     <string name="hrv_usable">Měření je použitelné. HRV se počítá jen z úderů, které jdou hned za sebou, přes vynechaná místa ne.</string>
     <string name="hrv_watch_result">Změřeno přímo z hodinek. Je to zkušební způsob, přesnější je hrudní pás.</string>
@@ -69,7 +69,7 @@
     <string name="note_diag_clear">Smaže jen záznamy pro hledání chyb. Naměřená data zůstanou.</string>
     <string name="note_child_disconnect">Změnit profil vybere jiný profil z účtu Withings. Odpojit posílání dítěti zastaví, odeslaná data mu zůstanou.</string>
     <string name="note_weight_filter_off">Filtr je vypnutý, do vašeho trendu se započítá každé vážení.</string>
-    <string name="note_plan_send">Šipka s hodinkami pošle trénink rovnou do hodinek a zapíše ho i do kalendáře Garmin Connect. Ten, co je dál než 6 dní, jde zatím jen do kalendáře.</string>
+    <string name="note_plan_send">Šipka s hodinkami pošle trénink rovnou do hodinek a zapíše ho i do kalendáře Garmin Connect.\n\nTen, co je dál než 6 dní, jde zatím jen do kalendáře.</string>
     <string name="note_plan_send_direct">Šipka s hodinkami pošle trénink rovnou do hodinek, nejdřív 6 dní předem.</string>
     <string name="note_plan_send_account">Šipka s hodinkami zapíše trénink do kalendáře Garmin Connect. Do hodinek se dostane při jejich synchronizaci.</string>
     <string name="note_backup_save">Připraví zašifrovaný soubor a zeptá se, kam ho uložit.</string>

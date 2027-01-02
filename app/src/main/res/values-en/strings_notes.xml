@@ -28,14 +28,14 @@
     <string name="note_hrv_all_devices">Turn it on only when your device is not in the list. The list then also shows devices that do not measure heart rate.</string>
     <string name="note_hrv_length">A longer measurement gives a more reliable result. Keep one length so that days can be compared.</string>
     <string name="note_hrv_finish">Finish and evaluate uses what has been measured so far. Cancel throws the measurement away.</string>
-    <string name="hrv_no_beat_yet">The device is connected but is not sending heart rate yet. On a watch, turn on heart rate broadcasting (“Broadcast Heart Rate” on Garmin) and keep it running. Moisten a chest strap and put it on.</string>
+    <string name="hrv_no_beat_yet">The device is connected but is not sending heart rate yet.\n\nOn a watch, turn on heart rate broadcasting (“Broadcast Heart Rate” on Garmin) and keep it running. Moisten a chest strap and put it on.</string>
     <string name="hrv_beat_stopped">Heart rate stopped arriving. Check that the device fits well and that the watch is still broadcasting heart rate.</string>
     <string name="hrv_reconnect">Reconnect</string>
-    <string name="note_hrv_reconnect">The measurement starts by itself with the first heartbeat. Use Reconnect when broadcasting is on and heart rate still does not arrive. Without a heartbeat the waiting ends by itself after a while.</string>
+    <string name="note_hrv_reconnect">The measurement starts by itself with the first heartbeat.\n\nUse Reconnect when broadcasting is on and heart rate still does not arrive. Without a heartbeat the waiting ends by itself after a while.</string>
     <string name="hrv_via_watch">Reading beats directly from the watch, you do not need to turn on broadcasting. This way is experimental; if it fails, the app tries heart rate broadcasting.</string>
     <string name="hrv_watch_no_beat_yet">The watch has not sent any beat yet. Keep it firmly on your wrist and hold your arm still.</string>
     <string name="hrv_watch_beat_stopped">Beats from the watch stopped arriving. Check that the watch fits firmly and hold your arm still.</string>
-    <string name="hrv_settling_longer">The device still skips some beats, so settling takes longer. Keep it snug and stay still. The measurement starts by itself once the beats arrive steadily, in a minute at most.</string>
+    <string name="hrv_settling_longer">The device still skips some beats, so settling takes longer. Keep it snug and stay still.\n\nThe measurement starts by itself once the beats arrive steadily, in a minute at most.</string>
     <string name="hrv_not_morning">Measured outside the morning (3 a.m. to noon). It is saved but left out of the 7-day average and the personal band, because HRV changes during the day.</string>
     <string name="hrv_usable">The measurement is usable. HRV is calculated only from beats that follow each other, not across the gaps.</string>
     <string name="hrv_watch_result">Measured directly from the watch. This way is experimental, a chest strap is more accurate.</string>
@@ -69,7 +69,7 @@
     <string name="note_diag_clear">Deletes only the records used to find errors. Your measured data stays.</string>
     <string name="note_child_disconnect">Change profile picks another profile from the Withings account. Disconnect stops sending to the child, data already sent stays with them.</string>
     <string name="note_weight_filter_off">The filter is off, every weigh-in counts towards your trend.</string>
-    <string name="note_plan_send">The arrow with the watch sends the workout straight to the watch and also writes it into the Garmin Connect calendar. One more than 6 days away goes only to the calendar for now.</string>
+    <string name="note_plan_send">The arrow with the watch sends the workout straight to the watch and also writes it into the Garmin Connect calendar.\n\nOne more than 6 days away goes only to the calendar for now.</string>
     <string name="note_plan_send_direct">The arrow with the watch sends the workout straight to the watch, at most 6 days ahead.</string>
     <string name="note_plan_send_account">The arrow with the watch writes the workout into the Garmin Connect calendar. It reaches the watch when the watch syncs.</string>
     <string name="note_backup_save">Prepares an encrypted file and asks where to save it.</string>

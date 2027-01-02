@@ -52,7 +52,7 @@
     <!-- Proposals from collaborators to the own plan -->
     <string name="plans_incoming_title">Proposed changes to your plan</string>
     <string name="plans_incoming_from">From: %1$s</string>
-    <string name="plans_incoming_conflict">The proposal is based on an older version of the plan and changes workouts that have changed since. It cannot be accepted; the author sees the conflict and can send a new one.</string>
+    <string name="plans_incoming_conflict">The proposal is based on an older version of the plan and changes workouts that have changed since.\n\nIt cannot be accepted; the author sees the conflict and can send a new one.</string>
     <string name="plans_change_added">New workout %1$s · %2$s</string>
     <string name="plans_change_moved">Move %1$s: %2$s → %3$s</string>
     <string name="plans_change_edited">Edit of workout %1$s · %2$s</string>

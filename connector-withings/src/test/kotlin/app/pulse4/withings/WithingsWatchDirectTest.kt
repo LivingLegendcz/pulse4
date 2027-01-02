@@ -182,8 +182,8 @@ class WithingsWatchDirectTest {
     @Test fun `next to the Withings app the free channel goes first and the shared one is used as a guest`() = runTest {
         val tried = ArrayList<WppChannel>()
         val notes = ArrayList<String>()
-        suspend fun join(free: WppLink, shared: WppLink, bonded: Boolean = true, alive: Boolean = true) = joinWatch(
-            FakeWithingsWatch.KEY, bonded, { c -> tried += c; if (c == WppChannel.OPEN) free else shared }, { alive }, { notes += it },
+        suspend fun join(free: WppLink, shared: WppLink, bonded: Boolean = true, alive: Boolean = true, first: WppChannel? = null) = joinWatch(
+            FakeWithingsWatch.KEY, bonded, { c -> tried += c; if (c == WppChannel.OPEN) free else shared }, { alive }, first, { notes += it },
         ).also { assertEquals("ScanWatch Nova", it.second) }.first.finish()
 
         val free = FakeWithingsWatch()
@@ -199,7 +199,11 @@ class WithingsWatchDirectTest {
         assertEquals(listOf("join 3 ok", "join 3 failed(no reply to 257 within 10000 ms)", "join 4 ok"), notes)
 
         tried.clear()
-        assertFailsWith<WppException> { join(silent(), shared, bonded = false) }
+        join(silent(), shared, first = WppChannel.BONDED)
+        assertEquals(listOf(WppChannel.BONDED), tried, "no waiting on the channel that was silent last time")
+
+        tried.clear()
+        assertFailsWith<WppException> { join(silent(), shared, bonded = false, first = WppChannel.BONDED) }
         assertFailsWith<WppException> { join(silent(), shared, alive = false) }
         assertFailsWith<WppWrongKeyException> { join(FakeWithingsWatch(secret = "x".repeat(32)), shared) }
         assertEquals(List(3) { WppChannel.OPEN }, tried)

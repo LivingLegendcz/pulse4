@@ -18,7 +18,8 @@ plugins {
 
 android {
     namespace = "app.pulse4.android"
-    compileSdk = 37
+    // 37.1: vyžaduje Compose 1.13 a Coil 3.7.
+    compileSdk { version = release(37) { minorApiLevel = 1 } }
 
     defaultConfig {
         applicationId = "app.pulse4"

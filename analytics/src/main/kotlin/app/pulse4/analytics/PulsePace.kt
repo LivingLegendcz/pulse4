@@ -20,7 +20,7 @@ internal class PulsePace private constructor(private val curve: List<Pair<Double
     fun over(track: List<TrackPoint>, durationS: Double): Double? {
         var seconds = 0.0
         var meters = 0.0
-        track.zipWithNext { p, q ->
+        for ((p, q) in track.zipWithNext()) {
             val dt = (q.tMs - p.tMs) / MS_PER_S
             val bpm = q.heartRate?.takeIf { it > 0 }
             if (bpm != null && dt > 0.0 && dt <= MAX_POINT_GAP_S) {

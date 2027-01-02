@@ -47,7 +47,7 @@ class UploadJob(private val files: List<WatchUpload>) {
     internal suspend fun run(upload: FileUpload) {
         if (!done.isActive) return
         try {
-            runCatchingCancellable { upload.send(files) }.fold(done::complete, done::completeExceptionally)
+            runCatchingCancellable { upload.send(files) }.onSuccess(done::complete).onFailure(done::completeExceptionally)
         } finally {
             // Jen když spojení skončilo uprostřed: na výsledek pořád někdo čeká.
             done.completeExceptionally(GarminProtocolException(tr("Spojení s hodinkami bylo ukončeno", "The connection to the watch ended")))

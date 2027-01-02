@@ -54,7 +54,7 @@ jobs:
       - name: Install Android 36, emulator and system image
         run: |
           yes | sdkmanager --licenses > /dev/null || true
-          sdkmanager 'platforms;android-36' 'build-tools;36.0.0' 'emulator' 'platform-tools' 'system-images;android-34;google_apis;x86_64'
+          sdkmanager 'platforms;android-37.1' 'build-tools;36.0.0' 'emulator' 'platform-tools' 'system-images;android-34;google_apis;x86_64'
           echo no | avdmanager create avd -n pulse4-gen -k 'system-images;android-34;google_apis;x86_64' -d pixel_6 --force
 
       - name: Gradle cache and wrapper validation
@@ -62,14 +62,15 @@ jobs:
         with:
           cache-provider: basic
 
-      # Stávající metadata se smažou, aby se vygenerovala načisto (jinak by verifikace
+      # Stávající otisky se vyprázdní, aby se vygenerovala načisto (jinak by verifikace
       # shodila build hned u první nové závislosti).
       # Audit 2026-12-22 (9, finding 26): the previous file is kept aside; after the build no checksum it pinned may
       # change (new components are fine).
       - name: Remove previous verification metadata
         run: |
           if [ -f gradle/verification-metadata.xml ]; then cp gradle/verification-metadata.xml "$RUNNER_TEMP/verification-metadata.old.xml"; fi
-          rm -f gradle/verification-metadata.xml
+          # Jen prázdný seznam, ne smazaný soubor: LocalQrScannerSetupTest ho čte už během prvního sestavení.
+          python3 -c "import re; p='gradle/verification-metadata.xml'; s=open(p, encoding='utf-8').read(); open(p, 'w', encoding='utf-8').write(re.sub(r'<components>.*</components>', '<components/>', s, flags=re.S))"
 
       # Debug build vytvoří ~/.android/debug.keystore, kterým se pak podepíše i benchmark APK.
       - name: Build (writes verification metadata for the full CI task set)

@@ -73,7 +73,7 @@ class WatchFitTest {
         val today = WatchFit.workout(run, "plan-1", "2026-12-30")
         val entries = read(WatchFit.schedule(listOf(later, today), "Pulse4", 1_798_646_800_000)).filter { it.num == 28 }.map(::ScheduleMesg)
         assertEquals(listOf("2026-12-30T12:00:00Z", "2027-01-02T12:00:00Z"), entries.map { Instant.ofEpochMilli(FitDate(it.scheduledTime).date.time).toString() })
-        listOf(today, later).zip(entries) { w, e ->
+        for ((w, e) in listOf(today, later).zip(entries)) {
             val file = FileIdMesg(read(w.fit).first())
             assertEquals(listOf<Any>(file.serialNumber, file.timeCreated.timestamp, file.manufacturer, file.product), listOf(e.serialNumber, e.timeCreated.timestamp, e.manufacturer, e.product))
         }

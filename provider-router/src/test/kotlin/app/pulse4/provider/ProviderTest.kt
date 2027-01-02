@@ -6,6 +6,7 @@ import app.pulse4.domain.Provider
 import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -45,7 +46,7 @@ class ProviderTest {
         var fail = true
         val saved = mutableListOf<Batch>()
         val e = SyncEngine(f, { _, b -> if (fail) error("disk full"); saved += b }, states)
-        runCatching { e.runArea(SyncArea.SLEEP, 10) }
+        assertFailsWith<IllegalStateException> { e.runArea(SyncArea.SLEEP, 10) }
         assertNull(states.get(SyncArea.SLEEP).cursorMs, "uložení selhalo → kurzor se nesmí posunout")
         fail = false
         assertIs<AreaResult.Success>(e.runArea(SyncArea.SLEEP, 20))

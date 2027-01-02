@@ -15,6 +15,7 @@ import app.pulse4.sync.ReceiverStore
 import app.pulse4.sharing.Group
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNotEquals
@@ -402,7 +403,7 @@ class ExportTest {
                 throw OutOfMemoryError("proces skončil hned po odpovědi Garminu")
             }
         }
-        runCatching { ExportRunner(dying, save = { stored = it }).run(rec, run1()) }
+        assertFailsWith<OutOfMemoryError> { ExportRunner(dying, save = { stored = it }).run(rec, run1()) }
         val left = stored!!
         assertEquals(null, left.garminWorkoutId); assertTrue(left.createAttempted)
         assertEquals(1, g.workouts.size, "trénink v Garminu vznikl, jen se nestihlo uložit jeho ID")

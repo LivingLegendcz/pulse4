@@ -18,8 +18,8 @@ data class SharedBestEffort(
     fun toBestEffort(): BestEffort =
         BestEffort(label, distanceM, timeS, timeS / (distanceM / M_PER_KM), elevationChangeM, startKm)
 
-    private companion object {
-        const val M_PER_KM = 1000.0
+    companion object {
+        private const val M_PER_KM = 1000.0
     }
 }
 

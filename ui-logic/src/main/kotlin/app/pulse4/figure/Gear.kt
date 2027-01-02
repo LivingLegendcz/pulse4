@@ -290,7 +290,9 @@ private class Lathe {
     /** [outline] jsou dvojice (poloha na ose, vzdálenost od osy); osa je r, u svislých tvarů u. */
     fun spin(c: Paint, vararg outline: Pair<Double, Double>, upright: Boolean = false, smooth: Boolean = false, segments: Int = 48, shift: V3 = V3(0.0, 0.0, 0.0)) {
         fun point(along: Double, out: Double, a: Int): V3 = (2 * PI * a / segments).let { if (upright) V3(sin(it) * out, along, cos(it) * out) else V3(cos(it) * out, sin(it) * out, along) }
-        outline.toList().zipWithNext { (x0, r0), (x1, r1) ->
+        for ((from, to) in outline.toList().zipWithNext()) {
+            val (x0, r0) = from
+            val (x1, r1) = to
             val l = hypot(x1 - x0, r1 - r0)
             if (l > 1e-9) repeat(segments) { i ->
                 val corners = listOf(point(x0, r0, i), point(x1, r1, i), point(x0, r0, i + 1), point(x1, r1, i + 1))

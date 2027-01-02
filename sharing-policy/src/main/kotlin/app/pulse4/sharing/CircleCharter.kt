@@ -307,7 +307,7 @@ object CharterFit {
     private fun needed(view: CharterView): List<CharterRecord> {
         // [CharterView.valid] is in the order of proof: the first record of a role comes after its signer's.
         val first = LinkedHashMap<Pair<String, Int>, CharterRecord>()
-        for (r in view.valid) first.getOrPut(r.subject to r.step) { r }
+        for (r in view.valid) if (r.subject to r.step !in first) first[r.subject to r.step] = r
         val keep = LinkedHashSet<CharterRecord>()
         fun take(role: Pair<String, Int>) {
             var next: Pair<String, Int>? = role

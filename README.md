@@ -96,7 +96,7 @@ The project's living documentation is an Obsidian vault written in Czech: requir
 
 - **Android Studio:** Ladybug / Meerkat or later
 - **JDK:** OpenJDK 17
-- **Android SDK:** minSdk 28 (Android 9+), targetSdk 36, compileSdk 37
+- **Android SDK:** minSdk 28 (Android 9+), targetSdk 36, compileSdk 37.1
 - **Target Device:** 64-bit ARM (`arm64-v8a`) required for native cryptography libraries.
 
 ### Command Line Build:

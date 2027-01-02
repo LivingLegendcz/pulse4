@@ -1,6 +1,7 @@
 package app.pulse4.android.ui
 
 import app.pulse4.domain.AppLanguage
+import app.pulse4.ui.TextBlocks
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -43,6 +44,8 @@ class DeltaMetricFormatTest {
             val c = getTelemetryTopicContent(topic)
             val text = listOfNotNull(c.title, c.subtitle, c.description, c.benchmark, c.howToUse).joinToString(" ")
             for (b in banned) assertFalse(text.contains(b), "$topic: $b")
+            val long = listOfNotNull(c.description, c.benchmark, c.howToUse).flatMap(TextBlocks::split).filter { it.text.length > TextBlocks.READABLE }
+            assertEquals(emptyList(), long, "$topic: split the text")
         }
     }
 }

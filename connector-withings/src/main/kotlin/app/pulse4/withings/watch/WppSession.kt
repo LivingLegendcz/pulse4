@@ -5,6 +5,7 @@ import java.nio.ByteBuffer
 import java.security.SecureRandom
 import kotlinx.coroutines.channels.ReceiveChannel
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.serialization.Serializable
 
 /** Spojení s hodinkami; části zpráv chodí do [incoming], [write] odešle celou zprávu. */
 interface WppLink {
@@ -21,6 +22,7 @@ class WppRejectedException(command: Int, val code: Int) : WppException("command 
 class WppWrongKeyException(code: Int) : WppException("key refused, code $code")
 
 /** Charakteristiky, po kterých hodinky mluví WPP; [digit] je číslice v UUID. Pětka je tunel hodinek k serveru Withings, na tu se nesahá. */
+@Serializable
 enum class WppChannel(val digit: Char) {
     /** Bez šifrování, mluví se po ní s nespárovanými hodinkami. */
     OPEN('3'),
@@ -33,11 +35,14 @@ enum class WppChannel(val digit: Char) {
  * Přihlášení na spojení, které už drží aplikace Withings. Nejdřív po kanálu [WppChannel.OPEN], který ona u spárovaných
  * hodinek nepoužívá, takže se zprávy nepotkají; teprve když po něm hodinky nemluví, po společném.
  *
+ * @param first kanál, po kterém hodinky mluvily minule; zkusí se jako první, ať se nečeká na ten, kde mlčí
  * @param open otevře kanál; po neúspěchu se zkusí další, jen pokud [alive]
  * @param note výsledek každého pokusu do diagnostiky
  */
-suspend fun joinWatch(secret: String, bonded: Boolean, open: suspend (WppChannel) -> WppLink, alive: () -> Boolean, note: (String) -> Unit): Pair<WppSession, String> {
-    val channels = if (bonded) WppChannel.entries else listOf(WppChannel.OPEN)
+suspend fun joinWatch(
+    secret: String, bonded: Boolean, open: suspend (WppChannel) -> WppLink, alive: () -> Boolean, first: WppChannel? = null, note: (String) -> Unit,
+): Pair<WppSession, String> {
+    val channels = if (bonded) WppChannel.entries.sortedByDescending { it == first } else listOf(WppChannel.OPEN)
     channels.forEach { channel ->
         runCatchingCancellable {
             val session = WppSession(open(channel), JOIN_TIMEOUT_MS, guest = channel == WppChannel.BONDED)

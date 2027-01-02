@@ -960,8 +960,8 @@ internal fun MyChildrenSection(sl: ServiceLocator, onNotice: (String) -> Unit = 
         ConfirmDialog(
             title = tr("Zrušit vaši vazbu s ${nameOf(link.childId)}?", "Cancel your link with ${nameOf(link.childId)}?"),
             text = tr(
-                "Odebere se jen vaše vazba. Druhý rodič zůstává a schválená sdílení zůstanou platná, dokud je neodvolá. ",
-                "Only your link is removed. The other parent stays and approved sharing stays valid until they withdraw it. ",
+                "Odebere se jen vaše vazba. Druhý rodič zůstává a schválená sdílení zůstanou platná, dokud je neodvolá.\n\n",
+                "Only your link is removed. The other parent stays and approved sharing stays valid until they withdraw it.\n\n",
             ) +
                 tr(
                     "Pokud jste poslední rodič, dítěti se aplikace zamkne. Jiného rodiče odebrat nelze.",

@@ -17,7 +17,7 @@
     <string name="relay_different_note">Your main one is %1$s. For data to get through at a distance, use this contact\'s server with them.</string>
     <string name="relay_different_keep">Keep my server</string>
     <string name="relay_parent_title">A parent sets up sending at a distance</string>
-    <string name="relay_parent_note">On a shared Wi-Fi the phones connect by themselves. For sending at a distance, ask your parent to choose a relay server on their phone. Then scan their pairing code again.</string>
+    <string name="relay_parent_note">On a shared Wi-Fi the phones connect by themselves.\n\nFor sending at a distance, ask your parent to choose a relay server on their phone. Then scan their pairing code again.</string>
     <string name="relay_parent_ok">OK</string>
 
     <string name="relay_sources_title">Choose a relay server</string>
@@ -62,7 +62,7 @@
 
     <string name="relay_done_title">Done</string>
     <string name="relay_done_note">The server responds. Data arrives at a distance when both phones are connected to the internet.</string>
-    <string name="relay_done_connected">The connection to the server works. You will know that data really gets through when the first message arrives at a distance. Both phones must be connected to the internet.</string>
+    <string name="relay_done_connected">The connection to the server works. You will know that data really gets through when the first message arrives at a distance.\n\nBoth phones must be connected to the internet.</string>
     <string name="relay_done_share">The server is now in your pairing code too. Whoever scans it can use the same one.</string>
     <string name="relay_continue">Continue</string>
 

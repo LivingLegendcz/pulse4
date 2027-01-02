@@ -317,8 +317,8 @@ fun SharingOverviewScreen(
                 text = {
                     DialogText(
                         tr(
-                            "Sdílení pro $recNames bude okamžitě zastaveno a data se u příjemce smažou, pokud je nedostává i přes jiné sdílení. Již doručené kopie v cizích zařízeních nelze technicky vynutit zpět.",
-                            "Sharing for $recNames stops immediately and the recipient's data is deleted unless they also get it through another sharing. Copies already delivered to other people's devices cannot technically be forced back.",
+                            "Sdílení pro $recNames bude okamžitě zastaveno a data se u příjemce smažou, pokud je nedostává i přes jiné sdílení.\n\nJiž doručené kopie v cizích zařízeních nelze technicky vynutit zpět.",
+                            "Sharing for $recNames stops immediately and the recipient's data is deleted unless they also get it through another sharing.\n\nCopies already delivered to other people's devices cannot technically be forced back.",
                         ),
                         style = MaterialTheme.typography.bodySmall
                     )
@@ -813,8 +813,8 @@ private fun PendingRequestsTab(
                         )
                     } else if (childInitiated) {
                         tr(
-                            "Potvrdíte-li, stanete se rodičem (zákonným zástupcem) tohoto dítěte: budete schvalovat jeho sdílení a kruhy. ",
-                            "If you confirm, you become the parent (legal guardian) of this child: you will approve their sharing and circles. ",
+                            "Potvrdíte-li, stanete se rodičem (zákonným zástupcem) tohoto dítěte: budete schvalovat jeho sdílení a kruhy.\n\n",
+                            "If you confirm, you become the parent (legal guardian) of this child: you will approve their sharing and circles.\n\n",
                         ) +
                             tr(
                                 "Potvrzujte jen dítě, které opravdu znáte. Sami se můžete kdykoli odebrat; jiného rodiče odebrat nelze.",
@@ -1014,8 +1014,8 @@ private fun PendingRequestsTab(
                 Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
                         tr(
-                            "Tento účet má profil nezletilého. Rozšíření sdílení v kruhu '${grp.name}' pro nové členy vyžaduje schválení zákonného zástupce na jeho zařízení. Žádost se odešle a sdílení se rozšíří až po schválení.",
-                            "This account has a minor's profile. Extending sharing in the circle '${grp.name}' to new members needs a legal guardian's approval on their device. The request will be sent and sharing extends only after approval.",
+                            "Tento účet má profil nezletilého.\n\nRozšíření sdílení v kruhu '${grp.name}' pro nové členy vyžaduje schválení zákonného zástupce na jeho zařízení.\n\nŽádost se odešle a sdílení se rozšíří až po schválení.",
+                            "This account has a minor's profile.\n\nExtending sharing in the circle '${grp.name}' to new members needs a legal guardian's approval on their device.\n\nThe request will be sent and sharing extends only after approval.",
                         ),
                         style = MaterialTheme.typography.bodySmall
                     )

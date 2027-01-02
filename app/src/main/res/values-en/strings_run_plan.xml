@@ -43,7 +43,7 @@
     <string name="run_plan_rule_lighter">Every fourth week is lighter and we ease off before the goal.</string>
     <string name="run_plan_rule_missed">Every Monday the plan is recalculated from what you really ran. After a break it slows down by itself.</string>
     <string name="run_plan_rule_today">After a bad night, a hard day or when you are ill, “Today’s training” comes first.</string>
-    <string name="run_plan_sources">Run growth: 5,205 runners, Frandsen et al., 2025. Easing off: Bosquet et al., 2007. Marathon: 92 plans, Knopp et al., 2024. The lighter weeks and the return after a break are our own choice.</string>
+    <string name="run_plan_sources">• Run growth: 5,205 runners, Frandsen et al., 2025\n• Easing off: Bosquet et al., 2007\n• Marathon: 92 plans, Knopp et al., 2024\n\nThe lighter weeks and the return after a break are our own choice.</string>
     <string name="run_plan_goal">Running goal</string>
     <string name="run_plan_distance">Distance</string>
     <string name="run_plan_date">Date</string>

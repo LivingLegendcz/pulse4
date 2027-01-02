@@ -37,9 +37,7 @@ class MorningHrvViewModel(application: Application) : AndroidViewModel(applicati
     /** Název zařízení posledního spuštěného měření (do původu uloženého záznamu). */
     private var deviceName: String? = null
 
-    val result = observationKeeper<MorningHrvOutcome.Accepted>(application, { it.startUtcMs }) { accepted, zone, date ->
-        MorningHrvRecord.observation(accepted, deviceName, zone, date)
-    }
+    val result = observationKeeper<MorningHrvOutcome.Accepted>(application) { r, zone -> MorningHrvRecord.observation(r, deviceName, zone.id, zone.dayOf(r.startUtcMs)) }
 
     fun start(device: PickedHrDevice, config: MorningHrvConfig) {
         deviceName = device.name
@@ -65,18 +63,18 @@ class MorningHrvViewModel(application: Application) : AndroidViewModel(applicati
     }
 }
 
-/** Výsledek měření nad živým tepem uložený do databáze; [record] dostane i časové pásmo a místní den podle [startMs]. */
-internal fun <T : Any> observationKeeper(app: Application, startMs: (T) -> Long, record: (T, zoneId: String, localDate: String) -> MetricObservation): MorningHrvResultKeeper<T> {
+/** Výsledek měření nad živým tepem uložený do databáze; [record] dostane i časové pásmo z nastavení. */
+internal fun <T : Any> observationKeeper(app: Application, record: (T, ZoneId) -> MetricObservation): MorningHrvResultKeeper<T> {
     fun services() = (app as Pulse4App).services
     return MorningHrvResultKeeper(
-        record = {
-            val zone = runCatchingCancellable { ZoneId.of(services().settings.zoneId) }.getOrDefault(ZoneId.systemDefault())
-            record(it, zone.id, Instant.ofEpochMilli(startMs(it)).atZone(zone).toLocalDate().toString())
-        },
+        record = { record(it, runCatchingCancellable { ZoneId.of(services().settings.zoneId) }.getOrDefault(ZoneId.systemDefault())) },
         save = { obs -> withContext(Dispatchers.IO) { services().db.observations().upsert(listOf(obs.toRow())) } },
         delete = { id -> withContext(Dispatchers.IO) { services().db.observations().markDeleted(listOf(id)) } },
     )
 }
+
+/** Místní den okamžiku jako klíč dne v databázi. */
+internal fun ZoneId.dayOf(ms: Long): String = Instant.ofEpochMilli(ms).atZone(this).toLocalDate().toString()
 
 /** Ranní měření HRV; průběh řídí [MorningHrvSession]. */
 class MorningHrvController(client: HrSource, scope: CoroutineScope, clock: () -> Long = System::currentTimeMillis) :

@@ -21,6 +21,9 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- Krátký wakelock jen po dobu spojení s hodinkami / pásem. -->
     <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <!-- Dechové cvičení: vibrace při nádechu a výdechu, aby šlo dýchat se zavřenýma očima.
+         Pokles tepu: konec zátěže a konec měření, telefon bývá v kapse. -->
+    <uses-permission android:name="android.permission.VIBRATE" />
     <!-- Health Connect: jen čtení, každý údaj povoluje uživatel zvlášť (včetně volitelného čtení na pozadí). Vzdálenost a kalorie jen v čase aktivity. -->
     <uses-permission android:name="android.permission.health.READ_WEIGHT" />
     <uses-permission android:name="android.permission.health.READ_BODY_FAT" />
@@ -50,8 +53,6 @@
     <uses-permission android:name="android.permission.REQUEST_COMPANION_RUN_IN_BACKGROUND" />
     <uses-feature android:name="android.hardware.bluetooth_le" android:required="false" />
     <uses-feature android:name="android.software.companion_device_setup" android:required="false" />
-    <!-- Zavibrování při měření poklesu tepu: telefon bývá po zátěži v kapse. -->
-    <uses-permission android:name="android.permission.VIBRATE" />
     <!-- Čtení QR kódu (párování kontaktu, konfigurace uzlu) jen v telefonu: CameraX + ZXing, snímky se neukládají
          ani neodesílají. Oprávnění se žádá až po klepnutí na čtečku; bez kamery jde kód vložit jako text. -->
     <uses-permission android:name="android.permission.CAMERA" />

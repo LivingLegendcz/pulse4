@@ -224,7 +224,7 @@ internal fun resolveRootContent(hasRecoveryIssue: Boolean, migrationsCompleted: 
 }
 
 private val ALLOWED_STATIC_ROUTES = setOf(
-    "today", "metrics", "activities", "training", "groups", "sharing_overview", "settings", "settings_sources", "morning_hrv", "hr_recovery", "resting_measurements",
+    "today", "metrics", "activities", "training", "groups", "sharing_overview", "settings", "settings_sources", "morning_hrv", "resting_measurements", "breathing", "hr_recovery",
     "guardian_requests",
     // Oznámení o náhradě zástupce, konci dohledu a nových členech kruhů dětí vedou do Nastavení → Rodina. Jiné stránky
     // Nastavení (Diagnostika) oznámení otevřít nesmí.
@@ -617,12 +617,16 @@ private fun MainScreens(sl: app.pulse4.android.di.ServiceLocator) {
             composable("hr_recovery") {
                 HrRecoveryScreen(sl, onBack = { nav.popBackStack() }, onOpenActivity = { id -> nav.navigate("activity/${Uri.encode(id)}") })
             }
+            composable("breathing") {
+                BreathingScreen(sl, onBack = { nav.popBackStack() })
+            }
             composable("resting_measurements") {
                 RestingMeasurementsScreen(
                     sl,
                     onBack = { nav.popBackStack() },
                     onOpenMorningHrv = { nav.navigate("morning_hrv") { launchSingleTop = true } },
                     onOpenHrRecovery = { nav.navigate("hr_recovery") { launchSingleTop = true } },
+                    onOpenBreathing = { nav.navigate("breathing") { launchSingleTop = true } },
                 )
             }
             composable("metrics") {

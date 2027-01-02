@@ -45,6 +45,8 @@ import app.pulse4.domain.MetricType
 import app.pulse4.domain.Quality
 import app.pulse4.domain.SnapshotReading
 import app.pulse4.domain.tr
+import app.pulse4.physio.BreathingDetails
+import app.pulse4.physio.BreathingRecord
 import app.pulse4.physio.HrRecovery
 import app.pulse4.physio.HrRecoveryRecord
 import app.pulse4.physio.MorningHrvRecord
@@ -82,14 +84,17 @@ private sealed interface RestingMeasurement {
     data class Recovery(val data: HrRecovery) : RestingMeasurement {
         override val startMs get() = data.atMs
     }
+
+    data class Breathing(val data: BreathingDetails, override val startMs: Long) : RestingMeasurement
 }
 
-/** Všechna krátká měření od nejnovějšího. */
+/** Všechna měření od nejnovějšího. */
 private fun load(sl: ServiceLocator, rows: Int = MAX_ROWS): List<RestingMeasurement> {
     fun latest(type: MetricType) = sl.db.observations().latestRows(type.name, rows).map { it.toDomain() }
     val snapshots = HealthSnapshots.read(latest(MetricType.HEALTH_SNAPSHOT)).map(RestingMeasurement::Snapshot)
+    val breathing = latest(MetricType.BREATHING_HRV).mapNotNull { row -> BreathingRecord.parse(row)?.let { RestingMeasurement.Breathing(it, row.startUtcMs) } }
     val recoveries = latest(MetricType.HR_RECOVERY).mapNotNull(HrRecoveryRecord::parse).map(RestingMeasurement::Recovery)
-    return (snapshots + recoveries + latest(MetricType.HRV_MORNING).map(RestingMeasurement::MorningHrv)).sortedByDescending { it.startMs }
+    return (snapshots + breathing + recoveries + latest(MetricType.HRV_MORNING).map(RestingMeasurement::MorningHrv)).sortedByDescending { it.startMs }
 }
 
 private fun whenText(ms: Long, zone: ZoneId): String = dates("d. M. yyyy H:mm", "MMM d, yyyy, HH:mm").format(Instant.ofEpochMilli(ms).atZone(zone))
@@ -102,12 +107,12 @@ private fun range(r: SnapshotReading, digits: Int, unit: String): String {
 }
 
 /**
- * Krátká měření, která uživatel spouští sám: ranní HRV a pokles tepu přes Bluetooth a zdravotní snímky z hodinek. Mezi
+ * Krátká měření, která uživatel spouští sám: ranní HRV, dýchání, pokles tepu a zdravotní snímky z hodinek. Mezi
  * aktivity nepatří a do tréninkové zátěže se nepočítají.
  */
 @Suppress("FunctionNaming") // Composable funkce se píší s velkým písmenem
 @Composable
-fun RestingMeasurementsScreen(sl: ServiceLocator, onBack: () -> Unit, onOpenMorningHrv: () -> Unit, onOpenHrRecovery: () -> Unit) {
+fun RestingMeasurementsScreen(sl: ServiceLocator, onBack: () -> Unit, onOpenMorningHrv: () -> Unit, onOpenBreathing: () -> Unit, onOpenHrRecovery: () -> Unit) {
     val zone = rememberSettingsZone(sl)
     val today by rememberToday(sl)
     val revision by remember(sl) { sl.db.observations().observeRevisionSince("") }.collectAsStateWithLifecycle(initialValue = null)
@@ -119,6 +124,7 @@ fun RestingMeasurementsScreen(sl: ServiceLocator, onBack: () -> Unit, onOpenMorn
     ) {
         item(key = "header") { Header(onBack) }
         item(key = "morning_hrv") { MorningHrvTodayEntry(sl, dateKey = today.toString(), revision = revision, onClick = onOpenMorningHrv) }
+        item(key = "breathing") { BreathingEntry(onOpenBreathing) }
         item(key = "hr_recovery") { HrRecoveryEntry(sl, today, revision, onOpenHrRecovery) }
         val measurements = loaded ?: return@LazyColumn
         if (measurements.none { it is RestingMeasurement.Snapshot }) item(key = "how_to") { SnapshotHowTo() }
@@ -127,6 +133,10 @@ fun RestingMeasurementsScreen(sl: ServiceLocator, onBack: () -> Unit, onOpenMorn
                 when (m) {
                     is RestingMeasurement.Snapshot -> SnapshotReadings(m.data, zone)
                     is RestingMeasurement.MorningHrv -> MorningHrvReadings(m.data, zone)
+                    is RestingMeasurement.Breathing -> {
+                        MeasurementTitle(breathingTitle(m.data), m.startMs, zone)
+                        BreathingReadings(m.data)
+                    }
                     is RestingMeasurement.Recovery -> RecoveryReadings(m.data, zone)
                 }
             }
@@ -145,8 +155,8 @@ private fun Header(onBack: () -> Unit) = Column {
     Text(tr("Krátká měření", "Short measurements"), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold, color = Color.White)
     Text(
         tr(
-            "Ranní HRV, pokles tepu po zátěži a zdravotní snímky z hodinek. Nejsou mezi aktivitami a nepočítají se do tréninkové zátěže.",
-            "Morning HRV, heart rate recovery and Health Snapshots from the watch. They are not listed as activities and do not count towards training load.",
+            "Ranní HRV, dýchání, pokles tepu po zátěži a zdravotní snímky z hodinek. Nejsou mezi aktivitami a nepočítají se do tréninkové zátěže.",
+            "Morning HRV, breathing, heart rate recovery and Health Snapshots from the watch. They are not listed as activities and do not count towards training load.",
         ),
         style = MaterialTheme.typography.bodySmall,
         color = Muted,
@@ -222,6 +232,7 @@ internal fun RestingMeasurementsEntry(sl: ServiceLocator, revision: Any?, onClic
     val (name, value) = when (val m = last) {
         is RestingMeasurement.Snapshot -> tr("Zdravotní snímek", "Health Snapshot") to "${fmt.number(m.data.heartRate.average, 0)} bpm"
         is RestingMeasurement.MorningHrv -> tr("Ranní HRV", "Morning HRV") to "${fmt.number(m.data.value, 0)} ms"
+        is RestingMeasurement.Breathing -> tr("Dýchání", "Breathing") to "${fmt.number(m.data.swingBpm, 0)} bpm"
         is RestingMeasurement.Recovery -> tr("Pokles tepu", "HR recovery") to "${m.data.drop} bpm"
         null -> null to null
     }
@@ -232,7 +243,7 @@ internal fun RestingMeasurementsEntry(sl: ServiceLocator, revision: Any?, onClic
             Column(Modifier.weight(1f)) {
                 Text(tr("Krátká měření", "Short measurements"), fontWeight = FontWeight.Bold, color = Color.White)
                 Text(
-                    last?.let { "$name · ${whenText(it.startMs, zone)}" } ?: tr("Ranní HRV, pokles tepu a zdravotní snímky", "Morning HRV, heart rate recovery and Health Snapshots"),
+                    last?.let { "$name · ${whenText(it.startMs, zone)}" } ?: tr("Ranní HRV, dýchání, pokles tepu a zdravotní snímky", "Morning HRV, breathing, heart rate recovery and Health Snapshots"),
                     style = MaterialTheme.typography.bodySmall,
                     color = Muted,
                 )

@@ -24,7 +24,7 @@ class HrRecoveryViewModel(application: Application) : AndroidViewModel(applicati
     val controller = HrRecoveryController(source, viewModelScope)
     private var deviceName: String? = null
 
-    val result = observationKeeper<HrRecovery>(application, { it.atMs }) { r, zone, date -> HrRecoveryRecord.observation(r, deviceName, zone, date) }
+    val result = observationKeeper<HrRecovery>(application) { r, zone -> HrRecoveryRecord.observation(r, deviceName, zone.id, zone.dayOf(r.atMs)) }
 
     fun start(device: PickedHrDevice) {
         deviceName = device.name

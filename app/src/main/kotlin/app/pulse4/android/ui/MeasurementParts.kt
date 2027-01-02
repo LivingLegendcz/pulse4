@@ -4,6 +4,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -181,22 +182,28 @@ internal fun MeasurementHeader(title: String, subtitle: String, onBack: () -> Un
     }
 }
 
-/** Karta, která otevře měření: název, poslední výsledek, nebo výzva „Změřit“. */
+/** Karta, která otevře měření: název, poslední výsledek, nebo výzva [action]; [artwork] je slabě na pozadí. */
 @Suppress("FunctionNaming") // Composable funkce se píší s velkým písmenem
 @Composable
-internal fun MeasurementEntryCard(icon: @Composable () -> Unit, title: String, subtitle: String, value: String?, onClick: () -> Unit) = Card(
+internal fun MeasurementEntryCard(
+    icon: @Composable () -> Unit, title: String, subtitle: String, value: String?, onClick: () -> Unit, action: String = tr("Změřit", "Measure"), artwork: Artwork? = null,
+) = Card(
     modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
     shape = RoundedCornerShape(16.dp),
     border = BorderStroke(1.dp, CardBorder),
     colors = CardDefaults.cardColors(containerColor = CardBg),
 ) {
-    Row(Modifier.padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-        icon()
-        Spacer(Modifier.width(10.dp))
-        Column(Modifier.weight(1f)) {
-            Text(title, fontWeight = FontWeight.Bold, color = Color.White)
-            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = Muted)
+    Box {
+        artwork?.let { ArtworkImage(it, null, Modifier.matchParentSize(), alpha = 0.3f) }
+        Row(Modifier.padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            icon()
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f)) {
+                Text(title, fontWeight = FontWeight.Bold, color = Color.White)
+                Text(subtitle, style = MaterialTheme.typography.bodySmall, color = if (artwork == null) Muted else Color(0xFFCBD5E1))
+            }
+            if (value != null) Text(value, fontWeight = FontWeight.ExtraBold, color = Color.White, fontSize = 20.sp)
+            else Text(action, fontWeight = FontWeight.Bold, color = if (artwork == null) Accent else Color.White)
         }
-        if (value != null) Text(value, fontWeight = FontWeight.ExtraBold, color = Color.White, fontSize = 20.sp) else Text(tr("Změřit", "Measure"), fontWeight = FontWeight.Bold, color = Accent)
     }
 }

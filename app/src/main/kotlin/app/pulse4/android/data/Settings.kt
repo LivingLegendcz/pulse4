@@ -307,6 +307,10 @@ class Settings(private val dbProvider: () -> AppDatabase) {
     var hrDeviceAssociationId: Int? get() = getRaw("ble.hr.associationId")?.toIntOrNull()?.takeIf { it >= 0 }; set(v) = put("ble.hr.associationId", (v ?: -1).toString())
     /** Délka ranního měření HRV v ms. */
     var morningHrvDurationMs: Long get() = getRaw("ble.hr.morningDurationMs")?.toLongOrNull() ?: 180_000L; set(v) = put("ble.hr.morningDurationMs", v.toString())
+    /** Dechové cvičení: tempo v deších za minutu (nalezené nebo ručně zvolené), délka a vibrace. */
+    var breathingRate: Double? get() = getRaw(KEY_BREATHING_RATE)?.toDoubleOrNull(); set(v) = put(KEY_BREATHING_RATE, v?.toString().orEmpty())
+    var breathingDurationMs: Long get() = getRaw(KEY_BREATHING_DURATION)?.toLongOrNull() ?: 300_000L; set(v) = put(KEY_BREATHING_DURATION, v.toString())
+    var breathingVibration: Boolean get() = getRaw(KEY_BREATHING_VIBRATION) != "false"; set(v) = put(KEY_BREATHING_VIBRATION, v.toString())
     var accountId: String get() = get("accountId", "garmin-main"); set(v) = put("accountId", v)
     /**
      * Režim časového pásma (G-04). Starší instalace bez uloženého režimu: pásmo shodné s telefonem nebo žádné =
@@ -599,6 +603,9 @@ class Settings(private val dbProvider: () -> AppDatabase) {
         internal const val KEY_CHOICE_ORDER = "training.choiceOrder"
         internal const val KEY_ILLNESS = "training.illness"
         internal const val KEY_RUN_GOAL = "training.runGoal"
+        internal const val KEY_BREATHING_RATE = "breathing.rate"
+        internal const val KEY_BREATHING_DURATION = "breathing.durationMs"
+        internal const val KEY_BREATHING_VIBRATION = "breathing.vibration"
         internal const val KEY_WIDGET_DETAIL = "widget.detail"
 
         const val KEY_RELAY_SERVERS = "connection.relayServers"

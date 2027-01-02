@@ -108,7 +108,7 @@ data class MorningHrvSnapshot(
  *
  * Připojené zařízení, které tep neposílá, měření nedrží donekonečna: hlídá to [signal].
  */
-@Suppress("TooManyFunctions") // stavový automat: každá událost měření je jedna krátká funkce
+@Suppress("TooManyFunctions") // jeden stavový automat: každá událost měření má svou funkci
 class MorningHrvSession(
     val config: MorningHrvConfig = MorningHrvConfig(),
     private val filter: RrArtifactFilter = RrArtifactFilter(),

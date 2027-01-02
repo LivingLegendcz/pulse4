@@ -9,6 +9,7 @@
     <string name="play_ble_session_upload">Posílám trénink do hodinek</string>
     <string name="play_ble_session_hrv">Probíhá ranní měření HRV</string>
     <string name="play_ble_session_hr_recovery">Měřím pokles tepu po zátěži</string>
+    <string name="play_ble_session_breathing">Probíhá dechové cvičení</string>
     <string name="play_ble_session_listen">Hodinky jsou spojené s Pulse4, data se ukládají průběžně</string>
     <string name="play_watch_dismiss">Smazat</string>
     <string name="play_find_channel_name">Hledání telefonu z hodinek</string>

@@ -3,7 +3,10 @@ package app.pulse4.android.brand
 import android.content.Context
 import app.pulse4.android.ble.BleException
 import app.pulse4.android.ble.HeartRateScanner
+import app.pulse4.android.ble.WatchSignalSearch
+import app.pulse4.android.di.Ringer
 import app.pulse4.android.di.ServiceLocator
+import app.pulse4.android.di.WatchFinder
 import app.pulse4.android.work.BleSessions
 import app.pulse4.android.work.BrandSyncWorker
 import app.pulse4.brand.BrandConnect
@@ -15,9 +18,11 @@ import app.pulse4.brand.BrandProblem
 import app.pulse4.brand.BrandProgress
 import app.pulse4.brand.BrandRead
 import app.pulse4.brand.BrandSource
+import app.pulse4.brand.SourceBrand
 import app.pulse4.domain.PLog
 import app.pulse4.domain.TimeRules
 import app.pulse4.domain.runCatchingCancellable
+import app.pulse4.domain.tr
 import app.pulse4.sync.Wire
 import java.io.File
 import java.util.concurrent.atomic.AtomicReference
@@ -38,6 +43,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.Serializable
 
@@ -75,6 +81,27 @@ class BrandSourceService internal constructor(
     private val running = AtomicReference<Job?>()
     private val _now = MutableStateFlow(BrandActivityNow())
     internal val now: StateFlow<BrandActivityNow> get() = _now
+
+    /** Hledání ztracených hodinek podle signálu. Čtení na pozadí zatím počká, aby si hodinky nevzalo. */
+    val finder by lazy { WatchFinder(::readyToFind, rings = false, find = ::find) }
+
+    private fun readyToFind(): BrandSource {
+        val source = state().source ?: throw BleException(tr("Nejdřív hodinky přidejte", "Add the watch first"))
+        if (!HeartRateScanner.canScan(context) || !phone.mayRead()) {
+            throw BleException(tr("Chybí oprávnění Bluetooth nebo souhlas zákonného zástupce", "The Bluetooth permission or a guardian's approval is missing"))
+        }
+        return source
+    }
+
+    private suspend fun find(onSignal: (Int) -> Unit, ring: suspend (Ringer?) -> Unit): Unit = withContext(Dispatchers.IO) {
+        val source = readyToFind()
+        val mine = lock.tryLock()
+        try {
+            WatchSignalSearch.find(context, { address, name -> brand.isWatch(source, address, name) }, onSignal, ring)
+        } finally {
+            if (mine) lock.unlock()
+        }
+    }
 
     internal fun state(): BrandState = sl.secrets.getString(key)
         ?.let { runCatchingCancellable { Wire.json.decodeFromString(BrandState.serializer(), it) }.getOrNull() } ?: BrandState()
@@ -228,6 +255,13 @@ class BrandSourceService internal constructor(
         /** Úlohu na pozadí Android občas spustí o chvíli dřív. */
         const val SPACING_SLACK_MS = 2 * 60_000L
     }
+}
+
+/** Je to ohlašující se zařízení [source]? U Corosu je zdrojem účet, hodinky se proto poznají jen podle značky v názvu. */
+internal fun SourceBrand.isWatch(source: BrandSource, address: String, name: String?): Boolean = when (this) {
+    SourceBrand.POLAR -> name.orEmpty().trim().endsWith(source.id, ignoreCase = true)
+    SourceBrand.SUUNTO -> address.equals(source.id, ignoreCase = true)
+    SourceBrand.COROS -> name.orEmpty().startsWith("$title ", ignoreCase = true)
 }
 
 /** Co čtení potřebuje od telefonu. */

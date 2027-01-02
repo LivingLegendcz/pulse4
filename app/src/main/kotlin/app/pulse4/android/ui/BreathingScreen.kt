@@ -126,13 +126,12 @@ internal fun BreathingScreen(sl: ServiceLocator, onBack: () -> Unit) {
             }
             else -> {
                 (snap?.outcome as? BreathingOutcome.Failed)?.let { FailureCard(it.reason, watchFailure) }
-                if (choice.device == null) HrDevicePanel(choice, connection, enabled = true)
+                HrDevicePanel(choice, connection, enabled = true)
                 BreathingSetupCards(
                     setup, canStart = choice.device != null, onChange = ::change,
                     onStart = { choice.start { vm.start(it, BreathingConfig.train(setup.rate ?: BreathPace.DEFAULT_RATE, setup.durationMs)) } },
                     onFind = { choice.start { vm.start(it, BreathingConfig.find()) } },
                 )
-                if (choice.device != null) HrDevicePanel(choice, connection, enabled = true)
                 BreathingHistory(history.orEmpty())
             }
         }

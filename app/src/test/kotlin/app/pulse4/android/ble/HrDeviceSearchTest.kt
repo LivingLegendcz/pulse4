@@ -36,11 +36,11 @@ class HrDeviceSearchTest {
         val empty = HrDeviceSearch.tips(running.copy(finished = true))
         assertTrue(empty.any { "kontakt s kůží" in it })
         assertTrue(empty.any { "Vysílat tep" in it })
-        assertTrue(empty.any { "Hledat všechna BLE zařízení" in it })
+        assertTrue(empty.any { "Hledat všechna Bluetooth zařízení" in it })
         assertTrue(empty.none { "poloha" in it }, "Android 12+ hledá bez polohy")
         val old = HrDeviceSearch.tips(running.copy(finished = true, anyDevice = true, sdkInt = 30))
         assertTrue(old.any { "poloha" in it })
-        assertTrue(old.none { "Hledat všechna BLE zařízení" in it })
+        assertTrue(old.none { "Hledat všechna Bluetooth zařízení" in it })
     }
 
     @Test

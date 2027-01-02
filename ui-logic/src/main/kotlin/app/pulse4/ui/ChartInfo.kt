@@ -79,8 +79,8 @@ object ChartInfoTexts {
             key = key,
             title = tr("Z čeho se skládá váha", "What your weight is made of"),
             intro = tr(
-                "Horní čára ukazuje vaši celkovou váhu v čase a barevné plochy pod ní ukazují podíl svalů a tuku. Denní výkyvy složení způsobuje hlavně hydratace, sledujte proto změny za týdny.",
-                "The top line shows your total weight over time and the coloured areas below it show the share of muscle and fat. Daily swings in composition are caused mainly by hydration, so follow changes over weeks.",
+                "Horní čára ukazuje vaši celkovou váhu v čase a barevné plochy pod ní ukazují podíl svalů a tuku.\n\nDenní výkyvy složení způsobuje hlavně hydratace, sledujte proto změny za týdny.",
+                "The top line shows your total weight over time and the coloured areas below it show the share of muscle and fat.\n\nDaily swings in composition are caused mainly by hydration, so follow changes over weeks.",
             ),
             bullets = listOf(
                 tr(
@@ -101,8 +101,14 @@ object ChartInfoTexts {
             key = key,
             title = tr("3D složení podle částí těla", "3D composition by body part"),
             intro = tr(
-                "3D postava se tvaruje podle naměřených svalů, tuku a viscerálního tuku v rukou, trupu a nohou. Tažením ji otočíte o 360°, klepnutím vyberete konkrétní část a posuvníkem si přehrajete proměnu v čase.",
-                "The 3D figure is shaped by your measured muscle, fat and visceral fat in the arms, trunk and legs. Drag to turn it 360°, tap to choose a part and use the slider to play the change over time.",
+                "3D postava se tvaruje podle naměřených svalů, tuku a viscerálního tuku v rukou, trupu a nohou.",
+                "The 3D figure is shaped by your measured muscle, fat and visceral fat in the arms, trunk and legs.",
+            ),
+            bullets = listOf(
+                tr(
+                    "Tažením ji otočíte o 360°, klepnutím vyberete část těla a posuvníkem si přehrajete proměnu v čase.",
+                    "Drag to turn it 360°, tap to choose a body part and use the slider to play the change over time.",
+                ),
             ),
         )
         ChartKey.SLEEP_STAGES_BAR -> ChartInfo(

@@ -11,6 +11,7 @@ import java.time.LocalDate
 import java.time.ZoneId
 import java.util.Random
 import kotlin.math.abs
+import kotlin.math.roundToInt
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -168,10 +169,26 @@ class ReadinessPillarTest {
         assertEquals(OuraRating.FAIR, r.rating)
         assertEquals("Snížená", r.ratingLabel)
         assertEquals("Připravenost je nižší než obvykle. Nejvíc se liší klidový tep: 70 bpm, obvykle 55 bpm.", r.narrative)
-        val hint = checkNotNull(r.calculationHint)
-        assertTrue(hint.contains("klidový tep 70 bpm (obvykle 55 bpm, −8 b.)"), hint)
-        assertTrue(hint.contains("Body Battery 5/100 (obvykle 75/100, −4 b.)"), hint)
-        assertTrue(hint.startsWith("Orientační odhad, ne lékařské ani tréninkové doporučení."), hint)
+        val why = checkNotNull(r.explanation)
+        assertEquals(
+            listOf(
+                PillarExplanation.Row("Základ", "Obvyklý den", "77 b."),
+                PillarExplanation.Row("Klidový tep", "Dnes 70 bpm · obvykle 55 bpm", "−8 b.", -8),
+                PillarExplanation.Row("Body Battery", "Dnes 5/100 · obvykle 75/100", "−4 b.", -4),
+            ),
+            why.rows,
+        )
+        assertEquals("65 b.", why.total?.value)
+        assertEquals("Orientační odhad, ne lékařské ani tréninkové doporučení.", why.note)
+    }
+
+    @Test
+    fun `shown points add up to the score`() {
+        // Zvlášť zaokrouhleno: −2, −4, +1, +1 dá 73, skóre je ale 74.
+        val points = listOf(-2.4, -3.6, 1.4, 1.4)
+        assertEquals(74, (Readiness.NEUTRAL_SCORE + points.sum()).roundToInt())
+        assertEquals(74, Readiness.NEUTRAL_SCORE + ReadinessPillar.shownPoints(points, 74).sum())
+        assertEquals(listOf(-8, 0), ReadinessPillar.shownPoints(listOf(-8.0, 0.0), 69))
     }
 
     @Test

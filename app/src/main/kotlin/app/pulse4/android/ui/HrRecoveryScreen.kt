@@ -80,7 +80,6 @@ private const val LIST_STEP = 8
 private fun measured(sl: ServiceLocator, rows: Int = MAX_ROWS): List<HrRecovery> =
     sl.db.observations().latestRows(MetricType.HR_RECOVERY.name, rows).mapNotNull { HrRecoveryRecord.parse(it.toDomain()) }.sortedBy { it.atMs }
 
-private fun day(ms: Long, zone: ZoneId): String = dates("d. M. yyyy", "MMM d, yyyy").format(Instant.ofEpochMilli(ms).atZone(zone))
 private fun moment(ms: Long, zone: ZoneId): String = dates("d. M. yyyy H:mm", "MMM d, yyyy, HH:mm").format(Instant.ofEpochMilli(ms).atZone(zone))
 
 /**
@@ -242,7 +241,9 @@ private fun RecoveryResult(
             r.drop120?.let { LabeledRow(tr("Pokles za dvě minuty", "Fall in two minutes"), "$it bpm") }
             val usual = remember(r, history) { HrRecoveryTrend.usualCurve(r, history) }
             RecoveryCurveChart(r.curve, usual, Gold, tr("Průběh tepu po zátěži", "Heart rate after the effort"))
-            if (usual.any { it != null }) CurveLegend()
+            if (usual.any { it != null }) {
+                ChartLegend(listOf(Triple(LegendMark.Line, Gold, tr("Teď", "Now")), Triple(LegendMark.Line, UsualCurve, tr("Obvykle (čárkovaně)", "Usually (dashed)"))))
+            }
             if (r.quality != Quality.OK) WarningLine(tr("Tep chvílemi nechodil, výsledek berte jako přibližný.", "Heart rate was missing at times, so treat the result as approximate."))
             Spacer(Modifier.height(8.dp))
             ResultSaveRow(status, onSave = onSave, onDelete = onDelete, onDone = onAgain)
@@ -254,17 +255,6 @@ private fun RecoveryResult(
             Button(onClick = onAgain) { Text(tr("Zkusit znovu", "Try again")) }
         }
         null -> Button(onClick = onAgain) { Text(tr("Zpět", "Back")) }
-    }
-}
-
-@Suppress("FunctionNaming") // Composable funkce se píší s velkým písmenem
-@Composable
-private fun CurveLegend() = FlowRow(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-    listOf(Gold to tr("Teď", "Now"), UsualCurve to tr("Obvykle (čárkovaně)", "Usually (dashed)")).forEach { (color, label) ->
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Spacer(Modifier.size(width = 14.dp, height = 3.dp).background(color))
-            Text(label, Modifier.padding(start = 6.dp), style = MaterialTheme.typography.labelMedium, color = Muted)
-        }
     }
 }
 
@@ -343,9 +333,7 @@ private fun RecoveryHistory(history: List<HrRecovery>, zone: ZoneId, onOpenActiv
     TrendText(HrRecoveryTrend.trend(history, source, System.currentTimeMillis()))
     var selected by remember(source) { mutableStateOf<HrRecovery?>(null) }
     val year = items.filter { it.atMs >= items.last().atMs - HrRecoveryTrend.HISTORY_DAYS * 86_400_000L }
-    RecoveryHistoryChart(
-        year, selected, Gold, tr("Graf poklesů tepu, ${year.size} měření", "Chart of heart rate falls, ${year.size} measurements"), dateLabel = { day(it, zone) }, onSelect = { selected = it },
-    )
+    RecoveryHistoryChart(year, selected?.atMs, zone) { ms -> selected = year.find { it.atMs == ms } }
     val r = selected
     if (r != null) {
         DaySection(moment(r.atMs, zone))
@@ -365,6 +353,13 @@ private fun RecoveryHistory(history: List<HrRecovery>, zone: ZoneId, onOpenActiv
     }
     if (items.size > shown) TextButton(onClick = { shown += LIST_STEP * 2 }, contentPadding = PaddingValues(0.dp)) { Text(tr("Zobrazit starší", "Show older"), color = DAY_CALM) }
 }
+
+@Suppress("FunctionNaming") // Composable funkce se píší s velkým písmenem
+@Composable
+internal fun RecoveryHistoryChart(items: List<HrRecovery>, selectedMs: Long?, zone: ZoneId, onSelect: (Long) -> Unit) = MeasurementChart(
+    remember(items) { items.map { MeasurePoint(it.atMs, it.drop.toDouble(), look = PointLook(rough = it.quality != Quality.OK)) } },
+    selectedMs, Gold, tr("Graf poklesů tepu, ${items.size} měření", "Chart of heart rate falls, ${items.size} measurements"), zone, onSelect, fromZero = true,
+)
 
 @Suppress("FunctionNaming") // Composable funkce se píší s velkým písmenem
 @Composable

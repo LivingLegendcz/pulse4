@@ -12,7 +12,7 @@
     <string name="consent_adult_link_end">Zrušit vazbu</string>
     <string name="consent_adult_link_ended">Vazba byla zrušena.</string>
     <string name="consent_adult_link_end_failed">Vazbu se nepodařilo zrušit.</string>
-    <string name="consent_become_minor_text">%1$s se stane vaším rodičem (zákonným zástupcem). Váš profil se přepne na nezletilý a uzamkne: každé sdílení a každý kruh bude schvalovat %1$s. Platí to i pro to, co už sdílíte: vaše dosavadní sdílení a kruhy se pozastaví a aplikace o jejich schválení rodiče hned požádá. Vazbu ani nezletilý profil nemůžete sami zrušit, to může jen %1$s. Potvrďte jen tehdy, pokud je to opravdu váš rodič.</string>
+    <string name="consent_become_minor_text">%1$s se stane vaším rodičem (zákonným zástupcem). Váš profil se přepne na nezletilý a uzamkne.\n\n• Každé sdílení a každý kruh bude schvalovat %1$s.\n• Vaše dosavadní sdílení a kruhy se pozastaví. Aplikace o jejich schválení rodiče hned požádá.\n• Vazbu ani nezletilý profil nemůžete sami zrušit, to může jen %1$s.\n\nPotvrďte jen tehdy, pokud je to opravdu váš rodič.</string>
     <string name="consent_request_refused_hint">Telefon rodiče žádost odmítl. Zkontrolujte datum a čas v obou telefonech.</string>
     <string name="consent_ask_guardian_again">Požádat znovu</string>
     <string name="consent_guardian_claim_approved">Podle telefonu dítěte už žádost schválil(a) %1$s. Tento telefon to nemůže ověřit, proto žádost dál čeká i na vás.</string>

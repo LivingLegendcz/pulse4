@@ -19,12 +19,12 @@ internal object GarminSyncFailures {
 
     /** Hodinky drží připojený Garmin Connect a druhé stahování odmítnou; nabídnout cesty, které vedle něj jdou. */
     val BUSY_WITH_CONNECT get() = tr(
-        "Hodinky teď drží Garmin Connect a soubory vydají jen jedné aplikaci. Na kartě hodinek ",
-        "Garmin Connect is holding the watch now, and the watch gives files to only one app. On the watch card ",
+        "Hodinky teď drží Garmin Connect a soubory vydají jen jedné aplikaci.\n\nNa kartě hodinek ",
+        "Garmin Connect is holding the watch now, and the watch gives files to only one app.\n\nOn the watch card ",
     ) +
         tr(
-            "zapněte „Spolu s Garmin Connect“: Pulse4 si pak uloží kopii dat, která si Garmin Connect bere. ",
-            "turn on “Together with Garmin Connect”: Pulse4 then saves a copy of the data Garmin Connect takes. ",
+            "zapněte „Spolu s Garmin Connect“: Pulse4 si pak uloží kopii dat, která si Garmin Connect bere.\n\n",
+            "turn on “Together with Garmin Connect”: Pulse4 then saves a copy of the data Garmin Connect takes.\n\n",
         ) +
         tr(
             "Stejná data stáhnete i z účtu Garmin („Synchronizovat Garmin nyní“) nebo kabelem USB-C.",

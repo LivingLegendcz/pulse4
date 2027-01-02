@@ -153,7 +153,7 @@
     <string name="daily_how_strength_title">Strength training</string>
     <string name="daily_how_strength">The same muscles get 48 hours between workouts. After a run or a ride we offer upper body only, that is our own rule.</string>
     <string name="daily_how_sources_title">Studies</string>
-    <string name="daily_how_sources">Recovery: review of studies, Stanley et al., 2013. Longest run: 5,205 runners, Frandsen et al., 2025. Short sleep: a 2022 review of studies. Strength training: Morán-Navarro et al., 2017, and ACSM guidance. Sprints: 16 runners, Koral et al., 2018.</string>
+    <string name="daily_how_sources">• Recovery: review of studies, Stanley et al., 2013\n• Longest run: 5,205 runners, Frandsen et al., 2025\n• Short sleep: a 2022 review of studies\n• Strength training: Morán-Navarro et al., 2017, and ACSM guidance\n• Sprints: 16 runners, Koral et al., 2018</string>
     <string name="daily_style_tempo">Tempo</string>
     <string name="daily_style_intervals">Intervals</string>
     <string name="daily_style_sprints">Sprints</string>
@@ -185,5 +185,5 @@
     <string name="daily_how_pause_title">Rest day</string>
     <string name="daily_how_pause">When you sleep worse after yesterday\'s effort, after two hard days in a row or six days of effort in a row. In a demanding week already after three.</string>
     <string name="daily_how_illness_title">After an illness</string>
-    <string name="daily_how_illness">The return takes as long as the illness, 3 to 14 days: first short and easy, then easy days, then regular ones. A gradual return is advised by the International Olympic Committee (2022), the number of days is our choice.</string>
+    <string name="daily_how_illness">The return takes as long as the illness, 3 to 14 days: first short and easy, then easy days, then regular ones.\n\nA gradual return is advised by the International Olympic Committee (2022), the number of days is our choice.</string>
 </resources>

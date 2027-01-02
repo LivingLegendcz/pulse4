@@ -270,8 +270,8 @@ internal object HealthConnectRationaleTexts {
             "Pulse4 only reads from Health Connect, and only what you allow. It writes nothing to Health Connect.",
         ),
         tr(
-            "Váha a tělesný tuk: vývoj v Metrikách. Spánek, klidový tep a HRV: přehled dne a připravenost na trénink. Tep a kroky: přehled dne a grafy. Aktivity, jejich vzdálenost a kalorie: seznam aktivit a tréninkové přehledy.",
-            "Weight and body fat: trends in Metrics. Sleep, resting heart rate and HRV: the day overview and training readiness. Heart rate and steps: the day overview and charts. Activities with their distance and calories: the activity list and training overviews.",
+            "• Váha a tělesný tuk: vývoj v Metrikách\n• Spánek, klidový tep a HRV: přehled dne a připravenost na trénink\n• Tep a kroky: přehled dne a grafy\n• Aktivity, vzdálenost a kalorie: seznam aktivit a tréninkové přehledy",
+            "• Weight and body fat: trends in Metrics\n• Sleep, resting heart rate and HRV: the day overview and training readiness\n• Heart rate and steps: the day overview and charts\n• Activities, distance and calories: the activity list and training overviews",
         ),
         tr(
             "Připojíte-li také Garmin nebo Withings, mají jejich údaje přednost a totéž z Health Connect se nezapočítá podruhé.",

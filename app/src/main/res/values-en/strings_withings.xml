@@ -5,7 +5,7 @@
     <string name="withings_history_not_counted">not counted</string>
     <string name="hc_intro">Loads weight, sleep, heart rate, HRV, steps and activities written to it by other apps on the phone.</string>
     <string name="hc_origins_title">Apps writing to Health Connect</string>
-    <string name="hc_origins_hint">When several apps write the same thing, or Pulse4 already has it directly from Garmin or Withings, it counts only once. Switch off the apps you do not want in your overviews. Measurements stay stored; activities of a switched-off app disappear and load again for the last 28 days once you switch it back on.</string>
+    <string name="hc_origins_hint">When several apps write the same thing, or Pulse4 already has it directly from Garmin or Withings, it counts only once.\n\nSwitch off the apps you do not want in your overviews:\n\n• Measurements stay stored.\n• Activities of a switched-off app disappear. Once you switch it back on, they load again for the last 28 days.</string>
     <string name="hc_no_records">Health Connect has none of the allowed data yet. Check that the app of your watch or scale is allowed to write to Health Connect.</string>
     <string name="hc_allow_more">Allow more data</string>
     <string name="hc_skipped_invalid">Records skipped for an implausible value: %1$d.</string>
@@ -42,7 +42,7 @@
     <string name="withings_sync_not_started">The sync was not started.</string>
     <string name="withings_watch_title">Watch over Bluetooth (experimental)</string>
     <string name="withings_watch_lead">Pulse4 can read a Withings watch directly, without waiting for it to send its data to the Withings account.</string>
-    <string name="withings_watch_details">For now this works with ScanWatch models. It reads steps, sleep, heart rate, blood oxygen, HRV, breathing and temperature. ECG, workouts and the sleep score still come from the Withings account. Only the Withings app writes data to your Withings account, Withings does not let other apps do it. So keep it and open it now and then: it also downloads from the watch what Pulse4 has already read. The watch has limited memory, so open the app at least every few days. The watch does not have to be removed from it or reset. Pulse4 deletes nothing from the watch and only changes whether it shows notifications, if you turn on phone notifications or Do Not Disturb follows the phone. Should notifications stay off, turn them on in the Withings app. The watch recognises you by a key that Pulse4 reads from your account and stores encrypted on this phone only.</string>
+    <string name="withings_watch_details"># Which watches and data\nFor now this works with ScanWatch models. It reads steps, sleep, heart rate, blood oxygen, HRV, breathing and temperature.\n\n# Keep the Withings app\nECG, workouts and the sleep score still come from the Withings account. The watch does not have to be removed from it or reset.\n\n# Data in your Withings account\nOnly the Withings app writes it there, Withings does not let other apps do it.\n\nOpen it at least every few days, the watch has limited memory. It also downloads what Pulse4 has already read.\n\n# What Pulse4 changes in the watch\nIt deletes nothing. It only changes whether notifications are shown, if you turn on phone notifications or Do Not Disturb follows the phone.\n\nShould notifications stay off, turn them on in the Withings app.\n\n# How the watch recognises you\nBy a key that Pulse4 reads from your account and stores encrypted on this phone only.</string>
     <string name="withings_watch_find">Add the watch</string>
     <string name="withings_watch_find_note">Only add a watch that you wear yourself. Keep it near the phone, the first reading can take several minutes.</string>
     <string name="withings_watch_running">Finding and reading the watch…</string>
@@ -51,7 +51,7 @@
     <string name="withings_watch_last">Last read %1$s</string>
     <string name="withings_watch_default_name">Withings watch</string>
     <string name="withings_watch_mode">Do Not Disturb follows the phone</string>
-    <string name="withings_watch_mode_note">When the phone enters Sleep, Do Not Disturb or another quiet mode, the watch stops showing its notifications. They turn on again when the mode ends. The switch can take 15 minutes or longer.</string>
+    <string name="withings_watch_mode_note">When the phone enters Sleep, Do Not Disturb or another quiet mode, the watch stops showing its notifications.\n\nThey turn on again when the mode ends. The switch can take 15 minutes or longer.</string>
     <string name="withings_watch_mode_ready">Ready.</string>
     <string name="withings_watch_mode_waiting">Will be checked once the watch is near the phone.</string>
     <string name="withings_watch_mode_quiet">The phone has turned off notifications on the watch.</string>
@@ -75,7 +75,7 @@
     <string name="withings_watch_wrong_key">The watch refused the key. It was probably added to the Withings app again, so add it here again too.</string>
     <string name="withings_watch_failed">Reading was interrupted. Keep the watch near the phone and try again.</string>
     <string name="withings_watch_notices">Phone notifications</string>
-    <string name="withings_watch_notices_note">Messages and notifications from the apps you pick reach the watch straight from Pulse4, so the phone stays connected to it. If the Withings app sends them too, they may arrive twice.</string>
+    <string name="withings_watch_notices_note">Messages and notifications from the apps you pick reach the watch straight from Pulse4, so the phone stays connected to it.\n\nIf the Withings app sends them too, they may arrive twice.</string>
     <string name="withings_watch_notices_on">Connected, the watch accepts notifications.</string>
     <string name="withings_watch_notices_quiet">The watch is connected but does not take notifications from Pulse4 yet. It may be taking them from the Withings app.</string>
     <string name="withings_watch_notices_waiting">The watch will connect by itself once it is near the phone.</string>

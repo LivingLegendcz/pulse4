@@ -75,7 +75,7 @@ object MorningHrvTrend {
         baselineDays: Int = BASELINE_DAYS,
     ): Evaluation {
         val ln = dailyRmssd.filterValues { it.isFinite() && it > 0 }.mapValues { ln(it.value) }
-        val recent = ln.filterKeys { !it.isAfter(today) && it.isAfter(today.minusDays(RECENT_DAYS)) }.values
+        val recent = week(ln, today)
         val rolling = if (recent.size >= MIN_RECENT) recent.average() else null
         val history = ln.filterKeys { it.isBefore(today) && !it.isBefore(today.minusDays(baselineDays.toLong())) }.values
         val todayMs = dailyRmssd[today]?.takeIf { today in ln }
@@ -97,14 +97,26 @@ object MorningHrvTrend {
         return Evaluation(status, rolling?.let(::exp), exp(low), exp(high), history.size, recent.size, todayMs, twoLowDays)
     }
 
+    private fun week(ln: Map<LocalDate, Double>, day: LocalDate): Collection<Double> =
+        ln.filterKeys { !it.isAfter(day) && it.isAfter(day.minusDays(RECENT_DAYS)) }.values
+
+    /** Stejný 7denní průměr (ms) jako v [evaluate] pro každý den s měřením, podle data; den s méně než [MIN_RECENT] hodnotami chybí. */
+    fun rollingAverages(dailyRmssd: Map<LocalDate, Double>): Map<LocalDate, Double> {
+        val ln = dailyRmssd.filterValues { it.isFinite() && it > 0 }.mapValues { ln(it.value) }.toSortedMap()
+        return ln.keys.mapNotNull { day -> week(ln, day).takeIf { it.size >= MIN_RECENT }?.let { day to exp(it.average()) } }.toMap()
+    }
+
     /**
-     * Jedna hodnota na den pro trend, jen z ranních měření ([MorningHrvDay]). Podezřelá měření ([Quality.SUSPECT]) se do trendu nepočítají vůbec: jinak by týden
+     * Jedno měření na den pro trend, jen z ranních měření ([MorningHrvDay]). Podezřelá měření ([Quality.SUSPECT]) se do trendu nepočítají vůbec: jinak by týden
      * posouvala 7denní průměr a rozšiřovala pásmo, přestože je aplikace sama označila za nespolehlivá.
      */
-    fun dailyValues(observations: List<MetricObservation>, zone: ZoneId): Map<LocalDate, Double> =
+    fun dailySamples(observations: List<MetricObservation>, zone: ZoneId): Map<LocalDate, MetricObservation> =
         observations.filter { !it.deleted && it.quality != Quality.SUSPECT }
             .groupBy { localDay(it, zone) }
-            .mapNotNull { (day, list) -> MorningHrvDay.of(list)?.let { day to it.value } }.toMap()
+            .mapNotNull { (day, list) -> MorningHrvDay.of(list)?.let { day to it } }.toMap()
+
+    /** Hodnoty [dailySamples]. */
+    fun dailyValues(observations: List<MetricObservation>, zone: ZoneId): Map<LocalDate, Double> = dailySamples(observations, zone).mapValues { it.value.value }
 
     private fun localDay(o: MetricObservation, zone: ZoneId): LocalDate {
         val stored = o.localDate?.let {

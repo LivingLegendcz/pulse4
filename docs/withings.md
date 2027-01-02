@@ -35,7 +35,7 @@ Stav k 7. 11. 2026. Plný konektor Withings (`WithingsWebClient`, `WithingsWebMa
     - Pro Withings Body Scan (`WITHINGS_API`) se používá desetinná stupnice `0,0–20,0 idx` s referencí `0,0–2,9 idx` (optimální), `3,0–4,4 idx` (střední), `≥ 4,5 idx` (vysoký).
     - Pro Garmin a běžné váhy bez madla se používá celočíselná škála `1–59`.
   - **Matematika BMR a Metabolického věku**:
-    - Withings Body Scan počítá BMR (`type 226`) absolutně v kcal/den, ale metabolický věk (`type 227`) stanovuje z relativního poměru BMR k 1 kg celkové váhy a % tělesného tuku ve srovnání s věkovými průměry. Proto hodnota 41 let při 93 kg váhy a 23,2 % tuku odpovídá normálnímu stavu.
+    - Withings odhaduje BMR (`type 226`, kcal/den) z váhy, BMI, výšky, věku a pohlaví a metabolický věk (`type 227`) z porovnání BMR s průměrem věkové skupiny (support.withings.com, články 14608271222801 a 14608313670929). Přesný vzorec nezveřejňuje. Texty pro uživatele jsou v `MetricTexts.kt`.
   - **Ochrana profilů (`primaryUserId`)**:
     - `WithingsService.trend()` i `latestBodyComposition()` striktně filtrují pozorování podle `primaryUserId` aktivního profilu, aby se nemíchaly váhy různých rodinných příslušníků.
 - **Kvalita skupin (`attrib = 8` a `attrib = 5`)**:
